@@ -73,7 +73,7 @@ afterEach(() => {
 })
 
 describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
-  it('auto-expands collapsed FloatingAgentBar on dragEnter, avoids child dragLeave flicker, and attaches vault asset cards/stacks without falling back to text/plain', async () => {
+  it('says where a drag will land without flickering, and attaches asset cards and stacks rather than their plain text', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url === '/api/v1/vault/assets/ast_2') {
@@ -128,7 +128,7 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
       'text/plain': 'weft://asset/ast_1\nweft://asset/ast_2',
     })
 
-    // Enter container -> the bar keeps its fixed shape and renders the crisp drop overlay
+    // Over the box it says what letting go will do.
     fireEvent.dragEnter(bar, { dataTransfer: dt })
     expect(bar).toHaveAttribute('data-drag-over', 'true')
     expect(screen.getByTestId('agent-drop-overlay')).toHaveTextContent('松手，带上它')
@@ -138,7 +138,7 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     fireEvent.dragLeave(bar, { dataTransfer: dt })
     expect(screen.getByTestId('agent-drop-overlay')).toBeInTheDocument()
 
-    // Drop attaches both deduplicated asset pills ONCE in FloatingEntityIsland without duplicating @Title into textarea
+    // Each dropped asset appears once, and nothing is written into the words.
     fireEvent.drop(bar, { dataTransfer: dt })
     await waitFor(() => {
       expect(screen.getByText('缓存主视觉')).toBeInTheDocument()
@@ -274,7 +274,7 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     expect(textarea.value).toBe('请帮我分析：\n> 第一行内容\n> 第二行内容')
   })
 
-  it('unifies context chip with dragged asset, folder, and prototype pills in FloatingEntityIsland above the input pill without duplication', async () => {
+  it('keeps the open document beside dropped assets, folders and prototypes, each of them once', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ items: [] }), {
         status: 200,
@@ -307,9 +307,9 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     )
 
     const bar = screen.getByTestId('agent-box')
-    const inputRow = bar
+    const openDocument = () => screen.getByTestId('agent-scope')
+    expect(openDocument()).toHaveTextContent('Live Co-Edit Doc')
 
-    // Drop asset + folder + prototype -> all appear cleanly ONCE in FloatingEntityIsland
     await act(async () => {
       fireEvent.drop(bar, { dataTransfer: mockDataTransfer({ [ASSET_ID_MIME]: 'ast_drop_1' }) })
       await Promise.resolve()
@@ -326,7 +326,8 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     expect(screen.getByTestId('entity-pill-asset-ast_drop_1')).toBeInTheDocument()
     expect(screen.getByTestId('entity-pill-folder-col_7')).toBeInTheDocument()
     expect(screen.getByTestId('entity-pill-prototype-proto_3')).toBeInTheDocument()
-    expect(inputRow.contains(screen.getByTestId('entity-pill-asset-ast_drop_1'))).toBe(true)
+    expect(bar).toContainElement(screen.getByTestId('entity-pill-asset-ast_drop_1'))
+    expect(openDocument()).toHaveTextContent('Live Co-Edit Doc')
 
     // Dropping the same asset again never duplicates
     await act(async () => {
@@ -335,11 +336,13 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     })
     expect(screen.getAllByTestId('entity-pill-asset-ast_drop_1')).toHaveLength(1)
 
-    // Removing folder & prototype chips syncs cleanly
+    // Taking pieces off leaves the rest, and the document, where they were.
     fireEvent.click(screen.getByRole('button', { name: '移除 品牌文件夹' }))
     fireEvent.click(screen.getByRole('button', { name: '移除 首页原型' }))
     expect(screen.queryByTestId('entity-pill-folder-col_7')).toBeNull()
     expect(screen.queryByTestId('entity-pill-prototype-proto_3')).toBeNull()
-    expect(screen.getByTestId('agent-box')).toBeInTheDocument()
+    expect(screen.getByTestId('entity-pill-asset-ast_drop_1')).toBeInTheDocument()
+    expect(openDocument()).toHaveTextContent('Live Co-Edit Doc')
+    expect(openDocument()).toHaveAttribute('aria-pressed', 'true')
   })
 })

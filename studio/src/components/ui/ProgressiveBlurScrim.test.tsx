@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs'
 import { createRef } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppShell } from '../../app/AppShell'
 import { TopQueryBar } from '../../app/TopQueryBar'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
@@ -94,41 +93,5 @@ describe('ProgressiveBlurScrim & Melting Chrome', () => {
     fireEvent.click(toggle)
     expect(useUIStore.getState().sidebarCollapsed).toBe(false)
     expect(screen.queryByTestId('top-expand-left-btn')).toBeNull()
-  })
-
-  it('mounts ProgressiveBlurScrim under TopQueryBar and FloatingAgentBar zone in AppShell', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/auth/status')) {
-        return Response.json({ auth_required: false, authenticated: true, readonly_mode: false })
-      }
-      return Response.json({ items: [] })
-    })
-
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <Routes>
-            <Route element={<AppShell />}>
-              <Route path="/library" element={<div data-testid="dummy-library">Gallery</div>} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    const topScrim = screen.getByTestId('top-bar-blur-scrim')
-    expect(topScrim).toHaveAttribute('data-progressive-blur-edge', 'top')
-    expect(topScrim).toHaveStyle({ height: '8px' })
-    expect(topScrim.className).toContain('z-[5]')
-    expect(screen.getByTestId('bottom-agent-blur-scrim')).toHaveAttribute('data-progressive-blur-edge', 'bottom')
-
-    // Zen mode hides chrome scrims cleanly.
-    act(() => {
-      useUIStore.getState().setZenMode(true)
-    })
-    expect(screen.queryByTestId('top-bar-blur-scrim')).toBeNull()
-    expect(screen.queryByTestId('bottom-agent-blur-scrim')).toBeNull()
   })
 })

@@ -355,6 +355,8 @@ export interface UIState {
   inspectorOpen: boolean
   inspectorTab: InspectorTab
   agentLocked: boolean
+  /** What was taken out of the message. Both composers read it, so it stays out when the conversation moves. */
+  agentScopeOff: string | null
   rightDrawerMode: RightDrawerMode
   rightDrawerPeeking: boolean
   rightDrawerWidth: number
@@ -491,6 +493,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   inspectorOpen: initialRightMode === 'pinned',
   inspectorTab: 'details',
   agentLocked: false,
+  agentScopeOff: null,
   comparisonChoices: null,
   openAssetComparison: assets => {
     if (get().daemonReadonly) return
@@ -672,6 +675,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   sendAssetToAgent: (assetId, prompt) =>
     set((s) => ({
       selectedAssetId: assetId,
+      agentScopeOff: null,
       floatingComposerOpen: true,
       agentContextPrompt: prompt !== undefined ? prompt : s.agentContextPrompt,
       agentFocusNonce: s.agentFocusNonce + 1,

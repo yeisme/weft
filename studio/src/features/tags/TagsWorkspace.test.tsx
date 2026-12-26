@@ -11,6 +11,12 @@ import { useUIStore } from '../../state/ui'
 import { PAPER_SWATCHES } from '../../design/swatches'
 import { TagPreviewDrawer } from './TagPreviewDrawer'
 
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [] }
+
 const MOCK_TAGS_RESPONSE = {
   untagged_count: 2,
   groups: [{ id: 'grp_1', name: '视觉风格', color: '#2563eb' }],
@@ -174,7 +180,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -238,7 +244,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -325,7 +331,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -478,7 +484,7 @@ function installTagApiMock(options: {
       tagsFetches += 1
       return json(MOCK_TAGS_RESPONSE)
     }
-    return json({ items: [] })
+    return json(usual(url))
   })
   return { requests, tagsFetchCount: () => tagsFetches }
 }
@@ -886,7 +892,7 @@ describe('Tags shared palette, governance parity & merge confirmation (M21 §3B)
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })

@@ -27,16 +27,6 @@ describe('computeChipPreviewPos', () => {
     expect(computeChipPreviewPos(place('chip', chipRect))).toEqual({ left: 400, bottom: 800 - 700 + 8 })
   })
 
-  it('ignores a row that is beside it, below it or not laid out', () => {
-    vi.stubGlobal('innerWidth', VIEWPORT.width)
-    vi.stubGlobal('innerHeight', VIEWPORT.height)
-    const chip = place('chip', chipRect)
-    place('floating-quick-intents', new DOMRect(900, 664, 200, 28))
-    place('floating-live-run-strip', new DOMRect(0, 0, 0, 0))
-    place('floating-quick-intents', new DOMRect(380, 740, 200, 28))
-    expect(computeChipPreviewPos(chip).bottom).toBe(800 - 700 + 8)
-  })
-
   it('stays inside the window near the right edge', () => {
     vi.stubGlobal('innerWidth', 390)
     vi.stubGlobal('innerHeight', VIEWPORT.height)

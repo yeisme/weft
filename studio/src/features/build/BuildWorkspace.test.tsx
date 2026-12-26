@@ -1020,7 +1020,7 @@ describe('ProjectEditor unified undo for source edits, task toggles and unmount'
   })
 })
 
-describe('UndoHistoryPopover: 2-tab history, server undo/redo and trash restore', () => {
+describe('the history behind the undo button', () => {
   const CHANGES = [
     {
       id: 'chg_synced',
@@ -1047,154 +1047,88 @@ describe('UndoHistoryPopover: 2-tab history, server undo/redo and trash restore'
       created_at: '2026-12-10T06:00:00Z',
     },
   ]
-  const trashItem = (id: string, title: string, kind: string, days: number) => ({
-    id,
-    title,
-    media_kind: kind,
-    stage: 'raw',
-    tags: [],
-    deleted_at: '2026-12-09T08:00:00Z',
-    retention_days_left: days,
-  })
-
-  function renderPopover(
-    calls: RecordedCall[],
-    trashItems = [
-      trashItem('ast_a', '旧封面', 'image', 12),
-      trashItem('ast_b', '雨声', 'audio', 2),
-    ],
-  ) {
+  function renderPopover(calls: RecordedCall[], trashed = 2) {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
       calls.push({ method, url, body: String(init?.body ?? '') })
       if (url.startsWith('/api/v1/changes?')) return json({ items: CHANGES })
-      if (url === '/api/v1/changes:undo')
-        return json({ undone_change_id: 'chg_1', restored_count: 12 })
+      if (url === '/api/v1/changes:undo') return json({ undone_change_id: 'chg_1', restored_count: 12 })
       if (url === '/api/v1/changes:redo') return json({ change_id: 'chg_2', restored_count: 5 })
-      if (url === '/api/v1/vault/trash' && method === 'GET')
-        return json({ items: trashItems, total: trashItems.length })
-      if (url === '/api/v1/vault/trash:restore')
-        return json({ restored_ids: ['ast_a'], restored_count: 1 })
-      if (url.startsWith('/api/v1/vault/trash/') && method === 'DELETE')
-        return json({ deleted: 'ast_b' })
+      if (url === '/api/v1/vault/facets') return json({ trash_count: trashed })
       return json({ items: [] })
     })
     return render(
       <QueryClientProvider client={createStudioQueryClient()}>
-        <UndoHistoryPopover />
+        <MemoryRouter>
+          <UndoHistoryPopover />
+          <LocationText />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
   }
+  const open = () => {
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    return screen.getByRole('dialog', { name: '操作历史' })
+  }
 
-  it('merges session steps (scope badges) with server changes and undoes/redoes them', async () => {
+  it('lists this window’s steps with what the server remembers, and takes either back', async () => {
     const calls: RecordedCall[] = []
     const undoCanvas = vi.fn()
-    useUndoStore
-      .getState()
-      .push({ label: '调整卡片坐标', scope: 'canvas', undo: undoCanvas, redo: vi.fn() })
-    useUndoStore
-      .getState()
-      .push({
-        label: '编辑文本 · 第 1 块',
-        scope: 'markdown',
-        serverChangeId: 'chg_synced',
-        undo: vi.fn(),
-        redo: vi.fn(),
-      })
+    useUndoStore.getState().push({ label: '调整卡片坐标', scope: 'canvas', undo: undoCanvas, redo: vi.fn() })
+    useUndoStore.getState().push({ label: '编辑文本 · 第 1 块', scope: 'markdown', serverChangeId: 'chg_synced', undo: vi.fn(), redo: vi.fn() })
     renderPopover(calls)
 
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    const popover = screen.getByTestId('undo-history-popover')
-    expect(screen.getByTestId('undo-tab-ops')).toHaveAttribute('aria-pressed', 'true')
-    expect(within(popover).getByTestId('undo-scope-canvas')).toHaveTextContent('画布')
-    expect(within(popover).getByTestId('undo-scope-markdown')).toHaveTextContent('文档')
-    expect(popover).toHaveTextContent('已同步')
+    const popover = open()
+    expect(within(popover).getByRole('button', { name: /^调整卡片坐标/ })).toBeEnabled()
+    expect(within(popover).getByRole('button', { name: /^编辑文本 · 第 1 块/ })).toBeEnabled()
+    // A change that is already a step of this window is not listed twice.
+    const older = await within(popover).findByTestId('undo-server-section')
+    expect(older).toHaveTextContent('批量打标 12 张')
+    expect(older).toHaveTextContent('批量评分')
+    expect(popover).not.toHaveTextContent('批量打标（已同步）')
 
-    // server section: the synced change is already a session step, so it is not listed twice
-    await screen.findByTestId('undo-server-item-chg_1')
-    expect(screen.queryByTestId('undo-server-item-chg_synced')).toBeNull()
-    expect(screen.getByTestId('undo-server-item-chg_2')).toHaveTextContent('已撤销')
+    fireEvent.click(within(screen.getByTestId('undo-server-item-chg_1')).getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/v1/changes:undo').map((c) => JSON.parse(c.body))).toEqual([{ change_id: 'chg_1' }]))
+    await waitFor(() => expect(useUIStore.getState().toasts.map((toast) => toast.title)).toContain('已撤销：批量打标 12 张'))
+    // What was already taken back offers to be done again.
+    fireEvent.click(within(screen.getByTestId('undo-server-item-chg_2')).getByRole('button', { name: '重做' }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/v1/changes:redo').map((c) => JSON.parse(c.body))).toEqual([{ change_id: 'chg_2' }]))
 
-    fireEvent.click(screen.getByTestId('undo-server-undo-chg_1'))
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/changes:undo')).toBe(true))
-    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/changes:undo')!.body)).toEqual({
-      change_id: 'chg_1',
-    })
-    await waitFor(() =>
-      expect(useUIStore.getState().toasts.some((t) => t.title.includes('已撤销服务端变更'))).toBe(
-        true,
-      ),
-    )
-
-    fireEvent.click(screen.getByTestId('undo-server-redo-chg_2'))
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/changes:redo')).toBe(true))
-    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/changes:redo')!.body)).toEqual({
-      change_id: 'chg_2',
-    })
-
-    // session rows still jump through the store
-    fireEvent.click(screen.getByTestId('undo-past-item-1'))
+    // One press goes back to that point.
+    fireEvent.click(within(popover).getByRole('button', { name: /^调整卡片坐标/ }))
     await waitFor(() => expect(undoCanvas).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('shows the trash with retention, restores items and purges only after confirmation', async () => {
-    const calls: RecordedCall[] = []
-    renderPopover(calls)
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    await waitFor(() =>
-      expect(screen.getByTestId('undo-tab-trash')).toHaveTextContent('回收站 (2)'),
-    )
-
-    fireEvent.click(screen.getByTestId('undo-tab-trash'))
-    expect(screen.queryByTestId('undo-server-section')).toBeNull()
-    expect(await screen.findByTestId('trash-item-ast_a')).toHaveTextContent('旧封面')
-    expect(screen.getByTestId('trash-retention-ast_a')).toHaveTextContent('剩余 12 天')
-    expect(screen.getByTestId('trash-retention-ast_b')).toHaveTextContent('剩余 2 天')
-    expect(screen.getByTestId('trash-retention-ast_b').className).toContain('danger')
-
-    fireEvent.click(screen.getByTestId('trash-restore-ast_a'))
-    await waitFor(() =>
-      expect(calls.some((c) => c.url === '/api/v1/vault/trash:restore')).toBe(true),
-    )
-    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/vault/trash:restore')!.body)).toEqual({
-      asset_ids: ['ast_a'],
-    })
-
-    fireEvent.click(screen.getByTestId('trash-purge-ast_b'))
-    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
-    expect(screen.getByTestId('trash-purge-ast_b')).toHaveTextContent('确认删除')
-    fireEvent.click(screen.getByTestId('trash-purge-ast_b'))
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/vault/trash/ast_b'),
-      ).toBe(true),
-    )
-
-    // restoring/purging refreshed the vault, audio and trash queries
-    await waitFor(() =>
-      expect(
-        calls.filter((c) => c.method === 'GET' && c.url === '/api/v1/vault/trash').length,
-      ).toBeGreaterThan(1),
-    )
+  it('leads to the trash and says how much lies there', async () => {
+    renderPopover([], 2)
+    const way = within(open()).getByTestId('history-open-trash')
+    await waitFor(() => expect(way).toHaveTextContent('回收站2'))
+    fireEvent.click(way)
+    expect(screen.getByTestId('location-text')).toHaveTextContent('/trash')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('renders an empty trash and disables mutations while read-only', async () => {
+  it('changes nothing while read-only', async () => {
     const calls: RecordedCall[] = []
-    renderPopover(calls, [])
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    fireEvent.click(screen.getByTestId('undo-tab-trash'))
-    expect(await screen.findByTestId('trash-empty')).toHaveTextContent('回收站是空的')
-    expect(screen.getByTestId('undo-tab-trash')).toHaveTextContent('回收站 (0)')
-    cleanup()
-    vi.restoreAllMocks()
-
+    const undo = vi.fn()
+    useUndoStore.getState().push({ label: '调整卡片坐标', scope: 'canvas', undo, redo: vi.fn() })
     useUIStore.setState({ daemonReadonly: true })
-    renderPopover([])
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    fireEvent.click(screen.getByTestId('undo-tab-trash'))
-    expect(await screen.findByTestId('trash-restore-ast_a')).toBeDisabled()
-    expect(screen.getByTestId('trash-purge-ast_b')).toBeDisabled()
+    renderPopover(calls)
+    const popover = open()
+    await within(popover).findByTestId('undo-server-section')
+    for (const button of [
+      screen.getByTestId('top-undo-btn'),
+      within(popover).getByRole('button', { name: /^调整卡片坐标/ }),
+      within(screen.getByTestId('undo-server-item-chg_1')).getByRole('button', { name: '撤销' }),
+      within(screen.getByTestId('undo-server-item-chg_2')).getByRole('button', { name: '重做' }),
+    ]) {
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+    }
+    expect(undo).not.toHaveBeenCalled()
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
   })
 })
 

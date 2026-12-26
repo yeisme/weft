@@ -5,6 +5,7 @@ import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { AgentLayer } from '../ai/layer/AgentLayer'
 import { registerBuildDocInserter } from '../build/buildDocInsert'
 import { MusicCoverArt } from './MusicCoverArt'
 import { classifyTrackRole } from './musicLibrary'
@@ -246,22 +247,22 @@ describe('M24 Music Craft · Soundtrack & Audio Crate', () => {
     unregister()
   })
 
-  it('stages track with attachedAssets and reveals Agent drawer on Score with Agent', async () => {
-    mockAudioApi({ library: MIXED_LIBRARY })
-    renderMusic(<MusicPage />)
+  it('opens the Agent with the track staged, and sends nothing by itself, on Score with Agent', async () => {
+    const calls = mockAudioApi({ library: MIXED_LIBRARY })
+    renderMusic(<><MusicPage /><AgentLayer stageRef={{ current: null }} /></>)
 
-    await screen.findByTestId('listen-now-send-agent')
-    fireEvent.click(screen.getByTestId('listen-now-send-agent'))
+    fireEvent.click(await screen.findByTestId('listen-now-send-agent'))
 
-    const ui = useUIStore.getState()
-    expect(ui.stagedDispatch).toMatchObject({
-      taskTitle: 'Neon Horizon',
-      attachedAssets: [{ id: 'trk_bgm', title: 'Neon Horizon' }],
-    })
-    expect(ui.stagedDispatch?.prompt).toContain('@Neon Horizon')
-    expect(ui.inspectorTab).toBe('ai')
-    expect(ui.aiDockTab).toBe('thread')
-    expect(ui.rightDrawerPeeking || ui.inspectorOpen).toBe(true)
+    const staged = await screen.findByTestId('dispatch-confirm-bar')
+    expect(staged).toHaveTextContent('Neon Horizon')
+    const words = screen.getByTestId('dispatch-prompt') as HTMLTextAreaElement
+    expect(words.value).toContain('@Neon Horizon')
+    expect(within(staged).getByTestId('composer-inline-mention')).toHaveTextContent('@Neon Horizon')
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
+    // Cancelling leaves the same words in the box, to be sent as an ordinary message.
+    fireEvent.click(within(staged).getByRole('button', { name: 'Cancel (Esc)' }))
+    await waitFor(() => expect((screen.getByTestId('floating-agent-input') as HTMLTextAreaElement).value).toContain('Neon Horizon'))
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
 
   it('shows creative-role pills and quick-quote @ controls on track rows and cards', async () => {

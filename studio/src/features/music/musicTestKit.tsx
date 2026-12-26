@@ -195,6 +195,8 @@ export function mockAudioApi({ library = LIBRARY, override }: MockApiOptions = {
       const base = library.playlists.find((candidate) => candidate.id === playlist[1]) ?? PLAYLIST
       return json({ ...base, ...body })
     }
+    // The Agent sheet lies over every page and asks for these.
+    if (url === '/api/v1/research/settings') return json({ auto: true, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] })
     return json({ items: [] })
   })
   return calls

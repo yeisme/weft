@@ -25,7 +25,6 @@ describe('DocumentStatusBar backlinks recovery', () => {
           doc="# Draft"
           projectId="project-1"
           linkedAssets={0}
-          saveState="saved"
           outlineOpen={false}
           onToggleOutline={vi.fn()}
           backlinksOpen={false}

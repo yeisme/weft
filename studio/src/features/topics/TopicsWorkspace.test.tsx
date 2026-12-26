@@ -8,6 +8,12 @@ import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchPanel } from './ResearchWatchPanel'
 
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [], digests: [] }
+
 const MOCK_TOPICS = [
   {
     id: 'top_1',
@@ -212,7 +218,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -336,7 +342,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -404,7 +410,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -530,7 +536,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -659,7 +665,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [], digests: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -810,7 +816,7 @@ describe('Topic card bento interactions (M21 §3B)', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })

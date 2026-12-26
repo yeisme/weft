@@ -10,6 +10,12 @@ import { useUIStore } from '../../state/ui'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { BrandingControlsCard } from './BrandingControlsCard'
 
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [] }
+
 const MOCK_PROJECTS = [
   {
     id: 'prj_01',
@@ -207,7 +213,7 @@ describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, 
           headers: { 'Content-Type': 'application/zip' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })

@@ -13,6 +13,7 @@ import {
   analyzeCaptureInput,
   DECISION_MODEL_STORAGE_KEY,
 } from './decisionModels'
+import { mount, Sheet } from './layer/agentTestKit'
 
 vi.mock('./layer/useStartResearch', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./layer/useStartResearch')>()
@@ -218,8 +219,8 @@ describe('3. Unified Quick Capture Omnibox + Smart Auto-Classify + Decision Mode
   })
 })
 
-describe('Agent layer session and trust behavior', () => {
-  it('AssetInspector retries stale ETag 409 automatically once with fresh ETag and supports Decision Evaluation card actions', async () => {
+describe('the decision card in the details panel', () => {
+  it('applies a judgement past a stale ETag, keeps it on the canvas or as a task, and hands it to the Agent to question', async () => {
     const assetV1 = makeAsset({ etag: '"v1"', stage: 'spark' })
     const assetV2 = makeAsset({ etag: '"v2"', stage: 'spark' })
     const assetPatched = makeAsset({ etag: '"v3"', stage: 'building' })
@@ -263,6 +264,8 @@ describe('Agent layer session and trust behavior', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
+      if (url === '/api/v1/agent/sessions' && method === 'POST') return Response.json({ id: 'sess_dec', status: 'idle' })
+      if (url.endsWith(':prompt')) return Response.json({ session: { id: 'sess_dec', status: 'completed' }, status: 'completed' })
       if (url === '/api/v1/canvas/nodes' && method === 'POST') {
         return new Response(JSON.stringify({ id: 'node_dec_1', board_id: 'default', kind: 'note', x: 64, y: 64, w: 280, h: 204 }), {
           status: 200,
@@ -281,12 +284,7 @@ describe('Agent layer session and trust behavior', () => {
       })
     })
 
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <AssetInspector assetId={assetV1.id} initialAsset={assetV1} />
-      </QueryClientProvider>,
-    )
+    mount(<><AssetInspector assetId={assetV1.id} initialAsset={assetV1} /><Sheet /></>)
 
     // Expand interactive Decision Instrument, tune slider + rationale, execute decision -> triggers 409 retry with rating + note!
     fireEvent.click(screen.getByTestId('inspector-decision-toggle'))
@@ -309,12 +307,32 @@ describe('Agent layer session and trust behavior', () => {
     fireEvent.click(screen.getByTestId('inspector-decision-create-task'))
     await waitFor(() => expect(actionRequests.some((r) => r.url === '/api/v1/tasks' && r.method === 'POST')).toBe(true))
 
-    // Clicking "质询盲区" (Devil's Advocate) opens Agent drawer with prefilled @asset + synced Google model + challenge prompt
+    // Asking for the blind spots opens the conversation with the question written and the asset named in it.
     fireEvent.click(screen.getByTestId('inspector-decision-model-google'))
+    expect(screen.queryByTestId('thread-scroll')).toBeNull()
     fireEvent.click(screen.getByTestId('inspector-decision-send-agent'))
-    expect(useUIStore.getState().inspectorTab).toBe('ai')
-    expect(useUIStore.getState().agentContextPrompt).toContain(`weft://asset/${assetV1.id}`)
-    expect(useUIStore.getState().agentContextPrompt).toContain('盲区质询')
+    expect(screen.getByTestId('thread-scroll')).toBeInTheDocument()
+    const box = () => screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
+    await waitFor(() => expect(box().value).toContain('盲区质询'))
+    expect(box().value).toContain(`@${assetV1.title}`)
+    expect(box().value).not.toContain('weft://')
     expect(localStorage.getItem(DECISION_MODEL_STORAGE_KEY)).toBe('google')
+    // Nothing has been asked yet: the person reads it first.
+    const asked = () => actionRequests.filter((r) => r.url.endsWith(':prompt'))
+    expect(asked()).toEqual([])
+    fireEvent.click(screen.getByTestId('agent-send'))
+    await waitFor(() => expect(asked()).toHaveLength(1))
+    expect(asked()[0].body?.asset_ids).toEqual([assetV1.id])
+    expect(String(asked()[0].body?.prompt)).toContain(`(weft://asset/${assetV1.id})`)
+  })
+
+  it('hands over the way of judging the card was showing, even if nobody picked one', async () => {
+    const asset = makeAsset()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => Response.json(String(input).endsWith(`/assets/${asset.id}`) ? asset : { items: [] }))
+    mount(<><AssetInspector assetId={asset.id} initialAsset={asset} /><Sheet /></>)
+    fireEvent.click(screen.getByTestId('inspector-decision-toggle'))
+    expect(screen.queryByTestId('agent-pieces')).toBeNull()
+    fireEvent.click(screen.getByTestId('inspector-decision-send-agent'))
+    await waitFor(() => expect(screen.getByTestId('agent-pieces')).toHaveTextContent('判断 · 证据 · 价值'))
   })
 })

@@ -14,6 +14,7 @@ function Surface({ reduced = false }: { reduced?: boolean }) {
   return (
     <>
       <article className="weft-card-interactive"><Spotlight /><span>Card</span></article>
+      <article className="weft-card-interactive"><Spotlight /><span>Next card</span></article>
       <Button variant="primary">Create</Button>
       <Button variant="primary" loading>Save</Button>
       <Button variant="secondary">Cancel</Button>
@@ -54,7 +55,7 @@ afterEach(() => {
 describe('Studio pointer motion', () => {
   it('coalesces moves into one measurement, clamps parallax and never rerenders a tile', () => {
     render(<Surface />)
-    const card = screen.getByRole('article')
+    const [card] = screen.getAllByRole('article')
     const target = screen.getByText('Card')
     move(target)
     move(target, 85, 40)
@@ -72,24 +73,33 @@ describe('Studio pointer motion', () => {
     expect(renderCount).toBe(1)
   })
 
-  it('retargets a pending frame and keeps decoration away from secondary and loading buttons', () => {
+  it('hands the glow to the card the pointer is over now, and gives buttons none', () => {
     render(<Surface />)
-    const primary = screen.getByRole('button', { name: 'Create' })
+    const [first, second] = screen.getAllByRole('article')
     move(screen.getByText('Card'))
-    move(primary)
     paint()
-    expect(screen.getByRole('article')).not.toHaveAttribute('data-tracking')
-    expect(primary).toHaveAttribute('data-tracking', 'true')
-    move(screen.getByRole('button', { name: 'Save' }))
+    expect(first).toHaveAttribute('data-tracking', 'true')
+    move(screen.getByText('Next card'))
+    expect(first).not.toHaveAttribute('data-tracking')
     paint()
-    move(screen.getByText('Cancel'))
-    expect(frames.size).toBe(0)
-    expect(document.querySelector('[data-tracking]')).toBeNull()
+    expect(second).toHaveAttribute('data-tracking', 'true')
+    // Also before the frame for the card left behind has been painted.
+    move(screen.getByText('Card'))
+    move(screen.getByText('Next card'))
+    expect(frames.size).toBe(1)
+    paint()
+    expect(first).not.toHaveAttribute('data-tracking')
+    expect(second).toHaveAttribute('data-tracking', 'true')
+    for (const name of ['Create', 'Save', 'Cancel']) {
+      move(screen.getByRole('button', { name }))
+      expect(frames.size).toBe(0)
+      expect(document.querySelector('[data-tracking]')).toBeNull()
+    }
   })
 
   it('ignores touch, cancels drags and scroll, and clears frames when preferences change', () => {
     const { rerender, unmount } = render(<Surface />)
-    const card = screen.getByRole('article')
+    const [card] = screen.getAllByRole('article')
     move(card, 10, 10, 'touch')
     expect(frames.size).toBe(0)
     move(card)
