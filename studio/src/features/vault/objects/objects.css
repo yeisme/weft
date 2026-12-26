@@ -128,6 +128,7 @@
 /* ---- Words ---------------------------------------------------------------------------------------- */
 
 .obj-note { display: flex; flex-direction: column; gap: calc(var(--h) * .035); padding: calc(var(--h) * .085) calc(var(--h) * .085) 0; }
+.obj-note, .obj-link, .obj-quote { overflow-wrap: anywhere; }
 .obj-note h3, .obj-link h3 { flex: none; font-size: clamp(12.5px, calc(var(--h) * .072), 19px); line-height: 1.34; font-weight: 620; letter-spacing: -.008em; text-wrap: balance; }
 /* The text runs out at the foot of the tile instead of being cut through a line. */
 .obj-note-text { flex: 1; min-height: 0; overflow: hidden; color: var(--ink-2); font-size: clamp(10px, calc(var(--h) * .054), 14px); line-height: 1.66; -webkit-mask: linear-gradient(#000 72%, transparent 97%); mask: linear-gradient(#000 72%, transparent 97%); }

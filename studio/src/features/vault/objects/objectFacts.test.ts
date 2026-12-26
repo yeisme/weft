@@ -1,6 +1,6 @@
 import type { AssetDTO } from '../../../api/types.gen'
 import { describe, expect, it } from 'vitest'
-import { headFacts, labelFacts } from './objectFacts'
+import { headFacts, kindName, labelFacts } from './objectFacts'
 
 const asset = (family: string, facts: AssetDTO['blob'] extends infer _ ? Record<string, unknown> : never): AssetDTO => ({
   id: family,
@@ -21,6 +21,14 @@ describe('object facts', () => {
       expect(headFacts(value, true).map(([text, label]) => `${text} ${label}`), name).toEqual(zh)
       expect(headFacts(value, false).map(([text, label]) => `${text} ${label}`), name).toEqual(en)
     }
+  })
+
+  it('names a file by its extension where the format stands for many kinds', () => {
+    const file = (format: string, original_name?: string) => ({ ...asset('code', {}), original_name, blob: { format, family: 'code' } }) as unknown as AssetDTO
+    expect(kindName(file('code', '旧书布料.py'), true)).toBe('PY')
+    expect(kindName(file('other', 'mix.als'), true)).toBe('ALS')
+    expect(kindName(file('code'), true)).toBe('CODE')
+    expect(kindName(file('jpeg', 'IMG_1.jpe'), true)).toBe('JPG')
   })
 
   it('says nothing about a missing value', () => {

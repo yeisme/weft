@@ -7,7 +7,8 @@ import { stamp } from '../../../i18n/ago'
 import { extractDomain } from '../cardHelpers'
 import { fileSize } from '../FileCard'
 import { coverCrop, pictureUrl } from '../media/mediaKind'
-import { formatName, headFacts, kindName } from '../objects/objectFacts'
+import { KindMark } from '../objects/KindMark'
+import { headFacts, kindName } from '../objects/objectFacts'
 import { Stars } from '../place/Stars'
 import { isOwnTag } from '../place/tagWords'
 
@@ -31,10 +32,10 @@ export interface Column {
   cell: (cell: Cell) => ReactNode
 }
 
-/** The picture, or the first letters of the format in the same square. */
+/** The picture, or the sign of its kind in the same square. */
 function Thumb({ asset }: { asset: AssetDTO }) {
   const src = pictureUrl(asset)
-  return <i className="weft-table-thumb">{src ? <img src={src} alt="" loading="lazy" draggable={false} className={coverCrop(asset)} /> : formatName(asset).slice(0, 3)}</i>
+  return <i className="weft-table-thumb">{src ? <img src={src} alt="" loading="lazy" draggable={false} className={coverCrop(asset)} /> : <KindMark asset={asset} size={14} />}</i>
 }
 
 function Folders({ asset, folders }: Cell) {

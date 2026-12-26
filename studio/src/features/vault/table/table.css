@@ -28,7 +28,7 @@
 .weft-table-tick[aria-pressed="true"] { color: var(--signal-fg); background: var(--signal); box-shadow: none; }
 .weft-table-tick::after { content: ''; position: absolute; inset: -9px; }
 
-.weft-table-thumb { display: grid; place-items: center; flex: none; width: calc(var(--row) - 10px); height: calc(var(--row) - 10px); overflow: hidden; border-radius: 6px; color: var(--ink-3); background: var(--bg-tile); box-shadow: inset 0 0 0 1px var(--line); font-size: 9px; font-style: normal; font-weight: 600; letter-spacing: .02em; }
+.weft-table-thumb { display: grid; place-items: center; flex: none; width: calc(var(--row) - 10px); height: calc(var(--row) - 10px); overflow: hidden; border-radius: 6px; color: var(--ink-3); background: var(--bg-tile); box-shadow: inset 0 0 0 1px var(--line); }
 .weft-table-thumb > img { width: 100%; height: 100%; }
 
 @media (max-width: 767px) { .weft-table { padding: 0 8px 130px; font-size: 15px; } .weft-table-head, .weft-table-row { grid-template-columns: 24px minmax(0, 1fr); } }

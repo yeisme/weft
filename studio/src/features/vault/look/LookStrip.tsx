@@ -1,14 +1,12 @@
 import { useLayoutEffect, useRef } from 'react'
-import { AudioLines, BookOpen, Box, Code2, File, FileText, Film, Image, Link2, Minus, Plus, Presentation, Shapes, Table2, Type, type LucideIcon } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import type { AssetDTO } from '../../../api/types.gen'
 import { useGalleryT } from '../../../i18n/m18GalleryCopy'
 import { useUIStore } from '../../../state/ui'
 import { pictureUrl } from '../media/mediaKind'
-import { objectKind, pictureAspect, type ObjectKind } from '../objects/objectKind'
+import { KindMark } from '../objects/KindMark'
+import { pictureAspect } from '../objects/objectKind'
 
-const MARKS: Partial<Record<ObjectKind, LucideIcon>> = {
-  photo: Image, design: Shapes, vector: Shapes, video: Film, audio: AudioLines, font: Type, model: Box, book: BookOpen, slides: Presentation, table: Table2, code: Code2, link: Link2, note: FileText, quote: FileText,
-}
 /** Only this many on each side are drawn, in blocks, so that stepping along does not shift the ones that are. */
 const BLOCK = 40
 
@@ -44,14 +42,12 @@ export function LookStrip({ items, currentIndex, onSelect, zoom }: LookStripProp
         <div ref={strip} className="weft-look-strip" data-testid="lightbox-filmstrip" role="group" aria-label={g('lightbox.filmstrip')}>
           {items.slice(from, from + BLOCK * 3).map((asset, i) => {
             const picture = pictureUrl(asset)
-            const kind = objectKind(asset)
-            const Mark = MARKS[kind] ?? File
             const now = from + i === currentIndex
             const title = asset.title || asset.id
             return (
               <button key={asset.id} type="button" tabIndex={now ? 0 : -1} data-testid={`lightbox-filmstrip-${asset.id}`} data-current={now ? 'true' : undefined} aria-current={now ? 'true' : undefined} aria-label={g('lightbox.filmstripItem', { title })} title={title}
                 style={{ aspectRatio: picture ? pictureAspect(asset) : 0.8 }} onClick={() => onSelect(asset.id)}>
-                {picture ? <img src={picture} alt="" loading="lazy" draggable={false} /> : <Mark size={15} strokeWidth={1.7} />}
+                {picture ? <img src={picture} alt="" loading="lazy" draggable={false} /> : <KindMark asset={asset} size={15} />}
               </button>
             )
           })}

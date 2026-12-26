@@ -7,7 +7,9 @@ import { isLink, speaksForItself, type ObjectKind } from './objectKind'
 export type Fact = [value: string, label: string]
 
 const extension = (asset: AssetDTO) => /\.([a-z0-9]{1,6})$/i.exec(asset.original_name ?? '')?.[1]?.toUpperCase()
-export const formatName = (asset: AssetDTO) => (asset.blob?.format === 'other' && extension(asset)) || labelFor(asset.blob?.format)
+/** Some formats stand for many kinds of file. There the name of the file says more. */
+const BROAD = new Set(['other', 'code'])
+export const formatName = (asset: AssetDTO) => (BROAD.has(asset.blob?.format ?? '') && extension(asset)) || labelFor(asset.blob?.format)
 
 /** What it is, in the words people use: a saved page is a page, whatever file holds it. */
 export const kindName = (asset: AssetDTO, zh: boolean) => (isLink(asset) ? (zh ? '网页' : 'Web page') : formatName(asset))

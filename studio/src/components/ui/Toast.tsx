@@ -74,23 +74,24 @@ function ToastCard({ toast, indexFromFront, expanded, from, dismissLabel, onDism
       }}
       data-from={from}
       data-behind={behind || undefined}
-      className={`weft-glass-float weft-toast pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] px-3.5 py-2.5 transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
+      className={`weft-glass-float weft-toast pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] px-3.5 py-2 transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
         behind ? 'absolute inset-0 overflow-hidden' : 'relative'
       }`}
     >
-      <Icon size={16} className={`mt-0.5 shrink-0 ${TONE_COLOR[toast.tone]}`} />
-      <div className="min-w-0 flex-1 text-[13px] leading-5">
+      {/* Every part stands in a first line of 28 pixels, so that sign, words and buttons share one middle. */}
+      <span className={`grid h-7 shrink-0 place-items-center ${TONE_COLOR[toast.tone]}`}><Icon size={16} /></span>
+      <div className="min-w-0 flex-1 py-1 text-[13px] leading-5">
         <div className="font-medium break-words text-[var(--ink)]">{toast.title}</div>
         {toast.description && <div className="text-[12px] leading-[18px] text-[var(--ink-2)]">{toast.description}</div>}
       </div>
       {toast.action && (
-        <button type="button" className="weft-tool !h-7 !px-2.5 !text-[var(--signal)]" onPointerDown={(e) => e.stopPropagation()} onClick={() => { toast.action!.run(); onDismiss(toast.id) }}>{toast.action.label}</button>
+        <button type="button" className="weft-tool !h-7 !px-2.5 !text-[var(--signal)] max-md:-my-2 max-md:!h-11" onPointerDown={(e) => e.stopPropagation()} onClick={() => { toast.action!.run(); onDismiss(toast.id) }}>{toast.action.label}</button>
       )}
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label={dismissLabel}
-        className="-mr-1 -mt-1 flex h-11 w-11 md:mr-0 md:mt-0 md:h-6 md:w-6 shrink-0 items-center justify-center rounded-[var(--radius-micro,4px)] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="-my-2 -mr-2.5 flex h-11 w-11 md:my-0 md:-mr-1 md:h-7 md:w-7 shrink-0 items-center justify-center rounded-[var(--radius-micro,4px)] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
       >
         <X className="h-3.5 w-3.5 md:h-3 md:w-3" />
       </button>
