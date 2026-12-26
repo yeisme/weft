@@ -65,5 +65,26 @@ window.weftCheck = (() => {
     }
     return Object.fromEntries(Object.entries(out).map(([key, value]) => [key, Array.isArray(value) ? [...new Set(value)] : value]))
   }
-  return { layer, page }
+  /** Where the keyboard is: what it is called, whether it can be seen, and what marks it. */
+  function focus() {
+    const el = document.activeElement
+    if (!el || el === document.body) return { on: 'nothing' }
+    const box = el.getBoundingClientRect()
+    // A field may leave the ring to the box around it, and a tile to the picture inside.
+    const marks = [el, el.parentElement, el.parentElement?.parentElement, ...el.children].filter(Boolean).flatMap((node) => {
+      const style = getComputedStyle(node)
+      const ring = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1 && !/, 0\)|transparent/.test(style.outlineColor)
+      const drawn = /inset 0px 0px 0px 2px|0px 0px 0px 5px/.test(style.boxShadow.replace(/(rgba?\([^)]*\)|color\([^)]*\)|oklab\([^)]*\)) (0px 0px 0px \dpx)( inset)?/g, '$3 $2').trim()) ? ['drawn as a shadow'] : []
+      return ring ? [`${style.outlineWidth} ${style.outlineColor}`] : drawn
+    })
+    const hit = document.elementFromPoint(Math.min(Math.max(box.left + Math.min(box.width / 2, 40), 1), innerWidth - 1), box.top + box.height / 2)
+    const caret = el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]')
+    return {
+      on: name(el), says: (el.getAttribute('aria-label') || el.getAttribute('title') || el.placeholder || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48),
+      box: [box.left, box.top, box.width, box.height].map(Math.round), ring: marks[0] ?? (caret ? 'caret' : el.matches('[role="separator"]') ? 'its line' : null),
+      inView: box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth && Boolean(hit && (el.contains(hit) || hit.contains(el) || el.parentElement?.contains(hit))),
+    }
+  }
+
+  return { layer, page, focus }
 })()

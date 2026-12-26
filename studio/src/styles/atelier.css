@@ -257,6 +257,10 @@
     .weft-select:not([data-open="true"]):hover { background-color: var(--bg-hover); }
   }
 
+  /* Seen only by whoever comes along with the Tab key. */
+  .weft-skip { position: fixed; top: 8px; left: 50%; z-index: 90; padding: 8px 18px; border-radius: var(--radius-pill); color: var(--accent-fg); background-color: var(--accent); font-size: 13px; line-height: 20px; font-weight: 550; transform: translate(-50%, -80px); }
+  .weft-skip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; transform: translate(-50%, 0); }
+
   /* A line in a menu or a sheet that does something. */
   .weft-menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding-inline: 8px; border-radius: 8px; color: var(--ink); font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; }
   .weft-menu-row > svg { flex: none; color: var(--ink-2); }

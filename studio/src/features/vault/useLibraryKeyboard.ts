@@ -50,6 +50,13 @@ export function focusAssetTile(id: string, tries = 8) {
   else if (tries > 0) requestAnimationFrame(() => focusAssetTile(id, tries - 1))
 }
 
+/** Into the things on the page: to the one the keyboard was on last, else the first. Says whether there is one. */
+export function enterWall(): boolean {
+  const hit = document.querySelector<HTMLElement>('main [data-asset-tile] [role="button"][tabindex="0"]')
+  hit?.focus()
+  return Boolean(hit)
+}
+
 export function useLibraryKeyboard({
   items,
   columns,

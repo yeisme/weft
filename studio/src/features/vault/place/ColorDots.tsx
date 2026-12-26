@@ -26,7 +26,7 @@ export function ColorDots({ colors, shares, onFind }: { colors: readonly string[
           title={onFind ? (zh ? '点一下找相近颜色，按住 ⌥ 点复制' : 'Click to find similar, ⌥-click to copy') : undefined}
           onPointerEnter={() => setAt(i)} onFocus={() => setAt(i)} onClick={(e) => { setAt(i); if (onFind && !e.altKey) onFind(hex); else copy(hex) }} />
       ))}
-      <output><button type="button" onClick={() => copy(now)} title={zh ? '复制' : 'Copy'} style={{ all: 'unset', cursor: 'pointer' }}>{copied ? (zh ? '已复制' : 'Copied') : now}</button>{shares && <small>{shares[Math.min(at, shares.length - 1)]}%</small>}</output>
+      <output><button type="button" onClick={() => copy(now)} title={zh ? '复制' : 'Copy'}>{copied ? (zh ? '已复制' : 'Copied') : now}</button>{shares && <small>{shares[Math.min(at, shares.length - 1)]}%</small>}</output>
     </div>
   )
 }

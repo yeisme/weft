@@ -103,9 +103,10 @@
 
 /* The colours of a picture or of a place, overlapping like paint chips in a hand. */
 .weft-dots { display: flex; align-items: center; min-height: 30px; }
-.weft-dots button { flex: none; width: 26px; height: 26px; margin-right: -7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--ground), inset 0 0 0 1px rgb(0 0 0 / .08); cursor: pointer; }
-.weft-dots button:is(:hover, :focus-visible, [data-on]) { position: relative; z-index: 1; transform: translateY(-2px) scale(1.12); }
+.weft-dots > button { flex: none; width: 26px; height: 26px; margin-right: -7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--ground), inset 0 0 0 1px rgb(0 0 0 / .08); cursor: pointer; }
+.weft-dots > button:is(:hover, :focus-visible, [data-on]) { position: relative; z-index: 1; transform: translateY(-2px) scale(1.12); }
 .weft-dots button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.weft-dots output button { border-radius: 4px; cursor: pointer; }
 .weft-dots output { display: inline-flex; gap: 10px; margin-left: auto; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
 .weft-dots output small { color: var(--ink-3); font-size: inherit; }
 
@@ -152,7 +153,7 @@
 .weft-pick-bar .weft-tool[data-danger]:hover { color: var(--danger); background: var(--danger-bg); }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.weft-dots button, .weft-tagchip-off, .weft-fold > button svg, .weft-similar > button > span):not([data-reduced-motion="true"] *) { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
+  :is(.weft-dots > button, .weft-tagchip-off, .weft-fold > button svg, .weft-similar > button > span):not([data-reduced-motion="true"] *) { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
 }
 .weft-panel-go { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 7px; height: 34px; margin-top: 12px; padding: 0 12px; border-radius: 10px; color: var(--ink); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .weft-panel-go:hover { background: var(--bg-hover); }

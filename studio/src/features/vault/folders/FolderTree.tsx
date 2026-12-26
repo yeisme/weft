@@ -8,6 +8,7 @@ import { FOLDER_ID_MIME, markInternalDragEnd, markInternalDragStart } from '../d
 import { beginDrag, useDragSession } from '../dragSession'
 import { buildFolderTree, getFolderAncestorIds, type FolderTreeNode } from '../folderTree'
 import { useTrashFolders } from '../trash/useTrashFolders'
+import { enterWall } from '../useLibraryKeyboard'
 import { byPlace } from './folderOrder'
 import { useFolderTree } from './folderStore'
 import { folderMenu } from './folderMenu'
@@ -97,7 +98,9 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
     if (e.key === 'End') return go(ids.at(-1))
     if (e.key === 'ArrowRight') {
       e.preventDefault()
-      return children.length && !line.open ? setOpen([folder.id], true) : go(children[0]?.folder.id)
+      if (children.length) return line.open ? go(children[0].folder.id) : setOpen([folder.id], true)
+      // Nothing further in the list: on to what lies in it.
+      return void enterWall()
     }
     if (e.key === 'ArrowLeft') {
       e.preventDefault()

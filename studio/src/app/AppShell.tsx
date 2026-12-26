@@ -21,6 +21,7 @@ import { TrashQuestions } from '../features/vault/trash/TrashQuestions'
 import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
 import { PhonePlace } from './PhonePlace'
+import { SkipLink } from './SkipLink'
 import { TopQueryBar } from './TopQueryBar'
 import {
   formatShortcutCombo,
@@ -146,6 +147,7 @@ function StudioShell() {
 
   return (
     <div data-testid="weft-shell" data-weft-shell="" className={shellClass}>
+      {!isMobile && !zenMode && <SkipLink />}
       {platform.isDesktop && !isMobile && !zenMode && (
         <div
           aria-hidden="true"
@@ -193,7 +195,7 @@ function StudioShell() {
           </div>
         )}
 
-        <main className="relative min-h-0 flex-1 overflow-hidden">
+        <main id="content" tabIndex={-1} className="relative min-h-0 flex-1 overflow-hidden outline-none">
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

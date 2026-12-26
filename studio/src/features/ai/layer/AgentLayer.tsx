@@ -20,6 +20,12 @@ import './agentLayer.css'
 
 const WIDE = 640
 
+/** Leaves the box for the place on the page the keyboard came from, when that is still there. */
+function goBack(from: HTMLElement, to: HTMLElement | null) {
+  from.blur()
+  if (to?.isConnected) to.focus({ preventScroll: true })
+}
+
 /**
  * The Agent, over everything else: one sheet, held to the window and centred on the page. Below is the box. Above it, one
  * thing at a time: a question it asks, the lists for `@` and `/`, the conversation, what it is doing, or a few ways to begin.
@@ -40,6 +46,8 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
   const layerRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  /** Where the keyboard was on the page before it came here. */
+  const before = useRef<HTMLElement | null>(null)
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -56,7 +64,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
     if (wanted) { inputRef.current?.focus(); return }
     // Asked to go away with its shortcut while somebody is in it: fold up and give the keyboard back to the page.
     const inside = document.activeElement
-    if (inside instanceof HTMLElement && layerRef.current?.contains(inside)) { inside.blur(); useUIStore.getState().setAgentPanel(null) }
+    if (inside instanceof HTMLElement && layerRef.current?.contains(inside)) { goBack(inside, before.current); useUIStore.getState().setAgentPanel(null) }
   }, [wanted])
   if (phone && !view) return null
 
@@ -67,7 +75,11 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
     inputRef.current?.focus()
   }
   const goTo = (id: string | null) => { setSession(id); if (id) openThread(); else setPanel(null); inputRef.current?.focus() }
-  const onFocus = () => { setFocused(true); setWanted(true) }
+  const onFocus = (e: FocusEvent) => {
+    if (e.relatedTarget instanceof HTMLElement && !layerRef.current?.contains(e.relatedTarget)) before.current = e.relatedTarget
+    setFocused(true)
+    setWanted(true)
+  }
   const onBlur = (e: FocusEvent) => {
     if (e.relatedTarget instanceof Node && layerRef.current?.contains(e.relatedTarget)) return
     setFocused(false)
@@ -78,7 +90,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
     e.preventDefault()
     e.stopPropagation()
     if (panel) setPanel(null)
-    else inputRef.current?.blur()
+    else if (inputRef.current) goBack(inputRef.current, before.current)
   }
   const recent = [...sessions.filter((s) => s.id === sessionId), ...sessions.filter((s) => s.id !== sessionId)].slice(0, 3)
   const look = elsewhere ? { label: zh ? '去看' : 'Go there', onClick: () => goTo(elsewhere) }

@@ -59,6 +59,9 @@ export function AgentComposer({ thread, now, slot, inputRef, testId, look, onFig
   const boxRef = useRef<HTMLDivElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [reopenKey, setReopenKey] = useState(0)
+  // The first message gives a conversation its id. Whoever wrote it stays in the same box, with the caret in it.
+  const [place, setPlace] = useState({ session: sessionId, box: 0 })
+  if (place.session !== sessionId) setPlace({ session: sessionId, box: place.session === null && draft.sending ? place.box : place.box + 1 })
   const busy = Boolean(now?.busy)
   const empty = !draft.reply.trim()
   const { setEntities, setReply, setLinks, setTexts } = draft
@@ -142,7 +145,7 @@ export function AgentComposer({ thread, now, slot, inputRef, testId, look, onFig
           <p className="agent-trouble" role="status" data-testid="agent-agents-query-error">{t('ai.dataUnavailable')} <button type="button" onClick={() => void agentsQuery.refetch()}>{t('ai.retryData')}</button></p>
         )}
         <AgentMarkdownComposer
-          key={sessionId ?? 'new'} variant="floating" textareaRef={inputRef} anchorRef={boxRef} slot={slot} reopenKey={reopenKey} rows={1} testId={testId}
+          key={place.box} variant="floating" textareaRef={inputRef} anchorRef={boxRef} slot={slot} reopenKey={reopenKey} rows={1} testId={testId}
           value={draft.reply} onChange={setReply} entities={draft.entities} onEntities={setEntities} hideInlineEntities disabled={readonly}
           onOpenChange={(open) => { setMenuOpen(open); onMenu(open) }} onSelectSlash={thread.slash} onSubmit={() => send()}
           onRemoveContext={scope.kind && !scope.off ? scope.toggle : undefined} placeholder={placeholder}

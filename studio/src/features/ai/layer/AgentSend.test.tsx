@@ -33,6 +33,51 @@ const shape = (id: 'svg' | 'card' | 'math') => {
 }
 const pieces = () => screen.getByTestId('agent-pieces')
 
+describe('the keyboard', () => {
+  it.each(surfaces)('stays in the box when the first message begins a conversation, and Escape still works (%s)', async (_name, Surface, inputId) => {
+    const daemon = fakeDaemon(remembering())
+    useUIStore.setState({ agentPanel: 'thread' })
+    mount(<Surface />)
+    const box = screen.getByTestId(inputId)
+    box.focus()
+    fireEvent.change(box, { target: { value: 'First' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(useUIStore.getState().activeSessionId).toBe('s'))
+    await waitFor(() => expect(screen.getByTestId(inputId)).toHaveValue(''))
+    expect(screen.getByTestId(inputId)).toBe(box)
+    expect(box).toHaveFocus()
+
+    fireEvent.change(box, { target: { value: 'Second' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(2))
+    expect(box).toHaveFocus()
+  })
+
+  it('goes back to where it was on the page, by Escape and by the shortcut', async () => {
+    fakeDaemon()
+    mount(<><button type="button">A tile</button><Sheet /></>)
+    const tile = screen.getByRole('button', { name: 'A tile' })
+    const box = () => screen.getByTestId('floating-agent-input')
+    act(() => { tile.focus(); useUIStore.getState().toggleFloatingComposer() })
+    await waitFor(() => expect(box()).toHaveFocus())
+    fireEvent.keyDown(box(), { key: 'Escape' })
+    expect(tile).toHaveFocus()
+
+    act(() => useUIStore.getState().toggleFloatingComposer())
+    await waitFor(() => expect(box()).toHaveFocus())
+    act(() => useUIStore.getState().toggleFloatingComposer())
+    await waitFor(() => expect(tile).toHaveFocus())
+  })
+
+  it('starts over in a fresh box when another conversation is opened', async () => {
+    fakeDaemon(remembering())
+    mount(<Sheet />)
+    const box = screen.getByTestId('floating-agent-input')
+    act(() => useUIStore.getState().setActiveSessionId('s'))
+    await waitFor(() => expect(screen.getByTestId('floating-agent-input')).not.toBe(box))
+  })
+})
+
 describe('the shape of the answer', () => {
   it.each(surfaces)('is chosen beside the words, goes along as instructions and never into them (%s)', async (_name, Surface, inputId) => {
     const daemon = fakeDaemon(remembering())
