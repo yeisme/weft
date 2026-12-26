@@ -8,6 +8,12 @@ import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
 import { StudioRoutes } from './AppRoutes'
 
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [] }
+
 beforeEach(() => {
   localStorage.clear()
   setStudioLocale('zh-CN')
@@ -60,7 +66,7 @@ describe('AppShell Alt+N QuickCreateModal & Global Cmd+Z / Shift+Cmd+Z Undo/Redo
           { status: 201, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -113,7 +119,7 @@ describe('AppShell Alt+N QuickCreateModal & Global Cmd+Z / Shift+Cmd+Z Undo/Redo
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
