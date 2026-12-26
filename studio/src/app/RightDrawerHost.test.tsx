@@ -14,7 +14,6 @@ import { useUndoStore } from '../state/undoStore'
 import { LeftDrawerHost } from './LeftDrawerHost'
 import { LeftRail } from './LeftRail'
 import { RightDrawerHost } from './RightDrawerHost'
-import { ThemeSwitcher } from './ThemeSwitcher'
 import { TopQueryBar } from './TopQueryBar'
 
 beforeEach(() => {
@@ -90,7 +89,6 @@ describe('RightDrawerHost unified docked rail & free drag-resize (single top-bar
     const rail = screen.getByTestId('right-inspector')
     expect(rail).toBeInTheDocument()
     expect(rail).toHaveStyle({ width: '340px' })
-    expect(screen.getByTestId('right-drawer-header')).toHaveClass('h-[44px]')
 
     // Wide Mode toggle is completely gone; only the single collapse control remains
     expect(screen.queryByTestId('right-drawer-wide-toggle')).toBeNull()
@@ -150,7 +148,8 @@ describe('RightDrawerHost unified docked rail & free drag-resize (single top-bar
     expect(localStorage.getItem('weft-right-drawer-width')).toBe('340')
   })
 
-  it('expands docked rail directly when triggered programmatically via setInspectorTab or revealAiDrawer', () => {
+  it('opens the docked rail from code: for the details, and for a conversation that is kept in it', () => {
+    useUIStore.setState({ agentDocked: true })
     renderRightDrawer()
     act(() => {
       useUIStore.getState().setInspectorTab('details')
@@ -171,24 +170,33 @@ describe('RightDrawerHost unified docked rail & free drag-resize (single top-bar
     expect(useUIStore.getState().inspectorTab).toBe('ai')
     expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
   })
+
+  it('leaves the rail closed when the conversation is not docked: it opens over the page instead', () => {
+    useUIStore.setState({ agentDocked: false, agentPanel: null })
+    renderRightDrawer()
+    act(() => {
+      useUIStore.getState().revealAiDrawer('thread')
+    })
+    expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
+    expect(useUIStore.getState().agentPanel).toBe('thread')
+  })
 })
 
 describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Search & TopQueryBar', () => {
-  it('supports free drag resize (180-340px), keyboard resize, double-click reset, and click-to-expand collapse', () => {
+  it('supports free drag resize (200-340px), keyboard resize, double-click reset, and click-to-expand collapse', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     renderLeftDrawer()
 
     const rail = screen.getByTestId('left-rail')
-    expect(rail).toHaveStyle({ width: '216px' })
-    expect(screen.getByTestId('left-rail-header')).toHaveClass('h-[44px]')
+    expect(rail).toHaveStyle({ width: '240px' })
 
     const resizer = screen.getByTestId('left-drawer-resizer')
     expect(resizer).toHaveAttribute('role', 'separator')
-    expect(resizer).toHaveAttribute('aria-valuemin', '180')
+    expect(resizer).toHaveAttribute('aria-valuemin', '200')
     expect(resizer).toHaveAttribute('aria-valuemax', '340')
 
     // Drag wider
-    fireEvent.pointerDown(resizer, { button: 0, clientX: 216 })
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 240 })
     expect(rail).toHaveAttribute('data-resizing', 'true')
     fireEvent.pointerMove(window, { clientX: 296 })
     expect(useUIStore.getState().leftDrawerWidth).toBe(296)
@@ -196,6 +204,13 @@ describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Sear
     expect(rail).toHaveStyle({ width: '296px' })
     fireEvent.pointerUp(window)
     expect(rail).not.toHaveAttribute('data-resizing')
+
+    // Never narrower than 200
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 296 })
+    fireEvent.pointerMove(window, { clientX: 20 })
+    expect(rail).toHaveStyle({ width: '200px' })
+    fireEvent.pointerMove(window, { clientX: 296 })
+    fireEvent.pointerUp(window)
 
     // Keyboard resize & clamp
     fireEvent.keyDown(resizer, { key: 'ArrowRight' })
@@ -217,13 +232,13 @@ describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Sear
     expect(useUIStore.getState().sidebarCollapsed).toBe(false)
     expect(screen.getByTestId('left-rail')).toHaveStyle({ width: '296px' })
 
-    // Double-click resets to 216px default
+    // Double-click resets to 240px default
     fireEvent.doubleClick(screen.getByTestId('left-drawer-resizer'))
-    expect(useUIStore.getState().leftDrawerWidth).toBe(216)
-    expect(localStorage.getItem('weft-left-drawer-width')).toBe('216')
+    expect(useUIStore.getState().leftDrawerWidth).toBe(240)
+    expect(localStorage.getItem('weft-left-drawer-width')).toBe('240')
   })
 
-  it('includes dedicated Prototypes/Playbook items in LeftRail and deduplicates Untagged row', async () => {
+  it('reaches Playbook and Prototypes from the side bar, and lists the untagged saved search once', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/collections')) {
@@ -270,8 +285,9 @@ describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Sear
       </QueryClientProvider>,
     )
 
-    expect(screen.getByText('原型工坊')).toBeInTheDocument()
-    expect(screen.getByText('沉淀库')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '沉淀库' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多页面' }))
+    expect(screen.getByRole('menuitem', { name: '原型工坊' })).toBeInTheDocument()
     expect(screen.queryByText('全局搜索')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getAllByText('待打标')).toHaveLength(1)
@@ -381,16 +397,23 @@ describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Sear
 })
 
 describe('ThemeSwitcher 4-palette selector', () => {
-  it('switches across light, dark, sage, and sand themes and sets data-theme', () => {
-    render(<ThemeSwitcher />)
+  it('is at the foot of the side bar and switches between the palettes', () => {
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/library']}>
+          <LeftRail />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
 
-    fireEvent.click(screen.getByTestId('theme-switcher-btn'))
+    const open = () => fireEvent.click(within(screen.getByTestId('left-rail')).getByTestId('theme-switcher-btn'))
+    open()
     expect(screen.getByTestId('theme-switcher-popover')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('theme-option-sage'))
     expect(useUIStore.getState().theme).toBe('sage')
     expect(document.documentElement.dataset.theme).toBe('sage')
 
-    fireEvent.click(screen.getByTestId('theme-switcher-btn'))
+    open()
     fireEvent.click(screen.getByTestId('theme-option-sand'))
     expect(useUIStore.getState().theme).toBe('sand')
     expect(document.documentElement.dataset.theme).toBe('sand')
