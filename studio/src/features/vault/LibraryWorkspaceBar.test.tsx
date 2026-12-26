@@ -33,6 +33,8 @@ function renderBar(
         sort={opts.sort ?? 'newest'}
         onChangeQuery={onChangeQuery}
         onChangeSort={onChangeSort}
+        onReverse={vi.fn()}
+        onDeep={vi.fn()}
         viewMode={opts.viewMode ?? 'justified'}
         onChangeViewMode={onChangeViewMode}
         names={false}

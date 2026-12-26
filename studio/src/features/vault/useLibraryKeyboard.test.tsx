@@ -10,7 +10,7 @@ beforeEach(() => useUIStore.setState({ captureModalOpen: false, smartFolderModal
 afterEach(cleanup)
 
 function Harness(props: { selected: string | null; onSelect: (assetId: string) => void; onOpen: (assetId: string) => void }) {
-  useLibraryKeyboard({ items, columns: 2, selectedAssetId: props.selected, lightboxOpen: false, readOnly: false, onSelectAsset: props.onSelect, onOpenQuickLook: props.onOpen, onRateAsset: vi.fn() })
+  useLibraryKeyboard({ items, columns: 2, selectedAssetId: props.selected, lightboxOpen: false, readOnly: false, onSelectAsset: props.onSelect, onOpenQuickLook: props.onOpen, onRate: vi.fn() })
   return <div data-asset-tile="true" data-testid="tile-b"><div role="button" tabIndex={0}>B</div><button type="button">Button</button></div>
 }
 

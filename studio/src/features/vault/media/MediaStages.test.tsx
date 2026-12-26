@@ -13,7 +13,6 @@ vi.mock('../../ai/layer/useStartResearch', async (importOriginal) => ({
 import { AssetLightbox } from '../AssetLightbox'
 import { AudioStage } from './AudioStage'
 import { DocumentStage } from './DocumentStage'
-import { ImageStage } from './ImageStage'
 import { formatDurationMs, formatTimeSeconds } from './mediaKind'
 import { VideoStage } from './VideoStage'
 
