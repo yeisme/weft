@@ -142,7 +142,7 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
 | Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
-| Read the Editorial Atelier token system, the Tactile Atelier material, light and type layer, the five-theme WCAG gates, the frosted shell, pointer feedback and reduced-motion contracts, and the canvas/search/tags closure rules | [Visual design system](docs/visual-design-system.md) · [Studio Atelier closure (archive)](docs/archive/m21-studio-atelier-closure.md) |
+| Look up the colours of the five themes and their contrast, type sizes, layers, motion, the Agent layer and the shared controls | [Visual design system](docs/visual-design-system.md) |
 | Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
 | Build interactive multi-screen prototypes, decks & launch kits with `DESIGN.md` and compound assets into Pattern Cards, parameterized Prompt Recipes, six-dim tags & `TASTE.md` | [Prototype Studio and Designer Playbook](docs/prototype-studio-and-playbook.md) |
 | Configure Kanban and swimlanes, review task runs, sync checklists and inspect tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |

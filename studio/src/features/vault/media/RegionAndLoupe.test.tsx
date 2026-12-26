@@ -144,7 +144,7 @@ describe('colorSpace conversions', () => {
     expect(hexToRgb('#ab5a4a')).toEqual({ r: 171, g: 90, b: 74 })
     expect(hexToRgb('#fff')).toEqual({ r: 255, g: 255, b: 255 })
 
-    // Reference swatches from docs/visual-design-system.md §2.7
+    // Reference swatches from docs/visual-design-system.md §2.6
     const terracotta = rgbToOklch(171, 90, 74)
     expect(terracotta.l).toBeCloseTo(0.56, 2)
     expect(terracotta.c).toBeCloseTo(0.11, 2)
