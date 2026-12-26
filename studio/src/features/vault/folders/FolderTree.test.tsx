@@ -158,7 +158,8 @@ describe('the folders in the side bar, with the keyboard', () => {
     fireEvent.keyDown(field, { key: 'Enter' })
     await waitFor(() => expect(screen.getByTestId('left-rail-folder-col_made')).toHaveFocus())
     expect(screen.getByTestId('left-rail-folder-col_made')).toHaveTextContent('Loops')
-    expect(address()).toBe('/library?folder=col_made')
+    // The row is there a moment before the address has followed.
+    await waitFor(() => expect(address()).toBe('/library?folder=col_made'))
     expect(server.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/collections', body: { name: 'Loops', kind: 'folder' } }])
   })
 
