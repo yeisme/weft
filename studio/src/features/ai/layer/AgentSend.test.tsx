@@ -1,0 +1,145 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setStudioLocale } from '../../../i18n'
+import { useUIStore } from '../../../state/ui'
+import { ASSET_ID_MIME } from '../../vault/dragPayload'
+import { AgentThreadView } from '../AgentThreadView'
+import { fakeDaemon, mount, resetAgent, Sheet, type Call } from './agentTestKit'
+
+beforeEach(() => resetAgent())
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+const surfaces = [
+  ['the box over the page', Sheet, 'floating-agent-input'],
+  ['the docked conversation', () => <AgentThreadView />, 'drawer-thread-input'],
+] as const
+
+/** A daemon that keeps what was asked and reads it back as the saved conversation. */
+function remembering() {
+  const asked: string[] = []
+  return ({ method, path, body }: Call) => {
+    if (method === 'POST' && path === '/api/v1/agent/sessions') return { id: 's', status: 'idle' }
+    if (path.endsWith(':prompt')) { asked.push(String(body?.prompt)); return { session: { id: 's', status: 'completed' }, status: 'completed' } }
+    if (path === '/api/v1/agent/sessions/s') return { id: 's', status: 'completed', messages: asked.map((words, i) => ({ id: `m${i}`, role: 'user', content_markdown: words })) }
+  }
+}
+
+const shape = (id: 'svg' | 'card' | 'math') => {
+  fireEvent.click(screen.getByRole('button', { name: 'Add something' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Shape of the answer/ }))
+  fireEvent.click(screen.getByTestId(`agent-format-${id}`))
+}
+const pieces = () => screen.getByTestId('agent-pieces')
+
+describe('the shape of the answer', () => {
+  it.each(surfaces)('is chosen beside the words, goes along as instructions and never into them (%s)', async (_name, Surface, inputId) => {
+    const daemon = fakeDaemon(remembering())
+    useUIStore.setState({ agentPanel: 'thread' })
+    mount(<Surface />)
+    const input = () => screen.getByTestId(inputId)
+
+    shape('card')
+    expect(pieces()).toHaveTextContent('Metrics card')
+    expect(input()).toHaveValue('')
+    expect(input()).toHaveFocus()
+    shape('svg')
+    expect(pieces()).toHaveTextContent('SVG diagram')
+    expect(pieces()).not.toHaveTextContent('Metrics card')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove: SVG diagram' }))
+    expect(screen.queryByTestId('agent-pieces')).toBeNull()
+    shape('math')
+    shape('math')
+    // Pressing the chosen one again takes it back.
+    expect(screen.queryByTestId('agent-pieces')).toBeNull()
+
+    shape('math')
+    fireEvent.change(input(), { target: { value: 'Derive Bayes rule' } })
+    expect(input()).toHaveValue('Derive Bayes rule')
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
+    const prompt = String(daemon.sent(':prompt')[0].body?.prompt)
+    expect(prompt).toMatch(/^Derive Bayes rule\n\n/)
+    expect(prompt).toContain('$$…$$')
+
+    // The conversation shows the words and a quiet note of the shape, not the instructions.
+    const message = await screen.findByTestId('agent-user-message')
+    expect(within(message).getByTestId('user-msg-format-math')).toHaveTextContent('LaTeX math')
+    expect(message).toHaveTextContent('Derive Bayes rule')
+    expect(message).not.toHaveTextContent('$$')
+  })
+
+  it.each([
+    ['diagram', 'SVG diagram'],
+    ['chart', 'Metrics card'],
+    ['math', 'LaTeX math'],
+  ])('can be asked for with /%s, alone or after the words', async (command, label) => {
+    fakeDaemon()
+    mount(<Sheet />)
+    const input = () => screen.getByTestId('floating-agent-input')
+    fireEvent.change(input(), { target: { value: `/${command}` } })
+    fireEvent.click(await screen.findByTestId(`agent-slash-option-${command}`))
+    expect(pieces()).toHaveTextContent(label)
+    expect(input()).toHaveValue('')
+
+    fireEvent.click(screen.getByRole('button', { name: `Remove: ${label}` }))
+    fireEvent.change(input(), { target: { value: `the Q3 plan /${command}` } })
+    fireEvent.click(await screen.findByTestId(`agent-slash-option-${command}`))
+    expect(pieces()).toHaveTextContent(label)
+    expect(input()).toHaveValue('the Q3 plan ')
+  })
+})
+
+describe('a read-only daemon', () => {
+  it.each(surfaces)('says so and sends nothing, not even words written before (%s)', async (_name, Surface, inputId) => {
+    const daemon = fakeDaemon(remembering())
+    mount(<Surface />)
+    const input = () => screen.getByTestId(inputId)
+    fireEvent.change(input(), { target: { value: 'Half a thought' } })
+    act(() => useUIStore.setState({ daemonReadonly: true }))
+
+    expect(input()).toHaveAttribute('placeholder', 'Weft is read-only right now')
+    expect(input()).toBeDisabled()
+    expect(screen.getByTestId('agent-send')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add something' })).toBeDisabled()
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('agent-send'))
+
+    const box = screen.getByTestId('agent-box')
+    fireEvent.drop(box, { dataTransfer: { types: [ASSET_ID_MIME], files: [], getData: () => 'a1' } })
+    fireEvent.paste(box, { clipboardData: { files: [], getData: () => 'https://example.com/page' } })
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    expect(screen.queryByTestId('agent-pieces')).toBeNull()
+    expect(daemon.calls.filter((call) => call.method !== 'GET')).toEqual([])
+    expect(input()).toHaveValue('Half a thought')
+  })
+
+  it('offers no way to begin, in Chinese too', () => {
+    setStudioLocale('zh-CN')
+    useUIStore.setState({ daemonReadonly: true })
+    fakeDaemon()
+    mount(<AgentThreadView />)
+    expect(screen.getByTestId('drawer-thread-input')).toHaveAttribute('placeholder', 'Weft 现在只读，解锁后可以发')
+    for (const starter of within(screen.getByTestId('agent-starter-prompts')).getAllByRole('button')) expect(starter).toBeDisabled()
+  })
+})
+
+describe('the box itself', () => {
+  it('takes the caret when pressed anywhere that is not a control', () => {
+    fakeDaemon()
+    mount(<Sheet />)
+    const input = screen.getByTestId('floating-agent-input')
+    expect(input).not.toHaveFocus()
+    fireEvent.mouseDown(screen.getByTestId('agent-box'))
+    expect(input).toHaveFocus()
+  })
+
+  it('starts a comparison from the asset on screen', async () => {
+    fakeDaemon(({ path }) => (path === '/api/v1/vault/assets/a1' ? { id: 'a1', title: 'Poster', sensitivity: 'normal' } : undefined))
+    useUIStore.setState({ selectedAssetId: 'a1' })
+    mount(<Sheet />)
+    await waitFor(() => expect(screen.getByTestId('agent-scope')).toHaveTextContent('Poster'))
+    act(() => screen.getByTestId('floating-agent-input').focus())
+    fireEvent.click(screen.getByRole('button', { name: 'Compare assets' }))
+    expect(useUIStore.getState().comparisonChoices).toEqual([{ id: 'a1', title: 'Poster' }])
+  })
+})
