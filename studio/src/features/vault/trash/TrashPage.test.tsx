@@ -167,7 +167,7 @@ describe('putting things back from the trash', () => {
     expect(address()).toBe('/trash?in=col_old')
   })
 
-  it('offers no way to put back or delete when the library can only be read', async () => {
+  it('offers no way to put back or delete in the bar, the panel or by keys when the library can only be read', async () => {
     const server = await trash({ readonly: true })
     fireEvent.click(tile('harbour'))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Put all back' })).toBeNull())
