@@ -42,6 +42,7 @@ export function useAgentScope(entities: readonly AttachedEntity[]): AgentScope {
   const document = useUIStore((s) => s.activeBuildDocument)
   const track = useAudioPlayerStore((s) => s.currentTrack())
   const preview = useSelectedAssetPreview(picked, qc)
+  const playing = useSelectedAssetPreview(picked ? null : track?.asset_id ?? null, qc)
   const offFor = useUIStore((s) => s.agentScopeOff)
 
   const found = useMemo(() => {
@@ -64,9 +65,9 @@ export function useAgentScope(entities: readonly AttachedEntity[]): AgentScope {
       const id = decodeURIComponent(project)
       return { kind: 'project' as const, assetIds: [], thumbs: [], projectId: id, label: (document?.projectId === id && document.title.trim()) || (zh ? '这份文档' : 'This document') }
     }
-    if (track) return { kind: 'track' as const, assetIds: [], thumbs: [], label: track.title || (zh ? '正在播放的音乐' : 'Now playing') }
+    if (track && playing.eligible && !mentioned.has(track.asset_id)) return { kind: 'track' as const, assetIds: [track.asset_id], thumbs: [], label: track.title || (zh ? '正在播放的音乐' : 'Now playing') }
     return { kind: null, assetIds: [], thumbs: [], label: '' }
-  }, [board, checked, document, entities, library, locked, pathname, picked, preview.eligible, preview.thumbUrl, preview.title, prototype, qc, track, zh])
+  }, [board, checked, document, entities, library, locked, pathname, picked, playing.eligible, preview.eligible, preview.thumbUrl, preview.title, prototype, qc, track, zh])
 
   const key = `${found.kind}:${found.assetIds.join()}:${'projectId' in found ? found.projectId : ''}:${found.label}`
   const off = offFor === key

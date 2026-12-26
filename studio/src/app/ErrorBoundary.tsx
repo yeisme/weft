@@ -5,6 +5,10 @@ import { translate } from '../i18n'
 
 interface ErrorBoundaryProps {
   children: ReactNode
+  /** Another value means another place: what broke there does not concern it. */
+  resetKey?: string
+  /** What stands there instead, when a whole card would be too much. */
+  fallback?: (again: () => void) => ReactNode
 }
 
 interface ErrorBoundaryState {
@@ -18,8 +22,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { error }
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Error details are rendered safely without exposing host paths.
+  componentDidCatch(error: Error, _info: ErrorInfo): void {
+    // Preact says nothing about errors it hands over. The page itself shows no details: they can hold paths.
+    if (import.meta.env.DEV) console.error(error)
+  }
+
+  componentDidUpdate(before: ErrorBoundaryProps): void {
+    if (this.state.error && before.resetKey !== this.props.resetKey) this.handleReset()
   }
 
   private handleReset = () => {
@@ -28,6 +37,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render() {
     if (!this.state.error) return this.props.children
+    if (this.props.fallback) return this.props.fallback(this.handleReset)
     return (
       <div className="flex h-full min-h-[320px] items-center justify-center bg-[var(--bg-canvas)] p-6">
         <div className="at-card w-full max-w-md border-[var(--danger-border)] p-5">

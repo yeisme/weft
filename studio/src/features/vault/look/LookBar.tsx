@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ChevronDown, Columns2, Contrast, Copy, Download, Ellipsis, ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, Pipette, QrCode, SlidersHorizontal, SquareDashedMousePointer, X } from 'lucide-react'
+import { ChevronDown, Columns2, Contrast, Copy, Download, Ellipsis, ExternalLink, FolderOpen, PanelRightClose, PanelRightOpen, Pipette, QrCode, SlidersHorizontal, SquareDashedMousePointer, TextCursorInput, X } from 'lucide-react'
 import type { AssetDTO, QAStatus } from '../../../api/types.gen'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../../components/ui/ContextMenu'
 import { Tooltip } from '../../../components/ui/Tooltip'
@@ -71,6 +71,7 @@ export function LookBar({ asset, position, readOnly, picture, panel, onQA, onQr,
     qa: QA.map(([id, label]) => ({ id: `qa-${id}`, label: t(label), checked: asset.qa_status === id, onSelect: () => void onQA?.(asset, id) })),
     more: [
       { id: 'copy', label: zh ? '拷贝' : 'Copy', icon: icon(Copy), onSelect: () => file.copy([asset]) },
+      file.offersWords(asset) && { id: 'copy-words', label: zh ? '拷贝全文' : 'Copy the text', icon: icon(TextCursorInput), onSelect: () => file.copyWords(asset) },
       { id: 'download', label: words.download, icon: icon(Download), onSelect: () => file.download([asset]) },
       !readOnly && opensInApp(asset) && { id: 'open-app', label: words.open, icon: icon(ExternalLink), onSelect: () => file.open(asset) },
       file.canReveal && !inTrash(asset) && { id: 'reveal', label: t('inspector.reveal'), icon: icon(FolderOpen), onSelect: () => file.reveal(asset) },

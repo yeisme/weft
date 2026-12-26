@@ -6,7 +6,7 @@ import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { formatCopy } from '../../i18n/formatCopy'
 import { useUIStore } from '../../state/ui'
-import { copyAsset } from './copyAsset'
+import { copyAsset, copyWords, isWriting } from './copyAsset'
 
 function save(asset: AssetDTO) {
   const original = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
@@ -29,8 +29,11 @@ export function useFileActions() {
       canReveal: Boolean(host.caps.reveal && host.reveal),
       /** One thing is copied itself. Of several it is their links. */
       copy: (assets: readonly AssetDTO[]) => attempt(assets.length === 1
-        ? copyAsset(assets[0]).then((how) => copied({ file: zh ? '已拷贝文件' : 'File copied', picture: zh ? '已拷贝图片' : 'Picture copied', link: zh ? '已拷贝链接' : 'Link copied' }[how]))
+        ? copyAsset(assets[0]).then((how) => copied({ file: zh ? '已拷贝文件' : 'File copied', picture: zh ? '已拷贝图片' : 'Picture copied', words: zh ? '已拷贝全文' : 'Text copied', link: zh ? '已拷贝链接' : 'Link copied' }[how]))
         : host.copyText(assets.map((asset) => asset.source_url || formatWeftAssetRef(asset.id)).join('\n')).then(() => copied(zh ? `已拷贝 ${assets.length} 条链接` : `${assets.length} links copied`))),
+      /** The desktop app copies files. For writing it offers the words as well. */
+      offersWords: (asset: AssetDTO) => host.kind !== 'browser' && isWriting(asset),
+      copyWords: (asset: AssetDTO) => attempt(copyWords(asset).then(() => copied(zh ? '已拷贝全文' : 'Text copied'))),
       copyReference: (asset: AssetDTO) => attempt(host.copyText(formatWeftAssetRef(asset.id)).then(() => copied(zh ? '已拷贝引用' : 'Reference copied'))),
       /** Browsers drop all but the last when several downloads start at once. */
       download: (assets: readonly AssetDTO[]) => assets.forEach((asset, i) => (i ? window.setTimeout(() => save(asset), i * 350) : save(asset))),

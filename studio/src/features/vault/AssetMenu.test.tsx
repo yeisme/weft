@@ -6,7 +6,7 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
-import { asset, daemon, folder, json, renderAt, type Call } from '../../test/library'
+import { asset, blob, daemon, folder, json, renderAt, type Call } from '../../test/library'
 
 const ASSETS = [
   asset('ast_1', { title: 'Harbour', rating: 2, collection_ids: ['col_brand'] }),
@@ -108,6 +108,42 @@ describe('the menu under the pointer', () => {
 
     fireEvent.click(menuOn('ast_1').getByRole('menuitem', { name: 'Download original' }))
     await waitFor(() => expect(saved).toEqual(['/api/v1/vault/assets/ast_1/content?variant=original&download=1', '/api/v1/vault/assets/ast_2/content?variant=original&download=1']), { timeout: 2000 })
+  })
+
+  describe('copying a note', () => {
+    const note = asset('ast_note', { title: 'On white space', blob: blob({ mime: 'text/markdown', media_kind: 'document', format: 'md', has_text: true, size: 40 }) })
+    const page = asset('ast_page', { title: 'Saved page', source_url: 'https://weft.test/page', blob: blob({ mime: 'text/markdown', media_kind: 'document', format: 'md', has_text: true, size: 40 }) })
+    const open = async () => {
+      daemon({ assets: [note, page], answer: ({ url }: Call) => (url.startsWith('/api/v1/vault/assets/ast_note/content') ? new Response('Leave it empty.') : undefined) })
+      renderAt('/library', <StudioRoutes />, createStudioQueryClient())
+      await screen.findByTestId('asset-tile-ast_note')
+    }
+    const said = () => useUIStore.getState().toasts.at(-1)?.title
+
+    it('takes the words in a browser, and the address of a saved page', async () => {
+      await open()
+      const copy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+      fireEvent.click(menuOn('ast_note').getByRole('menuitem', { name: /^Copy/ }))
+      await waitFor(() => expect(said()).toBe('Text copied'))
+      expect(copy).toHaveBeenLastCalledWith('Leave it empty.')
+      fireEvent.click(menuOn('ast_page').getByRole('menuitem', { name: /^Copy/ }))
+      await waitFor(() => expect(said()).toBe('Link copied'))
+      expect(copy).toHaveBeenLastCalledWith('https://weft.test/page')
+    })
+
+    it('takes the file in the desktop app, which offers the words beside it', async () => {
+      await open()
+      vi.spyOn(host, 'kind', 'get').mockReturnValue('mygo')
+      const file = vi.spyOn(host, 'copyAsset').mockResolvedValue(undefined)
+      const copy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+      fireEvent.click(menuOn('ast_note').getByTestId('context-menu-item-copy'))
+      await waitFor(() => expect(said()).toBe('File copied'))
+      expect(file).toHaveBeenCalledWith('ast_note')
+      fireEvent.click(menuOn('ast_note').getByRole('menuitem', { name: 'Copy the text' }))
+      await waitFor(() => expect(copy).toHaveBeenCalledWith('Leave it empty.'))
+      menuOn('ast_page')
+      expect(items()).not.toContain('copy-words')
+    })
   })
 
   it('offers nothing that changes anything when the library can only be read', async () => {

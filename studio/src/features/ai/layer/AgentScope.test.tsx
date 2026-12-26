@@ -191,16 +191,39 @@ describe('what goes along with a message', () => {
     expect(daemon.sent(':prompt')[1].body).not.toHaveProperty('workspace_context')
   })
 
-  it.each([
-    ['a canvas', () => useUIStore.setState({ activeCanvasBoardId: 'board' }), 'This canvas'],
-    ['the track that plays', () => useAudioPlayerStore.setState({ queue: [{ asset_id: 't1', title: 'Midnight Rain' } as never], currentIndex: 0 }), 'Midnight Rain'],
-  ] as const)('names %s when there is nothing else to show', (_name, arrange, label) => {
+  it('names a canvas when there is nothing else to show', () => {
     fakeDaemon()
-    arrange()
-    mount(<Sheet />, { route: '/music' })
-    expect(chip()).toHaveTextContent(label)
-    expect(chip()).toHaveAccessibleName(`It sees “${label}”. Click to hide it`)
-    useAudioPlayerStore.setState({ queue: [], currentIndex: -1 })
+    useUIStore.setState({ activeCanvasBoardId: 'board' })
+    mount(<Sheet />, { route: '/tasks' })
+    expect(chip()).toHaveTextContent('This canvas')
+    expect(chip()).toHaveAccessibleName('It sees “This canvas”. Click to hide it')
+  })
+
+  describe('while a track plays', () => {
+    const playing = (sensitivity: string) => {
+      useAudioPlayerStore.setState({ queue: [{ asset_id: 't1', title: 'Midnight Rain' } as never], currentIndex: 0 })
+      const daemon = fakeDaemon((call) => (call.path === '/api/v1/vault/assets/t1' ? asset('t1', 'Midnight Rain', sensitivity) : library(call)))
+      mount(<Sheet />, { route: '/music' })
+      return daemon
+    }
+    afterEach(() => useAudioPlayerStore.setState({ queue: [], currentIndex: -1 }))
+
+    it('names it when there is nothing else to show, and sends it along', async () => {
+      const daemon = playing('normal')
+      expect(await screen.findByTestId('agent-scope')).toHaveAccessibleName('It sees “Midnight Rain”. Click to hide it')
+      say(screen.getByTestId('floating-agent-input'), 'What goes with this?')
+      await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
+      expect(daemon.sent(':prompt')[0].body).toMatchObject({ asset_ids: ['t1'], workspace_context: { selected_asset_ids: ['t1'] } })
+    })
+
+    it('says nothing of a track that is not to be shared', async () => {
+      const daemon = playing('restricted')
+      await waitFor(() => expect(daemon.calls.some((call) => call.path === '/api/v1/vault/assets/t1')).toBe(true))
+      say(screen.getByTestId('floating-agent-input'), 'What goes with this?')
+      await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
+      expect(screen.queryByTestId('agent-scope')).toBeNull()
+      expect(JSON.stringify(daemon.sent(':prompt')[0].body)).not.toContain('t1')
+    })
   })
 
   it.each(surfaces)('takes an asset once however it is added, and undo brings a removed one back (%s)', async (_name, Surface, inputId) => {

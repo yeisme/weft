@@ -17,6 +17,7 @@ import {
   useUIStore,
   type InspectorTab,
 } from '../state/ui'
+import { ErrorBoundary } from './ErrorBoundary'
 import { AgentLockButton, AgentSelectionBar, InspectorOutlet, useInspectorHost } from './InspectorSelection'
 import { PlacePanel } from '../features/vault/place/PlacePanel'
 import { SelectionPanel } from '../features/vault/place/SelectionPanel'
@@ -283,6 +284,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
+        <ErrorBoundary resetKey={`${pathname}:${inspectorTab}:${selectedAssetId}`}>
         {inspectorTab === 'details' && detailsIsPanel ? (
           contextual ? (
             selection ? <InspectorOutlet /> : (
@@ -322,6 +324,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
             </div>
           </div>
         )}
+        </ErrorBoundary>
       </div>
     </aside>
   )

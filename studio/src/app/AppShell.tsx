@@ -12,7 +12,9 @@ import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
+import { AgentLost } from './AgentLost'
 import { AuthUnlockModal } from './AuthUnlockModal'
+import { ErrorBoundary } from './ErrorBoundary'
 import { InspectorProvider } from './InspectorSelection'
 import { LeftDrawerHost } from './LeftDrawerHost'
 import { TrashQuestions } from '../features/vault/trash/TrashQuestions'
@@ -192,7 +194,9 @@ function StudioShell() {
         )}
 
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          <Outlet />
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
 
         {dockStack.agentBar.visible && <div aria-hidden="true" data-testid="stage-foot" className="weft-stage-foot" />}
@@ -222,9 +226,11 @@ function StudioShell() {
       {isMobile && <MobileShellChrome />}
 
       {!zenMode && !rightAgentDrawerVisible && (
-        <Suspense fallback={null}>
-          <AgentLayer activeQuery={urlParams.q} stageRef={stageRef} />
-        </Suspense>
+        <ErrorBoundary fallback={(again) => <AgentLost onAgain={again} />}>
+          <Suspense fallback={null}>
+            <AgentLayer activeQuery={urlParams.q} stageRef={stageRef} />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {comparisonChoices && <Suspense fallback={null}>

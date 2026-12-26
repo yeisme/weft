@@ -247,21 +247,19 @@ describe('M24 Music Craft · Soundtrack & Audio Crate', () => {
     unregister()
   })
 
-  it('opens the Agent with the track staged, and sends nothing by itself, on Score with Agent', async () => {
+  it('puts a first sentence about the track into the box, and sends nothing by itself, on Score with Agent', async () => {
     const calls = mockAudioApi({ library: MIXED_LIBRARY })
     renderMusic(<><MusicPage /><AgentLayer stageRef={{ current: null }} /></>)
 
     fireEvent.click(await screen.findByTestId('listen-now-send-agent'))
 
-    const staged = await screen.findByTestId('dispatch-confirm-bar')
-    expect(staged).toHaveTextContent('Neon Horizon')
-    const words = screen.getByTestId('dispatch-prompt') as HTMLTextAreaElement
-    expect(words.value).toContain('@Neon Horizon')
-    expect(within(staged).getByTestId('composer-inline-mention')).toHaveTextContent('@Neon Horizon')
-    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
-    // Cancelling leaves the same words in the box, to be sent as an ordinary message.
-    fireEvent.click(within(staged).getByRole('button', { name: 'Cancel (Esc)' }))
-    await waitFor(() => expect((screen.getByTestId('floating-agent-input') as HTMLTextAreaElement).value).toContain('Neon Horizon'))
+    const box = screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toContain('Neon Horizon'))
+    expect(box.value).toMatch(/^I want to score a video with/)
+    expect(screen.getByTestId('composer-inline-mention')).toHaveTextContent('@Neon Horizon')
+    expect(box).toHaveFocus()
+    // It is a message like any other: no task is made up that could not be found later.
+    expect(screen.queryByTestId('dispatch-confirm-bar')).toBeNull()
     expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
 

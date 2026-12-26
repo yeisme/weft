@@ -65,9 +65,7 @@ export const m18MusicCopy = {
     copiedCueToast: '已复制 @audio 引用，可直接粘贴到 Build 文档',
     copiedCueProjectHint: '已复制「{title}」的 @audio 引用，可在 Build 编辑器中粘贴',
     copyCueFailedToast: '复制 @audio 引用失败',
-    sentToAgentToast: '已将「{title}」附带到 Agent 配乐草稿',
-    agentScorePrompt:
-      '请结合音频素材 @{title}（{role}，时长 {duration}）编排视频配乐节奏、切入/淡出时间点及配套旁白脚本。',
+    agentScorePrompt: '我想用 {track}（{role}，{duration}）给视频配乐。从哪里进、哪里淡出、旁白怎么配合它，给我一个方案。',
     recentCrate: '最近取用',
   },
   en: {
@@ -133,9 +131,7 @@ export const m18MusicCopy = {
     copiedCueToast: 'Copied @audio cue — ready to paste into Build',
     copiedCueProjectHint: 'Copied @audio cue for “{title}” — paste in Build editor',
     copyCueFailedToast: 'Could not copy @audio cue',
-    sentToAgentToast: 'Staged “{title}” in Agent composer',
-    agentScorePrompt:
-      'Use @{title} ({role}, {duration}) as an audio cue — suggest pacing, entry/exit timestamps, and matching script beats.',
+    agentScorePrompt: 'I want to score a video with {track} ({role}, {duration}). Suggest where it enters, where it fades out and how the narration goes with it.',
     recentCrate: 'Recent Crate',
   },
 } as const

@@ -1,4 +1,4 @@
-import { ArrowRightCircle, AtSign, CalendarClock, Copy, Download, ExternalLink, Eye, FolderInput, FolderMinus, FolderOpen, Globe, LayoutDashboard, Star, Tag } from 'lucide-react'
+import { ArrowRightCircle, AtSign, CalendarClock, Copy, Download, ExternalLink, Eye, FolderInput, FolderMinus, FolderOpen, Globe, LayoutDashboard, Star, Tag, TextCursorInput } from 'lucide-react'
 import type { AssetDTO, AssetStage, CollectionDTO } from '../../api/types.gen'
 import { TrashGlyph } from '../../components/icons/places'
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from '../../components/ui/ContextMenu'
@@ -60,6 +60,7 @@ export function AssetMenu({ menu, onClose, picked, folder, readOnly, onLook, onS
     !many && !readOnly && Boolean(next) && { id: 'stage', label: zh ? `标为「${t(`stage.${next!}` as const)}」` : `Mark as ${t(`stage.${next!}` as const)}`, icon: icon(ArrowRightCircle), onSelect: () => onStage(asset, next!) },
     { id: 'line-2', divider: true },
     { id: 'copy', label: many ? (zh ? '拷贝链接' : 'Copy links') : zh ? '拷贝' : 'Copy', icon: icon(Copy), shortcut: '⌘C', onSelect: () => file.copy(assets) },
+    !many && file.offersWords(asset) && { id: 'copy-words', label: zh ? '拷贝全文' : 'Copy the text', icon: icon(TextCursorInput), onSelect: () => file.copyWords(asset) },
     { id: 'download', label: formatCopy(locale).download, icon: icon(Download), onSelect: () => file.download(assets) },
     !many && { id: 'line-3', divider: true },
     !many && { id: 'agent', label: zh ? '问 Agent' : 'Ask the Agent', icon: icon(AtSign), onSelect: () => useUIStore.getState().sendAssetToAgent(asset.id) },
