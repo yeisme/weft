@@ -23,7 +23,7 @@ func runMusic(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	fs.SetOutput(stderr)
 	jsonOut := fs.Bool("json", false, "")
 	noDaemon := fs.Bool("no-daemon", false, "")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseAnywhere(fs, args[1:]); err != nil {
 		return flagExit(err)
 	}
 
@@ -111,7 +111,7 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	into := fs.String("into", "", "")
 	in := fs.String("in", "", "")
 	before := fs.String("before", "", "")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseAnywhere(fs, args[1:]); err != nil {
 		return flagExit(err)
 	}
 	ids := fs.Args()
@@ -170,7 +170,8 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			fmt.Fprintln(stderr, "restore takes either ids or --all, not both")
 			return 2
 		}
-		req := apitypes.RestoreTrashRequest{AssetIDs: ids, All: *all, Into: *into}
+		// An id can be an asset or a folder. Asking for both sorts it out: what is not in the trash is left alone.
+		req := apitypes.RestoreTrashRequest{AssetIDs: ids, FolderIDs: ids, All: *all, Into: *into}
 		var resp apitypes.RestoreTrashResponse
 		if cli := tryLeader(ctx, *noDaemon); cli != nil {
 			defer cli.CloseIdleConnections()
@@ -190,7 +191,7 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 				return 1
 			}
 			defer st.Close()
-			res, err := st.RestoreTrash(ctx, store.RestoreSpec{AssetIDs: ids, All: *all, Into: *into, Actor: "cli"})
+			res, err := st.RestoreTrash(ctx, store.RestoreSpec{AssetIDs: ids, FolderIDs: ids, All: *all, Into: *into, Actor: "cli"})
 			if err != nil {
 				fmt.Fprintln(stderr, err)
 				return 1
@@ -201,13 +202,16 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			return writeJSON(stdout, stderr, resp)
 		}
 		fmt.Fprintf(stdout, "restored %d asset(s) and %d folder(s)\n", resp.RestoredCount, len(resp.RestoredFolders))
+		if len(ids) > 0 && resp.RestoredCount+len(resp.RestoredFolders) == 0 {
+			fmt.Fprintln(stderr, "nothing with this id is in the trash")
+		}
 		return 0
 	case "rm":
 		if len(ids) == 0 {
 			fmt.Fprintln(stderr, "usage: weft trash rm <id...> [--json] [--no-daemon]")
 			return 2
 		}
-		return runTrashPurge(ctx, stdout, stderr, apitypes.EmptyTrashRequest{AssetIDs: ids}, *jsonOut, *noDaemon)
+		return runTrashPurge(ctx, stdout, stderr, apitypes.EmptyTrashRequest{AssetIDs: ids, FolderIDs: ids}, *jsonOut, *noDaemon)
 	case "empty":
 		if !*all || *before == "" {
 			fmt.Fprintln(stderr, "usage: weft trash empty --all --before <newest deleted_at you have seen> [--json] [--no-daemon]")
@@ -241,17 +245,27 @@ func runTrashPurge(ctx context.Context, stdout, stderr io.Writer, req apitypes.E
 			return 1
 		}
 		defer svc.Close()
-		// An id can be an asset or a folder; the store sorts it out by asking for both.
-		out, err := svc.PurgeTrash(ctx, store.PurgeSpec{AssetIDs: req.AssetIDs, FolderIDs: req.AssetIDs, All: req.All, Before: req.Before})
+		out, err := svc.PurgeTrash(ctx, store.PurgeSpec{AssetIDs: req.AssetIDs, FolderIDs: req.FolderIDs, All: req.All, Before: req.Before})
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
 		resp = out.Response
 	}
+	// Being asked to delete something that is not there is a mistake worth a word. Emptying an empty trash is not.
+	missed := !req.All && resp.AssetCount+resp.FolderCount+len(resp.Kept) == 0
+	if missed {
+		fmt.Fprintln(stderr, "nothing with this id is in the trash")
+	}
 	if jsonOut {
-		return writeJSON(stdout, stderr, resp)
+		if code := writeJSON(stdout, stderr, resp); code != 0 || !missed {
+			return code
+		}
+		return 1
 	}
 	fmt.Fprintf(stdout, "deleted %d asset(s) and %d folder(s) for good, %d bytes freed, %d kept\n", resp.AssetCount, resp.FolderCount, resp.FreedBytes, len(resp.Kept))
+	if missed {
+		return 1
+	}
 	return 0
 }

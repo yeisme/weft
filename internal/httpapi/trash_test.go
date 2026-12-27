@@ -400,7 +400,7 @@ func TestRestoreOverHTTP(t *testing.T) {
 	h.putIn(apitypes.TrashRequest{FolderIDs: []string{h.bronze.ID}})
 	var empty apitypes.EmptyTrashResponse
 	h.call(http.MethodDelete, "/api/v1/vault/trash/"+h.objects.ID, nil, http.StatusOK, &empty)
-	if empty.FolderCount != 1 {
+	if empty.Deleted != h.objects.ID || empty.FolderCount != 1 {
 		t.Fatalf("purge objects = %+v", empty)
 	}
 	h.putBack(apitypes.RestoreTrashRequest{FolderIDs: []string{h.bronze.ID}})
@@ -563,7 +563,7 @@ func TestPurgeOverHTTP(t *testing.T) {
 	h.drain()
 	var res apitypes.EmptyTrashResponse
 	h.call(http.MethodDelete, "/api/v1/vault/trash/"+h.a1.ID, nil, http.StatusOK, &res)
-	if res.AssetCount != 1 || res.FreedBytes != 0 || len(res.Kept) != 0 {
+	if res.Deleted != h.a1.ID || res.AssetCount != 1 || res.FreedBytes != 0 || len(res.Kept) != 0 {
 		t.Fatalf("purge one of two with one file = %+v, want nothing freed", res)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -595,8 +595,9 @@ func TestPurgeOverHTTP(t *testing.T) {
 	}
 	h.putIn(apitypes.TrashRequest{FolderIDs: []string{h.loose.ID}, WithAssets: true})
 	h.drain()
+	res = apitypes.EmptyTrashResponse{}
 	h.call(http.MethodPost, "/api/v1/vault/trash:empty", apitypes.EmptyTrashRequest{FolderIDs: []string{h.loose.ID}}, http.StatusOK, &res)
-	if res.FolderCount != 1 || len(res.Kept) != 1 || res.Kept[0].ID != h.a4.ID || res.Kept[0].Reason != "evidence" {
+	if res.Deleted != "" || res.FolderCount != 1 || len(res.Kept) != 1 || res.Kept[0].ID != h.a4.ID || res.Kept[0].Reason != "evidence" {
 		t.Fatalf("empty a folder with evidence = %+v", res)
 	}
 	// a3 was put in earlier and never deleted for good, so it is an entry too; the folder is gone.

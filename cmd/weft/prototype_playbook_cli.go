@@ -33,7 +33,7 @@ func runDesignCLI(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	fs.StringVar(&locale, "locale", "en", "Locale")
 	fs.BoolVar(&asJSON, "json", false, "JSON output")
 	fs.BoolVar(&noDaemon, "no-daemon", true, "Run locally against vault")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseAnywhere(fs, args[1:]); err != nil {
 		return 2
 	}
 	_ = noDaemon
@@ -231,7 +231,7 @@ func runPlaybookCLI(ctx context.Context, args []string, stdout, stderr io.Writer
 	fs.BoolVar(&saveBuild, "save-build", false, "Save synthesis as Build project")
 	fs.BoolVar(&asJSON, "json", false, "JSON output")
 	fs.BoolVar(&noDaemon, "no-daemon", true, "Run locally against vault")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseAnywhere(fs, args[1:]); err != nil {
 		return 2
 	}
 	_ = noDaemon

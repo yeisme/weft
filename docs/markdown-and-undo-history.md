@@ -133,7 +133,7 @@ GET /api/v1/changes?limit=40
 | `GET /api/v1/vault/trash` | 返回 `{items, folders, total, next_cursor}` 和整个回收站的数量、可腾出的空间。每一项的 `from` 是它会回到的位置。`?in=<folder id>` 列出一个已删除文件夹里面的内容 |
 | `POST /api/v1/vault/trash` | 放进回收站：`{"asset_ids": [...], "folder_ids": [...], "with_assets": true, "keep_subfolders": false}`。整个请求是一步，返回 `change_id` |
 | `POST /api/v1/vault/trash:restore` | 放回：`{"asset_ids": [...], "folder_ids": [...]}`，或 `{"all": true}`。`into` 指定放到哪个文件夹 |
-| `DELETE /api/v1/vault/trash/{id}` | 彻底删除一项 |
+| `DELETE /api/v1/vault/trash/{id}` | 彻底删除一项，返回 `deleted`（这一项的 id）和腾出的空间 |
 | `POST /api/v1/vault/trash:empty` | 清空：`{"all": true, "before": "<你看到的最新一项的 deleted_at>"}`。之后才进来的留着不动 |
 | `GET/PUT /api/v1/vault/trash/settings` | `auto_clear_days`：`0`（从不）、`7`、`30` 或 `90` |
 

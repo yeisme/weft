@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -249,4 +251,74 @@ func mustBlobPath(t *testing.T, dataDir, sha string) string {
 		t.Fatal(err)
 	}
 	return filepath.Join(paths.VaultDir, "objects", "sha256", sha[:2], sha[2:4], sha)
+}
+
+// An id on the command line can be an asset or a folder, whether Weft is running or not.
+func TestTrashCommandsTakeAssetsAndFolders(t *testing.T) {
+	for _, running := range []bool{true, false} {
+		t.Run(map[bool]string{true: "through the daemon", false: "without one"}[running], func(t *testing.T) {
+			ctx, how := context.Background(), []string{"--json"}
+			var st *store.Store
+			done := func() {} // the commands without a daemon open the library themselves
+			if running {
+				st = leaveLeader(t).Store()
+			} else {
+				how = append(how, "--no-daemon")
+				dataDir := t.TempDir()
+				t.Setenv("WEFT_DATA", dataDir)
+				b, err := app.OpenLocal(ctx, dataDir, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = b.Close()
+				if st, err = store.Open(ctx, mustDBPath(t, dataDir)); err != nil {
+					t.Fatal(err)
+				}
+				done = func() { _ = st.Close() }
+			}
+			defer done()
+			folder, err := st.CreateCollection(ctx, domain.Collection{Name: "Posters", Kind: domain.CollectionFolder})
+			if err != nil {
+				t.Fatal(err)
+			}
+			throwAway := func() {
+				t.Helper()
+				if _, err := st.Trash(ctx, store.TrashSpec{FolderIDs: []string{folder.ID}, Actor: "user"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := func(want int, args ...string) (string, string) {
+				t.Helper()
+				code, out, errOut := execCLI(t, "", append(append([]string{"trash"}, args...), how...)...)
+				if code != want {
+					t.Fatalf("weft trash %s = %d, want %d: %s %s", args, code, want, out, errOut)
+				}
+				return out, errOut
+			}
+
+			throwAway()
+			var back apitypes.RestoreTrashResponse
+			if out, _ := run(0, "restore", folder.ID); json.Unmarshal([]byte(out), &back) != nil || !slices.Equal(back.RestoredFolders, []string{folder.ID}) {
+				t.Fatalf("restore = %+v", back)
+			}
+			// The folder to put it into stands behind the id, as the usage says.
+			shelf, err := st.CreateCollection(ctx, domain.Collection{Name: "Shelf", Kind: domain.CollectionFolder})
+			if err != nil {
+				t.Fatal(err)
+			}
+			throwAway()
+			run(0, "restore", folder.ID, "--into", shelf.ID)
+			if now, err := st.GetCollection(ctx, folder.ID); err != nil || now.ParentID != shelf.ID {
+				t.Fatalf("restored into %q (%v), want %q", now.ParentID, err, shelf.ID)
+			}
+			throwAway()
+			var gone apitypes.EmptyTrashResponse
+			if out, _ := run(0, "rm", folder.ID); json.Unmarshal([]byte(out), &gone) != nil || gone.FolderCount != 1 || gone.AssetCount != 0 {
+				t.Fatalf("rm = %+v", gone)
+			}
+			if _, said := run(1, "rm", folder.ID); !strings.Contains(said, "nothing with this id is in the trash") {
+				t.Fatalf("rm of something that is not there said %q", said)
+			}
+		})
+	}
 }

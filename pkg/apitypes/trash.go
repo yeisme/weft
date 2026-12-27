@@ -116,6 +116,8 @@ type EmptyTrashRequest struct {
 }
 
 type EmptyTrashResponse struct {
+	// Deleted is the entry that was asked for by its address, once it is gone: DELETE /api/v1/vault/trash/{id} only.
+	Deleted     string         `json:"deleted,omitempty"`
 	AssetCount  int            `json:"asset_count"`
 	FolderCount int            `json:"folder_count"`
 	FreedBytes  int64          `json:"freed_bytes"`

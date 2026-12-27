@@ -960,6 +960,16 @@ func writeJSON(stdout, stderr io.Writer, v any) int {
 	return 0
 }
 
+// parseAnywhere takes options before, between and after the arguments, as the usage texts write them.
+func parseAnywhere(fs *flag.FlagSet, args []string) error {
+	takesValue := map[string]bool{}
+	fs.VisitAll(func(f *flag.Flag) {
+		yesNo, ok := f.Value.(interface{ IsBoolFlag() bool })
+		takesValue[f.Name] = !ok || !yesNo.IsBoolFlag()
+	})
+	return fs.Parse(reorderFlags(args, takesValue))
+}
+
 func reorderFlags(args []string, valueFlags map[string]bool) []string {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {

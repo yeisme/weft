@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -159,7 +160,7 @@ func (s *Server) handlePurgeTrashItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.purgeTrash(w, r, spec)
+	s.purgeTrash(w, r, spec, id)
 }
 
 func (s *Server) handleEmptyTrash(w http.ResponseWriter, r *http.Request) {
@@ -174,11 +175,12 @@ func (s *Server) handleEmptyTrash(w http.ResponseWriter, r *http.Request) {
 	if !decodeOrErr(w, r, &req) {
 		return
 	}
-	s.purgeTrash(w, r, store.PurgeSpec{AssetIDs: req.AssetIDs, FolderIDs: req.FolderIDs, All: req.All, Before: req.Before})
+	s.purgeTrash(w, r, store.PurgeSpec{AssetIDs: req.AssetIDs, FolderIDs: req.FolderIDs, All: req.All, Before: req.Before}, "")
 }
 
-// purgeTrash runs a purge through the service, which removes the files, and tells the index and the listeners.
-func (s *Server) purgeTrash(w http.ResponseWriter, r *http.Request, spec store.PurgeSpec) {
+// purgeTrash runs a purge through the service, which removes the files, and tells the index and the listeners. one is the
+// entry that was asked for by its address, or empty.
+func (s *Server) purgeTrash(w http.ResponseWriter, r *http.Request, spec store.PurgeSpec, one string) {
 	out, err := s.vaultSvc.PurgeTrash(r.Context(), spec)
 	if err != nil {
 		WriteError(w, err)
@@ -201,6 +203,13 @@ func (s *Server) purgeTrash(w http.ResponseWriter, r *http.Request, spec store.P
 	}
 	for _, id := range out.DeletedFolders {
 		s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "purged", "id": id})
+	}
+	if one != "" {
+		if slices.ContainsFunc(out.Response.Kept, func(k apitypes.TrashKeptDTO) bool { return k.ID == one }) {
+			writeErrorCode(w, domain.ErrEvidenceImmutable, "this asset is the output of a render evidence record and cannot be deleted for good", nil)
+			return
+		}
+		out.Response.Deleted = one
 	}
 	WriteJSON(w, http.StatusOK, out.Response)
 }

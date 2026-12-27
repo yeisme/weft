@@ -132,7 +132,8 @@ func TestResearchLinkRefusesWhatItCannotDo(t *testing.T) {
 }
 
 // leaveLeader starts a server like the daemon's that reads the invented web, and leaves the note the command finds it by.
-func leaveLeader(t *testing.T) {
+// It gives back the library behind it.
+func leaveLeader(t *testing.T) *ingest.Service {
 	t.Helper()
 	dataDir := t.TempDir()
 	t.Setenv("WEFT_DATA", dataDir)
@@ -162,6 +163,7 @@ func leaveLeader(t *testing.T) {
 	if err := daemon.WriteDiscovery(paths.DiscoveryPath, daemon.Discovery{Endpoint: web.URL, API: 1, TokenPath: paths.TokenPath}); err != nil {
 		t.Fatal(err)
 	}
+	return vault
 }
 
 func TestResearchLinkThroughARunningDaemon(t *testing.T) {

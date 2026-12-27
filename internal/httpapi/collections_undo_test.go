@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -363,11 +364,11 @@ func TestPurgeRenderEvidenceOutputOverHTTP(t *testing.T) {
 	h.trash(pinned)
 	h.collectionEvents()
 
-	// What must be kept as evidence stays in the trash, and the answer says why.
-	var res apitypes.EmptyTrashResponse
-	h.call(http.MethodDelete, "/api/v1/vault/trash/"+pinned, nil, http.StatusOK, &res)
-	if res.AssetCount != 0 || len(res.Kept) != 1 || res.Kept[0].ID != pinned || res.Kept[0].Reason != "evidence" {
-		t.Fatalf("purge answer = %+v", res)
+	// What must be kept as evidence stays in the trash. Asked for alone it is refused, so nobody takes it for deleted.
+	var refused apitypes.ErrorEnvelope
+	h.call(http.MethodDelete, "/api/v1/vault/trash/"+pinned, nil, http.StatusConflict, &refused)
+	if refused.Error.Code != string(domain.ErrEvidenceImmutable) || !strings.Contains(refused.Error.Message, "render evidence") {
+		t.Fatalf("error = %+v", refused.Error)
 	}
 	if n := h.listedItemCount(); n != 2 {
 		t.Fatalf("item_count after a purge that kept the evidence = %d, want 2: the evidence is still in the trash", n)
