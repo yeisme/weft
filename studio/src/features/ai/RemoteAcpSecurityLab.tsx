@@ -1,363 +1,148 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Lock, ShieldAlert, Sparkles } from 'lucide-react'
+import { ChevronRight, ShieldAlert } from 'lucide-react'
 import {
   classifyRemoteRisk,
   previewRemoteScrub,
   type ClassifyRemoteRiskResponse,
-  type RemoteRiskTier,
   type ScrubPreviewResponse,
 } from '../../api/endpoints/remoteAcp'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { Choice } from '../../components/page/PageBar'
 import { Button } from '../../components/ui/Button'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Field, Input, Textarea } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { SAMPLE_SECRET_TEXT } from './remoteLabSample'
+import { REASONS, RULES } from './remoteLabWords'
+import { riskName } from './remoteWords'
+import './agentPages.css'
 
-const LAB_ENGINES = [
-  { id: 'claude-acp', label: 'claude-acp' },
-  { id: 'codex-acp', label: 'codex-acp' },
-  { id: 'agy-acp', label: 'agy-acp' },
-  { id: 'pi-acp', label: 'pi-acp' },
-  { id: 'opencode-acp', label: 'opencode-acp' },
-  { id: 'mcp-native', label: 'mcp-native' },
+const ENGINES = [
+  ['claude-acp', 'Claude Code'], ['codex-acp', 'Codex'], ['agy-acp', 'Antigravity (AGY)'], ['pi-acp', 'Pi / OMP'], ['opencode-acp', 'OpenCode'], ['mcp-native', 'MCP'],
 ] as const
 
-const SAMPLE_SECRET_TEXT = [
-  'ANTHROPIC_API_KEY=sk-ant-demo0123456789abcd',
-  'GITHUB_PAT=ghp_demo0123456789abcdefghij',
-  'ENROLL_TOKEN=enr_demo1234.0123456789abcdef',
-].join('\n')
-
-function riskTierTone(tier: RemoteRiskTier): BadgeTone {
-  switch (tier) {
-    case 'R0':
-      return 'ok'
-    case 'R1':
-      return 'neutral'
-    case 'R2':
-      return 'signal'
-    case 'R3':
-      return 'star'
-    case 'R4':
-      return 'danger'
-  }
-}
-
-export interface RemoteAcpSecurityLabProps {
-  defaultOpen?: boolean
-}
-
-export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityLabProps) {
-  const { t } = useI18n()
+/** Shows how the daemon's rules rate one action, and what is blanked before words leave this computer. */
+export function RemoteAcpSecurityLab({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const w = (words: readonly [string, string]) => words[zh ? 0 : 1]
   const pushToast = useUIStore((s) => s.pushToast)
-
   const [open, setOpen] = useState(defaultOpen)
   const [engineId, setEngineId] = useState<string>('claude-acp')
   const [targetMode, setTargetMode] = useState<'remote' | 'local'>('remote')
   const [toolName, setToolName] = useState('fs/read_text_file')
   const [runningRisk, setRunningRisk] = useState(false)
-  const [riskResult, setRiskResult] = useState<ClassifyRemoteRiskResponse | null>(null)
-
+  const [risk, setRisk] = useState<ClassifyRemoteRiskResponse | null>(null)
   const [scrubText, setScrubText] = useState('')
   const [runningScrub, setRunningScrub] = useState(false)
-  const [scrubResult, setScrubResult] = useState<ScrubPreviewResponse | null>(null)
+  const [scrub, setScrub] = useState<ScrubPreviewResponse | null>(null)
+  const failed = () => pushToast({ tone: 'error', title: t('common.actionFailed') })
 
-  const runRiskCheck = async (override?: {
-    engineId: string
-    remote: boolean
-    toolName: string
-    reverseProxyAgy?: boolean
-  }) => {
-    const nextEngine = override?.engineId ?? engineId
-    const nextRemote = override ? override.remote : targetMode === 'remote'
-    const nextTool = (override?.toolName ?? toolName).trim() || 'fs/read_text_file'
+  const runRisk = async (preset?: { engineId: string; remote: boolean; toolName: string; reverseProxyAgy: boolean }) => {
     setRunningRisk(true)
     try {
-      const res = await classifyRemoteRisk({
-        engine_id: nextEngine,
-        remote: nextRemote,
-        tool_name: nextTool,
-        reverse_proxy_agy: override?.reverseProxyAgy,
-      })
-      setRiskResult(res)
+      setRisk(await classifyRemoteRisk({
+        engine_id: preset?.engineId ?? engineId,
+        remote: preset ? preset.remote : targetMode === 'remote',
+        tool_name: (preset?.toolName ?? toolName).trim() || 'fs/read_text_file',
+        reverse_proxy_agy: preset?.reverseProxyAgy,
+      }))
     } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+      failed()
     } finally {
       setRunningRisk(false)
     }
   }
-
-  const handlePresetAgyBlock = () => {
+  const tryAgy = () => {
     setEngineId('agy-acp')
     setTargetMode('remote')
     setToolName('shell')
-    void runRiskCheck({
-      engineId: 'agy-acp',
-      remote: true,
-      toolName: 'shell',
-      reverseProxyAgy: true,
-    })
+    void runRisk({ engineId: 'agy-acp', remote: true, toolName: 'shell', reverseProxyAgy: true })
   }
-
-  const runScrubCheck = async (overrideText?: string) => {
-    const text = overrideText ?? scrubText
+  const runScrub = async (text = scrubText) => {
     if (!text.trim()) return
     setRunningScrub(true)
     try {
-      const res = await previewRemoteScrub(text)
-      setScrubResult(res)
+      setScrub(await previewRemoteScrub(text))
     } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+      failed()
     } finally {
       setRunningScrub(false)
     }
   }
-
-  const handleLoadSampleSecrets = () => {
+  const sample = () => {
     setScrubText(SAMPLE_SECRET_TEXT)
-    void runScrubCheck(SAMPLE_SECRET_TEXT)
+    void runScrub(SAMPLE_SECRET_TEXT)
   }
+  const which = zh ? '引擎' : 'Engine'
+  const where = zh ? '在哪里跑' : 'Runs on'
 
   return (
-    <div
-      data-testid="remote-acp-security-lab"
-      className="@container rounded-[var(--radius-control)] bg-[var(--bg-well)] text-xs"
-    >
-      <button
-        type="button"
-        data-testid="remote-acp-lab-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]/60 cursor-pointer"
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-semibold text-[var(--ink)]">
-            <ShieldAlert className="h-3.5 w-3.5 text-[var(--signal)]" />
-            <span>{t('remoteLab.title')}</span>
-          </div>
-          <p className="mt-0.5 truncate text-[11px] text-[var(--ink-3)]">
-            {t('remoteLab.subtitle')}
-          </p>
-        </div>
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--ink-2)]">
-          <span>{open ? t('remoteLab.collapse') : t('remoteLab.expand')}</span>
-          {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        </span>
+    <div data-testid="remote-acp-security-lab">
+      <button type="button" className="weft-more" data-testid="remote-acp-lab-toggle" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
+        <ShieldAlert size={15} /><span>{zh ? '试一试风险分级和密钥涂抹' : 'Try the risk rules and redaction'}</span><ChevronRight size={13} strokeWidth={2.2} aria-hidden="true" />
       </button>
 
       {open && (
-        <div className="grid grid-cols-1 gap-3 border-t border-[var(--line)] p-3.5 @2xl:grid-cols-2">
-          {/* Card 1: R0-R4 Risk Classifier */}
-          <div
-            data-testid="risk-classifier-lab"
-            className="space-y-3 rounded-[var(--radius-control)] bg-[var(--bg-surface)] p-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[var(--ink)]">{t('remoteLab.riskTitle')}</span>
-              <Button
-                size="xs"
-                variant="danger"
-                data-testid="lab-preset-agy-block"
-                disabled={runningRisk}
-                onClick={handlePresetAgyBlock}
-              >
-                <Lock className="h-3 w-3" />
-                <span>{t('remoteLab.presetAgyBlock')}</span>
-              </Button>
+        <div className="grid gap-2 pb-2">
+          <div data-testid="risk-classifier-lab" className="grid gap-3">
+            <div className="weft-minor-head">
+              <h3>{zh ? '一个操作有多危险' : 'How risky one action is'}</h3>
+              <button type="button" className="weft-tool" data-testid="lab-preset-agy-block" disabled={runningRisk} onClick={tryAgy}>{zh ? '看个被拦下的例子' : 'Show a blocked one'}</button>
             </div>
-
-            <div className="space-y-1.5">
-              <div className="text-[10.5px] font-medium text-[var(--ink-3)]">
-                {t('remoteLab.engineLabel')}
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {LAB_ENGINES.map((eng) => {
-                  const active = engineId === eng.id
-                  return (
-                    <button
-                      key={eng.id}
-                      type="button"
-                      data-testid={`lab-engine-${eng.id}`}
-                      aria-pressed={active}
-                      onClick={() => setEngineId(eng.id)}
-                      className={`rounded-full border px-2 py-0.5 font-mono text-[10.5px] transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] font-medium'
-                          : 'border-transparent bg-[var(--bg-well)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      {eng.label}
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="grid grid-cols-2 gap-3 @max-[520px]:grid-cols-1">
+              <Field as="div" label={which}>
+                <CustomSelect value={engineId} onChange={setEngineId} ariaLabel={which} dataTestId="lab-engine-select" className="w-full"
+                  options={ENGINES.map(([value, label]) => ({ value, label }))} />
+              </Field>
+              <Field as="div" label={where}>
+                <Choice wide label={where} value={targetMode} onChange={setTargetMode} options={[
+                  { value: 'remote', label: t('remoteLab.targetRemote'), testId: 'lab-target-remote' },
+                  { value: 'local', label: t('remoteLab.targetLocal'), testId: 'lab-target-local' },
+                ]} />
+              </Field>
             </div>
-
-            <div className="flex flex-wrap items-end gap-2">
-              <div>
-                <div className="mb-1 text-[10.5px] font-medium text-[var(--ink-3)]">
-                  {t('remoteLab.targetLabel')}
-                </div>
-                <SegmentedPill
-                  size="xs"
-                  value={targetMode}
-                  onChange={setTargetMode}
-                  ariaLabel={t('remoteLab.targetLabel')}
-                  options={[
-                    { value: 'remote', label: t('remoteLab.targetRemote'), testId: 'lab-target-remote' },
-                    { value: 'local', label: t('remoteLab.targetLocal'), testId: 'lab-target-local' },
-                  ]}
-                />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <label className="mb-1 block text-[10.5px] font-medium text-[var(--ink-3)]">
-                  {t('remoteLab.toolLabel')}
-                </label>
-                <input
-                  data-testid="lab-tool-input"
-                  value={toolName}
-                  onChange={(e) => setToolName(e.target.value)}
-                  placeholder={t('remoteLab.toolPlaceholder')}
-                  className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2 font-mono text-[11px] placeholder:text-[var(--ink-3)]"
-                />
-              </div>
-
-              <Button
-                size="xs"
-                variant="primary"
-                data-testid="lab-run-risk"
-                disabled={runningRisk}
-                onClick={() => void runRiskCheck()}
-              >
-                {t('remoteLab.runRisk')}
-              </Button>
+            <div className="flex items-end gap-2">
+              <Field label={zh ? '工具名称' : 'Tool'} className="flex-1"><Input mono data-testid="lab-tool-input" value={toolName} onChange={(e) => setToolName(e.target.value)} placeholder={t('remoteLab.toolPlaceholder')} /></Field>
+              <Button data-testid="lab-run-risk" disabled={runningRisk} onClick={() => void runRisk()}>{zh ? '评估风险' : 'Check it'}</Button>
             </div>
-
-            {riskResult && (
-              <div
-                data-testid="lab-risk-result"
-                className="space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
-              >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone={riskTierTone(riskResult.risk_tier)} className="font-mono font-semibold">
-                    <span data-testid="lab-risk-tier">{riskResult.risk_tier}</span>
-                  </Badge>
-                  <Badge
-                    tone={
-                      riskResult.hard_blocked
-                        ? 'danger'
-                        : riskResult.auto_allow
-                          ? 'ok'
-                          : 'star'
-                    }
-                  >
-                    <span data-testid="lab-risk-decision">
-                      {riskResult.hard_blocked
-                        ? t('remoteLab.decisionHardBlocked')
-                        : riskResult.auto_allow
-                          ? t('remoteLab.decisionAutoAllow')
-                          : t('remoteLab.decisionApproval')}
-                    </span>
-                  </Badge>
-                  {riskResult.reason_code && (
-                    <Badge
-                      tone={riskResult.hard_blocked ? 'danger' : 'neutral'}
-                      className="font-mono text-[10px]"
-                    >
-                      <span data-testid="lab-risk-reason">{riskResult.reason_code}</span>
-                    </Badge>
-                  )}
-                </div>
-                {riskResult.reason_code === 'agy_reverse_proxy_prohibited' && (
-                  <p className="text-[10.5px] leading-relaxed text-[var(--danger)]">
-                    {t('remoteLab.agyBlockedReason')}
+            {risk && (
+              <div data-testid="lab-risk-result" role="status" className="text-[13px] leading-5 text-[var(--ink)]">
+                <p className="font-medium">
+                  <span data-testid="lab-risk-tier" className="font-mono">{risk.risk_tier}</span>
+                  {risk.risk_tier !== 'R4' && ` ${riskName(risk.risk_tier, zh)}`}
+                  {' · '}
+                  <span data-testid="lab-risk-decision" className={risk.hard_blocked ? 'text-[var(--danger)]' : undefined}>
+                    {zh ? '按规则' : 'By the rules: '}{risk.hard_blocked ? (zh ? '一律拦下' : 'blocked') : risk.auto_allow ? (zh ? '直接放行' : 'allowed') : zh ? '要你确认' : 'asks you first'}
+                  </span>
+                </p>
+                {risk.reason_code && (
+                  <p data-testid="lab-risk-reason" title={risk.reason_code} className="text-[12px] leading-[18px] text-[var(--ink-3)]">
+                    {REASONS[risk.reason_code] ? w(REASONS[risk.reason_code]) : risk.reason_code}
                   </p>
                 )}
               </div>
             )}
           </div>
 
-          {/* Card 2: Outbound RE2 Scrubber */}
-          <div
-            data-testid="scrub-preview-lab"
-            className="space-y-3 rounded-[var(--radius-control)] bg-[var(--bg-surface)] p-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[var(--ink)]">{t('remoteLab.scrubTitle')}</span>
-              <Button
-                size="xs"
-                variant="secondary"
-                data-testid="lab-scrub-sample"
-                disabled={runningScrub}
-                onClick={handleLoadSampleSecrets}
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>{t('remoteLab.scrubSampleBtn')}</span>
-              </Button>
+          <div data-testid="scrub-preview-lab" className="grid gap-3">
+            <div className="weft-minor-head">
+              <h3>{zh ? '发出去之前会涂掉什么' : 'What is blanked before it leaves'}</h3>
+              <button type="button" className="weft-tool" data-testid="lab-scrub-sample" disabled={runningScrub} onClick={sample}>{zh ? '填个样例' : 'Use a sample'}</button>
             </div>
-
-            <textarea
-              rows={3}
-              data-testid="lab-scrub-input"
-              value={scrubText}
-              onChange={(e) => setScrubText(e.target.value)}
-              placeholder={t('remoteLab.scrubPlaceholder')}
-              className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 font-mono text-[11px] leading-relaxed placeholder:text-[var(--ink-3)]"
-            />
-
-            <div className="flex justify-end">
-              <Button
-                size="xs"
-                variant="primary"
-                data-testid="lab-run-scrub"
-                disabled={runningScrub || !scrubText.trim()}
-                onClick={() => void runScrubCheck()}
-              >
-                {t('remoteLab.runScrub')}
-              </Button>
-            </div>
-
-            {scrubResult && (
-              <div
-                data-testid="lab-scrub-result"
-                className="space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
-                  <span className="font-medium text-[var(--ink)]">
-                    {scrubResult.total_redactions > 0
-                      ? t('remoteLab.scrubSummary', { count: scrubResult.total_redactions })
-                      : t('remoteLab.scrubClean')}
-                  </span>
-                </div>
-
-                {scrubResult.rules_hit.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {scrubResult.rules_hit.map((hit) => (
-                      <Badge
-                        key={`${hit.rule_kind}-${hit.action}`}
-                        tone="signal"
-                        className="font-mono text-[10px]"
-                      >
-                        <span data-testid={`lab-scrub-rule-${hit.rule_kind}`}>
-                          {hit.rule_kind} ×{hit.count}
-                        </span>
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <div className="text-[10px] font-medium text-[var(--ink-3)]">
-                    {t('remoteLab.scrubOutputLabel')}
-                  </div>
-                  <pre
-                    data-testid="lab-scrub-output"
-                    className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] p-2 font-mono text-[10.5px] text-[var(--ink)]"
-                  >
-                    {scrubResult.scrubbed_text}
-                  </pre>
-                </div>
+            <Textarea mono rows={4} data-testid="lab-scrub-input" aria-label={zh ? '要检查的文字' : 'Text to check'} value={scrubText} onChange={(e) => setScrubText(e.target.value)} placeholder={zh ? '贴一段带密钥或令牌的文字' : 'Paste text with keys or tokens in it'} />
+            <div className="flex justify-end"><Button data-testid="lab-run-scrub" disabled={runningScrub || !scrubText.trim()} onClick={() => void runScrub()}>{zh ? '看看结果' : 'See the result'}</Button></div>
+            {scrub && (
+              <div data-testid="lab-scrub-result" role="status" className="grid gap-2">
+                <p className="text-[13px] leading-5 text-[var(--ink)]">
+                  {scrub.total_redactions > 0 ? (zh ? `涂掉了 ${scrub.total_redactions} 处。` : `Blanked ${scrub.total_redactions}.`) : zh ? '没有发现密钥。' : 'No keys found.'}
+                  {scrub.rules_hit.map((hit) => (
+                    <span key={`${hit.rule_kind}-${hit.action}`} data-testid={`lab-scrub-rule-${hit.rule_kind}`} title={hit.rule_kind} className="ml-3 text-[12px] text-[var(--ink-3)]">
+                      {RULES[hit.rule_kind] ? w(RULES[hit.rule_kind]) : hit.rule_kind} ×{hit.count}
+                    </span>
+                  ))}
+                </p>
+                <pre data-testid="lab-scrub-output" className="weft-shell-text max-h-40 overflow-auto">{scrub.scrubbed_text}</pre>
               </div>
             )}
           </div>

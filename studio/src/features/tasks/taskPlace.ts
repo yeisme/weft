@@ -1,4 +1,5 @@
 import type { CreateTaskRequest, TaskDTO, UpdateTaskRequest } from '../../api/endpoints/tasks'
+import { MOBILE_MEDIA_QUERY } from '../../app/useIsMobile'
 import { TASK_STATUSES } from './taskHelpers'
 import { classifyTimelineBucket, computeBucketIso } from './taskTimelineHelpers'
 
@@ -15,6 +16,7 @@ type ListView = Exclude<TasksViewMode, 'canvas'>
 
 const asView = (raw: string | null | undefined) => VIEWS.find((view) => view === raw?.trim())
 const saved = (key: string) => { try { return asView(localStorage.getItem(key)) } catch { return undefined } }
+const onPhone = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(MOBILE_MEDIA_QUERY).matches)
 const listView = (scope: string) => { const view = saved(LIST_VIEW_KEY + scope); return view && view !== 'canvas' ? view : 'timeline' }
 
 export function rememberView(view: TasksViewMode, scope: string): void {
@@ -39,6 +41,8 @@ export function resolveTasks(params: URLSearchParams, scope = ''): { place: Task
   }
   const list = TASK_LISTS.find((id) => id === get('list'))
   if (list || (view && view !== 'canvas')) return { place: { kind: 'list', id: list ?? 'all' }, view: asked && asked !== 'canvas' ? asked : list ? listView(scope) : (view as ListView) }
+  // A canvas wants a desk. Whoever comes here on a phone for the first time begins with the days.
+  if (!view && onPhone()) return { place: { kind: 'list', id: 'all' }, view: listView(scope) }
   return { place: { kind: 'board', id: 'default' }, view: 'canvas' }
 }
 

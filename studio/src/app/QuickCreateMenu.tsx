@@ -1,61 +1,22 @@
-import { CheckSquare, FolderSearch, Globe, Hammer, LayoutGrid, Upload } from 'lucide-react'
+import { NEW_THINGS, type NewThingId } from '../components/page/newThings'
+import { stepThrough } from '../components/page/useArrowFocus'
 import { useI18n } from '../i18n'
-import type { QuickCreateActionId } from '../state/ui'
+import { formatShortcutCombo, usePlatformInfo } from './platform'
+import '../components/ui/picker.css'
 
-export interface QuickCreateMenuProps {
-  onChoose: (id: Exclude<QuickCreateActionId, 'menu'>) => void
-}
-
-export function QuickCreateMenu({ onChoose }: QuickCreateMenuProps) {
-  const { t } = useI18n()
-
-  const actionCards: Array<{
-    id: Exclude<QuickCreateActionId, 'menu'>
-    title: string
-    desc: string
-    shortcut?: string
-    icon: typeof Upload
-  }> = [
-    { id: 'local', title: t('quickCreate.actionLocal'), desc: t('quickCreate.actionLocalDesc'), shortcut: '⌘N', icon: Upload },
-    { id: 'url', title: t('quickCreate.actionUrl'), desc: t('quickCreate.actionUrlDesc'), shortcut: '⌥⇧U', icon: Globe },
-    { id: 'task', title: t('quickCreate.actionTask'), desc: t('quickCreate.actionTaskDesc'), shortcut: '⌥⇧T', icon: CheckSquare },
-    { id: 'topic', title: t('quickCreate.actionTopic'), desc: t('quickCreate.actionTopicDesc'), shortcut: '⌥⇧P', icon: LayoutGrid },
-    { id: 'project', title: t('quickCreate.actionProject'), desc: t('quickCreate.actionProjectDesc'), shortcut: '⌥⇧B', icon: Hammer },
-    { id: 'smart_folder', title: t('quickCreate.actionSmartFolder'), desc: t('quickCreate.actionSmartFolderDesc'), icon: FolderSearch },
-  ]
-
+/** Everything that can be made, one to a line, with the keys that lead straight there. */
+export function QuickCreateMenu({ onChoose }: { onChoose: (id: NewThingId) => void }) {
+  const zh = useI18n().locale === 'zh-CN'
+  const { platform } = usePlatformInfo()
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {actionCards.map((item) => {
-          const Icon = item.icon
-          return (
-            <button
-              key={item.id}
-              type="button"
-              data-testid={`quick-create-action-${item.id}`}
-              onClick={() => onChoose(item.id)}
-              className="at-card at-card-sm at-card-link at-press flex items-start gap-2.5 p-3 text-left cursor-pointer"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] text-[var(--ink)]">
-                <Icon className="h-4 w-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-1.5">
-                  <span className="truncate font-semibold text-[var(--ink)]">{item.title}</span>
-                  {item.shortcut && <kbd className="weft-kbd">{item.shortcut}</kbd>}
-                </span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-[var(--ink-2)]">
-                  {item.desc}
-                </span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-      <div className="text-right font-mono text-[10px] text-[var(--ink-3)]">
-        {t('quickCreate.shortcutHint')}
-      </div>
+    <div role="group" aria-label={zh ? '新建' : 'New'} className="weft-picker-free" onKeyDown={stepThrough}>
+      {NEW_THINGS.map(({ id, name, about, Icon, keys }, i) => (
+        <button key={id} type="button" autoFocus={i === 0} className="weft-picker-row" data-testid={`quick-create-action-${id}`} onClick={() => onChoose(id)}>
+          <Icon size={17} strokeWidth={1.8} />
+          <span><b>{zh ? name.zh : name.en}</b><small>{zh ? about.zh : about.en}</small></span>
+          {keys && <i>{formatShortcutCombo(keys, platform)}</i>}
+        </button>
+      ))}
     </div>
   )
 }

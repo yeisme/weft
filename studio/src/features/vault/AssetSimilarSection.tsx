@@ -7,7 +7,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
-import { fileSize } from './FileCard'
+import { fileSize } from './FileCover'
 import { coverCrop, pictureUrl } from './media/mediaKind'
 import { kindName } from './objects/objectFacts'
 import { isOwnTag } from './place/tagWords'
@@ -93,7 +93,7 @@ export function AssetSimilarSection({ assetId, currentAsset, readOnly = false, o
         {currentAsset && <button type="button" className="weft-icon-btn" data-size="sm" data-testid="similar-compare-toggle" aria-pressed={Boolean(other)} aria-label={v('similar.compareToggle')} title={v('similar.compareToggle')} onClick={() => setCompareId((now) => (now ? null : items[0].asset.id))}><Columns2 size={14} strokeWidth={1.9} /></button>}
       </h3>
       {other && currentAsset && (
-        <div data-testid="similar-compare-card" className="weft-panel-card weft-similar-pair">
+        <div data-testid="similar-compare-card" className="weft-similar-pair">
           <div><Side asset={currentAsset} /><Side asset={other} /></div>
           {!readOnly && <button type="button" className="weft-tool" data-testid="similar-sync-tags-btn" disabled={busy || !missing.length} onClick={() => void takeTags()}>{missing.length ? (zh ? `拿来标签 ${missing.join('、')}` : `Take its tags: ${missing.join(', ')}`) : v('similar.noTagDiff')}</button>}
         </div>

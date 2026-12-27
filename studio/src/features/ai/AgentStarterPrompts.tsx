@@ -55,11 +55,11 @@ const ROUTE_STARTERS: Record<string, StarterSet> = {
   build: {
     'zh-CN': [
       { label: '清单同步为任务', prompt: '把当前文档未完成的清单项同步为创作任务' },
-      { label: '生成交互原型', prompt: '基于这篇蓝图生成可交互多屏原型' },
+      { label: '生成交互原型', prompt: '基于这篇文档生成可交互的多屏原型' },
       { label: '核对双语术语', prompt: '检查当前文档双语文案与术语一致性' },
     ],
     en: [
-      { label: 'Sync checklist to tasks', prompt: 'Sync unchecked blueprint items into Creator Tasks' },
+      { label: 'Sync checklist to tasks', prompt: 'Turn the unchecked items of this document into tasks' },
       { label: 'Generate prototype', prompt: 'Synthesize an interactive prototype from this document' },
       { label: 'Check bilingual glossary', prompt: 'Audit bilingual copy and glossary consistency' },
     ],
@@ -67,13 +67,13 @@ const ROUTE_STARTERS: Record<string, StarterSet> = {
   tasks: {
     'zh-CN': [
       { label: '定位受阻任务', prompt: '找出看板上受阻的任务并列出下一步' },
-      { label: '画布汇总为蓝图', prompt: '把当前画布卡片汇总成一篇项目蓝图' },
+      { label: '画布写成文档', prompt: '把当前画布上的卡片写成一篇文档' },
       { label: '把画布排整齐', prompt: '检查当前空间画布是否存在卡片重叠并给出自动整理方案' },
       { label: '排定本周优先级', prompt: '按优先级排出本周要完成的任务' },
     ],
     en: [
       { label: 'Find blocked tasks', prompt: 'Find blocked tasks on the board and suggest next steps' },
-      { label: 'Turn canvas into blueprint', prompt: 'Synthesize this canvas board into a Build blueprint' },
+      { label: 'Turn canvas into a document', prompt: 'Write this canvas up as a document' },
       { label: 'Tidy up the canvas', prompt: 'Inspect this spatial canvas board for overlapping cards and arrange the layout' },
       { label: 'Prioritize this week', prompt: "Prioritize this week's tasks" },
     ],

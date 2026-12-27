@@ -2,21 +2,10 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
-import type { CreatorInsightsV2Response } from '../../api/endpoints/insights'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
-import { ActivityHeatmap } from '../insights/ActivityHeatmap'
-import {
-  buildInsightsCsv,
-  buildInsightsJson,
-  sliceVelocityByWindow,
-} from '../insights/insightsExport'
-import { InsightsGoalCard } from '../insights/InsightsGoalCard'
-import { HorizontalBarList } from '../insights/SvgCharts'
-import { TagCooccurrenceMatrix } from '../insights/TagCooccurrenceMatrix'
-import { StackedVelocityChart } from '../insights/VelocityChart'
 import { TopicCard } from '../topics/TopicCard'
 import { computeArrangeLayout } from './canvasArrange'
 import { CanvasBatchBar } from './CanvasBatchBar'
@@ -272,99 +261,5 @@ describe('M20 Lane 3 Canvas, Topics & Insights Features', () => {
     expect(onMenu).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByTestId('topic-open-top_1'))
     expect(onOpen).toHaveBeenCalledTimes(1)
-  })
-
-  it('F38-F42: Insights windowing, tooltips, heatmap drilldown, cooccurrence link, goal card & export', () => {
-    setStudioLocale('en')
-    const points = Array.from({ length: 14 }, (_, i) => ({
-      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
-      count: i + 1,
-    }))
-    expect(sliceVelocityByWindow(points, '7d')).toHaveLength(7)
-
-    render(<StackedVelocityChart points={points} />)
-    const rects = document.querySelectorAll('[data-testid="insights-velocity-svg"] rect')
-    fireEvent.mouseEnter(rects[rects.length - 1]!)
-    expect(screen.getByTestId('insights-velocity-tooltip')).toBeInTheDocument()
-
-    render(
-      <HorizontalBarList
-        items={[
-          { key: 'design', label: '#design', count: 10 },
-          { key: 'craft', label: '#craft', count: 5 },
-        ]}
-      />,
-    )
-    fireEvent.mouseEnter(screen.getByText('#craft'))
-    expect(screen.getByTestId('bar-list-tooltip-craft')).toHaveTextContent('50% of top')
-
-    render(
-      <ActivityHeatmap
-        dailyVelocity={points}
-        tasksDoneByDate={new Map([['2026-12-10', 4]])}
-        buildsUpdatedByDate={new Map([['2026-12-10', 2]])}
-      />,
-    )
-    fireEvent.click(screen.getByTestId('insights-heatmap-cell-2026-12-10'))
-    expect(screen.getByTestId('insights-heatmap-drilldown')).toHaveTextContent('2026-12-10')
-    expect(screen.getByTestId('insights-heatmap-drilldown')).toHaveTextContent('4')
-
-    const onSelectPair = vi.fn()
-    render(
-      <TagCooccurrenceMatrix
-        pairs={[{ tag_a: 'ui', tag_b: 'canvas', count: 6 }]}
-        onSelectPair={onSelectPair}
-      />,
-    )
-    fireEvent.mouseEnter(screen.getByTestId('cooccurrence-cell-ui-canvas'))
-    fireEvent.click(screen.getByTestId('cooccurrence-open-library'))
-    expect(onSelectPair).toHaveBeenCalledWith('ui', 'canvas')
-
-    render(<InsightsGoalCard dailyVelocity={points} buildsThisWeek={2} />)
-    expect(screen.getByTestId('insights-goal-target')).toHaveTextContent('10')
-    fireEvent.click(screen.getByTestId('insights-goal-inc'))
-    expect(screen.getByTestId('insights-goal-target')).toHaveTextContent('11')
-
-    const mockInsights = {
-      distribution: {
-        total_assets: 42,
-        total_bytes: 1024,
-        tagged_pct: 90,
-        untagged_count: 4,
-        by_media_kind: [],
-        by_source_type: [],
-        top_tags: [],
-        top_colors: [],
-        daily_velocity: points,
-      },
-      funnel: {
-        stages: [],
-        active_projects: 3,
-        realized_projects: 1,
-        monetized_packs: 0,
-        total_exports: 2,
-        total_revenue_cents: 0,
-        currency: 'USD',
-        next_actions: [],
-      },
-      telemetry: {
-        skills_count: 1,
-        plugins_count: 1,
-        top_tools: [],
-        recent_runs: [],
-      },
-      index_stats: {
-        last_query_ms: 1.2,
-        db_size_bytes: 100,
-        fts_indexed: 42,
-      },
-    } as unknown as CreatorInsightsV2Response
-
-    const csv = buildInsightsCsv(mockInsights, '7d')
-    expect(csv.startsWith('\uFEFF')).toBe(true)
-    expect(csv).toContain('total_assets,42')
-    const json = JSON.parse(buildInsightsJson(mockInsights, '7d')) as { window: string; daily_velocity: unknown[] }
-    expect(json.window).toBe('7d')
-    expect(json.daily_velocity).toHaveLength(7)
   })
 })

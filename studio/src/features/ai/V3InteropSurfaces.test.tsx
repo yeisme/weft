@@ -16,6 +16,7 @@ import { setStudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { ConnectionSettings, ExtensionSettings } from '../settings/agentSections'
 import { EcosystemConnectorsStrip } from './EcosystemConnectorsStrip'
+import { ExternalMcpPanel } from './ExternalMcpPanel'
 import { HostConnectPanel } from './HostConnectPanel'
 import { McpAppsSandboxStage } from './McpAppsSandboxStage'
 import { PluginsPacksPanel } from './PluginsPacksPanel'
@@ -115,7 +116,8 @@ function planFor(hostId: string, opts: api.ConnectPreviewOptions = {}): ConnectP
     transport: 'stdio',
     config_path_hint: `~/.${hostId}/mcp.json`,
     dry_run: true,
-    exists: hostId === 'cursor',
+    exists: hostId === 'cursor' || hostId === 'zed',
+    cannot_merge: hostId === 'zed',
     backup_hint: hostId === 'cursor' ? 'mcp.json.bak-<timestamp>' : undefined,
     preview: JSON.stringify({ mcpServers: { weft: entry } }, null, 2),
   }
@@ -272,6 +274,7 @@ describe('HostConnectPanel', () => {
 
   it('previews the generated config, re-previews on switches and copies it', async () => {
     wrap(<HostConnectPanel />)
+    fireEvent.click(await screen.findByTestId('connect-host-claude'))
     const well = await screen.findByTestId('connect-preview')
     expect(api.previewConnectHost).toHaveBeenCalledWith(
       'claude',
@@ -279,7 +282,7 @@ describe('HostConnectPanel', () => {
       expect.anything(),
     )
     expect(well.textContent).toContain('"command": "weft"')
-    expect(screen.getByTestId('connect-host-claude')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('connect-host-claude')).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.click(screen.getByTestId('connect-http-mode'))
     await waitFor(() => expect(screen.getByTestId('connect-preview').textContent).toContain('"url"'))
@@ -296,8 +299,14 @@ describe('HostConnectPanel', () => {
 
     fireEvent.click(screen.getByTestId('connect-copy-config'))
     await waitFor(() => expect(host.copyText).toHaveBeenCalledWith(expect.stringContaining('mcpServers')))
+    // The command that writes the file keeps to the same choices. Over HTTP it only says where to.
+    const command = () => screen.getByTestId('connect-command').textContent
+    expect(command()).toBe(`weft connect claude --install --http --endpoint ${window.location.origin}/api/v1/mcp`)
+    fireEvent.click(screen.getByTestId('connect-http-mode'))
+    await waitFor(() => expect(command()).toBe('weft connect claude --install --allow-write --toolset core'))
+    fireEvent.click(screen.getByTestId('connect-http-mode'))
 
-    // Switches carry over to the next host; an existing file shows its backup name.
+    // Switches carry over to the next host; an existing file is to be backed up first.
     fireEvent.click(screen.getByTestId('connect-host-cursor'))
     await waitFor(() =>
       expect(api.previewConnectHost).toHaveBeenLastCalledWith(
@@ -306,7 +315,15 @@ describe('HostConnectPanel', () => {
         expect.anything(),
       ),
     )
-    expect(await screen.findByText(/backup saved as mcp\.json\.bak-<timestamp>/)).toBeInTheDocument()
+    expect(await screen.findByText(/Back it up first, for example as mcp\.json\.bak-<timestamp>/)).toBeInTheDocument()
+  })
+
+  it('offers no command where Weft cannot write the file, and says to add the entry by hand', async () => {
+    wrap(<HostConnectPanel />)
+    fireEvent.click(await screen.findByTestId('connect-host-zed'))
+    expect(await screen.findByText(/has comments in it, so Weft cannot write into it/)).toBeInTheDocument()
+    expect(screen.getByTestId('connect-preview')).toHaveTextContent('"weft"')
+    expect(screen.queryByTestId('connect-command')).toBeNull()
   })
 
   it('renders the Doubao manual form sheet and the DSH web-profile safeguard', async () => {
@@ -314,7 +331,7 @@ describe('HostConnectPanel', () => {
     fireEvent.click(await screen.findByTestId('connect-host-doubao'))
     const sheet = await screen.findByTestId('connect-form-sheet')
     expect(within(sheet).getByTestId('connect-form-field-endpoint_url')).toHaveTextContent('http://127.0.0.1:18990/api/v1/mcp')
-    expect(within(sheet).getByTestId('connect-form-field-server_name')).toHaveTextContent('(Required)')
+    expect(within(sheet).getByTestId('connect-form-field-server_name')).toHaveTextContent('Required')
     expect(screen.queryByTestId('connect-http-mode')).toBeNull()
     expect(screen.queryByTestId('connect-preview')).toBeNull()
     fireEvent.click(within(sheet).getByTestId('connect-form-copy-endpoint_url'))
@@ -326,16 +343,20 @@ describe('HostConnectPanel', () => {
     expect(guard).toHaveTextContent('profiles/web/package.json')
   })
 
-  it('runs a host check and shows the LED, protocol and version', async () => {
+  it('runs a host check and shows the state, protocol and version', async () => {
     wrap(<HostConnectPanel />)
+    fireEvent.click(await screen.findByTestId('connect-host-claude'))
     await screen.findByTestId('connect-preview')
     fireEvent.click(screen.getByTestId('connect-host-check-btn'))
     const result = await screen.findByTestId('connect-check-result')
     expect(api.checkConnectHost).toHaveBeenCalledWith('claude')
-    expect(result).toHaveTextContent('ready')
+    expect(result).toHaveTextContent('Ready')
     expect(result).toHaveTextContent('Protocol yeisme.mcp-app.v1')
     expect(result).toHaveTextContent('Version v0.3.0')
-    expect(within(result).getByRole('img', { name: 'ready' })).toHaveAttribute('data-state', 'online')
+    // The line keeps the state after it is closed.
+    fireEvent.click(screen.getByTestId('connect-host-claude'))
+    expect(screen.queryByTestId('connect-detail')).toBeNull()
+    expect(screen.getByTestId('connect-host-claude').closest('.weft-line')).toHaveTextContent('Ready')
   })
 })
 
@@ -385,7 +406,7 @@ describe('McpAppsSandboxStage', () => {
     })
 
     postFromFrame(window, frame('ui/report-ready', { ready: true }))
-    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('0 frames')
+    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('0 messages')
 
     postFromFrame(frameWindow, frame('ui/report-ready', { ready: true }))
     postFromFrame(frameWindow, frame('ui/update-model-context', { state: 'loading' }))
@@ -394,7 +415,7 @@ describe('McpAppsSandboxStage', () => {
     postFromFrame(frameWindow, { hello: 'world' })
 
     const inspector = screen.getByTestId('mcp-bridge-inspector')
-    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('5 frames')
+    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('5 messages')
     const verdicts = within(inspector).getAllByText(/^(Verified|Blocked)$/).map((el) => el.textContent)
     // Newest first: shape, nonce, method blocked; then the two allowlisted frames.
     expect(verdicts).toEqual(['Blocked', 'Blocked', 'Blocked', 'Verified', 'Verified'])
@@ -409,10 +430,10 @@ describe('McpAppsSandboxStage', () => {
 
     const nonceFrame = screen.getByTestId('mcp-bridge-frame-4')
     fireEvent.click(within(nonceFrame).getByRole('button'))
-    expect(nonceFrame).toHaveTextContent('capability nonce changed')
+    expect(nonceFrame).toHaveTextContent('its check code changed')
 
     fireEvent.click(screen.getByTestId('mcp-app-reload'))
-    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('0 frames')
+    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('0 messages')
   })
 })
 
@@ -423,7 +444,7 @@ describe('EcosystemConnectorsStrip', () => {
     (id) => ({ id, name: `${id} MCP`, transport: 'http', has_secret: true, enabled: true }) as ExternalMcpClientDTO,
   )
 
-  it('groups the 14 presets, checks every connector and shows LED, tools and latency', async () => {
+  it('lists what is connected apart from what can be, and checks one or all', async () => {
     vi.mocked(api.hostCheckAllMcpClients).mockResolvedValue({
       total: 3,
       items: [
@@ -441,39 +462,110 @@ describe('EcosystemConnectorsStrip', () => {
       checked_at: '2026-12-21T10:01:00Z',
     })
     const onAdd = vi.fn()
-    wrap(<EcosystemConnectorsStrip presets={PRESETS} clients={clients} adding={false} onAddPreset={onAdd} />)
+    const onToggle = vi.fn()
+    const onRemove = vi.fn()
+    wrap(<EcosystemConnectorsStrip presets={PRESETS} clients={clients} adding={false} reports={{}} onAddPreset={onAdd} onAddByHand={vi.fn()}
+      onToggle={onToggle} onTest={vi.fn()} onRemove={onRemove} />)
+    const choose = (id: string, item: string) => {
+      fireEvent.click(screen.getByTestId(`external-mcp-more-${id}`))
+      fireEvent.click(screen.getByTestId(`context-menu-item-${item}`))
+    }
 
     const eco = screen.getByTestId('eco-group-ecosystem')
     const design = screen.getByTestId('eco-group-design')
     expect(within(eco).getAllByTestId(/^external-mcp-preset-/).map((el) => el.dataset.testid)).toEqual(
-      ['astralis', 'muweave', 'layerlab', 'drivebridge', 'lares'].map((id) => `external-mcp-preset-${id}`),
+      ['muweave', 'layerlab', 'drivebridge'].map((id) => `external-mcp-preset-${id}`),
     )
-    expect(within(design).getAllByTestId(/^external-mcp-preset-/)).toHaveLength(9)
-    expect(screen.getByTestId('eco-redacted')).toHaveTextContent('Zero-secret redacted')
+    expect(within(design).getAllByTestId(/^external-mcp-preset-/)).toHaveLength(8)
+    expect(screen.getAllByTestId(/^external-mcp-row-/)).toHaveLength(3)
+    expect(screen.getByTestId('eco-redacted')).toHaveTextContent('A check never returns a key')
     expect(screen.getByTestId('eco-status-astralis')).toHaveTextContent('Not checked yet')
-    expect(screen.getByTestId('eco-status-muweave')).toHaveTextContent('Not added')
 
     fireEvent.click(screen.getByTestId('eco-check-all'))
     await waitFor(() => expect(screen.getByTestId('eco-status-astralis')).toHaveTextContent('Online'))
     expect(api.hostCheckAllMcpClients).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('eco-latency-astralis')).toHaveTextContent('41 ms')
-    expect(screen.getByTestId('external-mcp-preset-astralis')).toHaveTextContent('12 tools')
-    expect(within(screen.getByTestId('external-mcp-preset-astralis')).getByRole('img', { name: 'Online' })).toHaveAttribute(
-      'data-state',
-      'online',
-    )
+    expect(screen.getByTestId('external-mcp-row-astralis')).toHaveTextContent('12 tools')
+    expect(screen.getByTestId('eco-status-astralis')).toHaveAttribute('data-tone', 'ok')
     expect(screen.getByTestId('eco-status-figma')).toHaveTextContent('Offline')
-    expect(screen.getByTestId('external-mcp-preset-figma')).toHaveTextContent('connection refused')
+    expect(screen.getByTestId('external-mcp-row-figma')).toHaveTextContent('connection refused')
     expect(screen.getByTestId('eco-status-lares')).toHaveTextContent('Error')
     expect(screen.getByTestId('eco-summary')).toHaveTextContent('1 of 3 online')
 
-    fireEvent.click(screen.getByTestId('eco-check-figma'))
+    choose('figma', 'check')
     await waitFor(() => expect(screen.getByTestId('eco-latency-figma')).toHaveTextContent('18 ms'))
     expect(api.hostCheckMcpClient).toHaveBeenCalledWith('figma')
     expect(screen.getByTestId('eco-summary')).toHaveTextContent('2 of 3 online')
 
     fireEvent.click(screen.getByTestId('eco-add-muweave'))
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'muweave' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle lares' }))
+    expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ id: 'lares' }), false)
+    choose('lares', 'remove')
+    expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 'lares' }))
+  })
+})
+
+// ---- ExternalMcpPanel --------------------------------------------------------------------------
+
+describe('ExternalMcpPanel', () => {
+  it('adds from a preset and by hand, switches off, lists the tools and asks before removing', async () => {
+    let clients: Array<Record<string, unknown>> = []
+    const sent: Array<{ method: string; path: string; body?: Record<string, unknown> }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = String(input)
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
+      if (method !== 'GET') sent.push({ method, path, body })
+      if (path === '/api/v1/mcp/client-presets') return Response.json({ items: PRESETS, total: PRESETS.length })
+      if (path.endsWith(':test')) {
+        return Response.json({ ok: true, server_id: 'figma', latency_ms: 7, tool_count: 1,
+          tools: [{ server_id: 'figma', name: 'set_frame', full_name: 'mcp_figma_set_frame', read_only: false }] })
+      }
+      if (method === 'DELETE') {
+        clients = clients.filter((c) => !path.endsWith(`/${String(c.id)}`))
+        return Response.json({ deleted: true, id: 'figma' })
+      }
+      if (method === 'POST') {
+        const saved: Record<string, unknown> = { ...body, has_secret: false, ...(body?.id === 'figma' ? { headers: { 'X-Team': 'design' } } : {}) }
+        clients = [...clients.filter((c) => c.id !== saved.id), saved]
+        return Response.json(saved)
+      }
+      return Response.json({ items: clients, total: clients.length })
+    })
+    wrap(<ExternalMcpPanel />)
+    const last = () => sent[sent.length - 1]
+
+    await waitFor(() => expect(screen.getByTestId('eco-add-figma')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('eco-add-figma'))
+    await screen.findByTestId('external-mcp-row-figma')
+    expect(last()).toMatchObject({ path: '/api/v1/mcp/clients', body: { id: 'figma', preset_id: 'figma', transport: 'http', enabled: true } })
+
+    fireEvent.click(screen.getByTestId('external-mcp-add-btn'))
+    fireEvent.change(screen.getByLabelText('ID'), { target: { value: 'My-Search' } })
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'http://127.0.0.1:9000/mcp' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByTestId('external-mcp-row-my-search')
+    expect(last().body).toMatchObject({ id: 'my-search', name: 'my-search', transport: 'http', url: 'http://127.0.0.1:9000/mcp' })
+    expect(screen.queryByTestId('external-mcp-form')).toBeNull()
+
+    // Headers were set from outside the page: switching a service off keeps them.
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle figma' }))
+    await waitFor(() => expect(last().body).toMatchObject({ id: 'figma', enabled: false, headers: { 'X-Team': 'design' } }))
+
+    const choose = (item: string) => {
+      fireEvent.click(screen.getByTestId('external-mcp-more-figma'))
+      fireEvent.click(screen.getByTestId(`context-menu-item-${item}`))
+    }
+    choose('test')
+    expect(await screen.findByTestId('external-mcp-report-figma')).toHaveTextContent('1 tool · 7 ms')
+    expect(screen.getByTestId('external-mcp-report-figma')).toHaveTextContent('set_frame (writes)')
+
+    choose('remove')
+    expect(sent.some((r) => r.method === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByTestId('external-mcp-remove-yes'))
+    await waitFor(() => expect(screen.queryByTestId('external-mcp-row-figma')).toBeNull())
+    expect(last()).toMatchObject({ method: 'DELETE', path: '/api/v1/mcp/clients/figma' })
   })
 })
 
@@ -484,8 +576,8 @@ describe('PluginsPacksPanel', () => {
     wrap(<PluginsPacksPanel />)
     const row = await screen.findByTestId('plugin-row-cjk-linter')
     expect(row).toHaveTextContent('CJK Punctuation Linter')
-    expect(row).toHaveTextContent('stdio-jsonrpc')
-    expect(row).toHaveTextContent('linter')
+    expect(row).toHaveTextContent('its own process')
+    expect(row).toHaveTextContent('Does: adds details, checks')
     expect(row).toHaveTextContent('CJK_LINT_LEVEL')
     const toggle = screen.getByTestId('plugin-toggle-cjk-linter')
     expect(toggle).not.toBeChecked()
@@ -515,13 +607,14 @@ describe('PluginsPacksPanel', () => {
     await waitFor(() => expect(within(shelf).getAllByRole('article')).toHaveLength(10))
     expect(api.listPacks).toHaveBeenCalledWith({ q: '', tag: '' }, expect.anything())
     const card = screen.getByTestId('style-guide-swiss-editorial')
-    expect(card.querySelectorAll('.v3-swatch')).toHaveLength(3)
+    expect(within(card).getByRole('img', { name: 'Swiss Editorial Grid specimen' })).toBeInTheDocument()
     expect(card).toHaveTextContent('Editorial')
     expect(screen.getByTestId('style-guide-tag-editorial')).toHaveTextContent('3')
 
     fireEvent.click(screen.getByTestId('style-guide-preview-swiss-editorial'))
     expect(screen.getByTestId('style-guide-sheet-swiss-editorial')).toHaveTextContent('Ground: calm paper.')
-    fireEvent.click(screen.getByTestId('style-guide-copy-swiss-editorial'))
+    fireEvent.click(screen.getByTestId('style-guide-more-swiss-editorial'))
+    fireEvent.click(screen.getByTestId('context-menu-item-copy'))
     await waitFor(() => expect(host.copyText).toHaveBeenCalledWith(expect.stringContaining('# Swiss Editorial Grid')))
 
     fireEvent.change(screen.getByTestId('style-guide-search'), { target: { value: 'cjk' } })

@@ -316,16 +316,8 @@ export function AssetLightbox({
         </InspectorContent>
       )}
 
-      <AssetShareQrModal open={qrOpen} onClose={() => setQrOpen(false)} assetId={asset.id} title={asset.title} />
-      {isImageStage && (
-        <ImageQuickAdjustModal
-          open={adjustOpen}
-          onClose={() => setAdjustOpen(false)}
-          asset={asset}
-          readOnly={readOnly}
-          onSavedCopy={(next) => onUpdated(next)}
-        />
-      )}
+      {qrOpen && <AssetShareQrModal open onClose={() => setQrOpen(false)} assetId={asset.id} title={asset.title} />}
+      {isImageStage && adjustOpen && <ImageQuickAdjustModal open onClose={() => setAdjustOpen(false)} asset={asset} readOnly={readOnly} onSavedCopy={(next) => onUpdated(next)} />}
     </div>
   )
 }

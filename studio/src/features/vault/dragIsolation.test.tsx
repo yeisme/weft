@@ -1,10 +1,9 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO, BlobDTO } from '../../api/types.gen'
 import * as vaultApi from '../../api/endpoints/vault'
-import { AssetDeckView } from './AssetDeckView'
-import { AssetLedgerView, type StructuralAssetViewProps } from './AssetLedgerView'
-import { AssetTimelineView } from './AssetTimelineView'
 import {
   ASSET_ID_MIME,
   ASSET_IDS_MIME,
@@ -15,6 +14,9 @@ import {
   markInternalDragEnd,
   markInternalDragStart,
 } from './dragPayload'
+import { ObjectCatalogue } from './objects/ObjectCatalogue'
+import { ObjectDays } from './objects/ObjectDays'
+import type { ShelfProps } from './objects/Shelf'
 import { useLibraryIngest } from './useLibraryIngest'
 
 vi.mock('../../api/endpoints/vault', async (importOriginal) => {
@@ -94,17 +96,14 @@ function dispatchWindowDrag(type: 'dragenter' | 'dragover' | 'dragleave' | 'drop
   return event
 }
 
-function baseViewProps(overrides?: Partial<StructuralAssetViewProps>): StructuralAssetViewProps {
+function baseViewProps(overrides?: Partial<ShelfProps>): ShelfProps {
   return {
     items: [ASSET_A, ASSET_B],
     selectedAssetId: ASSET_A.id,
     selectedAssetIds: [],
-    readOnly: false,
     onSelectAsset: vi.fn(),
     onOpenAsset: vi.fn(),
     onToggleCheck: vi.fn(),
-    onQuickRate: vi.fn(),
-    onAdvanceStage: vi.fn(),
     onContextMenuAsset: vi.fn(),
     ...overrides,
   }
@@ -266,7 +265,9 @@ describe('useLibraryIngest drag isolation', () => {
   })
 })
 
-describe('Deck, Ledger, and Timeline first-class drag support', () => {
+describe('Things can be carried off from every view', () => {
+  const client = new QueryClient()
+
   beforeEach(() => {
     markInternalDragEnd()
     vi.clearAllMocks()
@@ -278,28 +279,14 @@ describe('Deck, Ledger, and Timeline first-class drag support', () => {
   })
 
   const viewCases = [
-    {
-      name: 'AssetDeckView',
-      Component: AssetDeckView,
-      rowTestId: (id: string) => `deck-card-${id}`,
-    },
-    {
-      name: 'AssetLedgerView',
-      Component: AssetLedgerView,
-      rowTestId: (id: string) => `ledger-row-${id}`,
-    },
-    {
-      name: 'AssetTimelineView',
-      Component: AssetTimelineView,
-      rowTestId: (id: string) => `timeline-row-${id}`,
-    },
+    { name: 'The catalogue', Component: ObjectCatalogue, rowTestId: (id: string) => `asset-tile-${id}` },
+    { name: 'The list by days', Component: ObjectDays, rowTestId: (id: string) => `asset-tile-${id}` },
   ] as const
 
   for (const { name, Component, rowTestId } of viewCases) {
     it(`${name} emits ASSET_ID_MIME & ASSET_IDS_MIME (single + multi-select) and keeps <img> draggable={false}`, () => {
-      const { rerender, container } = render(
-        <Component {...baseViewProps({ selectedAssetIds: [ASSET_A.id, ASSET_B.id] })} />,
-      )
+      const view = (overrides: Partial<ShelfProps>) => <QueryClientProvider client={client}><MemoryRouter><Component {...baseViewProps(overrides)} /></MemoryRouter></QueryClientProvider>
+      const { rerender, container } = render(view({ selectedAssetIds: [ASSET_A.id, ASSET_B.id] }))
 
       // Every rendered <img> must have draggable={false} to prevent native image-file drag
       const imgs = Array.from(container.querySelectorAll('img'))
@@ -322,17 +309,13 @@ describe('Deck, Ledger, and Timeline first-class drag support', () => {
       expect(isInternalDragActive()).toBe(false)
 
       // Single-asset drag when dragged asset is not in selectedAssetIds
-      rerender(<Component {...baseViewProps({ selectedAssetIds: [ASSET_B.id] })} />)
+      rerender(view({ selectedAssetIds: [ASSET_B.id] }))
       const rowASingle = screen.getByTestId(rowTestId(ASSET_A.id))
       const { dt: singleDt, store: singleStore } = makeMockDataTransfer()
       fireEvent.dragStart(rowASingle, { dataTransfer: singleDt })
       expect(singleStore[ASSET_ID_MIME]).toBe(ASSET_A.id)
       expect(decodeAssetIdsPayload(singleStore[ASSET_IDS_MIME])).toEqual([ASSET_A.id])
       fireEvent.dragEnd(rowASingle)
-
-      // Read-only mode disables dragging
-      rerender(<Component {...baseViewProps({ readOnly: true })} />)
-      expect(screen.getByTestId(rowTestId(ASSET_A.id)).getAttribute('draggable')).toBe('false')
     })
   }
 })

@@ -7,8 +7,6 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { buildTierSummaryLine } from '../monetize/monetizeCopy'
-import { chooseDefaultVelocityMode } from './AdvancedCharts'
-import { buildDisambiguatedTagLabels } from './TagCooccurrenceMatrix'
 
 beforeEach(() => {
   setStudioLocale('en')
@@ -26,12 +24,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mockApiFetch(requestedUrls?: string[], options: { failChanges?: boolean } = {}) {
+function mockApiFetch(requestedUrls?: string[], options: { failTasks?: boolean } = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
     requestedUrls?.push(url)
-    if (options.failChanges && url.startsWith('/api/v1/changes')) {
-      return new Response(JSON.stringify({ error: 'changes unavailable' }), { status: 503 })
+    if (options.failTasks && url.startsWith('/api/v1/tasks')) {
+      return new Response(JSON.stringify({ error: 'tasks unavailable' }), { status: 503 })
     }
     // The Agent sheet lies over every page and asks for these.
     if (url.startsWith('/api/v1/research/settings')) {
@@ -239,7 +237,7 @@ function mockApiFetch(requestedUrls?: string[], options: { failChanges?: boolean
 }
 
 describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
-  it('renders 2x2 Creator Insights visual chart studio with ring, velocity, co-occurrence & funnel charts', async () => {
+  it('sets the numbers, thirty days, what there is most of and what is under way as parts of one page', async () => {
     const urls: string[] = []
     mockApiFetch(urls)
     const qc = createStudioQueryClient()
@@ -251,124 +249,30 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       </QueryClientProvider>,
     )
 
-    await waitFor(() => {
-      expect(screen.getByTestId('insights-page')).toBeInTheDocument()
-      expect(screen.getByTestId('studio-pulse-section')).toBeInTheDocument()
-      expect(screen.getByTestId('pulse-card-canvas')).toHaveTextContent('7 / 12')
-      expect(screen.getByTestId('pulse-card-canvas')).toHaveTextContent('18 canvas cards · 9 links')
-      expect(screen.getByTestId('pulse-card-research')).toHaveTextContent('4')
-      expect(screen.getByTestId('pulse-research-unread-badge')).toHaveTextContent('3 unread')
-      expect(screen.getByTestId('pulse-card-remote-acp')).toHaveTextContent('2 / 3')
-      expect(screen.getByTestId('pulse-card-remote-acp')).toHaveTextContent('19 RE2 redactions')
-      expect(screen.getByTestId('pulse-card-automation')).toHaveTextContent('27')
-      expect(screen.getByTestId('insights-ring-chart')).toBeInTheDocument()
-      expect(screen.getByTestId('insights-velocity-svg')).toBeInTheDocument()
-      expect(screen.getByTestId('insights-cooccurrence-matrix')).toBeInTheDocument()
-      expect(screen.getByTestId('insights-funnel-svg')).toBeInTheDocument()
-      // #37 Editorial bento: 30-day activity heatmap renders exactly 30 dated cells
-      expect(screen.getByTestId('insights-activity-heatmap')).toBeInTheDocument()
-      expect(
-        document.querySelectorAll('[data-testid^="insights-heatmap-cell-"]').length,
-      ).toBe(30)
-      expect(screen.getByTestId('insights-source-mix-card')).toBeInTheDocument()
-      expect(screen.getAllByRole('img', { name: /7-day trend/ }).length).toBeGreaterThan(0)
-      expect(screen.getByText('18 untagged sparks')).toBeInTheDocument()
-      expect(screen.getByText('weft_find')).toBeInTheDocument()
-    })
+    expect(await screen.findByTestId('insights-figure-tasks')).toHaveTextContent('Tasks done7 / 123 in progress')
+    expect(screen.getByTestId('insights-figure-assets')).toHaveTextContent('Assets12028 in the last 7 days')
+    expect(screen.getByTestId('insights-figure-topics')).toHaveTextContent('Topics followed43 unread digests')
+    expect(screen.getByTestId('insights-figure-tagged')).toHaveTextContent('85%18 without')
+    expect(document.querySelectorAll('[data-testid^="insights-day-"]')).toHaveLength(30)
+    expect(screen.getByRole('button', { name: 'Dec 7: 14 assets added, 1 document changed' })).toBeInTheDocument()
+    expect(screen.getByTestId('insights-next-untagged')).toHaveTextContent('18 untagged sparks')
 
-    // Narrative order: Studio Pulse → KPI row → 30-day trend → relationship charts → funnel.
-    const page = screen.getByTestId('insights-page')
-    const orderedIds = [
-      'studio-pulse-section',
-      'insights-kpi-section',
-      'insights-trend-section',
-      'insights-relations-section',
-      'insights-funnel-svg',
-    ]
-    const allNodes = Array.from(page.querySelectorAll('*'))
-    const positions = orderedIds.map((id) => allNodes.indexOf(screen.getByTestId(id)))
-    expect(positions).toEqual([...positions].sort((a, b) => a - b))
-    expect(positions.every((p) => p >= 0)).toBe(true)
+    // The most first, except for the steps of the work, which keep their order.
+    expect(screen.getByTestId('insights-sources')).toHaveTextContent(/60.*40.*20/)
+    expect(screen.getByTestId('insights-stages')).toHaveTextContent('Spark40Curated35Building20Ready15Shipped10')
+    expect(screen.getByTestId('insights-pairs')).toHaveTextContent('design + design-system14design + design-tokens8design-system + design-tokens6')
+    expect(screen.getByTestId('insights-top-tools')).toHaveTextContent('weft_find')
+    expect(screen.getByTestId('insights-tool-agents').closest('.weft-line')).toHaveTextContent('2 of 3 online · 19 secrets held back')
+    expect(screen.getByTestId('insights-tool-rules').closest('.weft-line')).toHaveTextContent('27 runs in 7 days')
 
+    const order = ['insights-now', 'insights-days-part', 'insights-next', 'insights-kinds', 'insights-tags', 'insights-docs', 'insights-tasks', 'insights-tools', 'insights-top-tools']
+    expect([...document.querySelectorAll('.weft-part')].map((part) => part.getAttribute('data-testid'))).toEqual(order)
     expect(urls.some((u) => u.includes('/api/v1/insights?locale=en'))).toBe(true)
-
-    // Switch ring chart breakdown mode (Media -> Stage -> Source)
-    fireEvent.click(screen.getByTestId('ring-mode-stage'))
-    expect(screen.getByTestId('ring-mode-stage')).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByTestId('ring-mode-source'))
-    expect(screen.getByTestId('ring-mode-source')).toHaveAttribute('aria-pressed', 'true')
-
-    // Source mix renders labeled visual proportion bar + inline legend instead of raw "60 / 40 / 20"
-    expect(screen.getByTestId('insights-source-mix-bar')).toBeInTheDocument()
-    const mixLegend = screen.getByTestId('insights-source-mix-legend')
-    expect(mixLegend).toHaveTextContent('Local')
-    expect(mixLegend).toHaveTextContent('60')
-    expect(mixLegend).toHaveTextContent('Web')
-    expect(mixLegend).toHaveTextContent('40')
-    expect(mixLegend).toHaveTextContent('AI')
-    expect(mixLegend).toHaveTextContent('20')
-
-    // Old numbered "1 ·" / "2 ·" / "3 ·" section headings are gone
-    expect(screen.queryByRole('heading', { name: /^[123] ·/ })).not.toBeInTheDocument()
-
-    // Velocity chart supports 7d / 30d / Cumulative toggle
-    fireEvent.click(screen.getByTestId('velocity-mode-cumulative'))
-    expect(screen.getByTestId('insights-velocity-card')).toHaveAttribute(
-      'data-velocity-mode',
-      'cumulative',
-    )
-    fireEvent.click(screen.getByTestId('velocity-mode-30d'))
-    expect(screen.getByTestId('insights-velocity-card')).toHaveAttribute(
-      'data-velocity-mode',
-      '30d',
-    )
-
-    // Disambiguated co-occurrence matrix headers never collide for design / design-system / design-tokens
-    const colDesign = screen.getByTestId('cooccurrence-col-design').textContent
-    const colSys = screen.getByTestId('cooccurrence-col-design-system').textContent
-    const colTok = screen.getByTestId('cooccurrence-col-design-tokens').textContent
-    expect(new Set([colDesign, colSys, colTok]).size).toBe(3)
-
-    // Hovering a co-occurrence cell updates the full tooltip banner
-    fireEvent.mouseEnter(screen.getByTestId('cooccurrence-cell-design-design-system'))
-    expect(screen.getByTestId('cooccurrence-banner')).toHaveTextContent(
-      '#design × #design-system · 14 shared',
-    )
-
-    // Pure helpers: smart velocity default avoids flat dead line & disambiguates arbitrary tags
-    const sparse30 = Array.from({ length: 30 }, (_, i) => ({
-      date: `2026-11-${String(i + 1).padStart(2, '0')}`,
-      count: i === 29 ? 9 : 0,
-    }))
-    expect(chooseDefaultVelocityMode(sparse30)).toBe('cumulative')
-
-    const labels = buildDisambiguatedTagLabels([
-      'design',
-      'design-system',
-      'design-tokens',
-      'typography1',
-      'typography2',
-    ])
-    expect(new Set(Object.values(labels)).size).toBe(5)
-    expect(Object.values(labels).every((v) => v.length <= 5)).toBe(true)
-
-    const starterLabels = buildDisambiguatedTagLabels([
-      'editorial',
-      'lang:markdown',
-      'design-system',
-      'color',
-      'design',
-      'swiss',
-      'ai',
-    ])
-    expect(new Set(Object.values(starterLabels)).size).toBe(7)
-    expect(Object.values(starterLabels).every((v) => v.length <= 5)).toBe(true)
-    expect(starterLabels['design-system']).not.toBe(starterLabels['design'])
   })
 
   it('makes supporting-data failures explicit and offers a retry without hiding primary insights', async () => {
     const requestedUrls: string[] = []
-    mockApiFetch(requestedUrls, { failChanges: true })
+    mockApiFetch(requestedUrls, { failTasks: true })
     const qc = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc}>
@@ -381,11 +285,12 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     await waitFor(() => {
       expect(screen.getByTestId('insights-partial-warning')).toBeInTheDocument()
       expect(screen.getByTestId('insights-page')).toBeInTheDocument()
-      expect(screen.getByTestId('insights-kpi-section')).toBeInTheDocument()
+      expect(screen.getByTestId('insights-now')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByTestId('insights-partial-retry'))
-    await waitFor(() => expect(requestedUrls.filter((url) => url.startsWith('/api/v1/changes')).length).toBeGreaterThan(1))
+    const asked = requestedUrls.filter((url) => url.startsWith('/api/v1/tasks')).length
+    fireEvent.click(within(screen.getByTestId('insights-partial-warning')).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(requestedUrls.filter((url) => url.startsWith('/api/v1/tasks')).length).toBeGreaterThan(asked))
 
     const beforeRefresh = requestedUrls.length
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
@@ -394,7 +299,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(requestedUrls.some((url) => url.startsWith('/api/v1/projects'))).toBe(true)
   })
 
-  it('navigates cleanly from StudioPulseSection Bento cards to /tasks, /topics, and /ai', async () => {
+  it('leads from a line about remote Agents to where they are set', async () => {
     mockApiFetch()
     const qc = createStudioQueryClient()
     render(
@@ -406,10 +311,10 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByTestId('pulse-card-remote-acp')).toBeInTheDocument()
+      expect(screen.getByTestId('insights-tool-agents')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByTestId('pulse-card-remote-acp'))
+    fireEvent.click(screen.getByTestId('insights-tool-agents'))
     await waitFor(() => {
       expect(screen.getByTestId('settings-agents')).toBeInTheDocument()
     })
@@ -434,25 +339,22 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.getByTestId('tag-gallery-card-ai')).toBeInTheDocument()
     })
 
-    // Switch to Table governance view
-    fireEvent.click(screen.getByTestId('tags-view-table'))
+    // The same tags as an index
+    fireEvent.click(screen.getByTestId('tags-view'))
+    fireEvent.click(screen.getByTestId('context-menu-item-table'))
     expect(screen.getByTestId('tag-row-ai')).toBeInTheDocument()
 
-    // Deliver & packs is one of the pages behind "More pages" at the top of the side bar
+    // Deliver is one of the pages behind "More pages" at the top of the side bar
     fireEvent.click(screen.getByRole('button', { name: 'More pages' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Deliver & packs/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Deliver/ }))
     await waitFor(() => {
       expect(screen.getByTestId('monetize-page')).toBeInTheDocument()
-      const kpi = screen.getByTestId('monetize-kpi-bento')
-      expect(kpi).toHaveTextContent('Delivered Packs')
-      expect(kpi).toHaveTextContent('Linked Assets')
-      expect(kpi).toHaveTextContent('Pack Exports')
-      expect(kpi).toHaveTextContent('Read-only Shares')
-      expect(kpi).not.toHaveTextContent('USD')
-      expect(kpi).not.toHaveTextContent('$')
       expect(screen.getByTestId('monetize-row-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('pack-audit-badge-prj_01')).toHaveTextContent('6 eligible · 18.0 KB')
-      expect(screen.getByTestId('pack-audit-ring-prj_01')).toHaveTextContent('4/4 ready')
+      expect(screen.getByTestId('pack-audit-badge-prj_01')).toHaveTextContent('6 assets · 18.0 KB')
+      const total = screen.getByTestId('monetize-kpi-bento')
+      expect(total.textContent).toBe('1 work · 0 assets · exported 2 times')
+      expect(total).not.toHaveTextContent('USD')
+      expect(total).not.toHaveTextContent('$')
       expect(screen.queryByTestId('price-preset-free-prj_01')).toBeNull()
       expect(screen.queryByTestId('price-preset-usd19-prj_01')).toBeNull()
       expect(screen.queryByTestId('price-preset-usd49-prj_01')).toBeNull()
@@ -460,12 +362,8 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.queryByTestId('record-sale-prj_01')).toBeNull()
     })
 
-    // Expanding PackAuditRing checklist shows the 4 creator delivery readiness checks
-    fireEvent.click(screen.getByTestId('pack-audit-ring-prj_01'))
-    expect(screen.getByTestId('pack-audit-item-cover-prj_01')).toBeInTheDocument()
-    expect(screen.getByTestId('pack-audit-item-summary-prj_01')).toBeInTheDocument()
-    expect(screen.getByTestId('pack-audit-item-blueprint-prj_01')).toBeInTheDocument()
-    expect(screen.getByTestId('pack-audit-item-assets-prj_01')).toBeInTheDocument()
+    // This work has everything, so it says nothing about what it still needs
+    expect(screen.queryByTestId('work-missing-prj_01')).toBeNull()
 
     // Open live Storefront Preview modal & test locale switching (bilingual)
     fireEvent.click(screen.getByTestId('monetize-preview-prj_01'))
@@ -495,7 +393,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     })
 
     // The button of that menu now says which of its pages is open
-    fireEvent.click(within(screen.getByRole('group', { name: 'Pages' })).getByRole('button', { name: 'Deliver & packs' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Pages' })).getByRole('button', { name: 'Deliver' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
     await waitFor(() => {
       expect(screen.getByTestId('settings-appearance')).toBeInTheDocument()

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 
 const KEYS = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowLeft: [-1, 0] } as const
 /** Whoever has one of these open means it, and not the page behind it. */
@@ -43,4 +43,15 @@ export function useArrowFocus(ref: RefObject<HTMLElement | null>): void {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [ref])
+}
+
+/** ↑ and ↓ from one button of a short list to the next, round and round. For what floats, where the page behind it has no say. */
+export function stepThrough(e: ReactKeyboardEvent<HTMLElement>): void {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+  if (!step || e.metaKey || e.ctrlKey || e.altKey) return
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')]
+  if (!all.length) return
+  e.preventDefault()
+  const now = all.indexOf(document.activeElement as HTMLElement)
+  all[now < 0 && step < 0 ? all.length - 1 : (now + step + all.length) % all.length].focus()
 }

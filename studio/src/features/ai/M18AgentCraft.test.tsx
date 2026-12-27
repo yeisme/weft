@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -56,13 +57,12 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
     expect(screen.getByTestId('shortcuts-section-music')).toBeInTheDocument()
     expect(screen.getByTestId('shortcuts-section-build')).toBeInTheDocument()
 
-    const wrapper = screen.getByTestId('shortcuts-search-wrapper')
-    expect(wrapper.className).toContain('focus-within:border-[var(--line-strong)]')
-    expect(wrapper.className).toContain('focus-within:ring-2')
-    expect(wrapper.className).toContain('focus-within:ring-[var(--focus-ring)]')
+    // The field round the input shows that the input has the keyboard.
+    expect(screen.getByTestId('shortcuts-search-wrapper')).toHaveClass('weft-search')
+    expect(readFileSync('src/styles/atelier.css', 'utf8')).toMatch(/\.weft-search:focus-within \{[^}]*var\(--focus-ring\)/)
 
     const search = screen.getByTestId('shortcuts-search-input')
-    fireEvent.change(search, { target: { value: 'Zen' } })
+    fireEvent.change(search, { target: { value: 'only the page' } })
     expect(screen.queryByTestId('shortcuts-section-global')).toBeNull()
     expect(screen.getByTestId('shortcuts-section-build')).toBeInTheDocument()
 

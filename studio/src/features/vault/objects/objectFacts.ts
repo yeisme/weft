@@ -1,7 +1,7 @@
 import type { AssetDTO } from '../../../api/types.gen'
 import { labelFor } from '../../../formats/registry'
-import { extractDomain } from '../cardHelpers'
-import { formatDurationMs } from '../media/mediaKind'
+import { extractDomain } from '../domain'
+import { formatDurationMs, isLottieJsonAsset } from '../media/mediaKind'
 import { isLink, speaksForItself, type ObjectKind } from './objectKind'
 
 export type Fact = [value: string, label: string]
@@ -9,7 +9,7 @@ export type Fact = [value: string, label: string]
 const extension = (asset: AssetDTO) => /\.([a-z0-9]{1,6})$/i.exec(asset.original_name ?? '')?.[1]?.toUpperCase()
 /** Some formats stand for many kinds of file. There the name of the file says more. */
 const BROAD = new Set(['other', 'code'])
-export const formatName = (asset: AssetDTO) => (BROAD.has(asset.blob?.format ?? '') && extension(asset)) || labelFor(asset.blob?.format)
+export const formatName = (asset: AssetDTO) => (isLottieJsonAsset(asset) && 'Lottie') || (BROAD.has(asset.blob?.format ?? '') && extension(asset)) || labelFor(asset.blob?.format)
 
 /** What it is, in the words people use: a saved page is a page, whatever file holds it. */
 export const kindName = (asset: AssetDTO, zh: boolean) => (isLink(asset) ? (zh ? '网页' : 'Web page') : formatName(asset))

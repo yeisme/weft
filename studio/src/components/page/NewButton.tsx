@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
-import { CheckSquare, ChevronDown, FolderSearch, Globe, Hammer, LayoutGrid, Plus, Upload } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { formatShortcutCombo, formatShortcutKeys, usePlatformInfo } from '../../app/platform'
 import { useI18n } from '../../i18n'
-import { useUIStore, type QuickCreateActionId } from '../../state/ui'
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
 import { Tooltip } from '../ui/Tooltip'
+import { NEW_THINGS, useMakeNew } from './newThings'
 
 export interface PageMain {
   label: string
@@ -12,36 +12,27 @@ export interface PageMain {
   /** The keys that do the same, such as ['mod', 'N']. */
   keys?: string[]
   testId?: string
+  /** For what does not make something new. */
+  icon?: ReactNode
+  disabled?: boolean
 }
 
-const OTHERS: readonly { id: Exclude<QuickCreateActionId, 'menu' | 'local'>; key: 'actionUrl' | 'actionTask' | 'actionTopic' | 'actionProject' | 'actionSmartFolder'; Icon: typeof Globe; keys?: string[] }[] = [
-  { id: 'url', key: 'actionUrl', Icon: Globe, keys: ['alt', 'shift', 'U'] },
-  { id: 'task', key: 'actionTask', Icon: CheckSquare, keys: ['alt', 'shift', 'T'] },
-  { id: 'topic', key: 'actionTopic', Icon: LayoutGrid, keys: ['alt', 'shift', 'P'] },
-  { id: 'project', key: 'actionProject', Icon: Hammer, keys: ['alt', 'shift', 'B'] },
-  { id: 'smart_folder', key: 'actionSmartFolder', Icon: FolderSearch },
-]
-
 /** The one filled button of the window: makes what the page is about. Everything else that can be made is behind the arrow. */
-export function NewButton({ label, onClick, keys, testId }: PageMain) {
-  const { locale, t } = useI18n()
+export function NewButton({ label, onClick, keys, testId, icon, disabled }: PageMain) {
+  const zh = useI18n().locale === 'zh-CN'
   const { platform } = usePlatformInfo()
-  const openCapture = useUIStore((s) => s.openCaptureModal)
-  const openQuick = useUIStore((s) => s.openQuickCreate)
+  const make = useMakeNew()
   const more = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  const others = locale === 'zh-CN' ? '新建别的' : 'Make something else'
-  const items: ContextMenuItem[] = [
-    { id: 'local', label: t('query.capture'), icon: <Upload className="h-4 w-4" />, shortcut: formatShortcutCombo(['mod', 'N'], platform), onSelect: () => openCapture('local') },
-    { id: 'line', divider: true },
-    ...OTHERS.map(({ id, key, Icon, keys: combo }) => ({
-      id, label: t(`quickCreate.${key}`), icon: <Icon className="h-4 w-4" />, shortcut: combo && formatShortcutCombo(combo, platform), onSelect: () => openQuick(id),
-    })),
-  ]
+  const others = zh ? '新建别的' : 'Make something else'
+  const items = NEW_THINGS.flatMap(({ id, name, Icon, keys: combo }): ContextMenuItem[] => [
+    { id, label: zh ? name.zh : name.en, icon: <Icon size={16} />, shortcut: combo && formatShortcutCombo(combo, platform), onSelect: () => make(id) },
+    ...(id === 'local' ? [{ id: 'line', divider: true }] : []),
+  ])
   return (
     <span className="weft-new">
       <Tooltip label={label} keys={keys && formatShortcutKeys(keys, platform)} side="bottom">
-        <button type="button" data-testid={testId} aria-label={label} onClick={onClick} className="at-ink"><Plus className="h-4 w-4" strokeWidth={2} /><span>{label}</span></button>
+        <button type="button" data-testid={testId} aria-label={label} disabled={disabled} onClick={onClick} className="at-ink">{icon ?? <Plus className="h-4 w-4" strokeWidth={2} />}<span>{label}</span></button>
       </Tooltip>
       <button ref={more} type="button" data-testid="top-new-more" aria-label={others} aria-haspopup="menu" aria-expanded={Boolean(at)} className="at-ink"
         onClick={() => { const box = more.current!.getBoundingClientRect(); setAt(at ? null : { x: box.right - 232, y: box.bottom + 6 }) }}>

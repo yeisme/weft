@@ -58,7 +58,11 @@ export function Picker({ open, onClose, name, label, align = 'start', side, widt
   )
 }
 
-function PickList({ options, placeholder, label, empty, onPick, onCreate, stay = false, onClose }: Omit<PickerProps, 'open' | 'name' | 'anchorRef'>) {
+/** The list itself, for a dialog that is about nothing else. */
+export function PickList({ options, placeholder, label, empty, onPick, onCreate, stay = false, quiet = false, onClose }: Omit<PickerProps, 'open' | 'name' | 'anchorRef'> & {
+  /** It is part of a page and there all the time, so it does not take the keyboard until somebody goes there. */
+  quiet?: boolean
+}) {
   const zh = useI18n().locale === 'zh-CN'
   const id = useId()
   const [typed, setTyped] = useState('')
@@ -72,7 +76,7 @@ function PickList({ options, placeholder, label, empty, onPick, onCreate, stay =
   const count = shown.length + (fresh ? 1 : 0)
   const now = Math.min(at, count - 1)
 
-  useEffect(() => { fieldRef.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => { if (!quiet) fieldRef.current?.focus({ preventScroll: true }) }, [quiet])
   useEffect(() => { listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [now])
 
   const done = () => {
@@ -99,7 +103,7 @@ function PickList({ options, placeholder, label, empty, onPick, onCreate, stay =
             const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
             if (step && count) { e.preventDefault(); setAt((now + step + count) % count) }
             else if (e.key === 'Enter') { e.preventDefault(); choose(now) }
-            else if (e.key === 'Tab') { e.preventDefault(); onClose() }
+            else if (e.key === 'Tab' && !quiet) { e.preventDefault(); onClose() }
           }} />
       </label>
       <div ref={listRef} id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable="true" className="weft-picker-list">

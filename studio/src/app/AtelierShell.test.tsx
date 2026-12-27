@@ -89,13 +89,13 @@ describe('Atelier shell layout contract', () => {
   })
 
   it.each([
-    ['/prototypes', '产品原型工坊'],
-    ['/prototypes/demo', '产品原型工坊'],
-    ['/playbook', '设计师沉淀库'],
+    ['/prototypes', '原型'],
+    ['/prototypes/demo', '原型'],
+    ['/playbook', '沉淀库'],
   ])('uses the page title for %s', (route, title) => {
     renderTopBar(route)
     expect(screen.getByTestId('top-query-bar')).toHaveTextContent(title)
-    expect(screen.getByTestId('top-query-bar')).not.toHaveTextContent('全部资产')
+    expect(screen.getByTestId('top-query-bar')).not.toHaveTextContent('全部素材')
   })
 
   it.each([

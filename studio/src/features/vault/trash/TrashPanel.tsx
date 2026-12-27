@@ -5,7 +5,7 @@ import { FolderGlyph, TrashGlyph } from '../../../components/icons/places'
 import { Button } from '../../../components/ui/Button'
 import { useI18n } from '../../../i18n'
 import { ago, stamp } from '../../../i18n/ago'
-import { fileSize } from '../FileCard'
+import { fileSize } from '../FileCover'
 import { FolderPocket } from '../folders/FolderPocket'
 import { ObjectStand } from '../objects/InspectorParts'
 import { kindName } from '../objects/objectFacts'
@@ -88,7 +88,7 @@ export function TrashPanel({ items, folders, about, readOnly, onPutBack, onDestr
       <h2 className="weft-panel-name">{item.title || item.id}</h2>
       <p className="mt-0.5 text-[13px] leading-5 text-[var(--ink-3)]">{[kindName(item.asset, zh), blob?.width && blob.height ? `${blob.width} × ${blob.height}` : '', blob ? fileSize(blob.size) : ''].filter(Boolean).join(' · ')}</p>
       {ways}
-      <section className="weft-panel-card mt-4">
+      <section className="weft-panel-part mt-4">
         <h3>{zh ? '放回到' : 'Goes back to'}</h3>
         <div className="flex flex-wrap gap-1.5">
           {item.from.map((place) => <span key={place.id} className="weft-chip" data-size="sm" data-off={!place.live || undefined} title={place.live ? undefined : zh ? '这个文件夹也在回收站里' : 'This folder is in the trash too'}><FolderGlyph size={15} /><span className="truncate">{place.path}</span></span>)}

@@ -71,17 +71,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.weft-card {
-  background-image: var(--paper-face), var(--grain-url);
-  box-shadow: var(--shadow-card);
-}
-
-.weft-stage {
-  background-color: var(--bg-canvas);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-stage);
-}
-
 @layer components {
   .weft-card-interactive {
     border: 1px solid var(--line);
@@ -101,11 +90,6 @@
   }
 }
 
-.weft-fade-bottom {
-  -webkit-mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
-}
-
 /* Everything held above the page (menus, popovers, modals, toasts) is one sheet: solid, one hairline, one shadow. */
 .weft-popover {
   font-size: 13px;
@@ -118,28 +102,6 @@
   background-image: var(--paper-face), var(--grain-url);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-float);
-}
-
-.weft-glass {
-  background-color: var(--bg-glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
-  border: 1px solid var(--line);
-  box-shadow: var(--specular-top);
-}
-
-.weft-glass-idle {
-  background-color: var(--glass-idle);
-}
-
-.weft-glass-hover:hover {
-  background-color: var(--glass-hover);
-}
-
-.weft-glass-solid {
-  background-color: var(--glass-solid);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 .weft-checkerboard {
@@ -344,10 +306,8 @@
 
 /* ═══ M19 · reading-first document flow ═══════════════════════════════════════
    The Build document scrolls as ONE region: cover banner, title block and body live in the same
-   scroll container, so the cover leaves with the content and frees reading height. That region
-   writes `--cover-progress` (0..1 over the first ~140px of scroll, rAF-throttled, no React
-   re-render) which the cover frame and layer below consume. Unlayered on purpose: it must beat
-   the `overflow-y-auto` / `bg-*` utilities that LiveMarkdownEditor bakes into its root. */
+   scroll container, so the cover leaves with the content and frees reading height. Unlayered on
+   purpose: it must beat the `overflow-y-auto` / `bg-*` utilities that LiveMarkdownEditor bakes into its root. */
 /* The document lies on the page itself. Its title, its facts and its text share one left edge; the handles of the
    blocks live in the margin beside it. */
 .weft-doc-page { width: 100%; }
@@ -358,7 +318,7 @@
 .weft-doc-page .weft-doc-measure[data-readonly] { padding-left: 46px; }
 .weft-doc-page .weft-doc-measure > div > :first-child .weft-prose > :first-child { margin-top: 0; }
 
-.weft-doc-cover { position: relative; width: min(1120px, 100% - 48px); height: clamp(150px, 26vh, 280px); margin: 12px auto 0; overflow: hidden; border-radius: var(--radius-art); background: var(--bg-tile); }
+.weft-doc-cover { position: relative; width: min(1120px, 100% - 48px); height: clamp(150px, 26vh, 280px); margin: 12px auto 0; overflow: hidden; border-radius: var(--radius-plate); background: var(--bg-tile); }
 .weft-doc-cover[data-moving] { cursor: grab; touch-action: none; outline: 2px solid var(--signal); outline-offset: 2px; }
 .weft-doc-cover[data-moving]:active { cursor: grabbing; }
 .weft-doc-cover img { width: 100%; height: 100%; object-fit: cover; user-select: none; }
@@ -405,7 +365,7 @@
 @media (max-width: 767px) {
   .weft-doc-column { padding-inline: 20px; }
   .weft-doc-page .weft-doc-measure, .weft-doc-page .weft-doc-measure[data-readonly] { padding-inline: 10px; }
-  .weft-doc-cover { width: calc(100% - 24px); height: 168px; margin-top: 4px; border-radius: 16px; }
+  .weft-doc-cover { width: calc(100% - 24px); height: 168px; margin-top: 4px; }
   .weft-doc-head { padding-top: 16px; }
   .weft-doc-name { font-size: 27px; line-height: 36px; }
   .weft-doc-summary { font-size: 16px; line-height: 25px; }
@@ -427,20 +387,6 @@
   overflow: visible;
   background-color: transparent;
   padding-bottom: 6.5rem;
-}
-
-/* Cover frame fades out; the image layer zooms a touch and drifts up. The layer is anchored at the
-   top edge and scales (6%) further than it drifts (4%), so the frame never exposes an empty edge. */
-.weft-cover-frame {
-  opacity: calc(1 - var(--cover-progress, 0));
-  will-change: opacity;
-}
-
-.weft-cover-layer {
-  transform-origin: 50% 0;
-  transform: translate3d(0, calc(var(--cover-progress, 0) * -4%), 0)
-    scale(calc(1 + var(--cover-progress, 0) * 0.06));
-  will-change: transform;
 }
 
 /* Header title swap: once the in-page title scrolls away the document icon + title slide in over the
@@ -548,12 +494,6 @@
     padding: 6px;
   }
 
-  .weft-glass-solid {
-    background-color: var(--glass-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
   /* A field is a tone on the page, like the search field and the select. It gets a ring when somebody writes in it. */
   .weft-field {
     border: 1px solid transparent;
@@ -606,12 +546,6 @@
   .weft-field[data-disabled="true"] {
     opacity: 0.48;
     cursor: not-allowed;
-  }
-
-  .weft-elevated-surface {
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-float);
   }
 
   .weft-popover-enter {
@@ -760,36 +694,10 @@
     background-image: none !important;
   }
 
-  /* M19: no scroll-linked zoom / parallax / fade, and the header title swap becomes an instant toggle. */
-  .weft-cover-frame {
-    opacity: 1;
-    will-change: auto;
-  }
-
-  .weft-cover-layer {
-    transform: none;
-    will-change: auto;
-  }
-
   .weft-sticky-title,
   .weft-header-swap {
     transform: none !important;
     transition: none !important;
-  }
-
-  .weft-page-sheet[data-turn-dir="next"],
-  .weft-page-sheet[data-turn-dir="prev"],
-  .weft-pill-anim-image,
-  .weft-pill-anim-audio,
-  .weft-pill-anim-task,
-  .weft-pill-anim-topic,
-  .weft-pill-anim-project,
-  .weft-pill-anim-tag,
-  .weft-slash-demo-pop,
-  .weft-slash-demo-bar {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
   }
 
   .weft-popover-enter,
@@ -843,12 +751,6 @@
   background-image: none !important;
 }
 
-[data-reduced-motion="true"] .weft-cover-frame {
-  opacity: 1;
-  will-change: auto;
-}
-
-[data-reduced-motion="true"] .weft-cover-layer,
 [data-reduced-motion="true"] .weft-sticky-title,
 [data-reduced-motion="true"] .weft-header-swap {
   transform: none !important;
@@ -923,14 +825,6 @@
 }
 
 @layer components {
-  /* Safe-area helpers (notch / dynamic island / home indicator). Needs viewport-fit=cover. */
-  .safe-area-top { padding-top: env(safe-area-inset-top); }
-  .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
-  .safe-area-x {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
-  .mobile-nav-clearance { padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom)); }
 
   /* Artwork. The placeholder tint follows --music-accent when a parent sets it. */
   .music-cover {
@@ -942,12 +836,6 @@
     color: rgb(255 255 255 / 0.88);
     font-size: 2.25rem;
   }
-  .music-cover-hero {
-    width: clamp(176px, 58vw, 280px);
-    aspect-ratio: 1;
-    border-radius: 24px;
-    box-shadow: var(--shadow-float);
-  }
   .music-artwork-disc {
     background-color: color-mix(in srgb, var(--music-accent, var(--accent)) 62%, var(--bg-surface));
   }
@@ -956,7 +844,6 @@
      same constants musicTint.test.ts proves against all four themes); the fallbacks mirror them.
        soft   12% — backdrops, sheet, mini-player: --ink and --ink-2 stay >= 4.5:1
        strong 28% — hero wash only: ONLY --ink is guaranteed, never --ink-2 / --ink-3 on it */
-  .music-tonal-backdrop,
   .music-tonal-sheet {
     background-color: color-mix(
       in srgb,
@@ -964,29 +851,11 @@
       var(--bg-canvas)
     );
   }
-  .music-tonal-hero {
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--music-accent, var(--accent)) var(--music-tint-strong, 28%), var(--bg-canvas)) 0%,
-      color-mix(in srgb, var(--music-accent, var(--accent)) var(--music-tint-soft, 12%), var(--bg-canvas)) 72%,
-      var(--bg-canvas) 100%
-    );
-  }
   .music-mini-player {
     background-color: color-mix(
       in srgb,
       var(--music-accent, var(--accent)) var(--music-tint-soft, 12%),
       var(--bg-glass-strong)
-    );
-  }
-  /* Bottom scrim under card titles: near-opaque dark tonal base, so white text clears 7:1 on any
-     cover. The neutral fallback keeps it dark even in themes whose --accent is near-white. */
-  .music-card-scrim {
-    background-image: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--music-accent, #3a3a38) 24%, #0a0a09) 0%,
-      color-mix(in srgb, var(--music-accent, #3a3a38) 24%, #0a0a09) 58%,
-      transparent 100%
     );
   }
 
@@ -1025,20 +894,10 @@
      undiluted accent. In a browser without color-mix (pre-2023) that would break the contrast
      promise, so override it with plain theme surfaces: no tint beats an unreadable tint. */
   @supports not (color: color-mix(in srgb, red, red)) {
-    .music-tonal-backdrop,
     .music-tonal-sheet { background-color: var(--bg-canvas); }
-    .music-tonal-hero { background-image: none; background-color: var(--bg-canvas); }
     .music-mini-player { background-color: var(--bg-glass-strong); }
     .music-cover,
     .music-artwork-disc { background-color: var(--bg-active); }
-    .music-card-scrim {
-      background-image: linear-gradient(
-        to top,
-        rgb(10 10 9 / 0.92) 0%,
-        rgb(10 10 9 / 0.92) 58%,
-        transparent 100%
-      );
-    }
   }
 }
 
@@ -1057,105 +916,6 @@
 @keyframes music-drawer-in {
   from { transform: translateX(-100%); }
   to { transform: translateX(0); }
-}
-
-/* Tactile 3D Flip & Page-Turn Card Motion (GPU-composited transform + opacity only) */
-.weft-flip-scene {
-  perspective: 1100px;
-}
-
-.weft-flip-card {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-}
-
-.weft-flip-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-/* WKWebView may flatten a 3D scene inside a size container. Never let the
-   inactive sheet paint over its sibling or stay reachable by the keyboard. */
-.weft-flip-card[data-flipped="false"] > .weft-flip-back,
-.weft-flip-card[data-flipped="true"] > .weft-flip-front {
-  visibility: hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .weft-flip-card[data-flipped="true"],
-  :root:not([data-reduced-motion="true"]) .weft-flip-back {
-    transform: rotateY(180deg);
-  }
-  /* Set the face immediately when the compositor clock is suspended. */
-  :root:not([data-reduced-motion="true"], [data-page-hidden]) .weft-flip-card {
-    transition: transform var(--dur-drawer) var(--ease-spring);
-  }
-  :root:not([data-reduced-motion="true"], [data-page-hidden]) .weft-flip-face {
-    transition: visibility 0s var(--ease-spring) calc(var(--dur-drawer) * .14);
-  }
-}
-
-@keyframes weft-page-turn-next {
-  from {
-    opacity: 0;
-    transform: translateX(10px) rotateY(-6deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) rotateY(0);
-  }
-}
-
-@keyframes weft-page-turn-prev {
-  from {
-    opacity: 0;
-    transform: translateX(-10px) rotateY(6deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) rotateY(0);
-  }
-}
-
-.weft-page-sheet[data-turn-dir="next"] {
-  animation: weft-page-turn-next var(--dur-popover) var(--ease-spring);
-}
-
-.weft-page-sheet[data-turn-dir="prev"] {
-  animation: weft-page-turn-prev var(--dur-popover) var(--ease-spring);
-}
-
-/* Steady @ mention pill micro-elevation & Slash preview motion */
-@keyframes weft-slash-pop {
-  from { opacity: 0; transform: translateY(5px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.weft-pill-anim-image,
-.weft-pill-anim-audio,
-.weft-pill-anim-task,
-.weft-pill-anim-topic,
-.weft-pill-anim-project,
-.weft-pill-anim-tag {
-  transition:
-    transform var(--dur-micro) var(--ease-spring),
-    border-color var(--dur-micro) var(--ease-spring),
-    box-shadow var(--dur-micro) var(--ease-spring);
-}
-
-.weft-pill-anim-image:hover,
-.weft-pill-anim-audio:hover,
-.weft-pill-anim-task:hover,
-.weft-pill-anim-topic:hover,
-.weft-pill-anim-project:hover,
-.weft-pill-anim-tag:hover {
-  transform: translateY(-1px);
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-card-hover);
 }
 
 /* Signal ring flash when jumping to a referenced entity card */
@@ -1198,13 +958,4 @@
   overflow: hidden;
   background-color: var(--bg-well);
   box-shadow: var(--deboss);
-}
-
-.weft-slash-demo-pop {
-  animation: weft-slash-pop var(--dur-drawer) var(--ease-spring) both;
-}
-
-.weft-slash-demo-bar {
-  transform-origin: bottom;
-  animation: weft-slash-pop var(--dur-drawer) var(--ease-spring) both;
 }

@@ -1,0 +1,86 @@
+/* The MCP and Extensions settings: only what the shared parts of a page do not say. */
+@layer components {
+  /* The services begin a part of their own under what stands above them. */
+  .weft-part + .weft-mcp-services > .weft-part:first-child { border-top: 1px solid var(--line); }
+
+  /* A line that opens what stands under it. */
+  .weft-opens > summary { list-style: none; }
+  .weft-opens > summary::-webkit-details-marker { display: none; }
+  .weft-opens[open] > summary > svg:last-child { transform: rotate(90deg); }
+
+  /* A few quiet things to do, under a list. */
+  .weft-tail-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; min-height: 42px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-tail-line .weft-more:disabled { opacity: .4; cursor: default; }
+
+  /* A chevron turns when its line is open. */
+  .weft-line-sign > [data-turn] { transform: rotate(90deg); }
+
+  /* Names that are code, and text that is there to be copied. */
+  .weft-line-words > .weft-code-name { font-family: var(--font-mono); font-size: 13px; }
+  .weft-snippet { max-height: 280px; overflow: auto; padding: 10px 0 14px; color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; line-height: 19px; }
+  .weft-snippet[data-indent] { padding-left: 32px; }
+  .weft-field-code { width: 100%; padding: 8px 10px; border-radius: 8px; font-family: var(--font-mono); font-size: 12px; line-height: 19px; }
+
+  /* What opened under a line. The line after it keeps its hairline. */
+  .weft-opened { padding: 0 0 18px; }
+  .weft-opened[data-indent] { padding-left: 32px; }
+  :is(.weft-snippet, .weft-opened) + .weft-line::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+
+  /* Words inside a page that say which of several things is shown under them. */
+  .weft-subtabs { display: flex; align-items: stretch; gap: 16px; height: 40px; border-bottom: 1px solid var(--line); }
+
+  /* A sentence in small letters. */
+  .weft-fine { color: var(--ink-3); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+
+  /* Where something is, or the address of an app with the one part that can be written. */
+  .weft-path-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; }
+  .weft-path { display: flex; flex: 1 1 260px; align-items: center; min-width: 0; color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
+  .weft-path > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-path > input { flex: 1 1 80px; min-width: 72px; height: 28px; margin-inline: 2px; padding: 0 8px; border-radius: 8px; color: var(--signal); background: var(--bg-well); outline: none; }
+  .weft-path > input::placeholder { color: var(--ink-3); opacity: 1; }
+  .weft-path > input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+  .weft-path > input[aria-invalid="true"] { outline: 1px solid var(--danger); }
+  /* The one frame there is: what is inside is not ours. */
+  .weft-app-window { overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-plate); }
+  .weft-app-window > iframe { display: block; width: 100%; height: 500px; border: 0; background: var(--bg-surface); }
+  .weft-app-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+
+  /* The messages an app sends, newest first. */
+  .weft-wire { max-height: 420px; overflow-y: auto; }
+  .weft-wire > li + li { border-top: 1px solid var(--line); }
+  .weft-wire-row { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 36px; color: var(--ink); font-size: 12px; line-height: 18px; text-align: left; cursor: pointer; }
+  .weft-wire-row > :first-child { min-width: 0; overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+  .weft-wire-row > small { flex: none; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-wire-row > .weft-wire-verdict { margin-left: auto; }
+  .weft-wire-row > [data-tone="bad"] { color: var(--danger); }
+  .weft-wire-row > svg { flex: none; color: var(--ink-3); }
+  .weft-wire-row[aria-expanded="true"] > svg { transform: rotate(90deg); }
+  .weft-wire-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 6px; }
+
+  /* Style guides. The categories stand on a line with the search, the specimens on the wall below it. */
+  .weft-guide-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; border-bottom: 1px solid var(--line); }
+  .weft-guide-bar > .weft-tabs { flex: 1 1 auto; height: 40px; }
+  .weft-guide-bar > .weft-search { flex: 0 1 220px; margin-block: 3px; }
+  /* A specimen is in its own colours. A hairline keeps a white one apart from a white page. */
+  .weft-guide-face { border-radius: var(--radius-plate); }
+  .weft-guide-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+  /* The line under a specimen, and the guide itself in its dialog. */
+  .weft-guide-line { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-guide-read { max-height: 52vh; overflow-y: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+  .weft-paints { display: flex; flex-wrap: wrap; gap: 12px; }
+  .weft-paint { width: 86px; text-align: left; cursor: pointer; outline: none; }
+  .weft-paint > i { display: block; height: 52px; border-radius: var(--radius-plate); box-shadow: inset 0 0 0 1px var(--line); }
+  .weft-paint:focus-visible > i { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .weft-paint > b { display: block; margin-top: 6px; color: var(--ink); font-size: 12px; line-height: 18px; font-weight: 600; }
+  .weft-paint > small { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
+
+  @media (max-width: 767px) {
+    .weft-guide-bar > .weft-search { flex: 1 1 100%; margin-block: 6px; }
+    /* As on the line of the page: the last word fades where there are more to scroll to. */
+    :is(.weft-subtabs, .weft-guide-bar) > .weft-tabs { -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+    .weft-snippet[data-indent], .weft-opened[data-indent] { padding-left: 0; }
+    /* The words before the made-up messages take their own line, so none of the four is left alone on one. */
+    .weft-tail-line [role="group"] > span { flex-basis: 100%; }
+    .weft-app-window > iframe { height: 420px; }
+  }
+}

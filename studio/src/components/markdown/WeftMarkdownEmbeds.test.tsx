@@ -455,7 +455,7 @@ describe('SVG fences · Save to Vault', () => {
     fireEvent.click(screen.getByTestId('weft-svg-save'))
     await waitFor(() => expect(ingestAsset).toHaveBeenCalled())
     expect(vi.mocked(ingestAsset).mock.calls[0][0].title).toMatch(/^AI 生成的 SVG · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
-    await waitFor(() => expect(lastToast()?.title).toBe('已存入资产库'))
+    await waitFor(() => expect(lastToast()?.title).toBe('已存入素材库'))
   })
 
   it('reports a failed upload and leaves the button usable', async () => {

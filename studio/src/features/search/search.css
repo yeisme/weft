@@ -1,0 +1,28 @@
+/* Searching: what was found on the left, and the one that is chosen a little larger beside it. */
+@layer components {
+  .weft-find { container: found / inline-size; display: flex; align-items: flex-start; gap: 40px; }
+  .weft-find > :first-child { flex: 1 1 auto; min-width: 0; }
+  .weft-find mark, .weft-found-preview mark { border-radius: 3px; color: inherit; background: var(--star-bg); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+
+  .weft-found-sign { display: grid; place-items: center; --ground: var(--bg-tile); }
+  .weft-found .weft-line-facts { max-width: 40%; overflow: hidden; }
+
+  .weft-found-preview { position: sticky; top: 12px; display: none; flex: none; width: 300px; padding: 18px 0 24px 32px; border-left: 1px solid var(--line); }
+  .weft-found-preview > h2 { margin-top: 14px; color: var(--ink); font-size: 16px; line-height: 23px; font-weight: 600; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-found-preview > small { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-found-preview > p { display: -webkit-box; overflow: hidden; margin: 10px 0 14px; color: var(--ink-2); font-size: 13px; line-height: 21px; text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+  .weft-found-preview > small + button { margin-top: 14px; }
+  @media (min-width: 1100px) { .weft-found-preview { display: block; } }
+  @media (max-width: 767px) { .weft-found .weft-line-facts { display: none; } }
+}
+
+/* Under the field while somebody types. */
+.weft-suggest { padding: 6px; }
+.weft-suggest .weft-picker-row { gap: 11px; min-height: 36px; padding-block: 5px; }
+.weft-suggest .weft-picker-row:is(:hover, :focus-visible) { background: var(--bg-hover); }
+.weft-suggest .weft-picker-row > em svg { width: 18px; height: 18px; }
+.weft-suggest mark { color: inherit; background: none; font-weight: 600; }
+.weft-suggest p { padding: 10px 9px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+.weft-suggest p > button { margin-left: 10px; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.weft-suggest-kinds { margin: 0 3px 4px; padding: 2px 6px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.weft-suggest-all { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }

@@ -44,7 +44,7 @@ export const m18SpacesCopy = {
     researchRunning: '研究监控运行中',
     researchFailed: '研究监控最近一次失败',
     topicsEmptyTitle: '还没有话题',
-    topicsEmptyBody: '创建第一个话题，把模块、任务与资产串成一条线。',
+    topicsEmptyBody: '创建第一个话题，把模块、任务与素材串成一条线。',
     topicsNewFirst: '新建话题',
 
     // #36 Tag cloud, paper palette, magnetic merge confirmation
@@ -68,9 +68,9 @@ export const m18SpacesCopy = {
     heatmapLegendMore: '多',
     heatmapToday: '今天',
     kpiSparkAria: '近 7 天趋势：{points}',
-    kpiTotalAssets: '资产总数',
+    kpiTotalAssets: '素材总数',
     kpiTagged: '已打标',
-    kpiVaultSize: '资产库体积',
+    kpiVaultSize: '素材库体积',
     kpiSourceMix: '来源构成',
     kpiSevenDayTotal: '7 天新增 {count}',
 

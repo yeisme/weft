@@ -8,16 +8,6 @@
   to { transform: translate(0, 0); }
 }
 
-.weft-card-interactive:has(> .weft-spotlight),
-.weft-entry {
-  position: relative;
-}
-
-/* The transparent tile surface owns selection. Nested media controls keep their own hits. */
-.weft-tile-preview :is(button, a, [role="slider"], .weft-flip-back) {
-  pointer-events: auto;
-}
-
 /* Paint the inset focus ring above the preview without intercepting its buttons. */
 .weft-card-interactive > [role="button"]:focus-visible::after {
   content: '';
@@ -29,38 +19,12 @@
   box-shadow: inherit;
 }
 
-.weft-spotlight,
-.weft-entry-arrow {
-  pointer-events: none;
-  opacity: 0;
-}
-
-.weft-spotlight {
-  position: absolute;
-  z-index: var(--z-card-overlay);
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-}
-
-/* A row that opens something answers with its own tone and one arrow. It never draws a stripe down its side. */
-.weft-entry:focus-visible .weft-entry-arrow {
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .weft-entry:hover .weft-entry-arrow {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   :root:not([data-reduced-motion="true"]) {
     .weft-arrange {
       animation: weft-arrange var(--dur-popover) var(--ease-spring);
     }
 
-    .weft-entry-arrow,
     .weft-button {
       transition: transform var(--dur-popover) var(--ease-spring), opacity var(--dur-micro) var(--ease-spring);
     }

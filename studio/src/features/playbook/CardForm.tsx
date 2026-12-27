@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '../../components/ui/Button'
+import { Check, Plus, X } from 'lucide-react'
+import { AssetField } from '../../components/page/AssetChooser'
+import { Part, Say } from '../../components/page/Part'
+import { Question } from '../../components/page/Question'
 import { CustomSelect } from '../../components/ui/CustomSelect'
-import { Modal } from '../../components/ui/Modal'
-import { categoryName, promptCategories, useDeskCopy } from '../../i18n/playbookDeskCopy'
+import { Input, Textarea } from '../../components/ui/Input'
+import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18nStore } from '../../i18n'
+import { categoryName, promptCategories, useDeskCopy } from '../../i18n/playbookDeskCopy'
+import { Stars } from '../vault/place/Stars'
 import type { Card } from './CardParts'
-import { snapshot, type Input } from './useCardActions'
+import { snapshot, type Input as CardInput } from './useCardActions'
 import { templateFields } from './promptTemplate'
 
 const split = (s: string, delimiter: RegExp) =>
@@ -14,24 +19,24 @@ const split = (s: string, delimiter: RegExp) =>
     .map((x) => x.trim())
     .filter(Boolean)
 function initial(card: Card | undefined, prompt: boolean) {
-  const c: Input = card ? snapshot(card) : prompt ? { title: '', template_body: '' } : { title: '' }
+  const c: CardInput = card ? snapshot(card) : prompt ? { title: '', template_body: '' } : { title: '' }
   const p = 'template_body' in c ? c : undefined
   const a = 'template_body' in c ? undefined : c
   return {
     title: c.title,
     summary: c.summary ?? '',
-    rating: String(c.rating ?? 4),
+    rating: c.rating ?? 4,
     tags: c.tags?.join(', ') ?? '',
     body: p?.template_body ?? '',
     category: p?.category ?? 'prototype',
     avoid: p?.negative_constraints ?? '',
     model: p?.model_hint ?? '',
-    example: p?.proof_asset_id ?? '',
+    example: p?.proof_asset_id ? [p.proof_asset_id] : ([] as string[]),
     steps: a?.user_flow?.join('\n') ?? '',
     checks: a?.acceptance?.join('\n') ?? '',
     layout: a?.layout_notes_md ?? '',
     html: a?.snippet_html ?? '',
-    assets: a?.source_asset_ids?.join(', ') ?? '',
+    assets: a?.source_asset_ids ?? ([] as string[]),
     states: Object.entries(a?.states_matrix ?? {}),
   }
 }
@@ -46,13 +51,14 @@ export function CardForm({
 }: {
   card?: Card
   prompt: boolean
-  save: (input: Input) => void
+  save: (input: CardInput) => void
   cancel: () => void
   pending: boolean
   error: boolean
 }) {
   const t = useDeskCopy()
   const zh = useI18nStore((s) => s.locale === 'zh-CN')
+  const drawer = prompt ? 'prompts' : 'patterns'
   const [base] = useState(() => initial(card, prompt))
   const [draft, set] = useState(base)
   const [confirm, setConfirm] = useState(false)
@@ -64,7 +70,7 @@ export function CardForm({
   )
   const valid = draft.title.trim() && (!prompt || draft.body.trim()) && !invalid
   useEffect(() => {
-    form.current?.querySelector('input')?.focus()
+    form.current?.querySelector('input')?.focus({ preventScroll: true })
   }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -89,7 +95,7 @@ export function CardForm({
       title: draft.title,
       summary: draft.summary,
       tags: split(draft.tags, /[,，]/),
-      rating: Number(draft.rating),
+      rating: draft.rating,
     }
     if (prompt) {
       const old = card && 'template_body' in card ? card : undefined
@@ -99,7 +105,7 @@ export function CardForm({
         category: draft.category,
         negative_constraints: draft.avoid,
         model_hint: draft.model,
-        proof_asset_id: draft.example,
+        proof_asset_id: draft.example[0] ?? '',
         ...(old
           ? {
               variables:
@@ -123,132 +129,67 @@ export function CardForm({
         layout_notes_md: draft.layout,
         snippet_html: draft.html,
         states_matrix: Object.fromEntries(draft.states.map(([k, v]) => [k.trim(), v])),
-        source_asset_ids: split(draft.assets, /[,，]/),
+        source_asset_ids: draft.assets,
       })
   }
-  const input = 'weft-field min-h-9 max-md:min-h-11 w-full min-w-0 rounded-[var(--radius-control)] p-2 text-sm'
-  const field = (key: Exclude<keyof typeof draft, 'states'>, label: string, rows = 1) => {
-    const props = {
-      className: input,
-      value: draft[key],
-      'data-testid': 'pb-' + (prompt ? 'prompt' : 'pattern') + '-' + key + '-input',
-    }
-    const update = (value: string) => set({ ...draft, [key]: value })
+  type Text = Exclude<keyof typeof draft, 'states' | 'rating' | 'assets' | 'example'>
+  /** Its name in the column on the left, like the part of the card it becomes. */
+  const field = (key: Text, label: string, rows = 1, note?: string, mono = false) => {
+    const props = { 'aria-label': label, value: draft[key], mono, 'data-testid': `pb-${prompt ? 'prompt' : 'pattern'}-${key}-input` }
     return (
-      <label className="block space-y-1">
-        <span>{label}</span>
-        {rows > 1 ? (
-          <textarea {...props} rows={rows} onChange={(e) => update(e.currentTarget.value)} />
-        ) : (
-          <input {...props} onChange={(e) => update(e.currentTarget.value)} />
-        )}
-      </label>
+      <Part name={label} note={note}>
+        <div className="py-1.5">
+          {rows > 1
+            ? <Textarea {...props} rows={rows} onChange={(e) => set({ ...draft, [key]: e.currentTarget.value })} />
+            : <Input {...props} size="lg" onChange={(e) => set({ ...draft, [key]: e.currentTarget.value })} />}
+        </div>
+      </Part>
     )
   }
+  const setState = (at: number, side: 0 | 1, value: string) => set({ ...draft, states: draft.states.map((pair, i): [string, string] => (i !== at ? pair : side ? [pair[0], value] : [value, pair[1]])) })
   return (
-    <form
-      ref={form}
-      className="space-y-4 text-xs"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-    >
-      <h2 className="at-section">{t(card ? 'edit' : prompt ? 'newPrompt' : 'newPattern')}</h2>
-      {field('title', t('title'))}
-      {field('summary', t('summary'), 2)}
-      {prompt ? (
-        <>
-          <CustomSelect
-            ariaLabel={t('category')}
-            value={draft.category}
-            onChange={(category) => set({ ...draft, category })}
-            options={promptCategories.map((value) => ({ value, label: categoryName(value, zh) }))}
-          />
-          {field('body', t('body'), 6)}
-          {field('avoid', t('avoid'), 3)}
-          {field('model', t('model'))}
-          {field('example', t('example'))}
-        </>
-      ) : (
-        <>
-          {field('steps', t('steps') + (zh ? '（每行一步）' : ' (one per line)'), 5)}
-          <fieldset className="min-w-0 space-y-2">
-            <legend>{t('states')}</legend>
-            {draft.states.map((pair, i) => (
-              <div key={i} className="flex flex-wrap gap-2">
-                {pair.map((value, j) => (
-                  <input
-                    key={j}
-                    aria-label={
-                      (j === 0 ? (zh ? '状态名称' : 'State name') : zh ? '状态说明' : 'Description') +
-                      ' ' +
-                      (i + 1)
-                    }
-                    placeholder={j === 0 ? 'default' : zh ? '状态说明' : 'Description'}
-                    className={input + (j ? ' flex-[3_1_12rem]' : ' flex-[1_1_6rem]')}
-                    value={value}
-                    onChange={(e) => {
-                      const states = draft.states.slice()
-                      states[i] = [...pair]
-                      states[i][j] = e.currentTarget.value
-                      set({ ...draft, states })
-                    }}
-                  />
-                ))}
-                <Button
-                  size="md"
-                  className="max-md:h-11"
-                  onClick={() => set({ ...draft, states: draft.states.filter((_, j) => i !== j) })}
-                >
-                  {t('remove')}
-                </Button>
-              </div>
-            ))}
-            {invalid && (
-              <p role="alert">{zh ? '请填写不重复的状态名称' : 'Give each state a unique name'}</p>
-            )}
-            <Button size="md" className="max-md:h-11" onClick={() => set({ ...draft, states: [...draft.states, ['', '']] })}>
-              {zh ? '添加状态' : 'Add state'}
-            </Button>
-          </fieldset>
-          {field('layout', t('layout') + ' · Markdown', 4)}
-          {field('html', 'HTML', 4)}
-          {field('checks', t('checks') + (zh ? '（每行一项）' : ' (one per line)'), 4)}
-          {field('assets', t('assets'))}
-        </>
-      )}
-      {field('tags', t('tags'))}
-      <CustomSelect
-        ariaLabel={t('rating')}
-        value={draft.rating}
-        options={[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: t('rating') + ' ' + n }))}
-        onChange={(rating) => set({ ...draft, rating })}
-      />
-      {error && <p role="alert">{t('writeError')}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="submit"
-          variant="primary"
-          size="md"
-          className="max-md:h-11"
-          disabled={!valid || pending}
-          data-testid={prompt ? 'pb-prompt-submit-btn' : 'pb-pattern-submit-btn'}
-        >
-          {t(error ? 'retry' : 'save')} · ⌘S
-        </Button>
-        <Button size="md" className="max-md:h-11" disabled={pending} onClick={leave}>
-          {t('cancel')} · Esc
-        </Button>
-      </div>
-      <Modal open={confirm} title={t('discard') + '?'} onClose={() => setConfirm(false)}>
-        <Button size="md" className="max-md:h-11" onClick={() => setConfirm(false)}>
-          {t('keep')}
-        </Button>
-        <Button size="md" className="max-md:h-11" variant="danger" onClick={cancel}>
-          {t('discard')}
-        </Button>
-      </Modal>
-    </form>
+    <PageFrame testId="playbook-page" title={card ? card.title : t(prompt ? 'newPrompt' : 'newPattern')} way={[{ id: 'playbook', label: t(drawer), onClick: leave }]}
+      main={{ label: t(error ? 'retry' : 'save'), icon: <Check size={16} strokeWidth={2.2} />, keys: ['mod', 'S'], disabled: !valid || pending, onClick: () => form.current?.requestSubmit(), testId: prompt ? 'pb-prompt-submit-btn' : 'pb-pattern-submit-btn' }}
+      toolbar={<p className="weft-page-about">{t(card ? 'editing' : prompt ? 'emptyPrompts' : 'emptyPatterns')}</p>}
+      actions={<button type="button" className="weft-tool" disabled={pending} aria-label={t('cancel')} onClick={leave}><X size={16} strokeWidth={1.8} /><span>{t('cancel')}</span></button>}>
+      <form ref={form} className="weft-sheet" data-narrow="" data-testid="pb-card-form" onSubmit={(e) => { e.preventDefault(); submit() }}>
+        {error && <div className="pt-4"><Say tone="bad" role="alert">{t('writeError')}</Say></div>}
+        {field('title', t('title'))}
+        {field('summary', t('summary'), 2)}
+        {prompt ? (
+          <>
+            {field('body', t('prompts'), 6, t('bodyHelp'))}
+            {field('avoid', t('avoid'), 3)}
+            <Part name={t('category')}>
+              <div className="max-w-60 py-1.5"><CustomSelect className="w-full" ariaLabel={t('category')} value={draft.category} onChange={(category) => set({ ...draft, category })} options={promptCategories.map((value) => ({ value, label: categoryName(value, zh) }))} /></div>
+            </Part>
+            {field('model', t('model'))}
+            <Part name={t('proof')}><AssetField single label={t('proof')} chosen={draft.example} onChange={(example) => set({ ...draft, example })} /></Part>
+          </>
+        ) : (
+          <>
+            {field('steps', t('steps'), 5, t('perLine'))}
+            <Part name={t('states')} note={t('statesHelp')}>
+              {draft.states.map((pair, i) => (
+                <div key={i} className="flex items-center gap-2 py-1">
+                  <Input size="lg" wrapperClassName="w-28" className="!w-28 flex-none" aria-label={`${t('stateName')} ${i + 1}`} placeholder="default" value={pair[0]} onChange={(e) => setState(i, 0, e.currentTarget.value)} />
+                  <Input size="lg" aria-label={`${t('stateText')} ${i + 1}`} value={pair[1]} onChange={(e) => setState(i, 1, e.currentTarget.value)} />
+                  <button type="button" className="weft-icon-btn" aria-label={`${t('remove')} ${pair[0] || i + 1}`} onClick={() => set({ ...draft, states: draft.states.filter((_, j) => i !== j) })}><X size={16} /></button>
+                </div>
+              ))}
+              {invalid && <Say tone="bad" role="alert">{t('statesClash')}</Say>}
+              <button type="button" className="weft-more" onClick={() => set({ ...draft, states: [...draft.states, ['', '']] })}><Plus size={15} aria-hidden="true" />{t('addState')}</button>
+            </Part>
+            {field('layout', t('layout'), 4, 'Markdown')}
+            {field('html', t('example'), 4, 'HTML', true)}
+            {field('checks', t('checks'), 4, t('perLine'))}
+            <Part name={t('sources')}><AssetField label={t('sources')} chosen={draft.assets} onChange={(assets) => set({ ...draft, assets })} /></Part>
+          </>
+        )}
+        {field('tags', t('tags'), 1, t('tagsHelp'))}
+        <Part name={t('rating')}><div className="py-2"><Stars value={draft.rating} onRate={(rating) => set({ ...draft, rating })} /></div></Part>
+      </form>
+      {confirm && <Question testId="pb-discard" title={t('discardAsk')} body={t('discardBody')} yes={t('discard')} onYes={cancel} onNo={() => setConfirm(false)} />}
+    </PageFrame>
   )
 }

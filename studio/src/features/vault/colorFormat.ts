@@ -1,15 +1,8 @@
 import { parseHexColor, toHexColor } from '../music/musicTint'
 
-/**
- * Colour value formats for the inspector swatches and the colour spectrum ribbon (#14).
- * The chosen format is persisted in `weft-color-format:v1` and the ribbon's open state in
- * `weft-color-ribbon:v1` (see docs/archive/m18-50-details-blueprint.md §2).
- */
+/** The ways to write a colour down when it is copied. */
 export type ColorFormat = 'hex' | 'rgb' | 'oklch'
 export const COLOR_FORMATS: readonly ColorFormat[] = ['hex', 'rgb', 'oklch']
-
-export const COLOR_FORMAT_STORAGE_KEY = 'weft-color-format:v1'
-export const COLOR_RIBBON_STORAGE_KEY = 'weft-color-ribbon:v1'
 
 /** Twelve hue buckets at 30° steps: 0°, 30° … 330°. */
 export const RIBBON_HUES: readonly number[] = Array.from({ length: 12 }, (_, i) => i * 30)
@@ -19,46 +12,6 @@ export interface HueBucket {
   hue: number
   /** A real colour extracted from library assets that falls in this bucket. */
   hex: string
-}
-
-function readStoredJson<T extends object>(key: string): Partial<T> | null {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as unknown
-    return parsed && typeof parsed === 'object' ? (parsed as Partial<T>) : null
-  } catch {
-    return null
-  }
-}
-
-function writeStoredJson(key: string, value: object): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // Storage can be unavailable (private mode, quota); the in-memory state still applies.
-  }
-}
-
-export function loadColorFormat(): ColorFormat {
-  const stored = readStoredJson<{ v: number; format: ColorFormat }>(COLOR_FORMAT_STORAGE_KEY)
-  if (stored?.v === 1 && COLOR_FORMATS.includes(stored.format as ColorFormat)) {
-    return stored.format as ColorFormat
-  }
-  return 'hex'
-}
-
-export function saveColorFormat(format: ColorFormat): void {
-  writeStoredJson(COLOR_FORMAT_STORAGE_KEY, { v: 1, format })
-}
-
-export function loadColorRibbonOpen(): boolean {
-  const stored = readStoredJson<{ v: number; open: boolean }>(COLOR_RIBBON_STORAGE_KEY)
-  return stored?.v === 1 ? stored.open === true : false
-}
-
-export function saveColorRibbonOpen(open: boolean): void {
-  writeStoredJson(COLOR_RIBBON_STORAGE_KEY, { v: 1, open })
 }
 
 function srgbToLinear(channel: number): number {

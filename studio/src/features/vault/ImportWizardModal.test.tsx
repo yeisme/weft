@@ -128,7 +128,8 @@ describe('ImportWizardModal & triggers', () => {
     const previewBox = await screen.findByTestId('import-wizard-preview')
     expect(previewBox).toHaveTextContent('Pricing Notes')
     expect(previewBox).toHaveTextContent('Visual System')
-    expect(previewBox).toHaveTextContent('3')
+    expect(previewBox).toHaveTextContent('3 will come in · 1 are here already · 2 folders · 5 tags · 2 left out')
+    expect(screen.getByTestId('import-wizard-confirm-btn')).toHaveTextContent('Move in 3')
     expect(requests[0]).toEqual({
       url: '/api/v1/vault/import',
       body: {
@@ -148,7 +149,8 @@ describe('ImportWizardModal & triggers', () => {
     expect(onImported).toHaveBeenCalledTimes(1)
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['vaultAssets'] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['vaultCollections'] })
-    expect(useUIStore.getState().toasts.some((toast) => toast.tone === 'success')).toBe(true)
+    // The dialog says it. Nobody needs to read it a second time in a corner.
+    expect(useUIStore.getState().toasts).toEqual([])
 
     // 3. Jump to target folder closes modal and navigates
     fireEvent.click(screen.getByTestId('import-wizard-jump-folder-btn'))
@@ -156,7 +158,7 @@ describe('ImportWizardModal & triggers', () => {
     expect(screen.getByTestId('location-probe')).toHaveTextContent('/library?folder=col_child')
   })
 
-  it('surfaces formatted API errors via formatActionError in both inline alert and toast', async () => {
+  it('says in the dialog what is missing and why the service refused', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -190,10 +192,6 @@ describe('ImportWizardModal & triggers', () => {
 
     const alert = await screen.findByTestId('import-wizard-error')
     expect(alert).toHaveTextContent('sensitive or protected system path is denied')
-    await waitFor(() => {
-      const errToast = useUIStore.getState().toasts.find((toast) => toast.tone === 'error')
-      expect(errToast?.description).toContain('sensitive or protected system path is denied')
-    })
   })
 
   it('is reached from the details of a folder, with that folder chosen already', async () => {

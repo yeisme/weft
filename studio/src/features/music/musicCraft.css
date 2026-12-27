@@ -1,8 +1,81 @@
 /*
- * Music. Panels are `.at-card`, covers are artwork on the page, and controls are flat until they are pointed at.
- * This file holds what only music has: the record, the ambient colour behind the lyrics, and the waveform's two inks.
+ * Music. Songs are lines of a table, records are covers on the page, and nothing has a box around it.
+ * This file holds what only music has: the columns of a song, a record in its column, the vinyl, the ambient colour behind the
+ * lyrics, and the waveform's two inks.
  */
 @layer components {
+  /* ---- One song, over everything ---- Its cover on one side and everything about it on the other, or one above the other. */
+  .weft-player { display: grid; gap: 26px; width: 100%; max-width: 440px; margin-inline: auto; padding-block: 12px 24px; }
+  .weft-player-cover { display: grid; place-items: center; min-width: 0; }
+  .weft-player-cover > .music-cover { width: min(74vw, 336px); aspect-ratio: 1; border-radius: var(--radius-plate); }
+  .weft-player-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .weft-player-side > header { text-align: center; }
+  .weft-player-side h2 { overflow: hidden; color: var(--ink); font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.015em; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-player-side > header > p { overflow: hidden; margin-top: 2px; color: var(--ink-2); font-size: 14px; line-height: 21px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-player-clock { display: flex; justify-content: space-between; margin-top: 4px; color: var(--ink-2); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-player-keys { display: flex; align-items: center; justify-content: space-between; }
+  .weft-player-key { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--ink); cursor: pointer; }
+  .weft-player-key[aria-pressed="true"] { background: var(--bg-active); }
+  .weft-player-go { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; color: var(--accent-fg); background: var(--accent); cursor: pointer; }
+  .weft-player-go:active { transform: scale(.96); }
+  .weft-player :is(button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) { .weft-player-key:hover { background: var(--bg-hover); } }
+  .weft-player-rows > * + * { border-top: 1px solid var(--line); }
+  .weft-player-rows .weft-set-words { flex-basis: 72px; }
+  .weft-player-tabs { display: flex; height: 44px; }
+  @media (min-width: 1000px) {
+    .weft-player { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; align-items: center; gap: 72px; max-width: 1040px; min-height: 100%; }
+    .weft-player-cover > .music-cover { width: min(100%, 64dvh); }
+    .weft-player-side > header { text-align: left; }
+  }
+
+  /* ---- Songs ---- Columns go one after the other when there is no room for them: the format first, then when it was heard. */
+  .weft-tracks { container: tracks / inline-size; padding-block: 6px 24px; }
+  .weft-track { gap: 14px; min-height: 52px; }
+  .weft-track-no { display: grid; flex: none; place-items: center; width: 24px; margin-left: -4px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-track-no > b { grid-area: 1 / 1; font-weight: 400; }
+  .weft-track-no > svg { grid-area: 1 / 1; color: var(--ink); opacity: 0; }
+  .weft-track-no > .music-equalizer { height: 12px; color: var(--signal); }
+  .weft-track-cover { flex: none; width: 36px; height: 36px; border-radius: var(--radius-micro); }
+  .weft-track-name { flex: 5 1 0; min-width: 0; }
+  .weft-track-name > button { display: block; max-width: 100%; overflow: hidden; color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-track small { display: block; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-track-album, .weft-track-heard, .weft-track-format { min-width: 0; color: var(--ink-2); font-size: 13px; line-height: 19px; }
+  .weft-track-album { flex: 3 1 0; }
+  .weft-track-heard { flex: 0 0 148px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-track-format { flex: 0 0 150px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-track :is(.weft-track-album, .weft-track-heard, .weft-track-format) > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-track-time { flex: none; min-width: 38px; color: var(--ink-3); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  @container tracks (max-width: 940px) { .weft-track-format { display: none; } }
+  @container tracks (max-width: 760px) { .weft-track-heard { display: none; } }
+  @container tracks (max-width: 560px) { .weft-track-album { display: none; } .weft-track-no { display: none; } .weft-track { gap: 12px; } }
+  @media (hover: hover) and (pointer: fine) {
+    .weft-track:hover > .weft-track-no > b { opacity: 0; }
+    .weft-track:hover > .weft-track-no > svg { opacity: 1; }
+  }
+
+  /* ---- One record ---- */
+  .weft-sleeve { display: grid; align-items: start; gap: 0 32px; max-width: 1180px; padding-block: 24px 32px; }
+  .weft-sleeve > header { display: flex; align-items: center; gap: 16px; min-width: 0; color: var(--ink-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .weft-sleeve > header > div { min-width: 0; }
+  .weft-sleeve > header p:last-child { color: var(--ink-3); font-size: 12px; }
+  .weft-sleeve-cover { flex: none; width: 96px; height: 96px; border-radius: var(--radius-plate); }
+  .weft-disc-name { display: flex; align-items: center; height: 40px; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 13px; font-weight: 600; }
+  * + div > .weft-disc-name { margin-top: 12px; }
+  @media (min-width: 768px) {
+    .weft-sleeve { grid-template-columns: 200px minmax(0, 1fr); }
+    .weft-sleeve > header { position: sticky; top: 12px; display: block; }
+    .weft-sleeve-cover { display: block; width: 200px; height: 200px; margin-bottom: 14px; }
+  }
+
+  /* A button on the cover that plays what is inside. */
+  .weft-plate-play { position: absolute; z-index: 1; right: 0; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); opacity: 0; cursor: pointer; transform: translate(-10px, calc(-100% - 10px)); }
+  .weft-plate-play > svg { margin-left: 2px; }
+  .weft-plate:is(:hover, :focus-within) > .weft-plate-play { opacity: 1; }
+  .weft-plate-play:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  @media (hover: none) { .weft-plate-play { opacity: 1; } }
+  @media (prefers-reduced-motion: no-preference) { .weft-plate-play:not([data-reduced-motion="true"] *) { transition: opacity var(--dur-micro) var(--ease-spring); } }
+
   .music-vinyl-disc {
     background:
       repeating-radial-gradient(
@@ -45,19 +118,6 @@
     will-change: transform;
   }
 
-  .music-wave-bar {
-    background-color: color-mix(in oklab, var(--ink-2) 72%, var(--line-strong));
-  }
-
-  .music-wave-bar-played {
-    background-color: var(--signal);
-  }
-
-  [data-theme="dark"] .music-wave-bar:not(.music-wave-bar-played),
-  [data-theme="midnight"] .music-wave-bar:not(.music-wave-bar-played) {
-    background-color: color-mix(in oklab, var(--ink-2) 48%, var(--line-strong));
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .music-vinyl-spin,
     .music-fluid-blob,
@@ -79,17 +139,5 @@
   }
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes music-fluid-drift {
-  0% {
-    transform: translate3d(-4%, -3%, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(5%, 4%, 0) scale(1.06);
-  }
-  100% {
-    transform: translate3d(-2%, 5%, 0) scale(0.97);
   }
 }

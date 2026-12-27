@@ -8,7 +8,8 @@ import { buildLibraryUrl } from '../../app/router'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
-import { HoverDwellRing } from '../ui/HoverDwellPreview'
+import { HoverDwellRing } from '../ui/DwellRing'
+import './peek.css'
 import { AssetPreviewPopover, ASSET_PREVIEW_HEIGHT, ASSET_PREVIEW_WIDTH } from './AssetPreviewPopover'
 import { HOVER_PREVIEW_DELAY_MS, useHoverPreview } from './useHoverPreview'
 import { pictureUrl } from '../../features/vault/media/mediaKind'
@@ -36,9 +37,6 @@ interface AssetRefChipProps {
 }
 
 /** Warm neutral editorial chip (#29): `--bg-well` fill, 1px `--line` hairline, `--ink` text, 16×16 rounded thumb. */
-export const WARM_CHIP_CLASS =
-  'mx-0.5 inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-well)] py-[2px] pl-1 pr-1.5 text-[11px] font-medium leading-[1.2] text-[var(--ink)] transition-[border-color,background-color] duration-[var(--dur-micro)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98] cursor-pointer'
-
 function AssetRefChipInner({
   assetId,
   title,
@@ -111,22 +109,10 @@ function AssetRefChipInner({
           onInspect?.(assetId)
         }}
         aria-label={cleanTitle || t('markdown.assetPreview')}
-        className={`${WARM_CHIP_CLASS} ${cleanTitle ? 'font-sans' : 'font-mono'}`}
+        className="weft-mention"
       >
-        <span className="flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-[var(--bg-canvas)]">
-          {showImageThumb ? (
-            <img
-              src={thumbUrl}
-              alt=""
-              loading="lazy"
-              onError={() => setFailedThumbUrl(thumbUrl)}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <KindIcon className="h-2.5 w-2.5 text-[var(--ink-3)]" />
-          )}
-        </span>
-        <span className="max-w-[180px] truncate">{displayLabel}</span>
+        {showImageThumb ? <img src={thumbUrl} alt="" loading="lazy" onError={() => setFailedThumbUrl(thumbUrl)} /> : <KindIcon strokeWidth={1.9} aria-hidden="true" />}
+        <span>{displayLabel}</span>
       </button>
       {(preview.dwelling || preview.open) && (
         <span className="pointer-events-none absolute -top-1 -right-0.5 z-10">

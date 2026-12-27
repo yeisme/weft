@@ -237,7 +237,6 @@ export function ResearchWatchPanel({
       {modalState.open && (
         <ResearchWatchModal
           key={modalState.watch ? modalState.watch.id : `new-watch-${targetId}`}
-          open={modalState.open}
           targetKind={targetKind}
           targetId={targetId}
           defaultName={defaultName}

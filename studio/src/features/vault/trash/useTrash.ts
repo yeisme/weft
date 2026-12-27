@@ -8,7 +8,7 @@ import { useI18n } from '../../../i18n'
 import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
 import { refreshFolders, rememberChange } from '../folders/useFolderActions'
-import { fileSize } from '../FileCard'
+import { fileSize } from '../FileCover'
 
 export const DROPPED_IN_TRASH = 'weft:dropped-in-trash'
 

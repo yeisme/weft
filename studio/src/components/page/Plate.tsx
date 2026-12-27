@@ -20,6 +20,10 @@ export interface PlateProps {
   onMenu?: (at: { x: number; y: number }) => void
   draggable?: boolean
   onDragStart?: DragEventHandler
+  onDragEnd?: DragEventHandler
+  onDragOver?: DragEventHandler
+  onDragLeave?: DragEventHandler
+  onDrop?: DragEventHandler
   children?: ReactNode
 }
 

@@ -387,6 +387,7 @@ describe('DesignSystemStudio V3 additions', () => {
     fireEvent.click(screen.getByTestId('dtcg-submit'))
     await screen.findByTestId('dtcg-created')
     // The new system is selected straight away: its specimen renders before any refetch lands.
+    fireEvent.click(screen.getByTestId('ds-tab-look'))
     await waitFor(() => expect(screen.getByTestId('ds-specimen-preview')).toHaveTextContent('Atelier Paper'))
   })
 })

@@ -1,22 +1,4 @@
 @layer components {
-  /* What it is about, in the place where other pages have their kinds. */
-  .weft-page-about { min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-
-  /* A name that opens the whole of its line. */
-  .weft-line-reach { cursor: pointer; outline: none; }
-  .weft-line-reach::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
-  .weft-line-reach:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-
-  /* ---- Things that are chosen by what they look like ---- */
-  .weft-samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 20px 18px; padding-block: 6px 8px; }
-  .weft-sample { min-width: 0; text-align: left; cursor: pointer; outline: none; }
-  .weft-sample > :first-child { position: relative; display: flex; width: 100%; border-radius: var(--radius-plate); }
-  .weft-sample:is(:hover, [aria-checked="true"]) > .weft-sample-name { color: var(--ink); }
-  .weft-sample[aria-checked="true"] > .weft-sample-name { font-weight: 600; }
-  .weft-sample[aria-checked="true"] > :first-child { outline: 2px solid var(--signal); outline-offset: 3px; }
-  .weft-sample:focus-visible > :first-child { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
-  .weft-sample-name { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--ink-2); font-size: 13px; line-height: 20px; white-space: nowrap; }
-
   /* Weft as a stamp, in the colours of the theme it stands for. */
   .weft-theme { aspect-ratio: 4 / 3; overflow: hidden; color: var(--ink); background: var(--bg-canvas); box-shadow: inset 0 0 0 1px var(--line-strong); }
   .weft-theme-rail { display: flex; flex: none; flex-direction: column; gap: 5px; width: 27%; padding: 9px 0 0 8px; background: var(--bg-rail); box-shadow: inset 1px 1px 0 var(--line-strong), inset 0 -1px 0 var(--line-strong); }
@@ -33,8 +15,14 @@
   .weft-sample[aria-checked="true"] > .weft-letters { outline: none; box-shadow: 0 1px 0 var(--ink); border-radius: 0; }
   .weft-sample:not([aria-checked="true"]) > .weft-letters { box-shadow: 0 1px 0 var(--line); border-radius: 0; }
 
-  @media (max-width: 767px) {
-    .weft-page-about { font-size: 12px; line-height: 16px; white-space: normal; text-wrap: pretty; }
-    .weft-samples { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 14px; }
-  }
+  /* ---- Two versions of one thing ---- The lines that differ have a ground, side by side. */
+  .weft-versions { display: grid; gap: 16px; padding: 8px 0 24px; }
+  .weft-versions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+  .weft-versions-row > div { min-width: 0; padding: 2px 6px; margin-inline: -6px; border-radius: 4px; color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .weft-versions-row > div:first-child[data-changed] { color: var(--ink); background: var(--danger-bg); }
+  .weft-versions-row > div:last-child[data-changed] { color: var(--ink); background: var(--ok-bg); }
+  header.weft-versions-row { padding-top: 10px; border-top: 1px solid var(--ink); }
+  .weft-versions h3 { color: var(--ink); font-family: var(--font-sans); font-size: 13px; line-height: 20px; font-weight: 600; }
+  .weft-versions header p { color: var(--ink-3); }
+  .weft-versions-field > h4 { margin-bottom: 4px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; line-height: 18px; }
 }

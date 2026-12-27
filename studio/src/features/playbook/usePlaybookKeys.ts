@@ -1,16 +1,11 @@
 import { useEffect, useRef } from 'react'
 import type { DeskRoute } from './usePlaybookRoute'
 
-function links() {
-  return Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-pb-item]'))
-}
+const links = () => Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-pb-item]'))
+const searchField = () => document.querySelector<HTMLInputElement>('[data-testid="pb-search-input"]')
 
-export function usePlaybookKeys(
-  route: DeskRoute,
-  active: string,
-  editing: boolean,
-  onEdit: (slug: string) => void,
-) {
+/** `slugs` are the cards of the list in their order: an open card goes to its neighbours, the list from line to line. */
+export function usePlaybookKeys(route: DeskRoute, slugs: readonly string[], active: string, editing: boolean, onEdit: (slug: string) => void) {
   const previous = useRef('')
   useEffect(() => {
     if (editing) return
@@ -18,7 +13,7 @@ export function usePlaybookKeys(
       const sheet = document.getElementById('pb-sheet')
       sheet?.focus({ preventScroll: true })
       sheet?.scrollIntoView?.({ block: 'start' })
-    } else if (previous.current && document.activeElement?.id !== 'pb-search') {
+    } else if (previous.current && document.activeElement !== searchField()) {
       links()
         .find((el) => el.dataset.pbItem === previous.current)
         ?.focus()
@@ -27,27 +22,28 @@ export function usePlaybookKeys(
   }, [active, editing])
 
   useEffect(() => {
-    if (editing || route.drawer === 'taste' || route.drawer === 'inbox') return
+    if (editing) return
     const handle = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return
       const target = e.target instanceof HTMLElement ? e.target : document.body
       if (
         target.closest('input,textarea,select,[contenteditable=true],[role=combobox]') ||
-        document.querySelector('[role=dialog],[role=listbox],[data-popover-open=true]')
+        document.querySelector('[role=dialog],[role=listbox],[role=menu],[data-popover-open=true]')
       )
         return
-      if (target !== document.body && !target.closest('[data-testid=playbook-page]')) return
+      if (target !== document.body && target.id !== 'content' && !target.closest('[data-testid=playbook-page]')) return
       const cards = links()
-      const idx = cards.findIndex((el) => el === document.activeElement)
-      const current = cards.findIndex((el) => el.dataset.pbItem === active)
-      const focused = cards[idx]?.dataset.pbItem
+      const at = cards.findIndex((el) => el === document.activeElement)
+      const focused = cards[at]?.dataset.pbItem
       const stop = () => {
         e.preventDefault()
         e.stopPropagation()
       }
       if (e.key === '/') {
+        const field = searchField()
+        if (!field) return
         stop()
-        document.getElementById('pb-search')?.focus()
+        field.focus()
         return
       }
       if (e.key === 'Escape' && active) {
@@ -55,9 +51,9 @@ export function usePlaybookKeys(
         route.close()
         return
       }
-      if (e.key === 'e' && (focused || active || cards.length)) {
+      if (e.key === 'e' && (focused || active || slugs.length)) {
         stop()
-        onEdit(focused || active || cards[0].dataset.pbItem!)
+        onEdit(focused || active || slugs[0])
         return
       }
       if (e.key === 'Enter' && active && target.id === 'pb-sheet') {
@@ -67,27 +63,23 @@ export function usePlaybookKeys(
         first.focus()
         return
       }
-      if (e.key === 'Enter' && !active && !target.closest('button,a:not([data-pb-item])') && cards.length) {
+      if (e.key === 'Enter' && !active && !target.closest('button,a:not([data-pb-item])') && slugs.length) {
         stop()
-        route.open(focused || cards[0].dataset.pbItem!)
+        route.open(focused || slugs[0])
         return
       }
-      if (target.closest('[role=tablist],[role=group]') && ['ArrowRight', 'ArrowLeft'].includes(e.key))
-        return
+      if (target.closest('[role=tablist],[role=group]') && ['ArrowRight', 'ArrowLeft'].includes(e.key)) return
       const move = ['j', 'ArrowDown', 'k', 'ArrowUp'].includes(e.key)
       const side = active && ['ArrowRight', 'ArrowLeft'].includes(e.key)
-      if (!cards.length || (!move && !side)) return
+      if (!slugs.length || (active ? !side && !['j', 'k'].includes(e.key) : !move)) return
       stop()
       const delta = ['j', 'ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : -1
-      const start = active ? current : idx
-      const next =
-        cards[
-          start < 0 ? (delta === 1 ? 0 : cards.length - 1) : (start + delta + cards.length) % cards.length
-        ]
-      if (active) route.open(next.dataset.pbItem!)
-      else next.focus()
+      const start = active ? slugs.indexOf(active) : at
+      const next = start < 0 ? (delta === 1 ? 0 : slugs.length - 1) : (start + delta + slugs.length) % slugs.length
+      if (active) route.open(slugs[next])
+      else cards[next]?.focus()
     }
     window.addEventListener('keydown', handle, true)
     return () => window.removeEventListener('keydown', handle, true)
-  }, [route, active, editing, onEdit])
+  }, [route, slugs, active, editing, onEdit])
 }

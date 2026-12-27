@@ -1,92 +1,51 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, Play, Terminal } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Copy, Play } from 'lucide-react'
 import { callMcpJsonRpc, getMCPStatus } from '../../api/endpoints/mcp'
 import { formatActionError } from '../../api/errorMessage'
-import { Badge } from '../../components/ui/Badge'
+import { Part, Say, SetRow } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import './connectPages.css'
 
-interface McpClientCardDef {
+interface McpClient {
   id: 'claude' | 'cursor' | 'windsurf' | 'antigravity' | 'codex'
   name: string
-  monogram: string
   format: 'JSON' | 'TOML'
   configPath: string
   snippetKey?: string
-  defaultConfig: string
 }
 
-const STANDARD_MCP_JSON = JSON.stringify(
-  {
-    mcpServers: {
-      weft: {
-        command: 'weft',
-        args: ['mcp', '--allow-write'],
-      },
-    },
-  },
-  null,
-  2,
-)
+const STANDARD_MCP_JSON = JSON.stringify({ mcpServers: { weft: { command: 'weft', args: ['mcp', '--allow-write'] } } }, null, 2)
 
 const CODEX_TOML_CONFIG = `[mcp_servers.weft]
 command = "weft"
 args = ["mcp", "--allow-write"]`
 
-const MCP_CLIENT_CARDS: readonly McpClientCardDef[] = [
-  {
-    id: 'claude',
-    name: 'Claude Desktop',
-    monogram: 'CD',
-    format: 'JSON',
-    configPath: 'claude_desktop_config.json',
-    defaultConfig: STANDARD_MCP_JSON,
-  },
-  {
-    id: 'cursor',
-    name: 'Cursor',
-    monogram: 'CU',
-    format: 'JSON',
-    configPath: '.cursor/mcp.json',
-    snippetKey: 'cursor',
-    defaultConfig: STANDARD_MCP_JSON,
-  },
-  {
-    id: 'windsurf',
-    name: 'Windsurf',
-    monogram: 'WS',
-    format: 'JSON',
-    configPath: '~/.codeium/windsurf/mcp_config.json',
-    defaultConfig: STANDARD_MCP_JSON,
-  },
-  {
-    id: 'antigravity',
-    name: 'Antigravity',
-    monogram: 'AG',
-    format: 'JSON',
-    configPath: '~/.gemini/antigravity/mcp_config.json',
-    defaultConfig: STANDARD_MCP_JSON,
-  },
-  {
-    id: 'codex',
-    name: 'Codex CLI',
-    monogram: 'CX',
-    format: 'TOML',
-    configPath: '~/.codex/config.toml',
-    defaultConfig: CODEX_TOML_CONFIG,
-  },
+const CLIENTS: readonly McpClient[] = [
+  { id: 'claude', name: 'Claude Desktop', format: 'JSON', configPath: 'claude_desktop_config.json' },
+  { id: 'cursor', name: 'Cursor', format: 'JSON', configPath: '.cursor/mcp.json', snippetKey: 'cursor' },
+  { id: 'windsurf', name: 'Windsurf', format: 'JSON', configPath: '~/.codeium/windsurf/mcp_config.json' },
+  { id: 'antigravity', name: 'Antigravity', format: 'JSON', configPath: '~/.gemini/antigravity/mcp_config.json' },
+  { id: 'codex', name: 'Codex CLI', format: 'TOML', configPath: '~/.codex/config.toml' },
 ]
 
-export function McpPanel() {
-  const { t } = useI18n()
-  const pushToast = useUIStore((s) => s.pushToast)
+const RPC_METHODS = ['tools/list', 'resources/list', 'prompts/list', 'tools/call', 'ping']
+/** The list is long; this many stand there before it is asked for. */
+const TOOLS_SHOWN = 6
 
+/** This Weft as a server: whether it answers, how to point a tool at it, and what it offers. */
+export function McpPanel() {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const pushToast = useUIStore((s) => s.pushToast)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [allTools, setAllTools] = useState(false)
   const [rpcMethod, setRpcMethod] = useState('tools/list')
   const [rpcParams, setRpcParams] = useState('{}')
   const [rpcOutput, setRpcOutput] = useState<string>('')
@@ -99,26 +58,18 @@ export function McpPanel() {
     staleTime: 20_000,
     retry: false,
   })
-
   const status = mcpQuery.data
-  const serverSnippets = status?.client_snippets ?? {}
   const tools = status?.tools ?? []
+  const count = status ? status.tool_count ?? tools.length : 0
 
-  const resolveCardConfig = (card: McpClientCardDef): string => {
-    if (card.snippetKey && serverSnippets[card.snippetKey]) {
-      return serverSnippets[card.snippetKey]
-    }
-    return card.defaultConfig
-  }
+  const configOf = (client: McpClient) => (client.snippetKey && status?.client_snippets?.[client.snippetKey]) || (client.format === 'TOML' ? CODEX_TOML_CONFIG : STANDARD_MCP_JSON)
 
-  const handleCopyConfig = async (card: McpClientCardDef) => {
+  const copy = async (client: McpClient) => {
     try {
-      await host.copyText(resolveCardConfig(card))
-      setCopiedId(card.id)
-      pushToast({ tone: 'success', title: `${card.name} · ${t('common.copied')}` })
-      setTimeout(() => {
-        setCopiedId((curr) => (curr === card.id ? null : curr))
-      }, 1800)
+      await host.copyText(configOf(client))
+      setCopiedId(client.id)
+      pushToast({ tone: 'success', title: `${client.name} · ${t('common.copied')}` })
+      setTimeout(() => setCopiedId((curr) => (curr === client.id ? null : curr)), 1800)
     } catch (err) {
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
@@ -141,171 +92,73 @@ export function McpPanel() {
   }
 
   return (
-    <div className="space-y-5 text-xs">
-      {/* 5 Visual MCP Client One-Click Config Cards */}
-      {/* Leaf container: the card columns follow the page column (window - rails - drawer), not the
-          window. A card needs ~220px (monogram + name + format badge + 10px JSON preview), so two
-          columns from 448px and three from 672px. */}
-      <div className="@container space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="font-semibold text-[var(--ink)]">{t('ai.mcpClients')}</div>
-            <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">
-              {t('ai.mcpConfigSubtitle')} · MCP {status?.protocol_version ?? t('ai.dataUnavailable')} ·{' '}
-              <span className="font-mono text-[10px] text-[var(--ink-3)]">
-                {status?.http_endpoint ?? t('ai.dataUnavailable')}
-              </span>
-            </div>
-          </div>
-        </div>
-        {mcpQuery.isError && (
-          <div
-            data-testid="mcp-status-query-error"
-            role="status"
-            className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
-          >
-            <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
-            <button
-              type="button"
-              className="cursor-pointer font-medium underline underline-offset-2"
-              onClick={() => void mcpQuery.refetch()}
-            >
-              {t('ai.retryData')}
-            </button>
-          </div>
-        )}
-
-        <div
-          data-testid="mcp-client-cards"
-          className="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3"
-        >
-          {MCP_CLIENT_CARDS.map((card) => {
-            const configText = resolveCardConfig(card)
-            const isCopied = copiedId === card.id
-            return (
-              <div
-                key={card.id}
-                data-testid={`mcp-client-card-${card.id}`}
-                className="at-card flex flex-col justify-between gap-2.5 p-3.5"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] font-mono text-[10px] font-semibold text-[var(--ink)]">
-                        {card.monogram}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-[var(--ink)]" title={card.name}>
-                          {card.name}
-                        </div>
-                        <div className="truncate font-mono text-[10px] text-[var(--ink-3)]" title={card.configPath}>
-                          {card.configPath}
-                        </div>
-                      </div>
-                    </div>
-                    <Badge tone="neutral" className="shrink-0 whitespace-nowrap">
-                      {card.format}
-                    </Badge>
-                  </div>
-
-                  <pre className="max-h-24 overflow-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
-                    {configText}
-                  </pre>
-                </div>
-
-                <Button
-                  size="xs"
-                  variant={isCopied ? 'primary' : 'secondary'}
-                  data-testid={`mcp-copy-${card.id}`}
-                  onClick={() => void handleCopyConfig(card)}
-                  className="w-full"
-                >
-                  {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  <span>{isCopied ? t('ai.mcpCopiedConfig') : t('ai.mcpCopyConfig')}</span>
-                </Button>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* MCP 2.0 Tools Catalog: two columns once each tool row (name + description + badge) has ~256px */}
-      <div className="@container at-card">
-        <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-2.5 font-semibold text-[var(--ink)]">
-          <Terminal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-          <span>{t('ai.mcpTools', { count: status ? status.tool_count ?? tools.length : 0 })}</span>
-        </div>
+    <>
+      <Part name={zh ? '状态' : 'State'}>
         {mcpQuery.isError ? (
-          <div className="px-4 py-6 text-center text-[11px] text-[var(--ink-3)]">
-            {t('ai.dataUnavailable')}
-          </div>
+          <Say tone="bad" role="status" testId="mcp-status-query-error" icon={<AlertTriangle size={15} aria-hidden="true" />}>
+            <span>{t('ai.dataUnavailable')}</span>
+            <button type="button" className="weft-tool" onClick={() => void mcpQuery.refetch()}>{t('ai.retryData')}</button>
+          </Say>
         ) : (
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] @lg:grid-cols-2 @lg:divide-x">
-            {tools.map((tool) => (
-              <div key={tool.name} className="flex items-start justify-between gap-2 px-4 py-2.5">
-                <div className="min-w-0">
-                  <div className="font-mono text-[11px] font-medium text-[var(--ink)]">{tool.name}</div>
-                  <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">{tool.description}</div>
+          <SetRow name={status ? (zh ? '正在运行' : 'Running') : (zh ? '正在连接…' : 'Connecting…')}
+            help={status && [zh ? `${count} 个工具` : `${count} tools`, status.protocol_version && `MCP ${status.protocol_version}`].filter(Boolean).join(' · ')}>
+            {status && <code className="font-mono text-[12px]">{status.http_endpoint}</code>}
+          </SetRow>
+        )}
+      </Part>
+
+      <Part name={zh ? '接到别的工具' : 'Connect a tool'} testId="mcp-client-cards"
+        note={zh ? '把配置复制进那个工具自己的配置文件。配置里有 --allow-write 时，它能改你的素材。' : 'Copy the settings into the tool’s own file. Where they say --allow-write, it can change your library.'}>
+        {CLIENTS.map((client) => {
+          const open = openId === client.id
+          const copied = copiedId === client.id
+          return (
+            <Fragment key={client.id}>
+              <div className="weft-line" data-tall="" data-testid={`mcp-client-card-${client.id}`}>
+                <span className="weft-line-sign"><ChevronRight size={15} data-turn={open || undefined} aria-hidden="true" /></span>
+                <div className="weft-line-words">
+                  <button type="button" className="weft-line-reach" aria-expanded={open} onClick={() => setOpenId(open ? null : client.id)}>{client.name}</button>
+                  <small data-wrap="" className="break-all">{client.configPath}</small>
                 </div>
-                <Badge
-                  tone={tool.read_only ? 'ok' : 'star'}
-                  className="shrink-0 whitespace-nowrap"
-                >
-                  {tool.read_only ? t('ai.mcpReadOnly') : t('ai.mcpWriteGuarded')}
-                </Badge>
+                <div className="weft-line-facts"><span>{client.format}</span></div>
+                <button type="button" className="weft-tool relative z-[1]" data-testid={`mcp-copy-${client.id}`} onClick={() => void copy(client)}>
+                  {copied ? <Check size={14} className="text-[var(--ok)]" /> : <Copy size={14} />}
+                  <span>{copied ? t('ai.mcpCopiedConfig') : t('ai.mcpCopyConfig')}</span>
+                </button>
+              </div>
+              {open && <pre className="weft-snippet" data-indent="">{configOf(client)}</pre>}
+            </Fragment>
+          )
+        })}
+      </Part>
+
+      <Part name={zh ? '提供的工具' : 'Tools'} count={status && !mcpQuery.isError ? count : undefined}>
+        {mcpQuery.isError ? <p className="weft-part-none">{t('ai.dataUnavailable')}</p>
+          : !status ? <p className="weft-part-none" aria-busy="true">{zh ? '加载中…' : 'Loading…'}</p>
+            : (allTools ? tools : tools.slice(0, TOOLS_SHOWN)).map((tool) => (
+              <div key={tool.name} className="weft-line" data-tall="" data-still="">
+                <div className="weft-line-words"><b className="weft-code-name">{tool.name}</b><small data-wrap="">{tool.description}</small></div>
+                <div className="weft-line-facts"><span>{tool.read_only ? (zh ? '只读' : 'Read only') : (zh ? '会改数据' : 'Writes')}</span></div>
               </div>
             ))}
+        {!mcpQuery.isError && tools.length > TOOLS_SHOWN && (
+          <button type="button" className="weft-more" data-testid="mcp-tools-more" aria-expanded={allTools} onClick={() => setAllTools((now) => !now)}>
+            {allTools ? (zh ? '收起' : 'Show fewer') : zh ? `全部 ${tools.length} 个工具` : `All ${tools.length} tools`}<ChevronRight size={14} aria-hidden="true" />
+          </button>
+        )}
+        <details className="weft-opens">
+          <summary className="weft-more"><Play size={14} aria-hidden="true" />{zh ? '试着调用一次' : 'Try a call'}<ChevronRight size={14} aria-hidden="true" /></summary>
+          <div className="weft-opened">
+            <div className="flex flex-wrap items-center gap-2">
+              <CustomSelect value={rpcMethod} onChange={setRpcMethod} className="w-48" ariaLabel="MCP JSON-RPC method" options={RPC_METHODS.map((value) => ({ value, label: value }))} />
+              <Button size="sm" variant="secondary" disabled={running || mcpQuery.isError} onClick={() => void handleRunRpc()}><Play className="h-3 w-3" /><span>{t('ai.mcpRunRpc')}</span></Button>
+              {rpcMs !== null && <span className="text-[12px] tabular-nums text-[var(--ink-3)]">{rpcMs} ms</span>}
+            </div>
+            <textarea rows={3} aria-label={zh ? '参数（JSON）' : 'Parameters (JSON)'} value={rpcParams} onChange={(e) => setRpcParams(e.target.value)} className="weft-field weft-field-code mt-2" />
+            {rpcOutput && <pre data-testid="mcp-rpc-output" className="weft-snippet">{rpcOutput}</pre>}
           </div>
-        )}
-      </div>
-
-      {/* Live JSON-RPC Tester */}
-      <div className="space-y-2.5 at-card p-4">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-[var(--ink)]">{t('ai.mcpTester')}</span>
-          {rpcMs !== null && (
-            <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">{rpcMs}ms</span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CustomSelect
-            value={rpcMethod}
-            onChange={setRpcMethod}
-            className="w-48"
-            ariaLabel="MCP JSON-RPC method"
-            options={[
-              { value: 'tools/list', label: 'tools/list' },
-              { value: 'resources/list', label: 'resources/list' },
-              { value: 'prompts/list', label: 'prompts/list' },
-              { value: 'tools/call', label: 'tools/call' },
-              { value: 'ping', label: 'ping' },
-            ]}
-          />
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={running || mcpQuery.isError}
-            onClick={() => void handleRunRpc()}
-          >
-            <Play className="h-3 w-3" />
-            <span>{t('ai.mcpRunRpc')}</span>
-          </Button>
-        </div>
-        <textarea
-          rows={3}
-          value={rpcParams}
-          onChange={(e) => setRpcParams(e.target.value)}
-          className="w-full weft-field rounded-[var(--radius-control)] p-2.5 font-mono text-[11px]"
-        />
-        {rpcOutput && (
-          <pre
-            data-testid="mcp-rpc-output"
-            className="max-h-64 overflow-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] text-[var(--ink-2)]"
-          >
-            {rpcOutput}
-          </pre>
-        )}
-      </div>
-    </div>
+        </details>
+      </Part>
+    </>
   )
 }

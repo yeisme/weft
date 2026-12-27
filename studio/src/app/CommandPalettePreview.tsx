@@ -1,147 +1,37 @@
-import { Command, FileText, Hammer, Music } from 'lucide-react'
-import { useShellT } from '../i18n/m18ShellCopy'
+import { stripMarkdownToPlainText } from '../components/markdown/markdownBlocks'
+import { MusicCoverArt } from '../features/music/MusicCoverArt'
+import { trackArtist } from '../features/music/trackWords'
+import { formatReadableSnippet } from '../features/search/searchMetaFormat'
+import { formatDurationMs } from '../features/vault/media/mediaKind'
+import { labelFacts } from '../features/vault/objects/objectFacts'
+import { objectKind, objectText, speaksForItself } from '../features/vault/objects/objectKind'
+import { ObjectLook } from '../features/vault/objects/ObjectLook'
+import { useI18n } from '../i18n'
 import type { CommandItem } from './commandPaletteItems'
-import { pictureUrl } from '../features/vault/media/mediaKind'
 
-export interface CommandPalettePreviewProps {
-  item?: CommandItem
-}
+const ROOM = 228
 
-function formatDurationMs(ms?: number): string {
-  if (!ms || !Number.isFinite(ms)) return ''
-  const total = Math.max(0, Math.round(ms / 1000))
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${String(s).padStart(2, '0')}`
-}
-
-export function CommandPalettePreview({ item }: CommandPalettePreviewProps) {
-  const st = useShellT()
-
-  if (!item) {
-    return (
-      <div
-        data-testid="command-palette-preview"
-        className="hidden h-full items-center justify-center p-4 text-center text-xs text-[var(--ink-3)] md:flex"
-      >
-        {st('palettePreviewEmpty')}
-      </div>
-    )
-  }
-
-  if (item.track) {
-    const { track } = item
-    const peaks = (track.waveform_peaks ?? []).slice(0, 48)
-    const bars = peaks.length > 0 ? peaks : Array.from({ length: 32 }, (_, i) => 0.25 + ((i * 19) % 70) / 100)
-    const coverSrc = track.cover_url
-    return (
-      <div
-        data-testid="command-palette-preview"
-        className="hidden flex-col justify-between gap-3 p-3 md:flex"
-      >
-        <div className="aspect-square w-full max-w-[200px] self-center overflow-hidden rounded-[var(--radius-card,14px)] bg-[var(--bg-well)]">
-          {coverSrc ? (
-            <img src={coverSrc} alt={track.title} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-[var(--ink-3)]">
-              <Music className="h-8 w-8" />
-            </div>
-          )}
-        </div>
-        <div className="space-y-1">
-          <div className="truncate text-[13px] font-semibold text-[var(--ink)]">{track.title}</div>
-          <div className="truncate text-[11px] text-[var(--ink-2)]">
-            {[track.artist, formatDurationMs(track.duration_ms)].filter(Boolean).join(' · ')}
-          </div>
-          <div className="flex h-7 items-end gap-0.5 pt-1" aria-hidden="true">
-            {bars.map((val, idx) => (
-              <span
-                key={idx}
-                className="flex-1 rounded-full bg-[var(--signal)]/75"
-                style={{ height: `${Math.max(15, Math.min(100, Math.round(val * 100)))}%` }}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (item.asset) {
-    const { asset } = item
-    const isCode =
-      asset.blob?.media_kind === 'interactive' ||
-      /\.(ts|tsx|js|jsx|py|go|rs|css|json)$/i.test(asset.title || '')
-    const textPreview = (asset.summary || asset.note || asset.excerpt || '')
-      .split('\n')
-      .slice(0, 12)
-      .join('\n')
-    const imgSrc = pictureUrl(asset)
-
-    return (
-      <div
-        data-testid="command-palette-preview"
-        className="hidden flex-col gap-2.5 p-3 md:flex"
-      >
-        {imgSrc ? (
-          <div className="overflow-hidden rounded-[var(--radius-card,14px)] bg-[var(--bg-well)]">
-            <img
-              src={imgSrc}
-              alt={asset.title || asset.id}
-              className="max-h-[190px] w-full object-cover"
-            />
-          </div>
-        ) : isCode && textPreview ? (
-          <pre className="max-h-[180px] overflow-hidden rounded-[var(--radius-control,10px)] bg-[var(--code-stage)] p-3 font-mono text-[11px] leading-relaxed text-[var(--code-ink)]">
-            {textPreview}
-          </pre>
-        ) : (
-          <div className="flex h-20 items-center justify-center rounded-[var(--radius-control,10px)] bg-[var(--bg-well)] text-[var(--ink-3)]">
-            <FileText className="h-6 w-6" />
-          </div>
-        )}
-        <div className="space-y-1">
-          <div className="truncate text-[13px] font-semibold text-[var(--ink)]">
-            {asset.title || asset.id}
-          </div>
-          {!isCode && textPreview && (
-            <p className="line-clamp-4 text-[11px] leading-relaxed text-[var(--ink-2)]">
-              {textPreview}
-            </p>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  if (item.project) {
-    const { project } = item
-    const docSnippet = project.summary || project.markdown_doc
-    return (
-      <div data-testid="command-palette-preview" className="hidden flex-col gap-2 p-3 md:flex">
-        <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control,10px)] bg-[var(--bg-well)] text-[var(--ink-2)]">
-          <Hammer className="h-5 w-5" />
-        </div>
-        <div className="text-[13px] font-semibold text-[var(--ink)]">{project.title}</div>
-        {docSnippet && (
-          <p className="line-clamp-6 text-[11px] leading-relaxed text-[var(--ink-2)]">
-            {docSnippet}
-          </p>
-        )}
-      </div>
-    )
-  }
-
+/** The chosen one as it looks, so that nobody has to open it to know whether it is the one. */
+export function CommandPalettePreview({ item }: { item?: CommandItem }) {
+  const zh = useI18n().locale === 'zh-CN'
+  // It leads somewhere else, so there is nothing to show. The column stays, or the list would jump.
+  if (!item || item.section === 'everywhere') return <aside className="weft-palette-look" />
+  const { asset, track, project, Sign, color } = item
+  const facts = asset ? labelFacts(asset, zh)
+    : track ? [trackArtist(track), formatDurationMs(track.duration_ms)].filter(Boolean).join(' · ')
+      : item.hint
+  // A tile already shows the beginning of a text, so only what was said about it is added.
+  const words = asset ? asset.note || asset.summary || (speaksForItself(objectKind(asset)) ? '' : objectText(asset))
+    : project ? project.summary || stripMarkdownToPlainText(project.markdown_doc.slice(0, 1200))
+      : item.about && formatReadableSnippet(item.about)
   return (
-    <div
-      data-testid="command-palette-preview"
-      className="hidden flex-col justify-center gap-2 p-4 md:flex"
-    >
-      <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-control,10px)] bg-[var(--bg-well)] text-[var(--ink-2)]">
-        <Command className="h-4 w-4" />
-      </div>
-      <div className="text-[13px] font-semibold text-[var(--ink)]">{item.label}</div>
-      {item.hint && <div className="font-mono text-[11px] text-[var(--ink-3)]">{item.hint}</div>}
-    </div>
+    <aside data-testid="command-palette-preview" className="weft-palette-look">
+      {asset ? <ObjectLook asset={asset} room={ROOM} tallest={210} className="weft-palette-thing" />
+        : track ? <div className="weft-palette-thing" data-square=""><MusicCoverArt coverUrl={track.cover_url} accentColor={track.accent_color} seed={track.asset_id} peaks={track.waveform_peaks} /></div>
+          : Sign && <Sign size={30} {...(color && { color })} />}
+      <strong>{item.label}</strong>
+      {facts && <small>{facts}</small>}
+      {words && <p>{words}</p>}
+    </aside>
   )
 }

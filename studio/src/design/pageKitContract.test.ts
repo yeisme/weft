@@ -20,7 +20,10 @@ const read = (file: string) => (readFileSync(file, 'utf8') as string).replace(/\
 /** Classes that a sheet styles on their own, as `.name {` or `.name, …`, and not as part of something else. */
 function owned(css: string): Set<string> {
   const names = new Set<string>()
-  for (const [, selectors] of css.matchAll(/([^{}]+)\{/g)) {
+  for (const [, all] of css.matchAll(/([^{}]+)\{/g)) {
+    // What stands inside `:not(…)` or `:is(…)` is a condition, not a name that is given.
+    let selectors = all
+    while (/\([^()]*\)/.test(selectors)) selectors = selectors.replace(/\([^()]*\)/g, '')
     for (const selector of selectors.split(',')) {
       const name = /^\s*\.(weft-[a-z0-9-]+)\s*$/.exec(selector)?.[1]
       if (name) names.add(name)

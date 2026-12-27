@@ -1,3 +1,5 @@
+import { PAPER_SWATCHES } from '../../../design/swatches'
+
 export type CodeToken = [text: string, kind?: 'k' | 's' | 'n' | 'c' | 'f']
 
 const TOKEN =
@@ -21,4 +23,11 @@ export function codeTokens(line: string): CodeToken[] {
   }
   if (at < line.length) out.push([line.slice(at)])
   return out
+}
+
+/** Every language keeps its colour, whatever else is on the wall. */
+export function languageSwatchHex(language: string): string {
+  let hash = 0
+  for (const ch of language.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return PAPER_SWATCHES[hash % PAPER_SWATCHES.length].hex
 }

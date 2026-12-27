@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Plus, Search, X } from 'lucide-react'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
-import { Button } from '../../components/ui/Button'
 import { Popover } from '../../components/ui/Popover'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -12,28 +11,20 @@ const STAGES: readonly ProjectStage[] = ['idea', 'building', 'realized', 'moneti
 export interface BuildProjectSwitcherProps {
   projects: CreatorProjectDTO[]
   activeId?: string
-  readOnly?: boolean
-  open?: boolean
-  onOpenChange?: (next: boolean) => void
-  creating?: boolean
-  onCreatingChange?: (next: boolean) => void
+  /** The list is held at this button, which must not go away while it is open. */
+  onOpenChange?: (open: boolean) => void
   onSelectProject: (projectId: string) => void
-  onCreateProject: (title: string, summary: string) => Promise<void>
+  /** Starts a new one. Nothing is offered where nothing can be written. */
+  onNew?: () => void
 }
 
 /** The name of the open document. It opens the list of all of them, and starts a new one. */
-export function BuildProjectSwitcher({
-  projects, activeId, readOnly = false, open: controlledOpen, onOpenChange, creating: controlledCreating, onCreatingChange, onSelectProject, onCreateProject,
-}: BuildProjectSwitcherProps) {
+export function BuildProjectSwitcher({ projects, activeId, onOpenChange, onSelectProject, onNew }: BuildProjectSwitcherProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
   const trigger = useRef<HTMLButtonElement>(null)
-  const [innerOpen, setInnerOpen] = useState(false)
-  const [innerCreating, setInnerCreating] = useState(false)
-  const open = controlledOpen ?? innerOpen
-  const creating = controlledCreating ?? innerCreating
-  const setOpen = useCallback((next: boolean) => { setInnerOpen(next); onOpenChange?.(next) }, [onOpenChange])
-  const setCreating = (next: boolean) => { setInnerCreating(next); onCreatingChange?.(next) }
+  const [open, setInner] = useState(false)
+  const setOpen = useCallback((next: boolean) => { setInner(next); onOpenChange?.(next) }, [onOpenChange])
   const close = useCallback(() => setOpen(false), [setOpen])
   const current = projects.find((p) => p.id === activeId) ?? projects[0]
 
@@ -46,11 +37,7 @@ export function BuildProjectSwitcher({
         <ChevronDown size={14} className="shrink-0 text-[var(--ink-3)]" />
       </button>
       <Popover open={open} anchorRef={trigger} onClose={close} name="build-switcher" label={ct('build.switcherAria')} align="start" width={360} testId="build-project-switcher-popover" className="p-2">
-        {creating && !readOnly ? (
-          <NewDocument onCancel={() => setCreating(false)} onCreate={async (title, summary) => { await onCreateProject(title, summary); setCreating(false); close() }} />
-        ) : (
-          <DocumentList projects={projects} currentId={current?.id} onPick={(id) => { onSelectProject(id); close() }} onNew={readOnly ? undefined : () => setCreating(true)} />
-        )}
+        <DocumentList projects={projects} currentId={current?.id} onPick={(id) => { onSelectProject(id); close() }} onNew={onNew && (() => { close(); onNew() })} />
       </Popover>
     </div>
   )
@@ -99,30 +86,5 @@ function DocumentList({ projects, currentId, onPick, onNew }: { projects: Creato
         </div>
       )}
     </>
-  )
-}
-
-function NewDocument({ onCreate, onCancel }: { onCreate: (title: string, summary: string) => Promise<void>; onCancel: () => void }) {
-  const { t } = useI18n()
-  const [title, setTitle] = useState('')
-  const [summary, setSummary] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!title.trim() || busy) return
-    setBusy(true)
-    // A failure is told by the page; the words stay here so nothing has to be typed twice.
-    try { await onCreate(title.trim(), summary.trim()) } catch { setBusy(false) }
-  }
-  return (
-    <form data-testid="build-switcher-create-form" onSubmit={(e) => void submit(e)} className="space-y-2.5 p-1">
-      <h3 className="text-[13px] font-semibold text-[var(--ink)]">{t('build.newProject')}</h3>
-      <input autoFocus required data-testid="build-switcher-new-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('build.projectTitlePlaceholder')} aria-label={t('build.projectTitlePlaceholder')} className="weft-field h-9 w-full rounded-[var(--radius-control)] px-3 text-[13px]" />
-      <input data-testid="build-switcher-new-summary" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={t('build.projectSummaryPlaceholder')} aria-label={t('build.projectSummaryPlaceholder')} className="weft-field h-9 w-full rounded-[var(--radius-control)] px-3 text-[13px]" />
-      <div className="flex justify-end gap-1.5 pt-1">
-        <Button size="sm" variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
-        <Button size="sm" type="submit" variant="primary" loading={busy} disabled={!title.trim()}>{t('common.create')}</Button>
-      </div>
-    </form>
   )
 }

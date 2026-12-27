@@ -287,7 +287,7 @@ describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Sear
 
     expect(screen.getByRole('button', { name: '沉淀库' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '更多页面' }))
-    expect(screen.getByRole('menuitem', { name: '原型工坊' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '原型' })).toBeInTheDocument()
     expect(screen.queryByText('全局搜索')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getAllByText('待打标')).toHaveLength(1)

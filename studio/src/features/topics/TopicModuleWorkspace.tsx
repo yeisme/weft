@@ -75,7 +75,7 @@ export function TopicModuleWorkspace({
       {notice}
       <Sheet testId="topic-modules-grid" className="weft-topic">
         {(topic.description || facts.length > 0) && (
-          <div className="weft-topic-lead">
+          <div className="weft-lead">
             {topic.description && <p>{topic.description}</p>}
             {facts.length > 0 && <small>{facts.join(' · ')}</small>}
           </div>

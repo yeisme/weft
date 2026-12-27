@@ -1,30 +1,23 @@
-import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { listPlugins, reloadPlugins, togglePlugin, v3InteropQueryKeys, type PluginsListDTO } from '../../api/endpoints/v3Interop'
 import { formatActionError } from '../../api/errorMessage'
-import { Button } from '../../components/ui/Button'
-import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
+import { Part, Say } from '../../components/page/Part'
 import { Skeleton } from '../../components/ui/Skeleton'
+import { useI18n } from '../../i18n'
 import { useV3InteropT } from '../../i18n/v3InteropCopy'
 import { useUIStore } from '../../state/ui'
-import { PluginCartridge, PluginSlotEmpty, PluginSlotSpare } from './PluginCartridge'
+import { SettingsSection } from '../settings/SettingsSection'
+import { PluginLine, PluginTemplate } from './PluginCartridge'
 import { StyleGuideShelf } from './StyleGuideShelf'
-import { SectionHead } from './V3Primitives'
-import './v3InteropCraft.css'
+import './connectPages.css'
 
-/**
- * `/ai?tab=extensions`: a rack of L3 sandboxed plugins (`weft-plugin.json`, yeisme.plugin-interop.v1)
- * above the gallery of L1 style-guide specimens. Both run the full width: the rack is short and the
- * gallery long, so side by side one column would always stand empty. After the last cartridge there is
- * always a spare slot with the manifest template. A hot reload runs a light along the section rule and
- * re-seats every cartridge.
- */
+/** Extensions: the plugins (`weft-plugin.json`), which run on their own once switched on, and the style guides. */
 export function PluginsPacksPanel() {
   const t = useV3InteropT()
+  const zh = useI18n().locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
-  const [reloadGen, setReloadGen] = useState(0)
   const pluginsQuery = useQuery({
     queryKey: v3InteropQueryKeys.plugins,
     queryFn: ({ signal }) => listPlugins(signal),
@@ -41,7 +34,6 @@ export function PluginsPacksPanel() {
         style_guides: res.style_guides ?? [],
       })
       void qc.invalidateQueries({ queryKey: ['v3-packs'] })
-      setReloadGen((n) => n + 1)
       pushToast({ tone: 'success', title: t('plugins.reloaded', { count: res.plugins?.length ?? 0 }) })
     },
     onError: (err) => pushToast({ tone: 'error', ...formatActionError(err, t('plugins.reloadFailed')) }),
@@ -60,54 +52,30 @@ export function PluginsPacksPanel() {
   })
 
   return (
-    <div data-testid="plugins-packs-panel" className="@container">
-      <div className="space-y-9">
-        <section
-          data-testid="plugins-section"
-          className="min-w-0 space-y-3"
-        >
-          <SectionHead
-            kicker={t('plugins.kicker')}
-            title={t('plugins.title')}
-            standfirst={t('plugins.standfirst')}
-            actions={
-              <Button size="xs" data-testid="plugins-reload" disabled={reloadMut.isPending} onClick={() => reloadMut.mutate()}>
-                <RefreshCw className={`h-3 w-3 ${reloadMut.isPending ? 'motion-safe:animate-spin' : ''}`} />
-                <span>{t('plugins.reload')}</span>
-              </Button>
-            }
-          />
-          <span aria-hidden="true" data-active={reloadMut.isPending} className="v3-sweep block h-px bg-[var(--line)]" />
+    <SettingsSection id="extensions" wide actions={
+      <button type="button" className="weft-tool" data-testid="plugins-reload" aria-label={t('plugins.reload')} title={t('plugins.reload')} disabled={reloadMut.isPending} onClick={() => reloadMut.mutate()}>
+        <RefreshCw size={15} className={reloadMut.isPending ? 'motion-safe:animate-spin' : ''} /><span>{t('plugins.reload')}</span>
+      </button>
+    }>
+      <div data-testid="plugins-packs-panel">
+        <Part name={zh ? '插件' : 'Plugins'} count={plugins.length || undefined} note={t('plugins.standfirst')} testId="plugins-section">
           {pluginsQuery.isError && (
-            <PartialDataNotice
-              testId="plugins-error"
-              body={t('common.unavailable')}
-              retryLabel={t('common.retry')}
-              onRetry={() => void pluginsQuery.refetch()}
-            />
+            <Say tone="bad" role="status" testId="plugins-error" icon={<AlertTriangle size={15} aria-hidden="true" />}>
+              <span>{t('common.unavailable')}</span>
+              <button type="button" className="weft-tool" onClick={() => void pluginsQuery.refetch()}>{t('common.retry')}</button>
+            </Say>
           )}
-          {pluginsQuery.isLoading ? (
-            <Skeleton shape="block" h={160} radius={12} />
-          ) : plugins.length === 0 ? (
-            !pluginsQuery.isError && <PluginSlotEmpty key={reloadGen} t={t} />
-          ) : (
-            <ul key={reloadGen} className="grid grid-cols-1 gap-2.5 @min-[720px]:grid-cols-2 @min-[1080px]:grid-cols-3">
-              {plugins.map((p, idx) => (
-                <PluginCartridge
-                  key={p.id}
-                  plugin={p}
-                  index={idx}
-                  busy={toggleMut.isPending && toggleMut.variables?.id === p.id}
-                  t={t}
-                  onToggle={(enabled) => toggleMut.mutate({ id: p.id, enabled })}
-                />
+          {pluginsQuery.isLoading ? <div className="py-3" aria-busy="true"><Skeleton shape="line" lines={3} h={12} /></div> : (
+            <>
+              {plugins.map((p) => (
+                <PluginLine key={p.id} plugin={p} t={t} busy={toggleMut.isPending && toggleMut.variables?.id === p.id} onToggle={(enabled) => toggleMut.mutate({ id: p.id, enabled })} />
               ))}
-              <PluginSlotSpare installed={plugins.length} t={t} />
-            </ul>
+              {pluginsQuery.isSuccess && <PluginTemplate testId={plugins.length === 0 ? 'plugins-empty' : 'plugins-spare-slot'} t={t} />}
+            </>
           )}
-        </section>
+        </Part>
         <StyleGuideShelf allGuides={pluginsQuery.data?.style_guides ?? []} packs={pluginsQuery.data?.packs ?? []} />
       </div>
-    </div>
+    </SettingsSection>
   )
 }

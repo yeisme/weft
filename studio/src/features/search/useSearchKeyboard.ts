@@ -48,6 +48,7 @@ export function useSearchKeyboard({
       // Escape works even with no results: first it drops a roving selection, then it clears.
       if (e.key === 'Escape') {
         if (movedRef.current) {
+          e.preventDefault()
           movedRef.current = false
           setActiveId(null)
           return

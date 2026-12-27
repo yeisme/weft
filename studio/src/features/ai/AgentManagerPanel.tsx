@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Check, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, Check, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react'
 import {
   acpQueryKeys,
   checkAcpAgentHealth,
@@ -276,6 +276,8 @@ export function AgentManagerPanel() {
       </div>
 
       <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={chosen?.name} testId="agent-menu" items={chosen ? [
+        ...(chosen.enabled ? [{ id: 'try', label: t('agentMgr.quickTest'), icon: <Play size={16} />, onSelect: () => setQuickTestAgentId(chosen.id) }] : []),
+        ...(daemonReadonly ? [] : [{ id: 'edit', label: t('common.edit'), icon: <Pencil size={16} />, onSelect: () => openEditModal(chosen) }]),
         { id: 'default', label: t('agentMgr.setDefault'), icon: <Check size={16} />, checked: isActive(chosen), disabled: !chosen.enabled, onSelect: () => setActiveAgentId(chosen.id) },
         { id: 'health', label: t('agentMgr.healthCheck'), icon: <Activity size={16} />, onSelect: () => void handleHealth(chosen) },
         ...(daemonReadonly || chosen.builtin ? [] : [{ id: 'line', divider: true }, { id: 'delete', label: t('common.delete'), icon: <Trash2 size={16} />, danger: true, onSelect: () => setDeleting(chosen) }]),

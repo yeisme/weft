@@ -104,6 +104,10 @@ describe('AgentLayer and related AI feature behavior', () => {
     expect(await screen.findByTestId('skills-query-error')).toHaveTextContent(
       '这部分 AI 数据暂时不可用',
     )
+    const line = await screen.findByRole('button', { name: '整理收集箱' })
+    expect(screen.queryByText('已完成整理')).not.toBeInTheDocument()
+    fireEvent.click(line)
+    expect(line).toHaveAttribute('aria-expanded', 'true')
     expect(await screen.findByText('已完成整理')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(screen.queryByTestId('skills-query-error')).not.toBeInTheDocument())
@@ -172,9 +176,7 @@ describe('AgentLayer and related AI feature behavior', () => {
     expect(await screen.findByTestId('remote-engines-query-error')).toHaveTextContent(
       '这部分 AI 数据暂时不可用',
     )
-    expect(screen.getByTestId('remote-acp-protocol')).toHaveTextContent(
-      '这部分 AI 数据暂时不可用',
-    )
+    expect(screen.queryByTestId('remote-acp-protocol')).not.toBeInTheDocument()
     expect(screen.queryByTestId('remote-node-bind-remote-1')).not.toBeInTheDocument()
   })
 
@@ -209,7 +211,6 @@ describe('AgentLayer and related AI feature behavior', () => {
       <QueryClientProvider client={createStudioQueryClient()}>
         <MemoryRouter>
           <ResearchWatchModal
-            open
             targetKind="topic"
             targetId="topic-1"
             onClose={() => undefined}
@@ -219,9 +220,9 @@ describe('AgentLayer and related AI feature behavior', () => {
     )
 
     expect(await screen.findByTestId('research-watch-agents-query-error')).toHaveTextContent(
-      '这部分 AI 数据暂时不可用',
+      '现在读不到 Agent 的名单',
     )
-    expect(screen.getByTestId('research-watch-submit-btn')).toBeDisabled()
+    expect(screen.getByTestId('research-watch-save-btn')).toBeDisabled()
     expect(screen.queryByText('Weft BYOK')).not.toBeInTheDocument()
   })
 
@@ -287,10 +288,9 @@ describe('AgentLayer and related AI feature behavior', () => {
     fireEvent.click(screen.getByTestId('lab-preset-agy-block'))
     await waitFor(() => {
       expect(screen.getByTestId('lab-risk-tier')).toHaveTextContent('R4')
-      expect(screen.getByTestId('lab-risk-decision')).toHaveTextContent('硬拦截')
-      expect(screen.getByTestId('lab-risk-reason')).toHaveTextContent(
-        'agy_reverse_proxy_prohibited',
-      )
+      expect(screen.getByTestId('lab-risk-decision')).toHaveTextContent('一律拦下')
+      expect(screen.getByTestId('lab-risk-reason')).toHaveTextContent('AGY 只能在本机运行')
+      expect(screen.getByTestId('lab-risk-reason')).toHaveAttribute('title', 'agy_reverse_proxy_prohibited')
     })
     const riskReq = requests.find((r) => r.url === '/api/v1/acp/remote:classify-risk')
     expect(riskReq?.body?.engine_id).toBe('agy-acp')
@@ -300,13 +300,9 @@ describe('AgentLayer and related AI feature behavior', () => {
     fireEvent.click(screen.getByTestId('lab-scrub-sample'))
     await waitFor(() => {
       expect(screen.getByTestId('lab-scrub-output')).toHaveTextContent('[redacted:anthropic_key]')
-      expect(screen.getByTestId('lab-scrub-rule-anthropic_key')).toHaveTextContent(
-        'anthropic_key ×1',
-      )
-      expect(screen.getByTestId('lab-scrub-rule-github_token')).toHaveTextContent('github_token ×1')
-      expect(screen.getByTestId('lab-scrub-rule-enrollment_token')).toHaveTextContent(
-        'enrollment_token ×1',
-      )
+      expect(screen.getByTestId('lab-scrub-rule-anthropic_key')).toHaveTextContent('Anthropic 密钥 ×1')
+      expect(screen.getByTestId('lab-scrub-rule-github_token')).toHaveTextContent('GitHub 令牌 ×1')
+      expect(screen.getByTestId('lab-scrub-rule-enrollment_token')).toHaveTextContent('配对令牌 ×1')
     })
     expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('sk-ant-')
     expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('ghp_')
@@ -436,7 +432,8 @@ describe('AgentLayer and related AI feature behavior', () => {
       const card = screen.getByTestId('rule-card-research-digest-to-canvas')
       expect(card).toHaveTextContent('调研简报自动上画布')
       expect(card).toHaveTextContent('调研简报生成')
-      expect(card).toHaveTextContent('添加到空间画布 (default)')
+      expect(card).toHaveTextContent('当 调研简报生成，就 添加到空间画布')
+      expect(card).not.toHaveTextContent('default')
       const p0Card = screen.getByTestId('rule-card-high-priority-task-agent')
       expect(p0Card).toHaveTextContent('高优先级任务派发 Agent')
       expect(p0Card).toHaveTextContent('任务新建或变更')
@@ -465,6 +462,7 @@ describe('AgentLayer and related AI feature behavior', () => {
     })
     expect(createdRules[0]?.trigger_event).toBe('research.digest')
     expect(createdRules[0]?.action_kind).toBe('add_canvas_node')
+    expect(createdRules[0]?.action_config).toEqual({ board_id: 'default' })
   })
 
   it('places saved Agent canvas notes in a 16px-snapped, non-overlapping foreground slot', () => {

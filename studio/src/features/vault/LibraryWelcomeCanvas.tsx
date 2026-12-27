@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { FolderInput, Layers, PackageOpen, Plus, Upload } from 'lucide-react'
+import { ChevronRight, FolderInput, Layers, Loader2, PackageOpen, Plus, Upload, type LucideIcon } from 'lucide-react'
 import { formatActionError } from '../../api/errorMessage'
 import { importPack } from '../../api/endpoints/projects'
 import { seedStarterWorkspace } from '../../api/endpoints/vault'
@@ -10,8 +10,8 @@ import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ImportWizardModal } from './ImportWizardModal'
-import { useImportWizardT } from './importWizardCopy'
-import { WelcomePinnedSpaces } from './WelcomePinnedSpaces'
+import '../../components/page/page.css'
+import './welcome.css'
 
 interface LibraryWelcomeCanvasProps {
   readOnly: boolean
@@ -19,7 +19,7 @@ interface LibraryWelcomeCanvasProps {
   onPickFiles: () => void
 }
 
-// A small engraving made of four bundles of thread, using the paper palette.
+// Four bundles of thread that cross: the one drawing on the first page.
 const swatchHex = (id: string) => PAPER_SWATCHES.find((swatch) => swatch.id === id)?.hex ?? PAPER_SWATCHES[0].hex
 const THREAD_COLORS = [swatchHex('plum'), swatchHex('azurite'), swatchHex('ochre'), swatchHex('sage')]
 
@@ -40,13 +40,20 @@ function WovenRibbon() {
   )
 }
 
-export function LibraryWelcomeCanvas({
-  readOnly,
-  onCaptureSpark,
-  onPickFiles,
-}: LibraryWelcomeCanvasProps) {
+function Way({ testId, Icon, name, about, busy = false, onGo }: { testId: string; Icon: LucideIcon; name: string; about: string; busy?: boolean; onGo: () => void }) {
+  return (
+    <div className="weft-line" data-tall="">
+      <span className="weft-line-sign">{busy ? <Loader2 size={18} className="motion-safe:animate-spin" /> : <Icon size={18} strokeWidth={1.7} aria-hidden="true" />}</span>
+      <div className="weft-line-words"><button type="button" className="weft-line-reach" data-testid={testId} disabled={busy} onClick={onGo}>{name}</button><small data-wrap="">{about}</small></div>
+      <ChevronRight size={16} strokeWidth={1.8} className="flex-none text-[var(--ink-3)]" aria-hidden="true" />
+    </div>
+  )
+}
+
+/** The first page of an empty library: what to do first, and the other ways to begin. */
+export function LibraryWelcomeCanvas({ readOnly, onCaptureSpark, onPickFiles }: LibraryWelcomeCanvasProps) {
   const { t, locale } = useI18n()
-  const wt = useImportWizardT()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const packInputRef = useRef<HTMLInputElement>(null)
@@ -104,62 +111,34 @@ export function LibraryWelcomeCanvas({
   }
 
   return (
-    <div
-      data-testid="library-welcome-canvas"
-      className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-24"
-    >
-      <input
-        ref={packInputRef}
-        type="file"
-        accept=".weftpack,.zip"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (file) void handleImportPack(file)
-        }}
-      />
-
-      <div className="my-auto w-full max-w-[568px] shrink-0">
-        <section className="at-card overflow-hidden">
-          <WovenRibbon />
-          <div className="px-5 pt-3 pb-6 sm:px-7">
-            <h2 className="at-section text-[23px]">
-              {readOnly ? (locale === 'zh-CN' ? '这个素材库还没有内容' : 'This library is empty') : t('library.welcomeTitle')}
-            </h2>
-            {!readOnly && <>
-              <p className="mt-2 text-[13px] leading-relaxed text-[var(--ink-2)]">{t('library.welcomeDesc')}</p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                <Button size="md" variant="primary" data-testid="welcome-capture-btn" onClick={onCaptureSpark}>
-                  <Plus size={14} />{t('library.welcomeCaptureSpark')}
-                </Button>
-                <Button size="md" data-testid="welcome-files-btn" onClick={onPickFiles}>
-                  <Upload size={14} />{t('capture.pickFiles')}
-                </Button>
-              </div>
-            </>}
-          </div>
-          {!readOnly && <div className="flex flex-wrap gap-1 border-t border-[var(--line)] px-3 py-2 sm:px-4">
-            <Button variant="ghost" data-testid="welcome-seed-btn" loading={seeding} onClick={() => void handleSeedStarter()}>
-              {!seeding && <Layers size={14} />}{seeding ? t('library.welcomeLoadingStarter') : t('library.welcomeLoadStarter')}
-            </Button>
-            <Button variant="ghost" data-testid="welcome-import-pack-btn" loading={importing} onClick={() => packInputRef.current?.click()}>
-              {!importing && <PackageOpen size={14} />}{t('library.welcomeImportPack')}
-            </Button>
-            <Button variant="ghost" data-testid="welcome-migrate-import-btn" onClick={() => setImportWizardOpen(true)}>
-              <FolderInput size={14} />{wt('trigger')}
-            </Button>
-          </div>}
-        </section>
-        <WelcomePinnedSpaces />
-      </div>
-      {importWizardOpen && (
-        <ImportWizardModal
-          open
-          onClose={() => setImportWizardOpen(false)}
-          onImported={invalidateAll}
-        />
-      )}
+    <div data-testid="library-welcome-canvas" className="weft-welcome">
+      <input ref={packInputRef} type="file" accept=".weftpack,.zip" className="hidden" onChange={(e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (file) void handleImportPack(file)
+      }} />
+      <section>
+        <WovenRibbon />
+        <h2>{readOnly ? (zh ? '这个素材库还没有内容' : 'This library is empty') : t('library.welcomeTitle')}</h2>
+        {!readOnly && (
+          <>
+            <p>{t('library.welcomeDesc')}</p>
+            <div className="weft-welcome-go">
+              <Button size="md" variant="primary" data-testid="welcome-capture-btn" onClick={onCaptureSpark}><Plus size={15} />{t('library.welcomeCaptureSpark')}</Button>
+              <Button size="md" variant="secondary" data-testid="welcome-files-btn" onClick={onPickFiles}><Upload size={15} />{t('capture.pickFiles')}</Button>
+            </div>
+            <div className="weft-welcome-ways">
+              <Way testId="welcome-migrate-import-btn" Icon={FolderInput} name={zh ? '从别处迁入' : 'Move in from elsewhere'} onGo={() => setImportWizardOpen(true)}
+                about={zh ? 'Eagle、Obsidian、浏览器书签，或电脑上的一个文件夹' : 'Eagle, Obsidian, browser bookmarks, or a folder on this computer'} />
+              <Way testId="welcome-import-pack-btn" Icon={PackageOpen} name={zh ? '打开素材包' : 'Open a pack'} busy={importing} onGo={() => packInputRef.current?.click()}
+                about={zh ? '别人用 Weft 导出、发给你的 .weftpack' : 'A .weftpack somebody exported from Weft and sent you'} />
+              <Way testId="welcome-seed-btn" Icon={Layers} name={zh ? '先放一套示例' : 'Start with examples'} busy={seeding} onGo={() => void handleSeedStarter()}
+                about={zh ? '几份素材和文档，看看这里能做什么，不想要了可以删掉' : 'A few assets and documents to look around with. Delete them whenever you like.'} />
+            </div>
+          </>
+        )}
+      </section>
+      {importWizardOpen && <ImportWizardModal open onClose={() => setImportWizardOpen(false)} onImported={invalidateAll} />}
     </div>
   )
 }

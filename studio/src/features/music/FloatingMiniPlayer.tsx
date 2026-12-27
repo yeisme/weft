@@ -14,6 +14,7 @@ import {
 } from './MiniLyricsPill'
 import { MiniPlayerVolume } from './MiniPlayerVolume'
 import { clamp01 } from './musicFormat'
+import { useMusicName } from './trackWords'
 import { tonalStyle } from './musicTint'
 import { SleepTimerMenu } from './SleepTimerMenu'
 
@@ -59,6 +60,7 @@ function CircleButton({
 export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false }: FloatingMiniPlayerProps) {
   const { t: tCommon } = useI18n()
   const t = useMusicMobileT()
+  const named = useMusicName()
   const tM18 = useM18MusicT()
   const track = useAudioPlayerStore((state) => state.currentTrack())
   const playing = useAudioPlayerStore((state) => state.playing)
@@ -180,7 +182,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
           {track.title}
         </span>
         <span data-testid="mini-player-track-artist" className="block truncate text-xs text-[var(--ink-2)]">
-          {track.artist} · {device}
+          {named(track.artist)} · {device}
         </span>
       </button>
 

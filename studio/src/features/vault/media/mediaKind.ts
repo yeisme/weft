@@ -108,12 +108,6 @@ export function isSvgAsset(asset: Pick<AssetDTO, 'blob' | 'title'>): boolean {
   return (asset.title ?? '').trim().toLowerCase().endsWith('.svg')
 }
 
-/** Detects SMIL or CSS keyframe animation primitives in SVG markup. */
-export function isAnimatedSvgMarkup(markup: string): boolean {
-  if (!markup) return false
-  return /<animate(?:Transform|Motion)?\b|<set\b|@keyframes\b/i.test(markup)
-}
-
 /** Detects whether an SVG asset explicitly requires opaque sandboxed script execution. */
 export function isScriptedSvgAsset(asset: Pick<AssetDTO, 'excerpt' | 'tags'>): boolean {
   if (asset.excerpt && /<script\b/i.test(asset.excerpt)) return true

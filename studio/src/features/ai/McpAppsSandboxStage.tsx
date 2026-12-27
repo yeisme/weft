@@ -1,37 +1,27 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AppWindow, Ban, CloudOff, Columns2, Images, LayoutTemplate, RotateCw, ShieldCheck, SwatchBook } from 'lucide-react'
-import {
-  getMcpAppPreviewUrl,
-  listMcpApps,
-  v3InteropQueryKeys,
-  type MCPAppDescriptorDTO,
-} from '../../api/endpoints/v3Interop'
-import { Button } from '../../components/ui/Button'
-import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
+import { AlertTriangle, RotateCw } from 'lucide-react'
+import { getMcpAppPreviewUrl, listMcpApps, v3InteropQueryKeys } from '../../api/endpoints/v3Interop'
+import { Kinds } from '../../components/page/PageBar'
+import { Part, Say } from '../../components/page/Part'
 import { Skeleton } from '../../components/ui/Skeleton'
-import { useV3InteropT, type V3InteropT } from '../../i18n/v3InteropCopy'
+import { useI18n } from '../../i18n'
+import { useV3InteropT } from '../../i18n/v3InteropCopy'
 import { BridgeInspector, type BridgeFrame, type ProbeKind } from './McpBridgeInspector'
-import { CopyButton, SectionHead } from './V3Primitives'
+import { CopyButton } from './V3Primitives'
 import { inspectBridgeFrame, isValidMcpAppTarget, MCP_APP_FRAME_BYTE_CAP, resolveMcpAppUri } from './v3InteropModel'
-import './v3InteropCraft.css'
+import './connectPages.css'
 
 const MAX_FRAMES = 50
-const APP_ICON: Record<string, typeof AppWindow> = {
-  'prototype-stage': LayoutTemplate,
-  'library-picker': Images,
-  'asset-compare': Columns2,
-  'playbook-spec': SwatchBook,
-}
 
 /**
- * `/ai?tab=mcp` → MCP Apps, a host frame: pick one of the `ui://weft/...` apps from the index tabs, set
- * its id slot in the address bar, and the app is matted on the stage in a `sandbox="allow-scripts"`
- * iframe (never `allow-same-origin`). Only messages whose `event.source` is this iframe's window are
- * read; each is checked by `inspectBridgeFrame` and lands on the JSON-RPC wire beside the stage.
+ * The MCP Apps as a tool would show them: one at a time in a `sandbox="allow-scripts"` iframe (never
+ * `allow-same-origin`). Only messages whose `event.source` is that iframe's window are read, and each is
+ * checked by `inspectBridgeFrame`.
  */
 export function McpAppsSandboxStage() {
   const t = useV3InteropT()
+  const zh = useI18n().locale === 'zh-CN'
   const appsQuery = useQuery({
     queryKey: v3InteropQueryKeys.mcpApps,
     queryFn: ({ signal }) => listMcpApps(signal),
@@ -99,10 +89,9 @@ export function McpAppsSandboxStage() {
     const entry: BridgeFrame = { ...check, seq: seqRef.current, at: Date.now(), probe: true }
     setFrames((prev) => [entry, ...prev].slice(0, MAX_FRAMES))
   }
-  const selectApp = (app: MCPAppDescriptorDTO) => {
-    if (app.id === active?.id) return
+  const selectApp = (id: string) => {
     resetStage()
-    setActiveId(app.id)
+    setActiveId(id)
     setTargetDraft('')
     setTargetId('')
   }
@@ -122,160 +111,50 @@ export function McpAppsSandboxStage() {
   const [uriPrefix, uriSuffix = ''] = active && templated ? active.uriTemplate.split('{id}') : [activeUri]
 
   return (
-    <section
-      data-testid="mcp-apps-stage"
-      className="space-y-4"
-    >
-      <SectionHead kicker={t('apps.kicker')} title={t('apps.title')} standfirst={t('apps.standfirst')} />
-      {appsQuery.isError && (
-        <PartialDataNotice
-          testId="mcp-apps-error"
-          body={t('common.unavailable')}
-          retryLabel={t('common.retry')}
-          onRetry={() => void appsQuery.refetch()}
-        />
-      )}
-      {/* Leaf container: two index tabs from 400px (so the stage stays above the fold in a narrow
-          column), four from 980px; stage and wire sit side by side from 900px, the wire needs ~320px
-          for a method, clock and verdict. */}
-      <div className="@container space-y-4">
-        <div role="group" aria-label={t('apps.kicker')} className="grid grid-cols-1 gap-2 @min-[400px]:grid-cols-2 @min-[980px]:grid-cols-4">
-          {appsQuery.isLoading && [0, 1, 2, 3].map((i) => <Skeleton key={i} shape="block" h={84} radius={12} />)}
-          {!appsQuery.isLoading && apps.length === 0 && !appsQuery.isError && (
-            <p className="at-caption col-span-full">{t('apps.empty')}</p>
-          )}
-          {apps.map((app, idx) => (
-            <AppTab key={app.id} app={app} index={idx} active={app.id === active?.id} t={t} onSelect={selectApp} />
-          ))}
-        </div>
-
+    <div data-testid="mcp-apps-stage">
+      <Part name={zh ? '应用' : 'Apps'} note={zh ? '别的工具里能打开的小页面，在这里照样子看。' : 'Small pages that other tools can open, shown here as they do.'}>
+        {appsQuery.isError && (
+          <Say tone="bad" role="status" testId="mcp-apps-error" icon={<AlertTriangle size={15} aria-hidden="true" />}>
+            <span>{t('common.unavailable')}</span>
+            <button type="button" className="weft-tool" onClick={() => void appsQuery.refetch()}>{t('common.retry')}</button>
+          </Say>
+        )}
+        {appsQuery.isLoading && <div className="py-3" aria-busy="true"><Skeleton shape="line" lines={3} h={12} /></div>}
+        {appsQuery.isSuccess && apps.length === 0 && <p className="weft-part-none">{t('apps.empty')}</p>}
         {active && (
-          <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)]">
-            <div className="at-card min-w-0 self-start overflow-hidden">
-              <div
-                data-testid="mcp-app-ribbon"
-                className="v3-ribbon flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 font-mono text-[10px] tracking-[0.04em] text-[var(--ink-2)]"
-              >
-                <span className="inline-flex items-center gap-1">
-                  <ShieldCheck className="h-3 w-3 shrink-0 text-[var(--ok)]" aria-hidden="true" />
-                  sandbox=&quot;allow-scripts&quot;
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Ban className="h-3 w-3 shrink-0 text-[var(--danger)]" aria-hidden="true" />
-                  {t('apps.sealNoSameOrigin')}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <CloudOff className="h-3 w-3 shrink-0 text-[var(--ok)]" aria-hidden="true" />
-                  Zero CDN
-                </span>
-                <span className="ml-auto text-[var(--ink-3)]">yeisme.mcp-app.v1</span>
+          <>
+            <div className="weft-subtabs">
+              <Kinds label={zh ? '看哪一个' : 'Which app'} value={active.id} onChange={selectApp}
+                options={apps.map((app) => ({ value: app.id, label: app.name.replace(/^Weft\s+/, ''), testId: `mcp-app-card-${app.id}` }))} />
+            </div>
+            <p className="weft-fine pt-2">{active.description}</p>
+            <div className="weft-path-bar">
+              <div role="group" aria-label={t('apps.address')} title={templated ? t('apps.targetHint') : undefined} className="weft-path">
+                <span>{uriPrefix}</span>
+                {templated && (
+                  <>
+                    <input type="text" value={targetDraft} data-testid="mcp-app-target-input" aria-label={t('apps.targetId')} aria-invalid={draftInvalid || undefined} placeholder="default"
+                      onChange={(e) => setTargetDraft(e.target.value)} onBlur={commitTarget} onKeyDown={onTargetKey} />
+                    {uriSuffix && <span>{uriSuffix}</span>}
+                  </>
+                )}
               </div>
-
-              {/* The address bar: the URI template with its id slot as the one editable part. */}
-              <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-3 py-2">
-                <div
-                  role="group"
-                  aria-label={t('apps.address')}
-                  title={templated ? t('apps.targetHint') : undefined}
-                  className="flex h-8 min-w-[220px] flex-1 items-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] pl-3 font-mono text-[11px]"
-                >
-                  <span className={`shrink-0 truncate ${templated ? 'text-[var(--ink-3)]' : 'text-[var(--ink)]'}`}>{uriPrefix}</span>
-                  {templated && (
-                    <>
-                      <input
-                        type="text"
-                        value={targetDraft}
-                        data-testid="mcp-app-target-input"
-                        aria-label={t('apps.targetId')}
-                        aria-invalid={draftInvalid || undefined}
-                        placeholder="default"
-                        onChange={(e) => setTargetDraft(e.target.value)}
-                        onBlur={commitTarget}
-                        onKeyDown={onTargetKey}
-                        className={`weft-field mx-0.5 h-6 min-w-[72px] flex-1 rounded-[var(--radius-chip)] px-1.5 text-[var(--signal)] outline-none placeholder:text-[var(--ink-3)] ${
-                          draftInvalid ? 'ring-1 ring-[var(--danger)]' : ''
-                        }`}
-                      />
-                      {uriSuffix && <span className="shrink-0 pr-2 text-[var(--ink-3)]">{uriSuffix}</span>}
-                    </>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <CopyButton text={activeUri} label={t('apps.copyUri')} testId="mcp-app-copy-uri" />
-                  <Button size="xs" variant="ghost" data-testid="mcp-app-reload" onClick={reload}>
-                    <RotateCw className="h-3 w-3" />
-                    <span>{t('apps.reload')}</span>
-                  </Button>
-                </div>
-              </div>
-
-              <div className="p-3 @min-[600px]:p-4">
-                <div key={`${activeUri}#${reloadNonce}`} className="v3-swap rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2">
-                  <iframe
-                    ref={iframeRef}
-                    data-testid="mcp-app-iframe"
-                    title={t('apps.frameTitle', { name: active.name })}
-                    src={getMcpAppPreviewUrl(activeUri)}
-                    sandbox="allow-scripts"
-                    referrerPolicy="no-referrer"
-                    className="block h-[440px] w-full rounded-[var(--radius-chip)] border-0 bg-[var(--bg-surface)]"
-                  />
-                </div>
-                <div className="mt-2 flex min-w-0 items-baseline justify-between gap-3 px-1">
-                  <span className="truncate text-[11px] font-medium text-[var(--ink-2)]">{active.name}</span>
-                  <span className="at-folio shrink-0">{t('apps.caption', { mime: active.mimeType })}</span>
-                </div>
+              <div className="flex items-center gap-1">
+                <CopyButton text={activeUri} label={t('apps.copyUri')} testId="mcp-app-copy-uri" />
+                <button type="button" className="weft-tool" data-testid="mcp-app-reload" onClick={reload}><RotateCw size={14} /><span>{t('apps.reload')}</span></button>
               </div>
             </div>
+            <div key={`${activeUri}#${reloadNonce}`} className="weft-app-window">
+              <iframe ref={iframeRef} data-testid="mcp-app-iframe" title={t('apps.frameTitle', { name: active.name })} src={getMcpAppPreviewUrl(activeUri)} sandbox="allow-scripts" referrerPolicy="no-referrer" />
+            </div>
+            <p className="weft-app-facts" data-testid="mcp-app-ribbon">
+              <span>{zh ? '关在沙箱里（sandbox="allow-scripts"）：碰不到这个页面，也不从网上加载东西。' : 'Sandboxed (sandbox="allow-scripts"): it cannot touch this page and loads nothing from the web.'}</span>
+              <span className="font-mono">{active.mimeType}</span>
+            </p>
             <BridgeInspector frames={frames} onClear={() => setFrames([])} onProbe={probe} canProbeNonce={noncePinned} t={t} />
-          </div>
+          </>
         )}
-      </div>
-    </section>
-  )
-}
-
-/** An index tab for one app: its glyph on a key, the short name, and its URI with the id slot lit. */
-function AppTab({
-  app,
-  index,
-  active,
-  t,
-  onSelect,
-}: {
-  app: MCPAppDescriptorDTO
-  index: number
-  active: boolean
-  t: V3InteropT
-  onSelect: (app: MCPAppDescriptorDTO) => void
-}) {
-  const templated = app.uriTemplate.includes('{id}')
-  const Icon = APP_ICON[app.id] ?? AppWindow
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      data-testid={`mcp-app-card-${app.id}`}
-      onClick={() => onSelect(app)}
-      style={{ '--v3-i': index } as CSSProperties}
-      className="v3-rise v3-lift at-card at-card-sm at-card-link at-press flex min-w-0 cursor-pointer items-start gap-2.5 p-2.5 text-left"
-    >
-      <span data-lit={active} className="v3-keycap flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px]">
-        <Icon className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1 space-y-1">
-        <span className="block truncate text-[12px] font-semibold text-[var(--ink)]" title={app.name}>
-          {app.name.replace(/^Weft\s+/, '')}
-        </span>
-        <span className="at-caption line-clamp-2">{app.description}</span>
-        <span
-          className="block truncate font-mono text-[10px] text-[var(--ink-3)]"
-          title={`${app.uriTemplate} · ${templated ? t('apps.templated') : t('apps.fixed')}`}
-        >
-          {templated ? app.uriTemplate.replace('{id}', '') : app.uriTemplate}
-          {templated && <span className="font-semibold text-[var(--signal)]">{'{id}'}</span>}
-        </span>
-      </span>
-    </button>
+      </Part>
+    </div>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { isEditableTarget } from './gridMetrics'
+import { isEditableTarget } from './editable'
 import { focusAssetTile } from './useLibraryKeyboard'
 
 /**

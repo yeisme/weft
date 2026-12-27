@@ -12,10 +12,10 @@ import { localizeSmartFolderName, useI18n } from '../../../i18n'
 import { stamp } from '../../../i18n/ago'
 import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
-import { fileSize } from '../FileCard'
+import { fileSize } from '../FileCover'
 import { useFolderActions } from '../folders/useFolderActions'
 import { getDirectSubfolders, getFolderAncestors } from '../folderTree'
-import { OPEN_INBOX_TRIAGE_EVENT } from '../TriageCardDeck'
+import { SORT_LOOSE_EVENT } from '../sorting/loose'
 import { ColorDots } from './ColorDots'
 import { Facts } from './Facts'
 import './place.css'
@@ -72,7 +72,7 @@ export function PlacePanel({ url, onFilter }: PlacePanelProps) {
       </header>
 
       {url.view === 'unsorted' && !readOnly && Boolean(sum?.total) && (
-        <button type="button" className="weft-panel-go" data-testid="start-triage" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_INBOX_TRIAGE_EVENT))}><ListChecks size={16} />{zh ? '一张张整理' : 'Sort them one by one'}</button>
+        <button type="button" className="weft-panel-go" data-testid="start-triage" onClick={() => window.dispatchEvent(new CustomEvent(SORT_LOOSE_EVENT))}><ListChecks size={16} />{zh ? '一张张整理' : 'Sort them one by one'}</button>
       )}
 
       {query.isError && !sum && (
@@ -80,7 +80,7 @@ export function PlacePanel({ url, onFilter }: PlacePanelProps) {
       )}
 
       {sum && (sum.total > 0 || folder) && (
-        <div className="weft-panel-card mt-4">
+        <div className="weft-panel-parts mt-4">
           {folder && (!readOnly || folder.note) && (
             <section>
               <h3>{zh ? '说明' : 'Note'}</h3>

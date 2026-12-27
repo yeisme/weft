@@ -17,7 +17,7 @@ describe('the live list of what happens', () => {
       handleSSEPayload('vault.asset', JSON.stringify({ data: { title: 'Blue poster', duration_ms: 12 } }), qc)
       handleSSEPayload('canvas.updated', '{}', qc)
     })
-    expect(screen.getByText('Blue poster · 12ms')).toBeInTheDocument()
+    expect(screen.getByText('Blue poster · 12 毫秒')).toBeInTheDocument()
     expect(opened).not.toHaveBeenCalled()
     unmount()
     handleSSEPayload('vault.asset', '{}', qc) // nobody listens any more

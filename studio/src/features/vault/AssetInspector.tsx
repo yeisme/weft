@@ -160,7 +160,7 @@ export function AssetInspector({
 
       {!beside && <LinkResearch key={`research-${asset.id}`} asset={asset} readOnly={readOnly} />}
 
-      <div className="weft-panel-card">
+      <div className="weft-panel-parts">
         <TagsBlock assets={several} readOnly={readOnly} onFilter={onFilterByTag} busy={busyAi} onSuggest={() => void suggestTags()} suggested={activeDraft.suggested}
           onDismiss={(tags) => patch({ suggested: activeDraft.suggested.filter((tag) => !tags.includes(tag)) })} />
         <FoldersBlock assets={several} readOnly={readOnly} />

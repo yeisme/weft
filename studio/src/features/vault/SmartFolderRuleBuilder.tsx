@@ -1,208 +1,62 @@
-import { useState } from 'react'
-import { Plus, Star, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Plus, Tag, X } from 'lucide-react'
+import { listTags } from '../../api/endpoints/tags'
+import { formatTagLabel } from '../../api/endpoints/vault'
 import type { AssetStage } from '../../api/types.gen'
-import { Button } from '../../components/ui/Button'
-import { Input } from '../../components/ui/Input'
+import { Choice } from '../../components/page/PageBar'
+import { SetRow } from '../../components/page/Part'
+import { Picker, type PickOption } from '../../components/ui/Picker'
 import { useI18n } from '../../i18n'
-import { useM20VaultT } from '../../i18n/m20VaultCopy'
+import { queryKeys } from '../../state/queryClient'
+import { Stars } from './place/Stars'
+import { isOwnTag } from './place/tagWords'
 import { parseQueryTokens, toggleQueryPredicate } from './querySyntax'
 
-const MEDIA_KINDS = ['image', 'audio', 'video', 'document'] as const
+const KINDS = ['image', 'video', 'audio', 'document'] as const
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
-const RATINGS = [3, 4, 5] as const
 
-interface SmartFolderRuleBuilderProps {
-  queryExpr: string
-  onChangeQuery: (next: string) => void
+const valueOf = (query: string, field: string) => parseQueryTokens(query).find((token) => token.isPredicate && !token.negated && token.field === field)?.value ?? ''
+
+function withOnly(query: string, field: string, value: string): string {
+  const others = parseQueryTokens(query).filter((token) => !(token.isPredicate && !token.negated && token.field === field)).map((token) => token.raw)
+  return [...others, value && `${field}:${value}`].filter(Boolean).join(' ')
 }
 
-function getPredicateValue(query: string, field: string): string | null {
-  const tok = parseQueryTokens(query).find((t) => t.isPredicate && !t.negated && t.field === field)
-  return tok ? tok.value : null
-}
-
-function setSinglePredicate(query: string, field: string, value: string | null): string {
-  const kept = parseQueryTokens(query)
-    .filter((t) => !(t.isPredicate && !t.negated && t.field === field))
-    .map((t) => t.raw)
-  if (value) kept.push(`${field}:${value}`)
-  return kept.join(' ').trim()
-}
-
-export function SmartFolderRuleBuilder({ queryExpr, onChangeQuery }: SmartFolderRuleBuilderProps) {
-  const { t } = useI18n()
-  const v = useM20VaultT()
-  const [tagInput, setTagInput] = useState('')
-
-  const activeType = getPredicateValue(queryExpr, 'type')
-  const activeStage = getPredicateValue(queryExpr, 'stage')
-  const activeRating = getPredicateValue(queryExpr, 'rating')
-  const activeTags = parseQueryTokens(queryExpr)
-    .filter((tok) => tok.isPredicate && !tok.negated && (tok.field === 'tag' || tok.field === 'has'))
-    .map((tok) => tok.value)
-
-  const addTag = () => {
-    const clean = tagInput.trim().replace(/^#/, '')
-    if (!clean) return
-    setTagInput('')
-    onChangeQuery(toggleQueryPredicate(queryExpr, 'tag', clean))
-  }
-
-  const pillClass = (active: boolean) =>
-    `inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium transition-colors ${
-      active
-        ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
-        : 'border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
-    }`
-
+/** What has to be true of the things in a smart folder. Each line is one condition, and all of them count together. */
+export function SmartFolderRuleBuilder({ queryExpr, onChangeQuery }: { queryExpr: string; onChangeQuery: (next: string) => void }) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const [picking, setPicking] = useState(false)
+  const addRef = useRef<HTMLButtonElement>(null)
+  const known = useQuery({ queryKey: queryKeys.tags, queryFn: ({ signal }) => listTags(signal), enabled: picking, staleTime: 30_000, retry: false })
+  const tags = parseQueryTokens(queryExpr).filter((token) => token.isPredicate && !token.negated && token.field === 'tag').map((token) => token.value.replace(/^"|"$/g, ''))
+  const least = Number(/^>=(\d)$/.exec(valueOf(queryExpr, 'rating'))?.[1] ?? 0)
+  const any = { value: '', label: zh ? '都行' : 'Any' }
+  const toggle = (tag: string) => onChangeQuery(toggleQueryPredicate(queryExpr, 'tag', tag))
+  const options = (known.data?.items ?? []).map((tag): PickOption => {
+    const label = formatTagLabel(tag)
+    return { id: label, label, hint: tag.count, icon: <Tag size={14} strokeWidth={1.8} style={tag.color ? { color: tag.color } : undefined} />, has: tags.includes(label) ? 'all' : undefined }
+  }).filter((option) => isOwnTag(option.label))
   return (
-    <div
-      data-testid="smart-folder-rule-builder"
-      className="space-y-2.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-rail)]/60 p-3 text-[11px]"
-    >
-      <div className="font-semibold text-[var(--ink-2)]">{v('smartBuilder.title')}</div>
-
-      {/* Media kind */}
-      <div className="space-y-1">
-        <div className="text-[10px] font-medium text-[var(--ink-3)]">{v('smartBuilder.mediaKind')}</div>
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => onChangeQuery(setSinglePredicate(queryExpr, 'type', null))}
-            className={pillClass(!activeType)}
-          >
-            {v('smartBuilder.any')}
-          </button>
-          {MEDIA_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              data-testid={`rule-type-${kind}`}
-              onClick={() =>
-                onChangeQuery(setSinglePredicate(queryExpr, 'type', activeType === kind ? null : kind))
-              }
-              className={pillClass(activeType === kind)}
-            >
-              {t(`media.${kind}` as 'media.image')}
-            </button>
-          ))}
+    <div data-testid="smart-folder-rule-builder">
+      <SetRow name={zh ? '种类' : 'Kind'}>
+        <Choice label={zh ? '种类' : 'Kind'} value={valueOf(queryExpr, 'type')} onChange={(kind) => onChangeQuery(withOnly(queryExpr, 'type', kind))}
+          options={[any, ...KINDS.map((kind) => ({ value: kind, label: t(`media.${kind}`), testId: `rule-type-${kind}` }))]} />
+      </SetRow>
+      <SetRow name={zh ? '走到哪一步' : 'Stage'}>
+        <Choice label={zh ? '走到哪一步' : 'Stage'} value={valueOf(queryExpr, 'stage')} onChange={(stage) => onChangeQuery(withOnly(queryExpr, 'stage', stage))}
+          options={[any, ...STAGES.map((stage) => ({ value: stage, label: t(`stage.${stage}`), testId: `rule-stage-${stage}` }))]} />
+      </SetRow>
+      <SetRow name={zh ? '至少几星' : 'Stars, at least'}><Stars value={least} onRate={(stars) => onChangeQuery(withOnly(queryExpr, 'rating', stars ? `>=${stars}` : ''))} /></SetRow>
+      <SetRow name={zh ? '带着标签' : 'With the tags'}>
+        <div className="weft-tokens">
+          {tags.map((tag) => <span key={tag} className="weft-token">{tag}<button type="button" aria-label={zh ? `去掉 ${tag}` : `Remove ${tag}`} onClick={() => toggle(tag)}><X size={12} strokeWidth={2.2} /></button></span>)}
+          <button ref={addRef} type="button" className="weft-icon-btn" data-size="sm" data-testid="rule-add-tag" aria-label={zh ? '加一个标签' : 'Add a tag'} aria-expanded={picking} onClick={() => setPicking((on) => !on)}><Plus size={15} strokeWidth={2} /></button>
         </div>
-      </div>
-
-      {/* Stage */}
-      <div className="space-y-1">
-        <div className="text-[10px] font-medium text-[var(--ink-3)]">{v('smartBuilder.stage')}</div>
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => onChangeQuery(setSinglePredicate(queryExpr, 'stage', null))}
-            className={pillClass(!activeStage)}
-          >
-            {v('smartBuilder.any')}
-          </button>
-          {STAGES.map((stage) => (
-            <button
-              key={stage}
-              type="button"
-              data-testid={`rule-stage-${stage}`}
-              onClick={() =>
-                onChangeQuery(setSinglePredicate(queryExpr, 'stage', activeStage === stage ? null : stage))
-              }
-              className={pillClass(activeStage === stage)}
-            >
-              {t(`stage.${stage}` as const)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Minimum rating */}
-      <div className="space-y-1">
-        <div className="text-[10px] font-medium text-[var(--ink-3)]">{v('smartBuilder.minRating')}</div>
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => onChangeQuery(setSinglePredicate(queryExpr, 'rating', null))}
-            className={pillClass(!activeRating)}
-          >
-            {v('smartBuilder.any')}
-          </button>
-          {RATINGS.map((stars) => {
-            const val = `>=${stars}`
-            const active = activeRating === val
-            return (
-              <button
-                key={stars}
-                type="button"
-                data-testid={`rule-rating-${stars}`}
-                onClick={() =>
-                  onChangeQuery(setSinglePredicate(queryExpr, 'rating', active ? null : val))
-                }
-                className={pillClass(active)}
-              >
-                <Star className="h-2.5 w-2.5 fill-current" />
-                <span>{v('smartBuilder.stars', { count: stars })}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Tag include */}
-      <div className="space-y-1">
-        <div className="text-[10px] font-medium text-[var(--ink-3)]">{v('smartBuilder.tagInclude')}</div>
-        <div className="flex items-center gap-1.5">
-          <Input
-            size="sm"
-            value={tagInput}
-            onChange={(e) => setTagInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                addTag()
-              }
-            }}
-            placeholder={v('smartBuilder.tagPlaceholder')}
-            className="flex-1"
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            data-testid="rule-add-tag-btn"
-            onClick={addTag}
-            disabled={!tagInput.trim()}
-            className="!px-2"
-          >
-            <Plus className="h-3 w-3" />
-          </Button>
-        </div>
-        {activeTags.length > 0 && (
-          <div className="flex flex-wrap gap-1 pt-1">
-            {activeTags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--ink)] border border-[var(--line)]"
-              >
-                <span>#{tag}</span>
-                <button
-                  type="button"
-                  onClick={() => onChangeQuery(toggleQueryPredicate(queryExpr, 'tag', tag))}
-                  className="cursor-pointer text-[var(--ink-3)] hover:text-[var(--ink)]"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {queryExpr.trim() && (
-        <div className="rounded-[6px] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10px] text-[var(--ink-2)]">
-          <span className="mr-1.5 text-[var(--ink-3)]">{v('smartBuilder.preview')}:</span>
-          <span data-testid="rule-builder-preview">{queryExpr}</span>
-        </div>
-      )}
+        <Picker open={picking} anchorRef={addRef} onClose={() => setPicking(false)} name="rule-tags" align="end" stay label={zh ? '带着标签' : 'With the tags'} testId="rule-tag-picker"
+          placeholder={zh ? '找标签' : 'Find a tag'} empty={known.isPending ? t('common.loading') : zh ? '还没有标签' : 'No tags yet'} options={options} onPick={(option) => toggle(option.id)} />
+      </SetRow>
     </div>
   )
 }

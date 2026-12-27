@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssetDTO } from '../../api/types.gen'
 import { FolderPicker } from './folders/FolderPicker'
-import { isEditableTarget } from './gridMetrics'
+import { isEditableTarget } from './editable'
 import { TagPicker } from './place/TagPicker'
 import { QUICK_PICK, type QuickPick } from './quickPick'
 

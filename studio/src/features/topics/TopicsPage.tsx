@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Columns3, LayoutGrid, SlidersHorizontal } from 'lucide-react'
 import type { TopicDTO, TopicModuleDTO, TopicStatus } from '../../api/endpoints/topics'
@@ -24,7 +24,7 @@ import { ModuleEditModal, TopicEditModal } from './TopicModals'
 import { TopicModuleWorkspace } from './TopicModuleWorkspace'
 import { useTopicLook } from './topicLook'
 import { TopicsKanbanView } from './TopicsKanbanView'
-import { useTopicSheets } from './topicStore'
+import { closeTopicSheets, useTopicSheets } from './topicStore'
 import { useTopicMenu } from './useTopicMenu'
 import { useTopicsPageActions } from './useTopicsPageActions'
 import { useTopicsPageData } from './useTopicsPageData'
@@ -42,6 +42,7 @@ export function TopicsPage() {
   const [search, setSearch] = useState('')
   const [moduleSheet, setModuleSheet] = useState<TopicModuleDTO | 'new' | null>(null)
   const { editing, watching, deleting } = useTopicSheets()
+  useEffect(() => closeTopicSheets, [])
   const menu = useContextMenu<TopicDTO>()
   const itemsOf = useTopicMenu()
   const wall = useRef<HTMLDivElement>(null)
@@ -115,13 +116,13 @@ export function TopicsPage() {
       )}
 
       <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} items={menu.menu.data ? itemsOf(menu.menu.data) : []} onClose={menu.closeMenu} ariaLabel={menu.menu.data?.name} testId="topic-context-menu" />
-      {watching && <ResearchWatchModal key={watching.id} open targetKind="topic" targetId={watching.id} defaultName={watching.name} readOnly={readOnly} onClose={() => useTopicSheets.setState({ watching: null })} />}
+      {watching && <ResearchWatchModal key={watching.id} targetKind="topic" targetId={watching.id} defaultName={watching.name} readOnly={readOnly} onClose={() => useTopicSheets.setState({ watching: null })} />}
       {sheet && (
-        <TopicEditModal key={sheet === 'new' ? 'new' : sheet.id} open topic={sheet === 'new' ? null : sheet} readOnly={readOnly} onCreate={actions.handleCreateTopic} onUpdate={actions.handleUpdateTopic} onDelete={actions.handleDeleteTopic}
+        <TopicEditModal key={sheet === 'new' ? 'new' : sheet.id} topic={sheet === 'new' ? null : sheet} readOnly={readOnly} onCreate={actions.handleCreateTopic} onUpdate={actions.handleUpdateTopic} onDelete={actions.handleDeleteTopic}
           onClose={() => { useTopicSheets.setState({ editing: null }); if (params.has('new')) go({ new: null }) }} />
       )}
       {moduleSheet && activeTopic && (
-        <ModuleEditModal key={moduleSheet === 'new' ? 'new' : moduleSheet.id} open module={moduleSheet === 'new' ? null : moduleSheet} projects={data.projects} assets={data.assets} readOnly={readOnly} onClose={() => setModuleSheet(null)}
+        <ModuleEditModal key={moduleSheet === 'new' ? 'new' : moduleSheet.id} module={moduleSheet === 'new' ? null : moduleSheet} projects={data.projects} assets={data.assets} readOnly={readOnly} onClose={() => setModuleSheet(null)}
           onCreate={actions.handleCreateModule} onUpdate={actions.handleUpdateModule} onDelete={actions.handleDeleteModule} />
       )}
       {deleting && (

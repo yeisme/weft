@@ -9,10 +9,8 @@ import { useUIStore, type QuickCreateActionId } from '../state/ui'
 import { installUndoEventBridge, useUndoStore } from '../state/undoStore'
 import { undoTrouble } from '../state/undoTrouble'
 
-type AltShortcutAction = Extract<QuickCreateActionId, 'menu' | 'task' | 'topic' | 'url' | 'project'>
-
 /** Alt+N opens the menu; Alt+Shift+T/P/U/B jump straight to a creator. */
-const ALT_SHORTCUTS: Record<string, { action: AltShortcutAction; shift: boolean }> = {
+const ALT_SHORTCUTS: Record<string, { action: QuickCreateActionId; shift: boolean }> = {
   KeyN: { action: 'menu', shift: false },
   KeyT: { action: 'task', shift: true },
   KeyP: { action: 'topic', shift: true },

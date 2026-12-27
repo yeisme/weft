@@ -7,10 +7,10 @@ import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
 import { useDockStack } from '../components/ui/useDockStack'
 import { AgentDraftProvider } from '../features/ai/AgentDraftProvider'
-import { AuthModal } from '../features/auth/AuthModal'
 import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
+import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
 import { AgentLost } from './AgentLost'
 import { AuthUnlockModal } from './AuthUnlockModal'
@@ -77,6 +77,8 @@ function StudioShell() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const isLibraryRoute = location.pathname === '/' || location.pathname === '/library'
+  // The player lies over the whole window, and its keys are where the Agent's field floats.
+  const playerOpen = useAudioPlayerStore((s) => s.sheetOpen && s.queue.length > 0)
 
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
@@ -113,7 +115,7 @@ function StudioShell() {
   const isMobile = useIsMobile()
   const dockStack = useDockStack({
     stageRef,
-    floatingAgentVisible: !isMobile && !rightAgentDrawerVisible && !zenMode,
+    floatingAgentVisible: !isMobile && !rightAgentDrawerVisible && !zenMode && !playerOpen,
   })
   const { handleUndo, undoing } = useGlobalUndoRedo({
     daemonReadonly,
@@ -220,7 +222,7 @@ function StudioShell() {
           }}
           className="fixed inset-0 z-[70] flex justify-end bg-black/35 backdrop-blur-[6px] pb-[env(safe-area-inset-bottom)] pl-3 pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]"
         >
-          <div className="h-full w-full max-w-[94vw] overflow-hidden rounded-l-2xl shadow-[var(--shadow-float)]">
+          <div className="h-full w-full max-w-[94vw] overflow-hidden rounded-l-2xl bg-[var(--bg-canvas)] shadow-[var(--shadow-float)]">
             {rightDrawer}
           </div>
         </div>
@@ -228,7 +230,7 @@ function StudioShell() {
 
       {isMobile && <MobileShellChrome />}
 
-      {!zenMode && !rightAgentDrawerVisible && (
+      {!zenMode && !rightAgentDrawerVisible && !playerOpen && (
         <ErrorBoundary fallback={(again) => <AgentLost onAgain={again} />}>
           <Suspense fallback={null}>
             <AgentLayer activeQuery={urlParams.q} stageRef={stageRef} />
@@ -266,7 +268,6 @@ function StudioShell() {
       )}
 
       <TrashQuestions />
-      <AuthModal />
       <AuthUnlockModal />
       <Suspense fallback={null}>
         <CompanionPairingListener />

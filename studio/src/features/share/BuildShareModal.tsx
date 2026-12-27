@@ -177,7 +177,7 @@ export function BuildShareModal({
             </div>
             <p className="mt-0.5 truncate text-[11px] text-[var(--ink-3)]">
               {projectTitle || (isZh ? '未命名文档' : 'Untitled document')} ·{' '}
-              {isZh ? '免登录直读，自动屏蔽私密资产' : 'Zero-login read-only view, private assets excluded'}
+              {isZh ? '免登录直读，自动屏蔽私密素材' : 'Zero-login read-only view, private assets excluded'}
             </p>
           </div>
           <button
@@ -284,7 +284,7 @@ export function BuildShareModal({
                 data-testid="build-share-empty"
                 className="rounded-[var(--radius-control)] bg-[var(--bg-well)] py-6 text-center text-xs text-[var(--ink-3)]"
               >
-                {isZh ? '还没有分享链接，点击上方「创建链接」即可一键生成。' : 'No share links yet. Create one above.'}
+                {isZh ? '还没有分享链接，点上面的「创建链接」。' : 'No share links yet. Create one above.'}
               </div>
             ) : (
               shares.map((share) => (

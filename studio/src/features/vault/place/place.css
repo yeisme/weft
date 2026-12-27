@@ -1,4 +1,4 @@
-/* The details panel: one quiet column. What people change stands on one white card, the facts below it are plain lines. */
+/* The details panel: one quiet column. What people change comes first, the facts follow as plain lines, and hairlines part them. */
 .weft-panel { --ground: var(--bg-rail); height: 100%; padding: 4px 16px 24px; overflow-y: auto; color: var(--ink); font-size: 13px; line-height: 20px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
 /* In a sheet on a phone, which has a margin and a scroll of its own. */
 .weft-panel-sheet .weft-panel { --ground: var(--bg-surface); height: auto; padding: 0 0 8px; overflow: visible; }
@@ -30,7 +30,7 @@
 .weft-panel-similar { margin-top: 16px; }
 .weft-panel-similar > h3 { display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-bottom: 6px; color: var(--ink-2); font-weight: 500; }
 .weft-similar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.weft-similar > button, .weft-similar-cover { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: 9px; background: var(--bg-tile); cursor: pointer; }
+.weft-similar > button, .weft-similar-cover { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: var(--radius-plate); background: var(--bg-tile); cursor: pointer; }
 .weft-similar > button[data-on] { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 :is(.weft-similar, .weft-similar-cover) img { width: 100%; height: 100%; object-fit: cover; }
 :is(.weft-similar, .weft-similar-cover) i { display: -webkit-box; overflow: hidden; height: 100%; padding: 8px; color: var(--ink-2); font-size: 11px; font-style: normal; line-height: 15px; text-align: left; border-top: 3px solid transparent; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
@@ -44,11 +44,10 @@
 .weft-similar-pair figcaption b { color: var(--ink); font-weight: 500; }
 .weft-similar-pair > .weft-tool { max-width: 100%; margin: 4px -8px 0; overflow: hidden; }
 
-.weft-panel-card { padding: 0 12px; border-radius: 12px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line); --ground: var(--bg-surface); }
-.weft-panel-card > section, section.weft-panel-card { padding-block: 10px 12px; }
-.weft-panel-card > section + section { border-top: 1px solid var(--line); }
-.weft-panel-card h3 { display: flex; align-items: center; justify-content: space-between; min-height: 22px; margin-bottom: 5px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-weight: 500; }
-.weft-panel-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.weft-panel-part, .weft-panel-parts > section { padding-block: 11px 13px; border-top: 1px solid var(--line); }
+.weft-panel-parts { border-bottom: 1px solid var(--line); }
+:is(.weft-panel-part, .weft-panel-parts) h3 { display: flex; align-items: center; justify-content: space-between; min-height: 22px; margin-bottom: 5px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-weight: 500; }
+.weft-panel-chips { display: flex; flex-wrap: wrap; gap: 2px; margin-inline: -8px; }
 .weft-panel-none { color: var(--ink-3); }
 .weft-panel-none > button { color: var(--signal); cursor: pointer; }
 .weft-panel-none > button:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -66,18 +65,18 @@
 .weft-stars button:disabled { cursor: default; }
 .weft-stars button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; border-radius: 6px; }
 
-/* A chip that can be taken off: the cross comes with the pointer, and the chip keeps its width. */
-.weft-tagchip { position: relative; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 26px; padding: 0 9px; border-radius: 7px; color: var(--ink); background: var(--bg-well); font-size: 13px; line-height: 18px; }
+/* A word that can be taken off: its ground and the cross come with the pointer, and it keeps its width. */
+.weft-tagchip { position: relative; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 28px; padding: 0 8px; border-radius: 7px; color: var(--ink); font-size: 13px; line-height: 18px; }
+.weft-tagchip:is(:hover, :focus-within) { background: var(--bg-hover); }
 .weft-tagchip > button:first-of-type { display: inline-flex; align-items: center; gap: 5px; min-width: 0; cursor: pointer; }
 .weft-tagchip > button:first-of-type:hover > span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-control); }
 .weft-tagchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.weft-tagchip[data-some] { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-2); }
+.weft-tagchip[data-some] { color: var(--ink-3); }
 .weft-tagchip small { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .weft-tagchip-off { position: absolute; right: -6px; top: -6px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; color: var(--accent-fg); background: var(--accent); opacity: 0; cursor: pointer; }
 .weft-tagchip:is(:hover, :focus-within) > .weft-tagchip-off { opacity: 1; }
-.weft-tagchip-add { display: inline-grid; place-items: center; width: 32px; height: 26px; border-radius: 7px; color: var(--ink-3); border: 1px dashed var(--line-control); cursor: pointer; }
+.weft-tagchip-add { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ink-3); cursor: pointer; }
 .weft-tagchip-add:hover { color: var(--ink); background: var(--bg-hover); }
-.weft-tagchip-field { width: 112px; height: 26px; padding: 0 8px; border-radius: 7px; color: var(--ink); background: var(--bg-surface); outline: 2px solid var(--focus-ring); outline-offset: -1px; font-size: 13px; }
 @media (hover: none) { .weft-tagchip { padding-right: 24px; } .weft-tagchip-off { right: 4px; top: 5px; opacity: 1; background: transparent; color: var(--ink-3); } }
 
 .weft-panel-note { display: block; width: calc(100% + 12px); min-height: 28px; margin: 0 -6px; padding: 4px 6px; border-radius: 7px; resize: none; color: var(--ink); background: transparent; font: inherit; line-height: 20px; }
@@ -85,8 +84,8 @@
 .weft-panel-note:hover:not(:focus) { background: var(--bg-hover); }
 .weft-panel-note:focus { background: var(--bg-surface); outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 
-.weft-source { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border-radius: 9px; background: var(--bg-well); text-align: left; cursor: pointer; }
-.weft-source:hover { background: var(--bg-active); }
+.weft-source { display: flex; align-items: center; gap: 9px; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; border-radius: 8px; text-align: left; cursor: pointer; }
+.weft-source:hover { background: var(--bg-hover); }
 .weft-source > i { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 6px; color: var(--bg-surface); background: var(--ink-2); font-size: 12px; font-style: normal; font-weight: 650; }
 .weft-source b { display: block; overflow: hidden; font-weight: 550; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .weft-source small { display: block; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
@@ -107,7 +106,7 @@
 .weft-dots > button:is(:hover, :focus-visible, [data-on]) { position: relative; z-index: 1; transform: translateY(-2px) scale(1.12); }
 .weft-dots button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .weft-dots output button { border-radius: 4px; cursor: pointer; }
-.weft-dots output { display: inline-flex; gap: 10px; margin-left: auto; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.weft-dots output { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
 .weft-dots output small { color: var(--ink-3); font-size: inherit; }
 
 /* What a place is made of: a name, how many, how large. The line under it is the share, in one tone. */
@@ -118,7 +117,7 @@
 .weft-kinds b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .weft-kinds small { width: 66px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 
-.weft-cover { display: grid; grid-template-columns: 2fr 1fr; gap: 3px; aspect-ratio: 1.62; margin-bottom: 14px; overflow: hidden; border-radius: 12px; background: var(--bg-tile); }
+.weft-cover { display: grid; grid-template-columns: 2fr 1fr; gap: 3px; aspect-ratio: 1.62; margin-bottom: 14px; overflow: hidden; border-radius: var(--radius-plate); background: var(--bg-tile); }
 .weft-cover img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .weft-cover img:first-child { grid-row: span 2; }
 .weft-cover[data-count="1"], .weft-cover[data-count="1"] img:first-child { grid-template-columns: 1fr; grid-row: auto; }
@@ -126,7 +125,7 @@
 .weft-cover[data-count="2"] img { grid-row: span 2; }
 
 /* Several things picked: they lie on each other like prints on a table. */
-.weft-pile { position: relative; display: grid; place-items: center; height: 176px; margin-bottom: 14px; border-radius: 12px; background: var(--bg-well); }
+.weft-pile { position: relative; display: grid; place-items: center; height: 168px; margin-bottom: 10px; }
 .weft-pile img { grid-area: 1 / 1; max-width: 58%; max-height: 128px; border-radius: 7px; box-shadow: 0 0 0 3px var(--bg-surface), 0 4px 14px rgb(0 0 0 / .18); transform: translateX(calc((var(--i) - 1.5) * 26px)) rotate(calc((var(--i) - 1.5) * 5deg)); }
 .weft-pile[data-count="1"] img { transform: none; }
 .weft-pile[data-count="2"] img { transform: translateX(calc((var(--i) - .5) * 44px)) rotate(calc((var(--i) - .5) * 7deg)); }
@@ -150,11 +149,20 @@
 @media (prefers-reduced-motion: no-preference) {
   :is(.weft-dots > button, .weft-tagchip-off, .weft-fold > button svg, .weft-similar > button > span):not([data-reduced-motion="true"] *) { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
 }
-.weft-panel-go { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 7px; height: 34px; margin-top: 12px; padding: 0 12px; border-radius: 10px; color: var(--ink); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.weft-panel-go { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 7px; height: 34px; margin-top: 12px; padding: 0 12px; border-radius: 17px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-control); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .weft-panel-go:hover { background: var(--bg-hover); }
 .flex > .weft-panel-go { margin-top: 0; }
 @media (max-width: 767px) {
+  /* Everything here is as wide as a finger. The first sign still stands under the name, the last at the edge. */
+  .weft-panel-acts { height: 44px; margin-block: 2px 6px; }
+  .weft-panel-acts > span { gap: 0; margin-right: -14px; }
+  .weft-panel-acts > .weft-stars { margin-left: -14px; }
+  .weft-panel-chips { margin-inline: -11px; }
   .weft-tagchip { height: 34px; padding-inline: 11px; font-size: 14px; }
+  /* A dot stays a dot. What a finger can hit is as high as a line. */
+  .weft-panel .weft-dots > button { position: relative; width: 32px; height: 44px; min-inline-size: 0; margin: 0; background: none; box-shadow: none; }
+  .weft-panel .weft-dots > button::before { content: ""; position: absolute; inset: 8px 2px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
+  .weft-panel .weft-dots > button:first-child { margin-left: -2px; }
   .weft-tagchip-off { top: 8px; }
   /* As high as the chips beside it. What a finger can hit is larger. */
   .weft-panel .weft-tagchip-add { position: relative; width: 44px; height: 34px; min-block-size: 0; }

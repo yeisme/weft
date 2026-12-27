@@ -19,7 +19,7 @@ const listing = (agents: AcpAgentDTO[]) => fakeDaemon(({ path }) => (path === '/
 
 const card = (slug: string) => screen.findByTestId(`agent-card-${slug}`)
 const edit = async (slug: string) => {
-  fireEvent.click(within(await card(slug)).getByRole('button', { name: '编辑' }))
+  fireEvent.click(within(await card(slug)).getByRole('button', { name: /^编辑/ }))
   return screen.getByRole('dialog')
 }
 const OWN_FOLDER = '留空时使用 Weft 为它单独准备的文件夹'
@@ -37,9 +37,9 @@ describe('Agent settings', () => {
     mount(<AgentManagerPanel />)
     await card('ro')
     const summary = (slug: string) => screen.getByTestId(`agent-summary-${slug}`).textContent
-    for (const { slug, zh } of rows) expect(summary(slug)).toBe(`权限：${zh} · 并发上限 2 · 超时 120s · ${slug}`)
+    for (const { slug, zh } of rows) expect(summary(slug)).toBe(`权限：${zh} · 同时最多 2 件事 · 每件最多 120 秒 · ${slug}`)
     act(() => setStudioLocale('en'))
-    for (const { slug, en } of rows) expect(summary(slug)).toBe(`Permissions: ${en} · Max concurrency 2 · Timeout 120s · ${slug}`)
+    for (const { slug, en } of rows) expect(summary(slug)).toBe(`Permissions: ${en} · Up to 2 at once · 120 s each · ${slug}`)
   })
 
   it('says where Weft cannot hold an Agent to the setting, on the card and while editing it', async () => {

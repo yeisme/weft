@@ -5,7 +5,7 @@ import { ContextMenu, type ContextMenuItem, type ContextMenuState } from '../../
 import { useI18n } from '../../i18n'
 import { formatCopy } from '../../i18n/formatCopy'
 import { useUIStore } from '../../state/ui'
-import { getNextAssetStage } from './AssetCardHoverBar'
+import { getNextAssetStage } from './assetStage'
 import { useFolderActions } from './folders/useFolderActions'
 import { opensInApp } from './media/opensInApp'
 import { Stars } from './place/Stars'

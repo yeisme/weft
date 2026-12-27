@@ -1,394 +1,139 @@
-import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Download, RefreshCw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Download, RefreshCw } from 'lucide-react'
-import { listChanges, undoChange } from '../../api/endpoints/changes'
-import { getCreatorInsights } from '../../api/endpoints/insights'
+import { getCreatorInsights, type CreatorInsightsV2Response } from '../../api/endpoints/insights'
 import { listProjects } from '../../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
 import { buildLibraryUrl } from '../../app/router'
-import { Button } from '../../components/ui/Button'
+import { ToolMenu } from '../../components/page/PageTools'
+import { Part, Sheet } from '../../components/page/Part'
 import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
-import { Skeleton } from '../../components/ui/Skeleton'
+import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
 import { useI18n } from '../../i18n'
-import { useCraftT } from '../../i18n/craftCopy'
-import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { ActivityHeatmap } from './ActivityHeatmap'
-import {
-  InteractiveRingChart,
-  StackedVelocityChart,
-  TagCooccurrenceMatrix,
-} from './AdvancedCharts'
-import {
-  buildInsightsCsv,
-  buildInsightsJson,
-  downloadTextFile,
-  sliceVelocityByWindow,
-  type InsightsWindow,
-} from './insightsExport'
-import { InsightsFunnelSection } from './InsightsFunnelSection'
-import { InsightsGoalCard } from './InsightsGoalCard'
-import { InsightsKpiRow } from './InsightsKpiRow'
-import { InsightsTelemetrySection } from './InsightsTelemetrySection'
-import { InsightsWorkLineageSection } from './InsightsWorkLineageSection'
-import { useInsightsCopyT } from './insightsCopy'
-import { StudioPulseSection } from './StudioPulseSection'
-import { HorizontalBarList } from './SvgCharts'
-import './insightsCraft.css'
+import { fileSize } from '../vault/FileCover'
+import { isOwnTag } from '../vault/place/tagWords'
+import { DaysChart } from './DaysChart'
+import './insights.css'
+import { countByDay, lastDays, sumDays } from './insightsDays'
+import { buildInsightsCsv, buildInsightsJson, downloadTextFile } from './insightsExport'
+import { InsightsTools } from './InsightsTools'
+import { InsightsWork } from './InsightsWork'
+import { RankedList } from './RankedList'
+import { WeeklyGoal } from './WeeklyGoal'
 
+type Next = CreatorInsightsV2Response['funnel']['next_actions'][number]
+const most = (a: { count: number }, b: { count: number }) => b.count - a.count
+
+/** How the collecting and the work go: a few numbers, thirty days, what there is most of, and what could be done next. All of it leads on. */
 export function InsightsPage() {
   const { locale, t } = useI18n()
-  const { ct } = useCraftT()
-  const { m20t } = useM20CanvasT()
-  const ic = useInsightsCopyT()
-  const qc = useQueryClient()
+  const zh = locale === 'zh-CN'
   const navigate = useNavigate()
-  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const pushToast = useUIStore((s) => s.pushToast)
-  const [windowSize, setWindowSize] = useState<InsightsWindow>('30d')
-
-  const insightsQuery = useQuery({
-    queryKey: [...queryKeys.insights, locale] as const,
-    queryFn: ({ signal }) => getCreatorInsights(locale, signal),
-    staleTime: 10_000,
-  })
-
-  const changesQuery = useQuery({
-    queryKey: queryKeys.changes,
-    queryFn: ({ signal }) => listChanges(10, signal),
-    staleTime: 15_000,
-    retry: false,
-  })
-  const tasksQuery = useQuery({
-    queryKey: tasksQueryKeys.all,
-    queryFn: ({ signal }) => listTasks(undefined, signal),
-    staleTime: 30_000,
-    retry: false,
-  })
-  const projectsQuery = useQuery({
-    queryKey: queryKeys.projectsAll,
-    queryFn: ({ signal }) => listProjects(undefined, signal),
-    staleTime: 30_000,
-    retry: false,
-  })
-
-  const tasksDoneByDate = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const item of tasksQuery.data?.items ?? []) {
-      if (item.status !== 'done') continue
-      const iso = (item.updated_at || item.created_at || '').slice(0, 10)
-      if (iso) map.set(iso, (map.get(iso) ?? 0) + 1)
-    }
-    return map
-  }, [tasksQuery.data?.items])
-
-  const { buildsUpdatedByDate, buildsThisWeek } = useMemo(() => {
-    const map = new Map<string, number>()
-    let recentCount = 0
-    const weekStartIso = insightsQuery.data?.distribution.daily_velocity.slice(-7)[0]?.date ?? ''
-    for (const p of projectsQuery.data?.items ?? []) {
-      const iso = (p.updated_at || p.created_at || '').slice(0, 10)
-      if (iso) {
-        map.set(iso, (map.get(iso) ?? 0) + 1)
-        if (weekStartIso && iso >= weekStartIso) recentCount += 1
-      }
-    }
-    return { buildsUpdatedByDate: map, buildsThisWeek: recentCount }
-  }, [insightsQuery.data?.distribution.daily_velocity, projectsQuery.data?.items])
-
-  const data = insightsQuery.data
-  const changes = changesQuery.data?.items ?? []
-  const partialQueries = [changesQuery, tasksQuery, projectsQuery].filter((query) => query.isError)
-
-  if (insightsQuery.isError) {
-    return (
-      <AsyncState
-        isLoading={false}
-        error={insightsQuery.error}
-        onRetry={() => {
-          void insightsQuery.refetch()
-          void changesQuery.refetch()
-          void tasksQuery.refetch()
-          void projectsQuery.refetch()
-        }}
-        className="flex h-full items-center justify-center"
-      >
-        <span />
-      </AsyncState>
-    )
+  const insights = useQuery({ queryKey: [...queryKeys.insights, locale] as const, queryFn: ({ signal }) => getCreatorInsights(locale, signal), staleTime: 10_000 })
+  const tasks = useQuery({ queryKey: tasksQueryKeys.all, queryFn: ({ signal }) => listTasks(undefined, signal), staleTime: 30_000, retry: false })
+  const docs = useQuery({ queryKey: queryKeys.projectsAll, queryFn: ({ signal }) => listProjects(undefined, signal), staleTime: 30_000, retry: false })
+  const data = insights.data
+  const days = useMemo(() => lastDays(
+    data?.distribution.daily_velocity ?? [],
+    countByDay((tasks.data?.items ?? []).filter((task) => task.status === 'done').map((task) => task.updated_at || task.created_at)),
+    countByDay((docs.data?.items ?? []).map((doc) => doc.updated_at || doc.created_at)),
+  ), [data, docs.data, tasks.data])
+  const sum = sumDays(days)
+  const others = [tasks, docs]
+  const find = (q: string) => navigate(buildLibraryUrl({ q }))
+  const save = (kind: 'csv' | 'json') => {
+    if (!data) return
+    downloadTextFile(`weft-insights.${kind}`, kind === 'csv' ? buildInsightsCsv(data) : buildInsightsJson(data), kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8')
+    useUIStore.getState().pushToast({ tone: 'success', title: zh ? '已存到下载文件夹' : 'Saved to your downloads' })
   }
 
-  if (insightsQuery.isLoading || !data) {
-    return (
-      <div
-        data-testid="insights-loading"
-        aria-busy="true"
-        className="mx-auto max-w-6xl space-y-4 p-6"
-      >
-        <span className="sr-only">{ic('insightsCopy.loading')}</span>
-        <Skeleton shape="block" h={132} />
-        <div className="@container">
-          <div className="grid grid-cols-1 gap-3 @min-[448px]:grid-cols-2 @min-[800px]:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} shape="block" h={92} />
-            ))}
-          </div>
-        </div>
-        <Skeleton shape="block" h={220} />
-      </div>
-    )
+  /** What the server found, in the words of the pages it leads to. */
+  const next = (act: Next): { words: string; go: () => void } => {
+    const n = act.count
+    if (act.id === 'untagged_sparks') return { words: zh ? `收集箱里有 ${n} 个素材还没有标签` : `${n} sparks have no tag yet`, go: () => find(act.query) }
+    if (act.id === 'high_rated_sparks') return { words: zh ? `收集箱里有 ${n} 个素材给了四星以上，可以用起来` : `${n} sparks have four stars or more and wait to be used`, go: () => find(act.query) }
+    if (act.id === 'stale_projects') return { words: zh ? `${n} 份文档超过 7 天没有动` : `${n} documents have not been touched for 7 days`, go: () => navigate('/build') }
+    if (act.id === 'ready_monetize') return { words: zh ? `${n} 份文档已经定稿，可以交付` : `${n} documents are ready to be delivered`, go: () => navigate('/share') }
+    return { words: act.title, go: () => find(act.query) }
   }
 
-  const dist = data.distribution
-  const funnel = data.funnel
-  const tel = data.telemetry
-  const cooccurrence = data.tag_cooccurrence ?? dist.tag_cooccurrence ?? []
-  const windowedVelocity = sliceVelocityByWindow(dist.daily_velocity, windowSize)
-
-  const mediaSlices = dist.by_media_kind.map((m) => ({
-    key: m.kind,
-    label: t(`media.${m.kind}` as 'media.image'),
-    count: m.count,
-    query: `type:${m.kind}`,
-  }))
-  const stageSlices = funnel.stages.map((s) => ({
-    key: s.stage,
-    label: t(`stage.${s.stage}` as const),
-    count: s.count,
-    query: `stage:${s.stage}`,
-  }))
-  const sourceSlices = dist.by_source_type.map((s) => ({
-    key: s.source,
-    label: t(`source.${s.source}` as 'source.local'),
-    count: s.count,
-    query: `source:${s.source}`,
-  }))
-
-  const handleUndo = async (changeId: string) => {
-    try {
-      const res = await undoChange(changeId)
-      void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      pushToast({ tone: 'success', title: t('library.undoApplied', { count: res.restored_count }) })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
-    }
-  }
-
-  return (
-    <PageFrame
-      testId="insights-page"
-      title={t('insights.title')}
-      bottomClearance
-      actions={
+  const page = (inside: React.ReactNode) => (
+    <PageFrame testId="insights-page" title={t('insights.title')}
+      toolbar={<p className="weft-page-about">{zh ? '收了什么，做到哪一步，谁帮了忙' : 'What came in, how far it got, and who helped'}</p>}
+      actions={(
         <>
-          <SegmentedPill<InsightsWindow>
-            value={windowSize}
-            onChange={setWindowSize}
-            size="xs"
-            ariaLabel={m20t('insights.windowAria')}
-            options={[
-              { value: '7d', label: m20t('insights.window7d'), testId: 'insights-window-7d' },
-              { value: '30d', label: m20t('insights.window30d'), testId: 'insights-window-30d' },
-              { value: '90d', label: m20t('insights.window90d'), testId: 'insights-window-90d' },
-              { value: 'all', label: m20t('insights.windowAll'), testId: 'insights-window-all' },
-            ]}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            data-testid="insights-export-csv-btn"
-            onClick={() => {
-              downloadTextFile(
-                `weft-insights-${windowSize}.csv`,
-                buildInsightsCsv(data, windowSize),
-                'text/csv;charset=utf-8',
-              )
-              pushToast({ tone: 'success', title: m20t('insights.exportDoneToast', { format: 'CSV' }) })
-            }}
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>{m20t('insights.exportCsv')}</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            data-testid="insights-export-json-btn"
-            onClick={() => {
-              downloadTextFile(
-                `weft-insights-${windowSize}.json`,
-                buildInsightsJson(data, windowSize),
-                'application/json;charset=utf-8',
-              )
-              pushToast({ tone: 'success', title: m20t('insights.exportDoneToast', { format: 'JSON' }) })
-            }}
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>{m20t('insights.exportJson')}</span>
-          </Button>
-          <span className="at-folio px-1">
-            {t('insights.cacheHit')} · {data.index_stats.last_query_ms.toFixed(2)}ms
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              void insightsQuery.refetch()
-              void changesQuery.refetch()
-              void tasksQuery.refetch()
-              void projectsQuery.refetch()
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>{t('common.refresh')}</span>
-          </Button>
+          <ToolMenu name="insights-export" testId="insights-export" label={zh ? '导出' : 'Export'} text={zh ? '导出' : 'Export'} icon={<Download size={15} strokeWidth={1.8} />}
+            items={[{ id: 'csv', label: zh ? '表格（CSV）' : 'Table (CSV)', disabled: !data, onSelect: () => save('csv') }, { id: 'json', label: zh ? '数据（JSON）' : 'Data (JSON)', disabled: !data, onSelect: () => save('json') }]} />
+          <button type="button" className="weft-icon-btn" aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => { for (const query of [insights, ...others]) void query.refetch() }}><RefreshCw size={15} strokeWidth={1.8} /></button>
         </>
-      }
-    >
-      <div className="@container">
-      {partialQueries.length > 0 && (
-        <div
-          data-testid="insights-partial-warning"
-          role="status"
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--star)]/35 bg-[var(--star-bg)] px-3 py-2.5 text-xs text-[var(--ink-2)]"
-        >
-          <div className="flex min-w-0 items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--star)]" aria-hidden="true" />
-            <span>{t('insights.partialData')}</span>
+      )}>{inside}</PageFrame>
+  )
+  if (!data) return page(<AsyncState isLoading={!insights.isError} error={insights.error} onRetry={() => { for (const query of [insights, ...others]) void query.refetch() }}><span /></AsyncState>)
+
+  const { distribution: dist, funnel, telemetry, studio_pulse: pulse } = data
+  const pairs = [...(data.tag_cooccurrence ?? dist.tag_cooccurrence ?? [])].filter((pair) => pair.count > 0 && isOwnTag(pair.tag_a) && isOwnTag(pair.tag_b)).sort((a, b) => b.count - a.count).slice(0, 6)
+  const figure = (id: string, name: string, value: string, note: string, go: () => void) => (
+    <button key={id} type="button" className="weft-figure" data-testid={`insights-figure-${id}`} onClick={go}><small>{name}</small><b>{value}</b><p>{note}</p></button>
+  )
+
+  return page(
+    <>
+      {others.some((query) => query.isError) && <PartialDataNotice testId="insights-partial-warning" body={zh ? '任务或文档没能读出来，下面少了它们的部分。' : 'Tasks or documents could not be read, so their parts are missing below.'} retryLabel={zh ? '再试一次' : 'Try again'} onRetry={() => { for (const query of others) void query.refetch() }} />}
+      <Sheet>
+        <Part name={zh ? '现在' : 'Now'} testId="insights-now">
+          <div className="weft-figures pt-2.5 pb-1" data-six="">
+            {figure('assets', zh ? '素材' : 'Assets', dist.total_assets.toLocaleString(), zh ? `最近 7 天收了 ${sum.week.toLocaleString()} 个` : `${sum.week.toLocaleString()} in the last 7 days`, () => find('added:7d'))}
+            {pulse && figure('tasks', zh ? '做完的任务' : 'Tasks done', pulse.tasks_total ? `${pulse.tasks_done} / ${pulse.tasks_total}` : '0', !pulse.tasks_total ? (zh ? '还没有任务' : 'No tasks yet') : zh ? `${pulse.tasks_in_progress} 件在做` : `${pulse.tasks_in_progress} in progress`, () => navigate('/tasks'))}
+            {figure('docs', zh ? '在写的文档' : 'Documents under way', String(funnel.active_projects), zh ? `${funnel.realized_projects} 份已定稿` : `${funnel.realized_projects} ready`, () => navigate('/build'))}
+            {pulse && figure('topics', zh ? '在跟的话题' : 'Topics followed', String(pulse.research_watches_active), pulse.research_unread > 0 ? (zh ? `${pulse.research_unread} 份简报没看` : `${pulse.research_unread} unread digests`) : pulse.research_digests_total ? (zh ? `收到过 ${pulse.research_digests_total} 份简报` : `${pulse.research_digests_total} digests so far`) : zh ? '还没有简报' : 'No digests yet', () => navigate('/topics'))}
+            {figure('tagged', zh ? '有标签的素材' : 'Assets with tags', `${dist.tagged_pct}%`, dist.untagged_count > 0 ? (zh ? `${dist.untagged_count} 个还没有` : `${dist.untagged_count} without`) : zh ? '都有了' : 'All of them', () => (dist.untagged_count > 0 ? find('-has:tag') : navigate('/tags')))}
+            {figure('size', zh ? '占用空间' : 'Space used', fileSize(dist.total_bytes), zh ? '都在这台机器上' : 'All on this machine', () => navigate('/settings/runtime'))}
           </div>
-          <Button
-            size="xs"
-            variant="secondary"
-            data-testid="insights-partial-retry"
-            onClick={() => {
-              void changesQuery.refetch()
-              void tasksQuery.refetch()
-              void projectsQuery.refetch()
-            }}
-          >
-            {t('monetize.retry')}
-          </Button>
-        </div>
-      )}
-      <div className="space-y-7">
-        {/* 1. Studio Pulse — what happened across every workspace. */}
-        {data.studio_pulse && <StudioPulseSection pulse={data.studio_pulse} />}
+        </Part>
 
-        {/* 1b. Work Lineage & clickable @Entity links */}
-        <InsightsWorkLineageSection
-          projects={projectsQuery.data?.items ?? []}
-          tasks={tasksQuery.data?.items ?? []}
-          onOpenProject={(pid) => navigate(`/build/${encodeURIComponent(pid)}`)}
-          onOpenTasks={() => navigate('/tasks')}
-        />
+        <Part name={zh ? '最近 30 天' : 'Last 30 days'} testId="insights-days-part"
+          note={sum.total ? (zh ? `收了 ${sum.total} 个素材，有 ${sum.active} 天在收。点一天看那天收了什么。` : `${sum.total} assets on ${sum.active} days. Press a day to see what came in.`) : zh ? '还没有收进来素材。' : 'Nothing came in yet.'}>
+          <DaysChart days={days} onDay={(date) => find(`added:${date}`)} />
+          <WeeklyGoal week={sum.week} streak={sum.streak} />
+        </Part>
 
-        {/* 2. KPI row — the four headline numbers. */}
-        <section data-testid="insights-kpi-section" className="space-y-3">
-          <h2 className="at-title">
-            {ic('insightsCopy.kpiTitle')}
-          </h2>
-          <InsightsKpiRow distribution={dist} />
-        </section>
+        {funnel.next_actions.length > 0 && (
+          <Part name={zh ? '接下来可以' : 'What to do next'} testId="insights-next">
+            {funnel.next_actions.slice(0, 6).map((act) => {
+              const { words, go } = next(act)
+              return <div key={act.id} className="weft-line"><button type="button" className="weft-line-name weft-line-reach" data-testid={`insights-next-${act.id}`} onClick={go}>{words}</button></div>
+            })}
+          </Part>
+        )}
 
-        {/* 3. 30-day trend — goal, capture velocity and the daily heatmap. */}
-        <section data-testid="insights-trend-section" className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="at-title">
-              {ic('insightsCopy.trendTitle')}
-            </h2>
-            <p className="text-[11px] text-[var(--ink-3)]">{ct('insights.sectionDistribution')}</p>
+        <Part name={zh ? '素材' : 'Assets'} testId="insights-kinds">
+          <div className="weft-ranked-row">
+            <RankedList title={zh ? '是什么' : 'What they are'} testId="insights-media" empty="—" onPick={(kind) => find(`type:${kind}`)} items={dist.by_media_kind.filter((item) => item.count).sort(most).map((item) => ({ id: item.kind, name: t(`media.${item.kind}` as 'media.image'), count: item.count }))} />
+            <RankedList title={zh ? '从哪里来' : 'Where they are from'} testId="insights-sources" empty="—" onPick={(source) => find(`source:${source}`)} items={dist.by_source_type.filter((item) => item.count).sort(most).map((item) => ({ id: item.source, name: t(`source.${item.source}` as 'source.local'), count: item.count }))} />
+            <RankedList title={zh ? '走到哪一步' : 'How far they got'} testId="insights-stages" empty="—" onPick={(stage) => find(`stage:${stage}`)} items={funnel.stages.map((item) => ({ id: item.stage, name: t(`stage.${item.stage}` as const), count: item.count }))} />
           </div>
+        </Part>
 
-          <InsightsGoalCard dailyVelocity={dist.daily_velocity} buildsThisWeek={buildsThisWeek} />
-
-          <StackedVelocityChart points={windowedVelocity} />
-
-          <ActivityHeatmap
-            dailyVelocity={dist.daily_velocity}
-            tasksDoneByDate={tasksDoneByDate}
-            buildsUpdatedByDate={buildsUpdatedByDate}
-          />
-        </section>
-
-        {/* 4. Clickable relationship charts — every mark routes back to real content. */}
-        <section data-testid="insights-relations-section" className="@container space-y-4">
-          <div className="space-y-1">
-            <h2 className="at-title">
-              {ic('insightsCopy.relationsTitle')}
-            </h2>
-            <p className="text-[11px] text-[var(--ink-3)]">{ic('insightsCopy.relationsHint')}</p>
+        <Part name={zh ? '标签和颜色' : 'Tags and colours'} testId="insights-tags">
+          <div className="weft-ranked-row">
+            <RankedList title={zh ? '用得最多' : 'Used the most'} testId="insights-top-tags" empty={zh ? '还没有标签' : 'No tags yet'} onPick={(tag) => find(`tag:${tag}`)} items={dist.top_tags.filter((item) => isOwnTag(item.tag)).slice(0, 6).map((item) => ({ id: item.tag, name: item.tag, count: item.count }))} />
+            <RankedList title={zh ? '常在一起' : 'Often together'} testId="insights-pairs" empty={zh ? '一个素材有两个以上标签时，这里会列出常在一起的' : 'Assets with two tags or more show here which go together'} onPick={(id) => { const [a, b] = id.split('\n'); find(`tag:${a} tag:${b}`) }}
+              items={pairs.map((pair) => ({ id: `${pair.tag_a}\n${pair.tag_b}`, name: `${pair.tag_a} + ${pair.tag_b}`, count: pair.count }))} />
           </div>
-
-          <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
-            <InteractiveRingChart
-              mediaSlices={mediaSlices}
-              stageSlices={stageSlices}
-              sourceSlices={sourceSlices}
-              onSelectQuery={(q) => navigate(buildLibraryUrl({ q }))}
-            />
-
-            <TagCooccurrenceMatrix
-              pairs={cooccurrence}
-              onSelectPair={(a, b) => navigate(buildLibraryUrl({ q: `tag:${a} tag:${b}` }))}
-            />
-
-            <div className="at-card flex flex-col justify-between gap-4 p-4 @3xl:col-span-2">
-              <div>
-                <h3 className="mb-2.5 text-xs font-semibold text-[var(--ink)]">
-                  {ct('charts.paletteSpectrum')}
-                </h3>
-                <HorizontalBarList
-                  accent="var(--chart-1)"
-                  items={dist.top_tags.slice(0, 6).map((tg) => ({
-                    key: tg.tag,
-                    label: `#${tg.tag}`,
-                    count: tg.count,
-                  }))}
-                  onSelect={(tg) => navigate(buildLibraryUrl({ q: `tag:${tg}` }))}
-                />
-              </div>
-
-              {dist.top_colors.length > 0 && (
-                <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-[var(--ink-2)]">
-                    {t('insights.colorSpectrum')}
-                  </div>
-                  <div className="flex h-6 overflow-hidden rounded-[var(--radius-control-sm)]">
-                    {dist.top_colors.slice(0, 8).map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        title={hex}
-                        aria-label={`${t('insights.colorSpectrum')} ${hex}`}
-                        onClick={() => navigate(buildLibraryUrl({ q: `color:${hex}` }))}
-                        style={{ backgroundColor: hex }}
-                        className="flex-1 cursor-pointer transition-opacity duration-[var(--dur-micro)] hover:opacity-80"
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
+          {dist.top_colors.length > 0 && (
+            <div className="weft-tones" role="group" aria-label={zh ? '最常见的颜色' : 'The most common colours'}>
+              {dist.top_colors.slice(0, 8).map((hex) => <button key={hex} type="button" title={hex} aria-label={zh ? `找相近颜色 ${hex}` : `Find colours like ${hex}`} style={{ backgroundColor: hex }} onClick={() => find(`color:${hex}`)} />)}
             </div>
-          </div>
-        </section>
+          )}
+        </Part>
 
-        {/* Creation Funnel & Next Actions */}
-        <InsightsFunnelSection funnel={funnel} />
-
-        {/* Local Tools & Skills Telemetry */}
-        <InsightsTelemetrySection
-          telemetry={tel}
-          changes={changes}
-          readOnly={daemonReadonly}
-          onUndo={(changeId) => void handleUndo(changeId)}
-        />
-      </div>
-      </div>
-    </PageFrame>
+        <InsightsWork docs={docs.data?.items ?? []} tasks={tasks.data?.items ?? []} />
+        <InsightsTools pulse={pulse} telemetry={telemetry} />
+      </Sheet>
+    </>,
   )
 }

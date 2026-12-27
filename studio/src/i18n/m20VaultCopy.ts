@@ -17,16 +17,16 @@ const en = {
   'zip.manifestNote': 'Exported from Weft Vault',
 
   // #18 Share QR Modal
-  'qr.trigger': 'Share QR',
-  'qr.title': 'Local Share QR',
-  'qr.subtitle': 'Scan on your local network or copy the direct studio link.',
-  'qr.copyLink': 'Copy link',
-  'qr.copiedLink': 'Link copied',
-  'qr.downloadSvg': 'Download .svg',
-  'qr.downloadedSvg': 'QR card downloaded',
+  'qr.trigger': 'QR code',
+  'qr.title': 'Open on another device',
+  'qr.subtitle': 'Hold a phone at it, on the same network.',
+  'qr.onlyHere': 'Only this computer can open this address, so a phone would not get anywhere with it. To see it on another device, pair that device first.',
+  'qr.devices': 'Devices & sync',
+  'qr.copyLink': 'Copy address',
+  'qr.copiedLink': 'Address copied',
+  'qr.downloadSvg': 'Download',
   'qr.qrAlt': 'QR code for {title}',
-  'qr.generating': 'Generating QR code…',
-  'qr.error': 'Couldn’t generate QR code',
+  'qr.error': 'The code could not be made',
 
   // #19 Gallery Density & Frameless Caption Toggle
   'density.label': 'Grid density',
@@ -53,22 +53,22 @@ const en = {
   'spec.hashCopied': 'SHA-256 copied',
 
   // #22 Quick Image Adjust & Filter Studio
-  'adjust.trigger': 'Adjust image',
-  'adjust.title': 'Quick Image Adjust',
-  'adjust.subtitle': 'Offline canvas editor — rotate, flip, or apply tonal presets.',
-  'adjust.rotateLeft': 'Rotate 90° left',
-  'adjust.rotateRight': 'Rotate 90° right',
-  'adjust.flipH': 'Flip horizontal',
-  'adjust.reset': 'Reset',
+  'adjust.trigger': 'Adjust picture',
+  'adjust.title': 'Adjust picture',
+  'adjust.rotateLeft': 'Turn left',
+  'adjust.rotateRight': 'Turn right',
+  'adjust.flipH': 'Mirror',
+  'adjust.reset': 'Start over',
+  'adjust.tone': 'Tone',
+  'adjust.copyTitle': '{title}, adjusted',
   'adjust.presetOriginal': 'Original',
-  'adjust.presetPaper': 'Paper warm',
-  'adjust.presetBw': 'B&W',
-  'adjust.presetContrast': 'High contrast',
-  'adjust.downloadPng': 'Download .png',
-  'adjust.saveCopy': 'Save as copy',
-  'adjust.savingCopy': 'Saving copy…',
-  'adjust.savedCopy': 'Saved adjusted copy to Vault',
-  'adjust.loadError': 'Couldn’t load image for editing (check CORS or format)',
+  'adjust.presetPaper': 'Warm',
+  'adjust.presetBw': 'Black and white',
+  'adjust.presetContrast': 'Strong',
+  'adjust.downloadPng': 'Download',
+  'adjust.saveCopy': 'Save as a new asset',
+  'adjust.savedCopy': 'Saved as a new asset. The first one is as it was.',
+  'adjust.loadError': 'This picture cannot be opened for changes',
 
   // #23 Similar Assets Side-by-Side Diff View
   'similar.compareToggle': 'Compare',
@@ -82,15 +82,6 @@ const en = {
   'similar.noTagDiff': 'Tags are already in sync',
 
   // #24 Visual Smart Folder Rule Builder
-  'smartBuilder.title': 'Visual Rule Builder',
-  'smartBuilder.mediaKind': 'Media type',
-  'smartBuilder.stage': 'Stage',
-  'smartBuilder.minRating': 'Min rating',
-  'smartBuilder.any': 'Any',
-  'smartBuilder.tagInclude': 'Include tag',
-  'smartBuilder.tagPlaceholder': 'Add tag filter…',
-  'smartBuilder.preview': 'Query preview',
-  'smartBuilder.stars': '{count}+ stars',
 
   // #25 Search History & Save as Smart Folder
   'searchExt.removeRecent': 'Remove "{term}" from history',
@@ -105,11 +96,6 @@ const en = {
   'kbd.focusSearch': 'Search',
 
   // #27 Enhanced Quick Capture
-  'captureExt.pasteHint': 'Tip: Press Cmd+V / Ctrl+V to paste an image from clipboard',
-  'captureExt.pastedImage': 'Pasted image ready: {name}',
-  'captureExt.clearPasted': 'Remove pasted image',
-  'captureExt.queuedFiles': '{count} files queued',
-  'captureExt.presetTags': 'Quick tags',
 
   // #28 Pinned / Favorites Quick Reorder Helper
   'pinned.title': 'Pinned spaces & quick jumps',
@@ -144,21 +130,21 @@ const zhCN: Record<M20VaultKey, string> = {
   // #17 JSZip Batch Export
   'zip.exportBtn': '打包下载 ZIP',
   'zip.exporting': '正在打包 {done}/{total}…',
-  'zip.exportDone': '已导出 {count} 个资产为 ZIP',
+  'zip.exportDone': '已导出 {count} 个素材为 ZIP',
   'zip.exportFailed': '无法生成 ZIP 压缩包',
   'zip.manifestNote': '导出自 Weft 资料库',
 
   // #18 Share QR Modal
-  'qr.trigger': '分享二维码',
-  'qr.title': '本地分享二维码',
-  'qr.subtitle': '在局域网设备扫码访问，或直接复制工作台链接。',
-  'qr.copyLink': '复制链接',
-  'qr.copiedLink': '已复制链接',
-  'qr.downloadSvg': '下载 .svg 卡片',
-  'qr.downloadedSvg': '已下载二维码卡片',
+  'qr.trigger': '二维码',
+  'qr.title': '在另一台设备上打开',
+  'qr.subtitle': '在同一个网络里，用手机扫一下。',
+  'qr.onlyHere': '这个地址只有这台电脑能打开，手机扫了也到不了。想在另一台设备上看，先和它配对。',
+  'qr.devices': '设备与同步',
+  'qr.copyLink': '复制地址',
+  'qr.copiedLink': '地址复制好了',
+  'qr.downloadSvg': '下载',
   'qr.qrAlt': '{title} 的二维码',
-  'qr.generating': '正在生成二维码…',
-  'qr.error': '无法生成二维码',
+  'qr.error': '二维码没能生成',
 
   // #19 Gallery Density & Frameless Caption Toggle
   'density.label': '网格密度',
@@ -185,44 +171,35 @@ const zhCN: Record<M20VaultKey, string> = {
   'spec.hashCopied': '已复制 SHA-256',
 
   // #22 Quick Image Adjust & Filter Studio
-  'adjust.trigger': '快速修图',
-  'adjust.title': '快速修图与滤镜',
-  'adjust.subtitle': '离线画布编辑器 — 旋转、翻转或应用色调预设。',
-  'adjust.rotateLeft': '向左旋转 90°',
-  'adjust.rotateRight': '向右旋转 90°',
-  'adjust.flipH': '水平翻转',
-  'adjust.reset': '重置',
+  'adjust.trigger': '调整图片',
+  'adjust.title': '调整图片',
+  'adjust.rotateLeft': '向左转',
+  'adjust.rotateRight': '向右转',
+  'adjust.flipH': '左右翻转',
+  'adjust.reset': '重来',
+  'adjust.tone': '色调',
+  'adjust.copyTitle': '{title}（调整过）',
   'adjust.presetOriginal': '原图',
-  'adjust.presetPaper': '暖纸色调',
+  'adjust.presetPaper': '暖纸',
   'adjust.presetBw': '黑白',
-  'adjust.presetContrast': '高对比度',
-  'adjust.downloadPng': '下载 .png',
-  'adjust.saveCopy': '存为新资产',
-  'adjust.savingCopy': '正在保存副本…',
-  'adjust.savedCopy': '已将调整后的副本存为新资产',
-  'adjust.loadError': '无法加载图片进行编辑（请检查格式或跨域权限）',
+  'adjust.presetContrast': '强对比',
+  'adjust.downloadPng': '下载',
+  'adjust.saveCopy': '存成新素材',
+  'adjust.savedCopy': '存成了新素材，原来那张没动',
+  'adjust.loadError': '这张图片打不开，没法调整',
 
   // #23 Similar Assets Side-by-Side Diff View
   'similar.compareToggle': '并排对比',
-  'similar.compareTitle': '相似资产并排对比',
+  'similar.compareTitle': '相似素材并排对比',
   'similar.sizeDelta': '体积差',
   'similar.dimLabel': '尺寸',
   'similar.sharedTags': '共同标签',
   'similar.missingTags': '可同步标签',
-  'similar.syncTags': '一键同步标签到此资产',
+  'similar.syncTags': '一键同步标签到此素材',
   'similar.syncedTags': '已同步 {count} 个标签',
   'similar.noTagDiff': '标签已完全一致',
 
   // #24 Visual Smart Folder Rule Builder
-  'smartBuilder.title': '可视化规则构建器',
-  'smartBuilder.mediaKind': '媒体类型',
-  'smartBuilder.stage': '阶段',
-  'smartBuilder.minRating': '最低星级',
-  'smartBuilder.any': '不限',
-  'smartBuilder.tagInclude': '包含标签',
-  'smartBuilder.tagPlaceholder': '输入标签名…',
-  'smartBuilder.preview': '查询表达式预览',
-  'smartBuilder.stars': '{count} 星及以上',
 
   // #25 Search History & Save as Smart Folder
   'searchExt.removeRecent': '从历史记录中移除“{term}”',
@@ -237,11 +214,6 @@ const zhCN: Record<M20VaultKey, string> = {
   'kbd.focusSearch': '聚焦搜索',
 
   // #27 Enhanced Quick Capture
-  'captureExt.pasteHint': '提示：支持直接按 Cmd+V / Ctrl+V 粘贴剪贴板图片',
-  'captureExt.pastedImage': '已粘贴图片：{name}',
-  'captureExt.clearPasted': '移除粘贴的图片',
-  'captureExt.queuedFiles': '已队列 {count} 个文件',
-  'captureExt.presetTags': '预设标签',
 
   // #28 Pinned / Favorites Quick Reorder Helper
   'pinned.title': '置顶空间与快捷入口',
@@ -250,9 +222,9 @@ const zhCN: Record<M20VaultKey, string> = {
   'pinned.unpin': '取消置顶',
   'pinned.restore': '恢复默认',
   'pinned.empty': '已取消全部置顶快捷入口。',
-  'pinned.libraryAll': '全部资产',
+  'pinned.libraryAll': '全部素材',
   'pinned.curated': '精选阶段',
-  'pinned.topRated': '高分资产 (4★+)',
+  'pinned.topRated': '高分素材 (4★+)',
   'pinned.search': '全局搜索',
 
   // #29 Filtered Vault Type/Size Breakdown Bar

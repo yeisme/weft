@@ -27,7 +27,7 @@ describe('protoPlaybookCopy EN / zh-CN parity', () => {
 
   it('interpolates counts cleanly in both locales', () => {
     expect(translateProtoPlaybook('en', 'proto.screensCount', { count: 3 })).toBe('3 screens')
-    expect(translateProtoPlaybook('zh-CN', 'proto.screensCount', { count: 3 })).toBe('3 个屏幕')
+    expect(translateProtoPlaybook('zh-CN', 'proto.screensCount', { count: 3 })).toBe('3 个界面')
     expect(translateProtoPlaybook('zh-CN', 'pb.useCount', { count: 7 })).toBe('复用 7 次')
   })
 })

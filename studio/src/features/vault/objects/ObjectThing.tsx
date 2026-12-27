@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { MotionObject } from './motion'
 import type { ObjectKind } from './objectKind'
 import type { ObjectProps } from './objectMedia'
 import { BookObject, DesignObject, ModelObject, PhotoObject, SlidesObject, VectorObject, VideoObject } from './pictures'
@@ -7,7 +8,7 @@ import { CodeObject, FileObject, LinkObject, NoteObject, QuoteObject, TableObjec
 import './objects.css'
 
 const THINGS: Record<ObjectKind, ComponentType<ObjectProps>> = {
-  photo: PhotoObject, vector: VectorObject, design: DesignObject, video: VideoObject, audio: AudioObject,
+  photo: PhotoObject, vector: VectorObject, motion: MotionObject, design: DesignObject, video: VideoObject, audio: AudioObject,
   font: FontObject, model: ModelObject, book: BookObject, slides: SlidesObject, table: TableObject,
   quote: QuoteObject, note: NoteObject, code: CodeObject, link: LinkObject, file: FileObject,
 }

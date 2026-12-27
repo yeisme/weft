@@ -38,7 +38,6 @@ describe('Swiss card contract', () => {
     expect(card).toContain('border: 1px solid var(--line)')
     expect(card).toContain('border-radius: var(--radius-card)')
     expect(card).toContain('box-shadow: var(--shadow-card)')
-    expect(atelier).toMatch(/\.at-card-link:not\(:disabled\):hover\s*\{[^}]*box-shadow: var\(--shadow-card-hover\)/)
   })
 
   it('gives a picture no frame: the picture is the tile', () => {
@@ -76,7 +75,7 @@ describe('Swiss card contract', () => {
     for (const file of components) {
       for (const [, , cls] of (readFileSync(file, 'utf8') as string).matchAll(literals)) {
         const own = cls.split(/\s+/)
-        for (const extra of ['border', 'shadow-[var(--shadow-card)]', 'bg-[var(--bg-surface)]', 'weft-stage', 'at-paper', 'at-sheet']) {
+        for (const extra of ['border', 'shadow-[var(--shadow-card)]', 'bg-[var(--bg-surface)]']) {
           expect(own, `${file}: "${cls.slice(0, 120)}" repeats ${extra}`).not.toContain(extra)
         }
       }
@@ -94,11 +93,10 @@ describe('Swiss card contract', () => {
     expect(ruleFor(layer, '.agent-layer')).toContain('z-index: var(--z-agent-layer)')
   })
 
-  it('leaves the search field to its wrapper: a bare input inside one ring', () => {
-    const page = readFileSync('src/features/search/SearchPage.tsx', 'utf8') as string
-    const input = page.slice(page.indexOf('data-testid="search-page-input"'))
-    expect(input.slice(0, input.indexOf('/>'))).toContain('weft-bare-input')
-    expect(readFileSync('src/features/search/searchCraft.css', 'utf8')).toContain('.l8-search-input:focus-within')
+  it('leaves the search field to its wrapper: a bare input inside one ring, and the same one on every page', () => {
+    const field = readFileSync('src/components/page/PageSearchField.tsx', 'utf8') as string
+    expect(field).toMatch(/className="weft-search"[\s\S]*className="weft-bare-input"/)
+    expect(readFileSync('src/features/search/SearchPage.tsx', 'utf8')).not.toMatch(/<input\b/)
   })
 
   it('wins the cascade by layer, not by force', () => {

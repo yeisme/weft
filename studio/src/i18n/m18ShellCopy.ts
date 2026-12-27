@@ -106,7 +106,7 @@ const zhCN: Record<M18ShellKey, string> = {
   overviewTitle: '当前视图',
   overviewCount: '{count} 项',
   overviewUnavailable: '暂不可用',
-  overviewError: '资产库概览数据暂时不可用。',
+  overviewError: '素材库概览数据暂时不可用。',
   overviewRetry: '重试概览',
   overviewSpectrum: '色谱',
   overviewHueHint: '色相 {deg}°，约 {count} 项',

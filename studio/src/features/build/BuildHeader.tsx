@@ -4,6 +4,8 @@ import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/tran
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
 import { WeftIconDisplay } from '../../components/icons/IconPicker'
+import { NewButton } from '../../components/page/NewButton'
+import { Slot, useSlot } from '../../components/page/Slots'
 import { TopBarSlot } from '../../components/ui/TopBarSlot'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -32,12 +34,8 @@ const QUIET = 'weft-tool !gap-1.5 !px-2.5'
 export interface BuildHeaderProps {
   project: CreatorProjectDTO
   projects: CreatorProjectDTO[]
-  switcherOpen: boolean
-  onSwitcherOpenChange: (next: boolean) => void
-  creating: boolean
-  onCreatingChange: (next: boolean) => void
   onSelectProject: (projectId: string) => void
-  onCreateProject: (title: string, summary: string) => Promise<void>
+  onNew?: () => void
   saveState: SaveState
   dirty: boolean
   saving: boolean
@@ -93,6 +91,7 @@ export function BuildHeader(props: BuildHeaderProps) {
   const mt = useM20EditorT()
   const [moreOpen, setMoreOpen] = useState(false)
   const [stageOpen, setStageOpen] = useState(false)
+  const [switcherOpen, setSwitcherOpen] = useState(false)
   const [langOpen, setLangOpen] = useState(false)
   const [assetsOpen, setAssetsOpen] = useState(false)
   const [assetsAt, setAssetsAt] = useState<'button' | 'more'>('button')
@@ -103,7 +102,7 @@ export function BuildHeader(props: BuildHeaderProps) {
   const assetsRef = useRef<HTMLButtonElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const {
-    project, projects, switcherOpen, onSwitcherOpenChange, creating, onCreatingChange, onSelectProject, onCreateProject,
+    project, projects, onSelectProject, onNew,
     saveState, dirty, saving, readOnly, syncingTasks, runningSkill, onToggleSummary, onChangeStage, onSave, onSyncTasks,
     onExportMarkdown, onRunBlueprintSkill, onPromoteMonetize, onDelete, bilingualView, onChangeBilingualView, translations,
     translationsUnavailable, retryTranslations, bilingualTarget, editorMode, onChangeEditorMode, formatBarOpen, onToggleFormatBar,
@@ -169,36 +168,29 @@ export function BuildHeader(props: BuildHeaderProps) {
     },
   })
 
+  // The name of the document is the name of the place: it stands where every page has its name. A phone has no such line in its top bar.
+  const inTopBar = Boolean(useSlot('bar'))
+  const lead = (
+    // The switcher and the sticky title share one cell and cross-fade (index.css).
+    <div data-testid="build-header-lead" className={`grid min-w-0 grid-cols-[minmax(0,1fr)] [&>*]:col-start-1 [&>*]:row-start-1 ${inTopBar ? '-ml-2.5 max-w-[300px]' : 'flex-1 @min-[520px]:max-w-[240px] @min-[520px]:flex-initial'}`}>
+      <div className="weft-header-swap min-w-0" data-dimmed={showStickyTitle ? 'true' : undefined} inert={showStickyTitle}>
+        <BuildProjectSwitcher projects={projects} activeId={project.id} onOpenChange={setSwitcherOpen} onSelectProject={onSelectProject} onNew={onNew} />
+      </div>
+      <button type="button" data-testid="build-header-doc-title" data-visible={showStickyTitle ? 'true' : 'false'} aria-hidden={showStickyTitle ? undefined : true} tabIndex={showStickyTitle ? 0 : -1}
+        title={dt('headerScrollToTop', { title: stickyLabel })} aria-label={dt('headerScrollToTop', { title: stickyLabel })} onClick={onScrollToTop}
+        className="weft-sticky-title weft-tool max-w-full min-w-0 !justify-start justify-self-start !px-2.5 !text-[var(--ink)]">
+        <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">
+          <WeftIconDisplay icon={docIcon} fallback={<FileText size={15} className="text-[var(--ink-3)]" />} iconClassName="h-[15px] w-[15px] text-[var(--ink-2)]" emojiClassName="text-[14px] leading-none" />
+        </span>
+        <span className="min-w-0 truncate font-semibold">{stickyLabel}</span>
+      </button>
+    </div>
+  )
+
   const row = (
     <div data-testid="build-header" role="region" aria-label={t('build.title')} className="@container flex h-12 w-full min-w-0 max-w-full items-center">
       <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-0.5">
-        {/* The switcher and the sticky title share one cell and cross-fade (index.css). */}
-        <div data-testid="build-header-lead" className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] [&>*]:col-start-1 [&>*]:row-start-1 @min-[520px]:max-w-[240px] @min-[520px]:flex-initial">
-          <div className="weft-header-swap min-w-0" data-dimmed={showStickyTitle ? 'true' : undefined} inert={showStickyTitle}>
-            <BuildProjectSwitcher
-              projects={projects}
-              activeId={project.id}
-              readOnly={readOnly}
-              open={switcherOpen}
-              onOpenChange={(next) => {
-                onSwitcherOpenChange(next)
-                if (!next) onCreatingChange(false)
-              }}
-              creating={creating}
-              onCreatingChange={onCreatingChange}
-              onSelectProject={onSelectProject}
-              onCreateProject={onCreateProject}
-            />
-          </div>
-          <button type="button" data-testid="build-header-doc-title" data-visible={showStickyTitle ? 'true' : 'false'} aria-hidden={showStickyTitle ? undefined : true} tabIndex={showStickyTitle ? 0 : -1}
-            title={dt('headerScrollToTop', { title: stickyLabel })} aria-label={dt('headerScrollToTop', { title: stickyLabel })} onClick={onScrollToTop}
-            className="weft-sticky-title weft-tool max-w-full min-w-0 !justify-start justify-self-start !px-2.5 !text-[var(--ink)]">
-            <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">
-              <WeftIconDisplay icon={docIcon} fallback={<FileText size={15} className="text-[var(--ink-3)]" />} iconClassName="h-[15px] w-[15px] text-[var(--ink-2)]" emojiClassName="text-[14px] leading-none" />
-            </span>
-            <span className="min-w-0 truncate font-semibold">{stickyLabel}</span>
-          </button>
-        </div>
+        {!inTopBar && lead}
 
         <HeaderPopoverSurface open={stageOpen} onClose={() => setStageOpen(false)} triggerRef={stageRef} width={184} align="start" ariaLabel={zh ? '阶段' : 'Stage'} testId="build-stage-popover"
           trigger={
@@ -276,5 +268,11 @@ export function BuildHeader(props: BuildHeaderProps) {
       </div>
     </div>
   )
-  return <TopBarSlot>{row}</TopBarSlot>
+  return (
+    <>
+      {inTopBar && <Slot name="name"><h1 className="weft-place">{lead}</h1></Slot>}
+      {inTopBar && onNew && <Slot name="main"><NewButton label={t('build.newProject')} onClick={onNew} testId="build-header-new-project" /></Slot>}
+      <TopBarSlot>{row}</TopBarSlot>
+    </>
+  )
 }

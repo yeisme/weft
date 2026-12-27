@@ -7,11 +7,32 @@
 .weft-picker-list { min-height: 0; max-height: min(336px, 52dvh); overflow-y: auto; scrollbar-width: thin; }
 .weft-picker-list p { padding: 7px 8px 4px; color: var(--ink-3); font-size: 12px; line-height: 16px; }
 .weft-picker-row { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 3px 8px; border-radius: 7px; color: var(--ink); font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
-.weft-picker-row[data-active] { background: var(--bg-hover); }
+.weft-picker-row[data-active], .weft-picker-free .weft-picker-row:is(:hover, :focus-visible) { background: var(--bg-hover); }
+.weft-picker-row:focus-visible { outline: none; box-shadow: none; }
 .weft-picker-row > svg { flex: none; color: var(--ink-2); }
 .weft-picker-row > span:not(.sr-only) { flex: 1; min-width: 0; }
 .weft-picker-row b, .weft-picker-row small { display: block; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .weft-picker-row small { color: var(--ink-3); font-size: 12px; line-height: 16px; }
 .weft-picker-row > i { flex: none; color: var(--ink-3); font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
 .weft-picker-row > em { display: grid; place-items: center; flex: none; width: 16px; color: var(--signal); }
-@media (pointer: coarse) { .weft-picker-field { height: 44px; } .weft-picker-row { min-height: 44px; font-size: 15px; } }
+/* What it looks like, before its name. */
+.weft-picker-row > em:first-child { width: 24px; height: 24px; color: var(--ink-2); --ground: var(--bg-elevated); }
+.weft-picker-row > em:first-child > img { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; }
+/* With a line about each of them below its name, and no field: whatever has the pointer or the keyboard is the one. */
+.weft-picker-free { margin-inline: -8px; }
+.weft-picker-free > .weft-picker-row { gap: 13px; min-height: 52px; padding-inline: 10px; }
+.weft-picker-free > .weft-picker-row small { white-space: normal; text-wrap: pretty; }
+/* Songs in a dialog: those of the list can be moved, the others are taken in with a press. */
+.weft-songs { max-height: 188px; margin-inline: -8px; }
+.weft-songs .weft-picker-row { min-height: 42px; }
+.weft-songs li.weft-picker-row { cursor: grab; }
+.weft-songs .weft-picker-row > em:first-child { width: 32px; height: 32px; overflow: hidden; border-radius: 4px; }
+.weft-songs .weft-picker-row:is(:hover, :focus-visible, :focus-within) { background: var(--bg-hover); }
+.weft-songs .weft-picker-row > svg:last-child { color: var(--ink-3); }
+
+/* The line about the whole list, and what a line stands for when that is something to be typed. */
+.weft-syntax { padding: 14px; }
+.weft-syntax > p { margin-bottom: 8px; color: var(--ink-2); font-size: 13px; line-height: 20px; text-wrap: pretty; }
+.weft-syntax .weft-picker-row { min-height: 34px; }
+.weft-picker-row > code { flex: none; color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; }
+@media (pointer: coarse) { .weft-picker-field { height: 44px; } .weft-picker-row { min-height: 44px; font-size: 15px; } .weft-picker-free > .weft-picker-row > i { display: none; } }

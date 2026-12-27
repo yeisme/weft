@@ -1,4 +1,4 @@
-import { Clock, Columns2, Layers, LayoutGrid, List, Rows3, Table2, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Columns2, LayoutGrid, LayoutList, List, Rows3, Table2, type LucideIcon } from 'lucide-react'
 import { ViewMenu } from '../../components/page/PageTools'
 import { useI18nStore } from '../../i18n'
 import type { LibraryViewMode } from '../../state/ui'
@@ -6,10 +6,10 @@ import type { LibraryViewMode } from '../../state/ui'
 const VIEWS: readonly { id: LibraryViewMode; zh: string; en: string; Icon: LucideIcon }[] = [
   { id: 'justified', zh: '画廊', en: 'Wall', Icon: Rows3 },
   { id: 'grid', zh: '网格', en: 'Grid', Icon: LayoutGrid },
-  { id: 'deck', zh: '叠卡', en: 'Deck', Icon: Layers },
+  { id: 'deck', zh: '图录', en: 'Catalogue', Icon: LayoutList },
   { id: 'list', zh: '列表', en: 'List', Icon: List },
-  { id: 'ledger', zh: '台账', en: 'Ledger', Icon: Table2 },
-  { id: 'timeline', zh: '时间流', en: 'Timeline', Icon: Clock },
+  { id: 'ledger', zh: '表格', en: 'Table', Icon: Table2 },
+  { id: 'timeline', zh: '按天', en: 'By day', Icon: CalendarDays },
 ]
 
 /** Six ways to look at the same files, and the one that puts two of them side by side. */

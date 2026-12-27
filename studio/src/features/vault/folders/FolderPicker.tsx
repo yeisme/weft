@@ -39,15 +39,14 @@ interface FolderPickerProps {
   testId?: string
 }
 
-/** Files what is picked by typing two letters and Return. A tick says where it lies already, and one more press takes it out there. */
-export function FolderPicker({ open, assets, anchorRef, onClose, align, side, testId = 'folder-picker' }: FolderPickerProps) {
+/** The folders to choose from, with a tick where these lie already, and the words around the list. */
+export function useFolderOptions(on: boolean, assets: readonly AssetDTO[]) {
   const zh = useI18n().locale === 'zh-CN'
   const { folders } = useFolders()
-  const actions = useFolderActions()
   const recent = useFolderTree((s) => s.recent)
   const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders])
   const options = useMemo(() => {
-    if (!open) return []
+    if (!on) return []
     const held = heldBy(assets)
     const rows = buildFolderPathOptions(folders).map(({ value, pathLabel, depth }): PickOption => {
       const n = held.get(value) ?? 0
@@ -60,12 +59,20 @@ export function FolderPicker({ open, assets, anchorRef, onClose, align, side, te
     const lately = recent.flatMap((id) => rows.filter((row) => row.id === id && row.has !== 'all'))
     // A short list is seen at one glance and needs no shortcut into itself.
     return rows.length > 8 && lately.length ? [...lately.map((row) => ({ ...row, depth: 0, group: zh ? '最近用过' : 'Recent' })), ...rows] : rows.map((row) => ({ ...row, group: undefined }))
-  }, [assets, byId, folders, open, recent, zh])
+  }, [assets, byId, folders, on, recent, zh])
+  return {
+    options, byId, label: zh ? '放进文件夹' : 'Put in a folder', placeholder: zh ? '找文件夹，或输入新名字' : 'Find a folder, or type a new name',
+    empty: zh ? '还没有文件夹，输入名字新建一个' : 'No folders yet. Type a name to make one.',
+  }
+}
+
+/** Files what is picked by typing two letters and Return. A tick says where it lies already, and one more press takes it out there. */
+export function FolderPicker({ open, assets, anchorRef, onClose, align, side, testId = 'folder-picker' }: FolderPickerProps) {
+  const { options, byId, label, placeholder, empty } = useFolderOptions(open, assets)
+  const actions = useFolderActions()
   const ids = assets.map((a) => a.id)
   return (
-    <Picker open={open} anchorRef={anchorRef} onClose={onClose} name="folders" label={zh ? '放进文件夹' : 'Put in a folder'} testId={testId} align={align} side={side}
-      placeholder={zh ? '找文件夹，或输入新名字' : 'Find a folder, or type a new name'} empty={zh ? '还没有文件夹，输入名字新建一个' : 'No folders yet. Type a name to make one.'}
-      options={options}
+    <Picker open={open} anchorRef={anchorRef} onClose={onClose} name="folders" label={label} testId={testId} align={align} side={side} placeholder={placeholder} empty={empty} options={options}
       onPick={(option) => {
         const folder = byId.get(option.id)
         if (folder) void (option.has === 'all' ? actions.takeOut(ids, folder) : actions.file(ids, folder))

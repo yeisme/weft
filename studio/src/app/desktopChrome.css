@@ -15,8 +15,7 @@
 .weft-titlebar-drag [role="combobox"],
 .weft-titlebar-drag [role="tablist"],
 .weft-titlebar-drag [role="tab"],
-.weft-titlebar-drag [contenteditable="true"],
-.weft-titlebar-nodrag {
+.weft-titlebar-drag [contenteditable="true"] {
   --app-region: no-drag;
   -webkit-app-region: no-drag;
 }
@@ -167,21 +166,10 @@ html[data-host="desktop"] body {
     outline-offset: 2px;
   }
 
-  [data-testid="theme-switcher-popover"] {
-    background: var(--bg-elevated);
-    border-color: var(--line-strong);
-    box-shadow: var(--shadow-float);
-  }
-
   [data-testid="quick-create-modal"] {
     border-radius: var(--radius-card);
   }
 
-  [data-testid="quick-create-modal"] .at-paper {
-    background: var(--bg-surface);
-  }
-
-  [data-testid="pomodoro-widget"] button:focus-visible,
   [data-testid="user-sync-retry"]:focus-visible,
   [data-testid="mobile-bottom-nav"] a:focus-visible,
   [data-testid="mobile-bottom-nav"] button:focus-visible {

@@ -174,8 +174,8 @@ describe('3. Unified Quick Capture Omnibox + Smart Auto-Classify + Decision Mode
       },
     })
 
-    expect(screen.getByTestId('capture-detected-badge')).toHaveTextContent('链接剪藏')
-    // Collapsed by default: quiet single-line triage pill is visible, full panel is NOT mounted
+    expect(screen.getByTestId('capture-tab-auto')).toHaveTextContent('自动（网页）')
+    // Folded in: one line says what it comes to, and the measures are not there yet.
     expect(screen.getByTestId('capture-decision-pill')).toBeInTheDocument()
     expect(screen.queryByTestId('capture-decision-panel')).toBeNull()
 

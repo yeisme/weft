@@ -10,5 +10,10 @@ interface TopicSheets {
   deleting: TopicDTO | null
 }
 
+const CLOSED: TopicSheets = { editing: null, watching: null, deleting: null }
+
 /** The side bar and the page open the same sheets, and the page draws them. */
-export const useTopicSheets = create<TopicSheets>(() => ({ editing: null, watching: null, deleting: null }))
+export const useTopicSheets = create<TopicSheets>(() => CLOSED)
+
+/** Whoever leaves the page leaves its sheets too, and does not find them open on the way back. */
+export const closeTopicSheets = () => useTopicSheets.setState(CLOSED)

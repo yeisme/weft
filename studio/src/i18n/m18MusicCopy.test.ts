@@ -42,7 +42,7 @@ describe('M18 music copy', () => {
   it('interpolates params and falls back to English for unknown locales', () => {
     expect(translateM18Music('zh-CN', 'sleepRemaining', { minutes: 15 })).toBe('还剩 15 分钟')
     expect(translateM18Music('en', 'sleepRemaining', { minutes: 15 })).toBe('15 min left')
-    expect(translateM18Music('fr' as never, 'listenNow')).toBe('Listen Now')
+    expect(translateM18Music('fr' as never, 'volume')).toBe('Volume')
   })
 
   it('useM18MusicT follows the studio locale', () => {

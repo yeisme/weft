@@ -6,7 +6,7 @@ import { useLibraryCraftT } from '../../../i18n/libraryCraftCopy'
 import { useGalleryT } from '../../../i18n/m18GalleryCopy'
 import { useAudioPlayerStore } from '../../../state/audioPlayerStore'
 import { useUIStore } from '../../../state/ui'
-import { extractDomain } from '../cardHelpers'
+import { extractDomain } from '../domain'
 import { dragAssets } from '../dragAssets'
 import { markInternalDragEnd } from '../dragPayload'
 import { pictureUrl } from '../media/mediaKind'
@@ -32,8 +32,9 @@ export interface WallPlace {
 export interface ObjectTileProps {
   asset: AssetDTO
   kind: ObjectKind
-  left: number
-  top: number
+  /** Where it lies on the wall. Without them it stands in the flow of the page. */
+  left?: number
+  top?: number
   width: number
   height: number
   active: boolean
@@ -89,7 +90,7 @@ export const ObjectTile = memo(function ObjectTile({
       data-checked={checked || undefined}
       data-playing={playing || undefined}
       className="obj"
-      style={{ ...vars({ '--h': `${height}px` }), position: 'absolute', left, top, width }}
+      style={left === undefined ? { ...vars({ '--h': `${height}px` }), width } : { ...vars({ '--h': `${height}px` }), position: 'absolute', left, top, width }}
     >
       <div
         role="button"

@@ -1,15 +1,14 @@
 import type { ReactNode } from 'react'
-import type { AssetDTO, AssetSortMode, AssetStage } from '../../api/types.gen'
+import type { AssetDTO, AssetSortMode } from '../../api/types.gen'
 import type { LibraryViewMode } from '../../state/ui'
-import { AssetDeckView } from './AssetDeckView'
-import { AssetTimelineView } from './AssetTimelineView'
+import { ObjectCatalogue } from './objects/ObjectCatalogue'
+import { ObjectDays } from './objects/ObjectDays'
 import type { WallPlace } from './objects/ObjectTile'
 import { ObjectWall } from './objects/ObjectWall'
 import { AssetTable } from './table/AssetTable'
 
 export interface LibraryLayoutHostProps {
   viewMode: LibraryViewMode
-  onChangeViewMode?: (mode: LibraryViewMode) => void
   /** Names under the pictures of the wall. */
   names?: boolean
   place?: WallPlace
@@ -22,7 +21,6 @@ export interface LibraryLayoutHostProps {
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (id: string) => void
   onQuickRate: (asset: AssetDTO, rating: number) => void
-  onAdvanceStage: (asset: AssetDTO, nextStage: AssetStage) => void
   onContextMenuAsset: (e: React.MouseEvent, asset: AssetDTO) => void
   onColumnsChange: (cols: number) => void
   /** Folder, search and order: another list starts at the top. */
@@ -37,12 +35,12 @@ export interface LibraryLayoutHostProps {
 }
 
 export function LibraryLayoutHost({
-  viewMode, onChangeViewMode, names, place, scope, sort, reverse, onSort, onNearEnd, header, onColumnsChange, onMoveTo, ...view
+  viewMode, names, sort, reverse, onSort, header, onColumnsChange, readOnly, onQuickRate, ...view
 }: LibraryLayoutHostProps) {
-  if (viewMode === 'deck') return <AssetDeckView {...view} />
-  if (viewMode === 'list' || viewMode === 'ledger') return <AssetTable {...view} wide={viewMode === 'ledger'} place={place} scope={scope} sort={sort} reverse={reverse} onSort={onSort} onNearEnd={onNearEnd} />
-  if (viewMode === 'timeline') return <AssetTimelineView {...view} onSwitchView={onChangeViewMode} />
+  if (viewMode === 'deck') return <ObjectCatalogue {...view} readOnly={readOnly} onQuickRate={onQuickRate} />
+  if (viewMode === 'list' || viewMode === 'ledger') return <AssetTable {...view} readOnly={readOnly} onQuickRate={onQuickRate} wide={viewMode === 'ledger'} sort={sort} reverse={reverse} onSort={onSort} />
+  if (viewMode === 'timeline') return <ObjectDays {...view} />
   return (
-    <ObjectWall {...view} onMoveTo={onMoveTo} square={viewMode === 'grid'} names={names} place={place} scope={scope} onNearEnd={onNearEnd} header={header} onColumnsChange={onColumnsChange} />
+    <ObjectWall {...view} square={viewMode === 'grid'} names={names} header={header} onColumnsChange={onColumnsChange} />
   )
 }

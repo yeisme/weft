@@ -17,44 +17,19 @@ function escapeAttrValue(raw: string): string {
   return raw.replace(/["\\]/g, '\\$&')
 }
 
+/** Under which names a thing can lie on the page that is open. */
+const NAMES: Partial<Record<AttachedEntity['kind'], string[]>> = {
+  asset: ['asset-tile', 'asset-row'],
+  task: ['task', 'kanban-card', 'swimlane-card'],
+  topic: ['topic-card', 'topics-stage-card'],
+  project: ['docs-rail'],
+  tag: ['tag-gallery-card', 'tag-row'],
+  module: ['module-card'],
+}
+
 function buildSelectorsForEntity(entity: AttachedEntity): string[] {
   const id = escapeAttrValue(entity.id)
-  switch (entity.kind) {
-    case 'asset':
-      return [
-        `[data-testid="asset-tile-${id}"]`,
-        `[data-testid="timeline-row-${id}"]`,
-        `[data-testid="asset-list-row-${id}"]`,
-      ]
-    case 'task':
-      return [
-        `[data-testid="task-card-${id}"]`,
-        `[data-testid="task-row-${id}"]`,
-        `[data-task-id="${id}"]`,
-      ]
-    case 'topic':
-      return [
-        `[data-testid="topic-card-${id}"]`,
-        `[data-testid="topic-bento-${id}"]`,
-        `[data-topic-id="${id}"]`,
-      ]
-    case 'project':
-      return [
-        `[data-testid="project-card-${id}"]`,
-        `[data-testid="build-project-${id}"]`,
-        `[data-project-id="${id}"]`,
-      ]
-    case 'tag':
-      return [
-        `[data-testid="tag-chip-${id}"]`,
-        `[data-testid="tag-card-${id}"]`,
-        `[data-tag-value="${id}"]`,
-      ]
-    case 'module':
-      return [`[data-testid="module-card-${id}"]`, `[data-module-id="${id}"]`]
-    default:
-      return []
-  }
+  return (NAMES[entity.kind] ?? []).map((name) => `[data-testid="${name}-${id}"]`)
 }
 
 function findEntityElement(entity: AttachedEntity): HTMLElement | null {
@@ -140,11 +115,11 @@ export function jumpToEntity(
 export function formatEntityKindBadge(entity: AttachedEntity, locale: StudioLocale): string {
   const isZh = locale === 'zh-CN'
   if (entity.kind === 'asset') {
-    if (entity.mediaKind === 'image') return isZh ? '图像资产' : 'Image'
-    if (entity.mediaKind === 'audio') return isZh ? '音频资产' : 'Audio'
-    if (entity.mediaKind === 'video') return isZh ? '视频资产' : 'Video'
-    if (entity.mediaKind === 'document') return isZh ? '文档资产' : 'Document'
-    return isZh ? '资产' : 'Asset'
+    if (entity.mediaKind === 'image') return isZh ? '图像素材' : 'Image'
+    if (entity.mediaKind === 'audio') return isZh ? '音频素材' : 'Audio'
+    if (entity.mediaKind === 'video') return isZh ? '视频素材' : 'Video'
+    if (entity.mediaKind === 'document') return isZh ? '文档素材' : 'Document'
+    return isZh ? '素材' : 'Asset'
   }
   switch (entity.kind) {
     case 'task':

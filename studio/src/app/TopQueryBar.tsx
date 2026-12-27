@@ -81,7 +81,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (location.pathname === '/tasks') return t('nav.tasks')
     if (location.pathname === '/topics') return t('nav.topics')
     if (location.pathname.startsWith('/build')) return t('nav.build')
-    if (location.pathname === '/monetize' || location.pathname === '/share') return t('nav.monetize')
+    if (location.pathname === '/share') return t('nav.monetize')
     if (location.pathname === '/insights') return t('nav.insights')
     if (location.pathname.startsWith('/settings')) return locale === 'zh-CN' ? '设置' : 'Settings'
     if (location.pathname === '/prototypes' || location.pathname.startsWith('/prototypes/')) return pt('proto.title')

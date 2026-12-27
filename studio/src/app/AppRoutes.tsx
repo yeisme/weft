@@ -74,6 +74,14 @@ function MovedSettings() {
   return <Navigate to={movedSettingsUrl(pathname, search)} replace />
 }
 
+/** Delivery was two addresses before it was one page. Links to the old one still arrive. */
+function MovedDelivery() {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  if (params.get('tab') === 'deploy') params.set('tab', 'publish')
+  return <Navigate to={{ pathname: '/share', search: params.toString() ? `?${params}` : '', hash }} replace />
+}
+
 export function StudioRoutes() {
   return (
     <Routes>
@@ -158,14 +166,7 @@ export function StudioRoutes() {
             </Suspense>
           }
         />
-        <Route
-          path="/monetize"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <MonetizePage />
-            </Suspense>
-          }
-        />
+        <Route path="/monetize" element={<MovedDelivery />} />
         <Route
           path="/share"
           element={

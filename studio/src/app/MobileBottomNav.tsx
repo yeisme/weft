@@ -1,52 +1,25 @@
-import { useEffect, useState } from 'react'
-import { CheckSquare, Hammer, Home, Plus, UserRound, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ComponentType } from 'react'
+import { Plus } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { AccountIcon } from '../components/icons/settings'
 import { DynamicPill } from '../components/ui/DynamicPill'
 import { MobileAgentItem } from '../features/ai/layer/MobileAgentItem'
-import { useMusicMobileT, type MusicMobileKey } from '../i18n/m17MusicMobileCopy'
+import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useI18n } from '../i18n'
 import { useUIStore } from '../state/ui'
+import { isPage, MAIN_PAGES } from './rail/pages'
 import { useRailIndicator } from './useRailIndicator'
 
 interface NavTarget {
-  key: 'home' | 'build' | 'tasks' | 'profile'
+  key: string
   to: string
   label: string
-  Icon: LucideIcon
+  Icon: ComponentType<{ size?: number }>
   isActive: (pathname: string) => boolean
 }
 
-const LEFT_TARGETS: readonly NavTarget[] = [
-  {
-    key: 'home',
-    to: '/library',
-    label: 'mobileHome',
-    Icon: Home,
-    isActive: (pathname) => pathname === '/' || pathname.startsWith('/library'),
-  },
-  {
-    key: 'build',
-    to: '/build',
-    label: '',
-    Icon: Hammer,
-    isActive: (pathname) => pathname.startsWith('/build'),
-  },
-  {
-    key: 'tasks',
-    to: '/tasks',
-    label: '',
-    Icon: CheckSquare,
-    isActive: (pathname) => pathname.startsWith('/tasks'),
-  },
-]
-
-const PROFILE_TARGET: NavTarget = {
-  key: 'profile',
-  to: '/settings',
-  label: 'mobileProfile',
-  Icon: UserRound,
-  isActive: (pathname) => pathname.startsWith('/settings'),
-}
+/** The first three of the pages in the side bar. The other ones are behind the menu at the top. */
+const TARGETS = MAIN_PAGES.slice(0, 3)
 
 function NavLinkItem({
   target,
@@ -59,9 +32,9 @@ function NavLinkItem({
     <Link
       to={target.to}
       aria-current={active ? 'page' : undefined}
-      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[11px] font-medium text-[var(--ink)] weft-mobile-target"
+      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[12px] font-medium text-[var(--ink)] weft-mobile-target"
     >
-      <target.Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.4 : 1.8} />
+      <target.Icon size={20} />
       <span className={`max-w-full truncate ${active ? 'font-semibold' : 'text-[var(--ink-2)]'}`}>{target.label}</span>
     </Link>
   )
@@ -72,7 +45,7 @@ function NavLinkItem({
  */
 export function MobileBottomNav() {
   const t = useMusicMobileT()
-  const { t: shellT } = useI18n()
+  const zh = useI18n().locale === 'zh-CN'
   const { pathname } = useLocation()
   const daemonReadonly = useUIStore((state) => state.daemonReadonly)
   const openCaptureModal = useUIStore((state) => state.openCaptureModal)
@@ -81,18 +54,9 @@ export function MobileBottomNav() {
 
   const indicatorRef = useRailIndicator('horizontal', keyboardOpen)
 
-  const targets = LEFT_TARGETS.map((target) => ({
-    ...target,
-    label:
-      target.key === 'home'
-        ? shellT('nav.all')
-        : target.key === 'build'
-          ? shellT('nav.build')
-          : shellT('nav.tasks'),
-  }))
-
-  const activeKey =
-    [...targets, { ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }].find((item) => item.isActive(pathname))?.key ?? null
+  const targets: NavTarget[] = TARGETS.map((page) => ({ key: page.path.slice(1), to: page.path, label: zh ? page.zh : page.en, Icon: page.Icon, isActive: (path) => isPage(page, path) }))
+  const profile: NavTarget = { key: 'profile', to: '/settings', label: t('mobileProfile'), Icon: AccountIcon, isActive: (path) => path.startsWith('/settings') }
+  const activeKey = [...targets, profile].find((item) => item.isActive(pathname))?.key ?? null
 
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
@@ -139,10 +103,7 @@ export function MobileBottomNav() {
 
           <MobileAgentItem />
 
-          <NavLinkItem
-            target={{ ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }}
-            active={activeKey === PROFILE_TARGET.key}
-          />
+          <NavLinkItem target={profile} active={activeKey === profile.key} />
         </DynamicPill>
       </div>
     </nav>

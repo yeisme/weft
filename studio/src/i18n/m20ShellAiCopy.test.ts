@@ -42,7 +42,7 @@ describe('M20 Lane 4 shell/music/ai/monetize/sync copy', () => {
   it('interpolates parameters and falls back to English for unknown locales', () => {
     expect(translateM20ShellAi('zh-CN', 'budgetTokens', { tokens: 120 })).toBe('约 120 tok')
     expect(translateM20ShellAi('en', 'budgetTokens', { tokens: 120 })).toBe('~120 tok')
-    expect(translateM20ShellAi('fr' as never, 'eqTitle')).toBe('Equalizer')
+    expect(translateM20ShellAi('fr' as never, 'eqTitle')).toBe('Sound')
   })
 
   it('useM20ShellAiT follows studio locale with stable function identity per locale', () => {

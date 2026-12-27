@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import type { CreatorProjectDTO, ListProjectsResponse } from '../../api/types.ge
 import { setStudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
+import { PlaybookRail } from '../../app/rail/PlaybookRail'
 import { PlaybookPromptSection } from '../ai/PlaybookPromptSection'
 import { PlaybookPage } from './PlaybookPage'
 
@@ -63,7 +64,7 @@ function mount(url = '/playbook?drawer=prompts', panel?: React.ReactNode) {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[url]}>
-        {panel ?? <PlaybookPage />}
+        {panel ?? <><PlaybookRail /><PlaybookPage /></>}
         <Location />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -96,9 +97,10 @@ it('opens, fills and sends by keyboard, counts one use and reopens the address',
   const page = mount('/playbook')
   await screen.findByTestId('pb-new-pattern-btn')
   for (let i = 0; i < 2; i++) await user.tab()
-  expect(screen.getByTestId('pb-tab-prompts')).toHaveFocus()
+  expect(screen.getByTestId('pb-rail-prompts')).toHaveFocus()
   await user.keyboard('{Enter}')
   const link = await screen.findByTestId('pb-render-open-card-0')
+  act(() => (document.activeElement as HTMLElement).blur())
   await user.keyboard('j')
   expect(link).toHaveFocus()
   await user.keyboard('{Enter}')
@@ -113,9 +115,7 @@ it('opens, fills and sends by keyboard, counts one use and reopens the address',
   // What was typed is marked in the finished prompt.
   expect(screen.getByTestId('pb-rendered-output').querySelectorAll('mark')).toHaveLength(2)
   expect(api.renderPromptRecipe).not.toHaveBeenCalled()
-  await user.tab()
-  await user.tab()
-  await user.keyboard('{Enter}')
+  await user.keyboard('{Meta>}{Enter}{/Meta}')
   await waitFor(() => expect(useUIStore.getState().agentContextPrompt).toBe('Draw pencil and pencil'))
   expect(api.renderPromptRecipe).toHaveBeenCalledTimes(1)
   expect(useUIStore.getState().floatingComposerOpen).toBe(true)
@@ -123,7 +123,7 @@ it('opens, fills and sends by keyboard, counts one use and reopens the address',
   expect(url).toContain('item=card-0')
   page.unmount()
   mount(url)
-  expect(await screen.findByRole('heading', { name: 'Prompt 0', level: 2 })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: /Prompt 0/, level: 1 })).toBeInTheDocument()
 })
 it('replaces a neighbour, restores focus, and preserves filters', async () => {
   mount('/playbook?drawer=prompts&ns=style&q=Prompt')
@@ -133,7 +133,7 @@ it('replaces a neighbour, restores focus, and preserves filters', async () => {
   fireEvent.click(screen.getByText('History back'))
   await waitFor(() => expect(screen.getByTestId('pb-render-open-card-1')).toHaveFocus())
   fireEvent.click(screen.getByText('History forward'))
-  await screen.findByRole('heading', { name: 'Prompt 1', level: 2 })
+  await screen.findByRole('heading', { name: /Prompt 1/, level: 1 })
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(screen.getByTestId('pb-render-open-card-1')).toHaveFocus()
   fireEvent.keyDown(document.body, { key: '/' })
@@ -150,12 +150,15 @@ it('puts the finished prompt at the end of a document', async () => {
   await waitFor(() =>
     expect(projects.updateProject).toHaveBeenCalledWith('d1', { append_markdown: 'Draw chalk and chalk' }),
   )
-  expect(await screen.findByRole('link', { name: 'Open' })).toHaveAttribute('href', '/build/d1')
+  const said = useUIStore.getState().toasts.at(-1)!
+  expect(said.title).toContain('Launch notes')
+  act(() => said.action!.run())
+  expect(screen.getByTestId('url')).toHaveTextContent('/build/d1')
 })
 it('shows a notice and the list for a missing address', async () => {
   vi.mocked(api.getPromptRecipe).mockRejectedValue({ status: 404 })
   mount('/playbook?drawer=prompts&item=gone')
-  await screen.findByText('Card not found')
+  await screen.findByText(/Card not found/)
   expect(screen.getByTestId('pb-render-open-card-0')).toBeInTheDocument()
 })
 it('asks about dirty edits, saves all text with the keyboard and undoes the edit', async () => {
@@ -167,7 +170,7 @@ it('asks about dirty edits, saves all text with the keyboard and undoes the edit
   fireEvent.change(input, { target: { value: 'Changed' } })
   fireEvent.keyDown(input, { key: 'Escape' })
   const modal = await screen.findByRole('dialog')
-  fireEvent.click(within(modal).getByText('Keep editing'))
+  fireEvent.click(within(modal).getByText('Cancel'))
   fireEvent.keyDown(input, { key: 's', metaKey: true })
   const undo = await screen.findByRole('button', { name: 'Undo' })
   expect(api.updatePromptRecipe).toHaveBeenCalledWith(
@@ -190,7 +193,8 @@ it('closes on deletion and restores the same card via the toast', async () => {
   vi.mocked(api.deletePromptRecipe).mockResolvedValue({ deleted: true })
   vi.mocked(api.restorePromptRecipe).mockResolvedValue(cards[0])
   mount('/playbook?drawer=prompts&item=card-0')
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(await screen.findByTestId('page-title-menu'))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
   expect(screen.getByTestId('url')).not.toHaveTextContent('item=')
   await waitFor(() => expect(api.restorePromptRecipe).toHaveBeenCalledWith('id0'))
@@ -217,7 +221,7 @@ it('inserts a plain prompt immediately', async () => {
   fireEvent.click(await screen.findByTestId('prompt-playbook-card-1'))
   await waitFor(() => expect(select).toHaveBeenCalledWith('Plain'))
 })
-it('reads every step and check, changes states, and keeps the snippet sandboxed', async () => {
+it('shows every step, check and state at once, and keeps the snippet sandboxed', async () => {
   const item: api.PatternCardDTO = {
     id: 'p',
     slug: 'all',
@@ -246,12 +250,11 @@ it('reads every step and check, changes states, and keeps the snippet sandboxed'
   mount('/playbook?item=all')
   expect(await screen.findByText('Step 7')).toBeInTheDocument()
   expect(screen.getByText('Check 5')).toBeInTheDocument()
-  const tabs = within(screen.getByRole('tablist', { name: 'States' })).getAllByRole('tab')
-  expect(tabs.map((tab) => tab.textContent)).toEqual(['default', 'empty', 'loading', 'error', 'offline'])
-  fireEvent.click(tabs[4])
-  expect(screen.getByRole('tabpanel')).toHaveTextContent('Disconnected')
+  const states = screen.getByLabelText('States')
+  expect(within(states).getAllByRole('term').map((state) => state.textContent)).toEqual(['Default', 'Empty', 'Loading', 'Error', 'offline'])
+  expect(states).toHaveTextContent('Disconnected')
   expect(screen.getByTestId('weft-html-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts')
-  fireEvent.click(screen.getByRole('button', { name: 'Code' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show the code' }))
   expect(screen.getByText('<p>Preview</p>')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'References a' })).toHaveAttribute('href', '/library?asset=a')
 })
@@ -265,7 +268,7 @@ it('creates a card in the sheet and opens the saved address', async () => {
   fireEvent.change(screen.getByTestId('pb-prompt-title-input'), { target: { value: 'Created' } })
   fireEvent.change(screen.getByTestId('pb-prompt-body-input'), { target: { value: 'Plain' } })
   fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
-  await screen.findByRole('heading', { level: 2, name: 'Created' })
+  await screen.findByRole('heading', { level: 1, name: /Created/ })
   expect(screen.getByTestId('url')).toHaveTextContent('item=created')
   expect(api.createPromptRecipe).toHaveBeenCalledWith(
     expect.objectContaining({ title: 'Created', template_body: 'Plain' }),
@@ -277,7 +280,8 @@ it('resets an edited built-in and can write the previous version back', async ()
   vi.mocked(api.listPromptRecipes).mockResolvedValue({ items: [card], total: 1 })
   vi.mocked(api.resetPromptRecipe).mockResolvedValue({ ...card, modified: false })
   mount('/playbook?drawer=prompts&item=card-0')
-  fireEvent.click(await screen.findByRole('button', { name: 'Reset to original' }))
+  fireEvent.click(await screen.findByTestId('page-title-menu'))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset to original' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
   expect(api.resetPromptRecipe).toHaveBeenCalledWith(card.id)
   await waitFor(() =>

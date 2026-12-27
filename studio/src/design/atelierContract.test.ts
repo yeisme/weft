@@ -54,7 +54,7 @@ describe('Gallery white foundation', () => {
       expect(body, selector.trim()).not.toMatch(/\btransform\s*:/)
       expect(body, selector.trim()).not.toMatch(/\btransition\s*:/)
     }
-    expect(atelier).toContain('.at-press.at-paper:not(:disabled):active')
+    expect(atelier).toContain('.at-press.at-card:not(:disabled):active')
   })
 
   it('animates nothing outside compositor-friendly properties', () => {
@@ -63,10 +63,10 @@ describe('Gallery white foundation', () => {
   })
 
   it('ships the type roles and the few surfaces and controls the pages build on', () => {
-    for (const cls of ['.at-kicker', '.at-display', '.at-section', '.at-title', '.at-standfirst', '.at-numeral', '.at-folio', '.at-caption', '.at-rule']) {
+    for (const cls of ['.at-kicker', '.at-display', '.at-title', '.at-numeral', '.at-folio', '.at-caption', '.at-rule']) {
       expect(atelier, cls).toContain(`${cls} {`)
     }
-    for (const cls of ['.at-card', '.at-tray', '.at-well', '.at-float', '.at-ink', '.at-key', '.weft-search', '.weft-chip', '.weft-tool', '.weft-icon-btn', '.weft-seg', '.weft-select', '.weft-menu-row']) {
+    for (const cls of ['.at-card', '.at-well', '.at-float', '.at-ink', '.at-key', '.weft-search', '.weft-chip', '.weft-tool', '.weft-icon-btn', '.weft-seg', '.weft-select', '.weft-menu-row']) {
       expect(atelier, cls).toContain(`${cls} {`)
     }
   })
@@ -81,11 +81,8 @@ describe('Gallery white foundation', () => {
     expect(/\.weft-search:focus-within \{([^}]*)\}/.exec(rules)![1]).toContain('outline: 2px solid var(--focus-ring)')
   })
 
-  it('turns a card over and never tilts it', () => {
+  it('has no cards that tilt or turn over', () => {
     expect(readFileSync('src/app/studioMotion.css', 'utf8')).not.toMatch(/animation:\s*weft-reveal|\brotate[XY]\(/)
-    expect(index).toMatch(/\[data-flipped="false"\] > \.weft-flip-back,[^}]+visibility:\s*hidden/)
-    for (const part of ['card', 'face']) {
-      expect(index).toContain(`:not([data-reduced-motion="true"], [data-page-hidden]) .weft-flip-${part} {`)
-    }
+    expect(index).not.toMatch(/weft-flip|preserve-3d|backface-visibility/)
   })
 })

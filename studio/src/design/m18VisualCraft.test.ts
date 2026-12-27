@@ -31,8 +31,6 @@ const DEAD_ALIAS_TOKENS = [
 ] as const
 
 const ALLOWED_BORDER_DASHED_FILES = new Set([
-  'LibraryDropOverlay.tsx',
-  'CaptureTabFields.tsx',
   'VaultOverviewPanel.tsx',
   'TagGalleryCard.tsx',
   'CanvasNodeCard.tsx',

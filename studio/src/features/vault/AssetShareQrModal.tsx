@@ -1,129 +1,62 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Download } from 'lucide-react'
+import { Copy, Download } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import QRCode from 'qrcode'
+import { formatActionError } from '../../api/errorMessage'
+import { Say } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
-import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useI18n } from '../../i18n'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
+import { settingsUrl } from '../settings/sections'
 import { triggerBlobDownload } from './batchExportZip'
 
-interface AssetShareQrModalProps {
-  open: boolean
-  onClose: () => void
-  assetId: string
-  title: string
+/** Whether this address means "this computer" wherever it is opened. */
+export function onlyHere(origin: string): boolean {
+  const name = /^https?:\/\/(\[[^\]]+\]|[^/:]+)/i.exec(origin)?.[1] ?? ''
+  return /^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\])$/i.test(name)
 }
 
-export function buildAssetShareUrl(assetId: string): string {
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}/library?asset=${encodeURIComponent(assetId)}`
-  }
-  return `/library?asset=${encodeURIComponent(assetId)}`
-}
-
-export function AssetShareQrModal({ open, onClose, assetId, title }: AssetShareQrModalProps) {
+/** The way to one thing on another device: a code to hold a phone at, and the same address to copy. */
+export function AssetShareQrModal({ open, onClose, assetId, title, origin = window.location.origin }: { open: boolean; onClose: () => void; assetId: string; title: string; origin?: string }) {
   const v = useM20VaultT()
   const { t } = useI18n()
+  const navigate = useNavigate()
   const pushToast = useUIStore((s) => s.pushToast)
-  const [svgMarkup, setSvgMarkup] = useState<string>('')
-  const [error, setError] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  const shareUrl = buildAssetShareUrl(assetId)
+  const [code, setCode] = useState('')
+  const [failed, setFailed] = useState(false)
+  const address = `${origin}/library?asset=${encodeURIComponent(assetId)}`
+  const here = onlyHere(origin)
 
   useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    QRCode.toString(shareUrl, {
-      type: 'svg',
-      margin: 2,
-      width: 216,
-      color: { dark: '#18181b', light: '#ffffff' },
-    })
-      .then((svg) => {
-        if (!cancelled) {
-          setError(false)
-          setSvgMarkup(svg)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setError(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [open, shareUrl])
+    if (!open || here) return
+    let gone = false
+    QRCode.toString(address, { type: 'svg', margin: 0, width: 216, color: { dark: '#18181b', light: '#ffffff' } })
+      .then((svg) => { if (!gone) { setFailed(false); setCode(svg) } }, () => { if (!gone) setFailed(true) })
+    return () => { gone = true }
+  }, [address, here, open])
 
-  const handleCopy = async () => {
-    try {
-      await host.copyText(shareUrl)
-      setCopied(true)
-      pushToast({ tone: 'success', title: v('qr.copiedLink') })
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
-    }
-  }
-
-  const handleDownloadSvg = () => {
-    if (!svgMarkup) return
-    const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' })
-    const safeName = (title || assetId).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 40)
-    triggerBlobDownload(blob, `${safeName}-qr.svg`)
-    pushToast({ tone: 'success', title: v('qr.downloadedSvg') })
-  }
-
+  const copy = () => void host.copyText(address).then(
+    () => pushToast({ tone: 'success', title: v('qr.copiedLink') }),
+    (err) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }),
+  )
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={v('qr.title')}
-      subtitle={v('qr.subtitle')}
-      widthClass="max-w-sm"
-    >
-      <div data-testid="asset-share-qr-modal" className="flex flex-col items-center gap-3 text-xs">
-        <div className="flex h-[232px] w-[232px] items-center justify-center rounded-[14px] border border-[var(--line)] bg-white p-2 shadow-2xs">
-          {error ? (
-            <span className="text-center text-[11px] text-[var(--danger)]">{v('qr.error')}</span>
-          ) : svgMarkup ? (
-            <div
-              role="img"
-              data-testid="asset-share-qr-svg"
-              aria-label={v('qr.qrAlt', { title: title || assetId })}
-              className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
-              dangerouslySetInnerHTML={{ __html: svgMarkup }}
-            />
-          ) : (
-            <span className="text-[11px] text-[var(--ink-3)]">{v('qr.generating')}</span>
-          )}
-        </div>
-
-        <div className="w-full truncate rounded-[8px] border border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1.5 font-mono text-[10.5px] text-[var(--ink-2)]">
-          {shareUrl}
-        </div>
-
-        <div className="flex w-full items-center justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            data-testid="qr-copy-link-btn"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{v('qr.copyLink')}</span>
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            data-testid="qr-download-svg-btn"
-            disabled={!svgMarkup}
-            onClick={handleDownloadSvg}
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>{v('qr.downloadSvg')}</span>
-          </Button>
+    <Modal open={open} onClose={onClose} title={v('qr.title')} subtitle={here ? undefined : v('qr.subtitle')} widthClass="max-w-[340px]">
+      <div data-testid="asset-share-qr-modal" className="grid gap-4">
+        {here ? <Say testId="asset-share-qr-here">{v('qr.onlyHere')}</Say> : (
+          // A code is read by its contrast, so it stays black on white in every theme.
+          <div className="mx-auto grid h-[232px] w-[232px] place-items-center rounded-[var(--radius-plate)] bg-white p-4">
+            {failed ? <p role="alert" className="text-center text-[13px] leading-5 text-[#8a2b1c]">{v('qr.error')}</p>
+              : code && <div role="img" data-testid="asset-share-qr-svg" aria-label={v('qr.qrAlt', { title: title || assetId })} className="h-full w-full [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: code }} />}
+          </div>
+        )}
+        <p className="text-[12px] leading-[18px] break-all text-[var(--ink-3)]">{address}</p>
+        <div className="flex justify-end gap-2">
+          {!here && <Button data-testid="qr-download-svg-btn" disabled={!code} onClick={() => triggerBlobDownload(new Blob([code], { type: 'image/svg+xml;charset=utf-8' }), `${(title || assetId).replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 60)}.svg`)}><Download className="h-3.5 w-3.5" />{v('qr.downloadSvg')}</Button>}
+          {here && <Button data-testid="qr-devices-btn" onClick={() => { onClose(); navigate(settingsUrl('devices')) }}>{v('qr.devices')}</Button>}
+          <Button variant="primary" data-testid="qr-copy-link-btn" onClick={copy}><Copy className="h-3.5 w-3.5" />{v('qr.copyLink')}</Button>
         </div>
       </div>
     </Modal>

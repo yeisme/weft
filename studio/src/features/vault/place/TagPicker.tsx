@@ -35,13 +35,16 @@ interface TagPickerProps {
   onClose: () => void
   side?: 'bottom' | 'top'
   testId?: string
+  /** Who writes them down, when it is not the library itself. */
+  tagging?: { add: (tags: readonly string[]) => unknown; drop: (tag: string) => unknown }
 }
 
 /** The tags that are there, the most used first. It stays open, because one tag seldom comes alone. */
-export function TagPicker({ open, assets, anchorRef, onClose, side, testId = 'tag-picker' }: TagPickerProps) {
+export function TagPicker({ open, assets, anchorRef, onClose, side, testId = 'tag-picker', tagging }: TagPickerProps) {
   const { t, locale } = useI18n()
   const zh = locale === 'zh-CN'
-  const { add, drop } = useTagging(assets)
+  const own = useTagging(assets)
+  const { add, drop } = tagging ?? own
   const all = useQuery({ queryKey: queryKeys.tags, queryFn: ({ signal }) => listTags(signal), enabled: open, staleTime: 30_000, retry: false })
   const options = useMemo(() => {
     if (!open) return []

@@ -1,4 +1,3 @@
-import { createRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -14,7 +13,6 @@ import { AgentPromptLibrary } from '../features/ai/AgentPromptLibrary'
 import { AgentThreadBubble } from '../features/ai/AgentThreadBubble'
 import { ContextBudgetMeter, estimateContextTokens } from '../features/ai/ContextBudgetMeter'
 import { extractFencedBlocks } from '../features/ai/replyBlockExtractor'
-import { PackAuditRing } from '../features/monetize/PackAuditRing'
 import { setStudioLocale } from '../i18n'
 import { LocalCacheDiagnosticsPanel } from '../features/sync/LocalCacheDiagnosticsPanel'
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
@@ -23,8 +21,6 @@ import { useUndoStore } from '../state/undoStore'
 import { daemon } from '../test/library'
 import { AppearanceSettings } from '../features/settings/AppearanceSettings'
 import { NotificationBell } from './NotificationBell'
-import { PomodoroWidget } from './PomodoroWidget'
-import { TopDisplayPopover } from './TopDisplayPopover'
 
 function makeQc() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -84,21 +80,6 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(screen.queryByText('First line sky')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('Second line ocean'))
     expect(onSeek).toHaveBeenCalledWith(12)
-  })
-
-  it('#47 PomodoroWidget counts down, resets, and switches phases', () => {
-    vi.useFakeTimers()
-    render(<PomodoroWidget />)
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00')
-    fireEvent.click(screen.getByTestId('pomodoro-start-pause'))
-    act(() => {
-      vi.advanceTimersByTime(2000)
-    })
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('24:58')
-    fireEvent.click(screen.getByTestId('pomodoro-reset'))
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00')
-    fireEvent.click(screen.getByTestId('pomodoro-phase-toggle'))
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('05:00')
   })
 
   it('#48 the appearance settings keep the typeface and the reduced motion', () => {
@@ -251,61 +232,6 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     const meter = screen.getByTestId('context-budget-meter')
     expect(meter).toHaveTextContent('11')
     expect(meter).toHaveTextContent('2')
-  })
-
-  it('#54 PackAuditRing checks 4 creator delivery items and TopDisplayPopover portals to body', () => {
-    const onOpenBuild = vi.fn()
-    render(
-      <PackAuditRing
-        project={{
-          id: 'prj_54',
-          slug: 'cue-kit',
-          title: 'Cue Kit',
-          summary: 'Video BGM and scripts',
-          stage: 'realized',
-          markdown_doc: '# Storyboard\nFull script ready for delivery.',
-          license_tier: 'free',
-          price_cents: 0,
-          currency: 'USD',
-          sales_count: 0,
-          revenue_cents: 0,
-          export_count: 0,
-          revision: 1,
-          created_at: '',
-          updated_at: '',
-        }}
-        audit={{
-          project_id: 'prj_54',
-          eligible_count: 2,
-          skipped_private_count: 0,
-          total_bytes: 2048,
-          has_cover: false,
-          has_summary: true,
-          has_checkout_url: false,
-          ready_to_ship: false,
-          warnings: [],
-          items: [],
-        }}
-        onOpenBuild={onOpenBuild}
-      />,
-    )
-    expect(screen.getByTestId('pack-audit-ring-prj_54')).toHaveTextContent('3/4')
-    fireEvent.click(screen.getByTestId('pack-audit-ring-prj_54'))
-    expect(screen.getByTestId('pack-audit-item-assets-prj_54')).toHaveAttribute('data-passed', 'true')
-    expect(screen.queryByTestId('pack-audit-item-checkout-prj_54')).toBeNull()
-
-    const anchorRef = createRef<HTMLButtonElement>()
-    render(
-      <div>
-        <button ref={anchorRef} type="button">
-          Display
-        </button>
-        <TopDisplayPopover open anchorRef={anchorRef} onClose={vi.fn()} />
-      </div>,
-    )
-    const displayPop = screen.getByTestId('top-display-popover')
-    expect(displayPop.parentElement).toBe(document.body)
-    expect(displayPop.className).toContain('z-[var(--z-popover)]')
   })
 
   it('#55 LocalCacheDiagnosticsPanel inspects cache and handles media cache clear', async () => {

@@ -281,11 +281,29 @@
   min-height: 0;
   overflow-y: auto;
   padding: 20px 24px 150px;
-  scroll-padding-top: 20px;
+  scroll-padding-block: 20px 130px;
 }
 
+/* What the wall is narrowed down to. It goes along with the wall. */
+.weft-narrowed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 18px; }
+.weft-narrowed-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.weft-narrowed-acts > button { color: var(--ink-2); text-underline-offset: 3px; cursor: pointer; }
+.weft-narrowed-acts > button:hover { color: var(--ink); text-decoration: underline; }
+.weft-narrowed-acts > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+/* Files are held over the library: all of it takes them, and says so in one line. */
+.weft-drop-here { position: absolute; z-index: 50; inset: 8px; display: grid; align-content: center; justify-items: center; gap: 4px; border-radius: 12px; color: var(--ink); background: color-mix(in srgb, var(--bg-canvas) 88%, transparent); box-shadow: inset 0 0 0 2px var(--signal); text-align: center; pointer-events: none; }
+.weft-drop-here > p { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; }
+.weft-drop-here > small { color: var(--ink-2); font-size: 13px; line-height: 20px; }
+
+.weft-above-wall { flex: none; padding: 16px 24px 0; }
+
+/* A word above the wall, when a part of it could not be loaded. */
+.weft-wall-word { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 24px 0; color: var(--danger); font-size: 13px; line-height: 20px; }
+.weft-wall-word > button { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
 @media (max-width: 767px) {
   .obj-wall { padding: 8px 14px 130px; }
+  .weft-wall-word { margin-inline: 14px; }
+  .weft-above-wall { padding: 8px 14px 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -299,3 +317,48 @@
 /* What the Agent is doing with a saved link, at the foot of its tile until somebody has looked. */
 .obj-mark { position: absolute; right: 8px; bottom: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); height: 30px; padding: 0 12px 0 6px; border-radius: 15px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); font-size: 12px; line-height: 18px; pointer-events: none; }
 .obj-mark > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---- Other ways to lay them out --------------------------------------------------------------------------- */
+
+/* Day by day: small, in the order they came. What is far from the window is not drawn. */
+.obj-day { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; padding-block: 6px 4px; }
+.obj-days > .weft-part { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.obj-days .obj-label { display: none; }
+.obj-days .obj-tools { transform: scale(.86); transform-origin: 100% 0; }
+
+/* A catalogue: the thing, the words, the data. */
+.obj-entries { container: entries / inline-size; max-width: 1180px; }
+.obj-entry { position: relative; display: grid; grid-template: auto 1fr / 104px minmax(0, 1fr); gap: 10px 16px; margin-inline: -12px; padding: 20px 12px 22px; border-radius: 8px; content-visibility: auto; contain-intrinsic-size: auto 198px; }
+.obj-entry + .obj-entry::before { content: ''; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+.obj-entry .obj-label { display: none; }
+.obj-entry-thing { grid-row: 1 / span 2; }
+.obj-entry-words { min-width: 0; }
+.obj-entry-words > h3 { color: var(--ink); font-size: 15px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; text-wrap: pretty; }
+.obj-entry-words > p { display: -webkit-box; overflow: hidden; margin-top: 4px; color: var(--ink-2); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.obj-entry-words > .weft-words { margin-top: 8px; }
+.obj-entry > .weft-facts { grid-column: 2; color: var(--ink); font-size: 12px; line-height: 18px; }
+.obj-entry > .weft-facts > div { padding-block: 2px; }
+.obj-entry > .weft-facts dt { flex-basis: 52px; }
+.obj-entry > .weft-facts .weft-stars button { width: 18px; height: 18px; }
+@container entries (min-width: 620px) { .obj-entry { grid-template-columns: 224px minmax(0, 1fr); gap: 12px 32px; } }
+@container entries (min-width: 900px) {
+  .obj-entry { grid-template: auto / 224px minmax(0, 5fr) minmax(0, 3fr); }
+  .obj-entry-thing { grid-row: 1; }
+  .obj-entry > .weft-facts { grid-column: 3; padding-top: 2px; }
+}
+/* Where there is no room for a column of data, it is one line of values. What each of them is, is still read out. */
+@container entries (max-width: 899.98px) {
+  .obj-entry > .weft-facts { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; color: var(--ink-3); }
+  .obj-entry > .weft-facts > div { align-items: center; gap: 0; padding: 0; }
+  .obj-entry > .weft-facts > div + div::before { content: '·'; margin-inline: 6px; }
+  .obj-entry > .weft-facts dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .obj-entry > .weft-facts dd { flex: none; color: inherit; }
+}
+@media (max-width: 767px) {
+  .obj-entry { padding-block: 16px; }
+  .obj-entry-words > p { font-size: 14px; line-height: 21px; -webkit-line-clamp: 3; }
+  .obj-entry-words > .weft-words { margin-top: 0; }
+  /* Stars are as large as a finger here, so they get a line of their own and begin where the words begin. */
+  .obj-entry > .weft-facts > div:has(.weft-stars) { flex-basis: 100%; margin: -4px 0 -12px -14px; }
+  .obj-entry > .weft-facts > div:has(.weft-stars)::before { content: none; }
+}

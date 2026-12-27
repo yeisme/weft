@@ -1,12 +1,3 @@
-/* One run of several agents. Each has a thread; the threads part at the question and are woven together in the answer. */
-
-.run-room { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 78px 24px 160px; }
-.run-banner { max-width: 660px; margin: 0 auto 14px; color: var(--ink-3); font-size: var(--text-ui); text-align: center; }
-.run-scrub { display: flex; align-items: center; gap: 12px; max-width: 660px; margin: 16px auto 0; padding-inline: 8px; color: var(--ink-3); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
-.run-scrub input { flex: 1; min-width: 0; height: 24px; accent-color: var(--ink); cursor: pointer; }
-.run-scrub button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ink); background: var(--leaf, var(--bg-surface)); box-shadow: var(--lift-1); cursor: pointer; }
-.run-scrub button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-
 .run-card {
   --thread-1: #c2603f;
   --thread-2: #2f7f93;
@@ -95,7 +86,6 @@
 .run-card > footer button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 @media (max-width: 767px) {
-  .run-room { padding: 16px 12px 190px; }
   .run-card > header { padding-inline: 16px; }
   .run-card > footer { flex-wrap: wrap; gap: 4px 14px; padding-left: 16px; }
   .run-card > footer button { min-height: 44px; }

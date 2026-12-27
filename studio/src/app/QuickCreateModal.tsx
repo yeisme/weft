@@ -1,314 +1,135 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { formatActionError } from '../api/errorMessage'
+import { NEW_THINGS, useMakeNew, type NewThingId } from '../components/page/newThings'
+import { Choice } from '../components/page/PageBar'
 import { Button } from '../components/ui/Button'
-import { Input, Textarea } from '../components/ui/Input'
+import { Field, Input, Textarea } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
-import { SegmentedPill } from '../components/ui/SegmentedPill'
 import { Switch } from '../components/ui/Switch'
-import { DEFAULT_SWATCH_HEX, PAPER_SWATCHES } from '../design/swatches'
+import { DEFAULT_SWATCH_HEX } from '../design/swatches'
+import { TagPalettePicker } from '../features/tags/TagPalettePicker'
 import { useI18n } from '../i18n'
 import { useUIStore, type QuickCreateActionId } from '../state/ui'
 import { QuickCreateMenu } from './QuickCreateMenu'
-import { executeQuickCreate, type ResearchSchedule } from './quickCreateSubmit'
+import { executeQuickCreate, type QuickCreatePayload, type ResearchSchedule } from './quickCreateSubmit'
 
-export function QuickCreateModal() {
+type Step = Exclude<QuickCreateActionId, 'menu'>
+
+const EMPTY: Omit<QuickCreatePayload, 'step'> = {
+  urlInput: '', titleInput: '', notesInput: '', enableWatch: false, watchSchedule: 'daily', watchPrompt: '', taskPriority: 'p2', topicColor: DEFAULT_SWATCH_HEX,
+}
+
+/** The few things one has to say about it. The rest can be said where it lives. */
+function QuickForm({ step, onBack, onClose }: { step: Step; onBack?: () => void; onClose: () => void }) {
   const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const navigate = useNavigate()
-
-  const open = useUIStore((s) => s.quickCreateOpen)
-  const initialAction = useUIStore((s) => s.quickCreateAction)
-  const closeQuickCreate = useUIStore((s) => s.closeQuickCreate)
-  const openCaptureModal = useUIStore((s) => s.openCaptureModal)
-  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const readOnly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
+  const [form, setForm] = useState(EMPTY)
+  const [busy, setBusy] = useState(false)
+  const set = (change: Partial<typeof EMPTY>) => setForm((now) => ({ ...now, ...change }))
+  const ready = Boolean((step === 'url' ? form.urlInput : form.titleInput).trim())
 
-  const [step, setStep] = useState<QuickCreateActionId>(initialAction)
-  const [lastInitial, setLastInitial] = useState<QuickCreateActionId>(initialAction)
-  if (initialAction !== lastInitial) {
-    setLastInitial(initialAction)
-    setStep(initialAction)
-  }
-
-  const [submitting, setSubmitting] = useState(false)
-  const [urlInput, setUrlInput] = useState('')
-  const [titleInput, setTitleInput] = useState('')
-  const [notesInput, setNotesInput] = useState('')
-  const [enableWatch, setEnableWatch] = useState(false)
-  const [watchSchedule, setWatchSchedule] = useState<ResearchSchedule>('daily')
-  const [watchPrompt, setWatchPrompt] = useState('')
-  const [taskPriority, setTaskPriority] = useState<'p0' | 'p1' | 'p2' | 'p3'>('p1')
-  const [topicColor, setTopicColor] = useState<string>(DEFAULT_SWATCH_HEX)
-  const [smartQuery, setSmartQuery] = useState('stage:curated rating:>=4')
-
-  const resetAndClose = () => {
-    setSubmitting(false)
-    setUrlInput('')
-    setTitleInput('')
-    setNotesInput('')
-    setEnableWatch(false)
-    setWatchPrompt('')
-    closeQuickCreate()
-  }
-
-  const scheduleOptions = [
-    { value: 'manual' as ResearchSchedule, label: t('quickCreate.scheduleManual') },
-    { value: '6h' as ResearchSchedule, label: t('quickCreate.schedule6h') },
-    { value: 'daily' as ResearchSchedule, label: t('quickCreate.scheduleDaily') },
-    { value: 'weekly' as ResearchSchedule, label: t('quickCreate.scheduleWeekly') },
-  ] as const
-
-  const handleChooseAction = (id: Exclude<QuickCreateActionId, 'menu'>) => {
-    if (id === 'local') {
-      resetAndClose()
-      openCaptureModal('local')
-      return
-    }
-    setStep(id)
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (daemonReadonly || submitting || step === 'menu' || step === 'local') return
-    setSubmitting(true)
+    if (readOnly || busy || !ready) return
+    setBusy(true)
     try {
-      const result = await executeQuickCreate(
-        {
-          step,
-          urlInput,
-          titleInput,
-          notesInput,
-          enableWatch,
-          watchSchedule,
-          watchPrompt,
-          taskPriority,
-          topicColor,
-          smartQuery,
-        },
-        qc,
-        t,
-      )
-      if (!result) return
-      pushToast({ tone: 'success', title: result.toast })
-      resetAndClose()
-      if (result.navigateTo) navigate(result.navigateTo)
+      const made = await executeQuickCreate({ step, ...form }, qc, t)
+      if (!made) return setBusy(false)
+      if (made.say) pushToast(made.say)
+      onClose()
+      if (made.navigateTo) navigate(made.navigateTo)
     } catch (err) {
+      // The words stay for another try.
+      setBusy(false)
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
-    } finally {
-      setSubmitting(false)
     }
   }
+
+  const often = (
+    <Field as="div" label={zh ? '多久看一次' : 'How often'}>
+      <Choice<ResearchSchedule> label={zh ? '多久看一次' : 'How often'} value={form.watchSchedule} onChange={(watchSchedule) => set({ watchSchedule })}
+        options={[
+          { value: 'manual', label: t('quickCreate.scheduleManual') }, { value: '6h', label: t('quickCreate.schedule6h') },
+          { value: 'daily', label: t('quickCreate.scheduleDaily') }, { value: 'weekly', label: t('quickCreate.scheduleWeekly') },
+        ]} />
+    </Field>
+  )
+  const name = (testId: string, placeholder: string) => (
+    <Field label={zh ? '名称' : 'Name'}><Input required autoFocus data-testid={testId} value={form.titleInput} onChange={(e) => set({ titleInput: e.target.value })} placeholder={placeholder} /></Field>
+  )
+  const notes = (label: string) => (
+    <Field label={label}><Textarea rows={2} value={form.notesInput} onChange={(e) => set({ notesInput: e.target.value })} className="resize-none" /></Field>
+  )
 
   return (
-    <Modal
-      open={open}
-      onClose={resetAndClose}
-      title={t('quickCreate.title')}
-      subtitle={t('quickCreate.subtitle')}
-      widthClass="max-w-xl"
-    >
-      <div data-testid="quick-create-modal" className="text-xs">
-        {step === 'menu' ? (
-          <QuickCreateMenu onChoose={handleChooseAction} />
-        ) : (
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setStep('menu')}
-              className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <ArrowLeft className="h-3 w-3" />
-              <span>{t('quickCreate.back')}</span>
-            </button>
+    <form onSubmit={(e) => void submit(e)} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {step === 'url' && (
+        <>
+          <Field label={zh ? '网址' : 'Address'}><Input required autoFocus type="url" data-testid="quick-create-url-input" value={form.urlInput} onChange={(e) => set({ urlInput: e.target.value })} placeholder={t('quickCreate.urlPlaceholder')} /></Field>
+          <Field label={zh ? '名称（不填就用网页的标题）' : 'Name (the page’s own title if left empty)'}><Input value={form.titleInput} onChange={(e) => set({ titleInput: e.target.value })} /></Field>
+          <Switch layout="row" dataTestId="quick-create-url-watch-toggle" checked={form.enableWatch} onCheckedChange={(enableWatch) => set({ enableWatch })} label={zh ? '定期回去看有没有更新' : 'Look at it again from time to time'} />
+          {form.enableWatch && often}
+          {form.enableWatch && <Field label={zh ? '留意什么（可不填）' : 'What to look out for (optional)'}><Input value={form.watchPrompt} onChange={(e) => set({ watchPrompt: e.target.value })} placeholder={t('quickCreate.researchPromptPlaceholder')} /></Field>}
+        </>
+      )}
+      {step === 'task' && (
+        <>
+          <Field label={zh ? '要做什么' : 'What is to be done'}><Input required autoFocus data-testid="quick-create-task-title" value={form.titleInput} onChange={(e) => set({ titleInput: e.target.value })} placeholder={t('quickCreate.taskTitlePlaceholder')} /></Field>
+          <Field as="div" label={zh ? '多急' : 'How urgent'}>
+            <Choice label={zh ? '多急' : 'How urgent'} value={form.taskPriority} onChange={(taskPriority) => set({ taskPriority })}
+              options={[{ value: 'p0', label: t('tasks.priorityP0') }, { value: 'p1', label: t('tasks.priorityP1') }, { value: 'p2', label: t('tasks.priorityP2') }, { value: 'p3', label: t('tasks.priorityP3') }]} />
+          </Field>
+          {notes(zh ? '补充（可不填）' : 'Notes (optional)')}
+        </>
+      )}
+      {step === 'topic' && (
+        <>
+          {name('quick-create-topic-name', t('quickCreate.topicNamePlaceholder'))}
+          <Field as="div" label={zh ? '颜色' : 'Colour'}><TagPalettePicker value={form.topicColor} none={false} onChange={(topicColor) => set({ topicColor })} testIdPrefix="quick-create-color" /></Field>
+          <Field label={zh ? '跟着哪个网页（可不填）' : 'A web page to follow (optional)'}><Input type="url" data-testid="quick-create-topic-watch-url" value={form.urlInput} onChange={(e) => set({ urlInput: e.target.value })} placeholder={t('quickCreate.urlPlaceholder')} /></Field>
+          {form.urlInput.trim() && often}
+        </>
+      )}
+      {step === 'project' && (
+        <>
+          {name('quick-create-project-name', t('quickCreate.projectNamePlaceholder'))}
+          {notes(zh ? '一句话说明（可不填）' : 'In one sentence (optional)')}
+        </>
+      )}
+      <div className="flex items-center gap-2 pt-1">
+        {onBack && <Button variant="ghost" className="-ml-2 mr-auto" onClick={onBack}><ArrowLeft className="h-3.5 w-3.5" />{t('quickCreate.back')}</Button>}
+        <Button className={onBack ? '' : 'ml-auto'} onClick={onClose}>{t('common.cancel')}</Button>
+        <Button type="submit" variant="primary" data-testid="quick-create-submit" loading={busy} disabled={readOnly || !ready}>{t(step === 'url' ? 'common.save' : 'common.create')}</Button>
+      </div>
+    </form>
+  )
+}
 
-            {step === 'url' && (
-              <>
-                <Input
-                  size="lg"
-                  required
-                  type="url"
-                  data-testid="quick-create-url-input"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder={t('quickCreate.urlPlaceholder')}
-                />
-                <Input
-                  size="lg"
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  placeholder={t('quickCreate.titleOptional')}
-                />
-                <Switch
-                  layout="row"
-                  dataTestId="quick-create-url-watch-toggle"
-                  checked={enableWatch}
-                  onCheckedChange={setEnableWatch}
-                  label={t('quickCreate.enableResearch')}
-                />
-                {enableWatch && (
-                  <div className="space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
-                    <SegmentedPill
-                      size="xs"
-                      value={watchSchedule}
-                      onChange={setWatchSchedule}
-                      options={scheduleOptions}
-                      ariaLabel={t('quickCreate.researchSchedule')}
-                    />
-                    <Input
-                      size="md"
-                      value={watchPrompt}
-                      onChange={(e) => setWatchPrompt(e.target.value)}
-                      placeholder={t('quickCreate.researchPromptPlaceholder')}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-
-            {step === 'task' && (
-              <>
-                <Input
-                  size="lg"
-                  required
-                  data-testid="quick-create-task-title"
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  placeholder={t('quickCreate.taskTitlePlaceholder')}
-                />
-                <SegmentedPill
-                  size="xs"
-                  value={taskPriority}
-                  onChange={setTaskPriority}
-                  ariaLabel={t('tasks.fieldPriority')}
-                  options={[
-                    { value: 'p0', label: 'P0' },
-                    { value: 'p1', label: 'P1' },
-                    { value: 'p2', label: 'P2' },
-                    { value: 'p3', label: 'P3' },
-                  ]}
-                />
-                <Textarea
-                  rows={2}
-                  value={notesInput}
-                  onChange={(e) => setNotesInput(e.target.value)}
-                  placeholder={t('quickCreate.notesOptional')}
-                  className="resize-none"
-                />
-              </>
-            )}
-
-            {step === 'topic' && (
-              <>
-                <Input
-                  size="lg"
-                  required
-                  data-testid="quick-create-topic-name"
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  placeholder={t('quickCreate.topicNamePlaceholder')}
-                />
-                <div className="flex flex-wrap items-center gap-2 py-0.5">
-                  {PAPER_SWATCHES.map((swatch) => {
-                    const selected = topicColor === swatch.hex
-                    return (
-                      <button
-                        key={swatch.id}
-                        type="button"
-                        onClick={() => setTopicColor(swatch.hex)}
-                        aria-label={locale === 'zh-CN' ? swatch.zh : swatch.en}
-                        aria-pressed={selected}
-                        className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border transition-transform hover:scale-105 motion-reduce:transition-none ${
-                          selected
-                            ? 'border-transparent ring-2 ring-[var(--focus-ring)] ring-offset-2 ring-offset-[var(--bg-surface)]'
-                            : 'border-black/15'
-                        }`}
-                        style={{ backgroundColor: swatch.hex }}
-                      >
-                        {selected && <Check className="h-3 w-3 text-white" strokeWidth={2.5} />}
-                      </button>
-                    )
-                  })}
-                </div>
-                <Input
-                  size="lg"
-                  type="url"
-                  data-testid="quick-create-topic-watch-url"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder={t('quickCreate.researchUrlOptional')}
-                />
-                {urlInput.trim() && (
-                  <SegmentedPill
-                    size="xs"
-                    value={watchSchedule}
-                    onChange={setWatchSchedule}
-                    options={scheduleOptions}
-                    ariaLabel={t('quickCreate.researchSchedule')}
-                  />
-                )}
-              </>
-            )}
-
-            {step === 'project' && (
-              <>
-                <Input
-                  size="lg"
-                  required
-                  data-testid="quick-create-project-name"
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  placeholder={t('quickCreate.projectNamePlaceholder')}
-                />
-                <Textarea
-                  rows={2}
-                  value={notesInput}
-                  onChange={(e) => setNotesInput(e.target.value)}
-                  placeholder={t('quickCreate.notesOptional')}
-                  className="resize-none"
-                />
-              </>
-            )}
-
-            {step === 'smart_folder' && (
-              <>
-                <Input
-                  size="lg"
-                  required
-                  data-testid="quick-create-smart-name"
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  placeholder={t('quickCreate.smartNamePlaceholder')}
-                />
-                <Input
-                  size="lg"
-                  mono
-                  required
-                  data-testid="quick-create-smart-query"
-                  value={smartQuery}
-                  onChange={(e) => setSmartQuery(e.target.value)}
-                  placeholder={t('quickCreate.smartQueryPlaceholder')}
-                />
-              </>
-            )}
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="ghost" onClick={resetAndClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                data-testid="quick-create-submit"
-                disabled={daemonReadonly || submitting}
-              >
-                {submitting ? t('common.saving') : t('common.create')}
-              </Button>
-            </div>
-          </form>
-        )}
+/** ⌥N: what to make, and then the few words it needs. Keys that name the thing go straight to its form. */
+export function QuickCreateModal() {
+  const { t, locale } = useI18n()
+  const open = useUIStore((s) => s.quickCreateOpen)
+  const asked = useUIStore((s) => s.quickCreateAction)
+  const close = useUIStore((s) => s.closeQuickCreate)
+  const make = useMakeNew()
+  const [picked, setPicked] = useState<Step | null>(null)
+  const step = asked === 'menu' ? picked : asked
+  const thing = NEW_THINGS.find(({ id }) => id === step)
+  const done = () => { setPicked(null); close() }
+  const choose = (id: NewThingId) => {
+    if (id === 'local' || id === 'smart_folder') { done(); make(id) } else setPicked(id)
+  }
+  return (
+    <Modal open={open} onClose={done} title={thing ? (locale === 'zh-CN' ? thing.name.zh : thing.name.en) : t('quickCreate.title')} widthClass="max-w-md">
+      <div data-testid="quick-create-modal">
+        {step ? <QuickForm key={step} step={step} onBack={asked === 'menu' ? () => setPicked(null) : undefined} onClose={done} /> : <QuickCreateMenu onChoose={choose} />}
       </div>
     </Modal>
   )

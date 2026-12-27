@@ -1,6 +1,7 @@
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import type { LrcLine } from './lrc'
 import { clampAccent, parseHexColor, toHexColor } from './musicTint'
+import { givenName } from './trackWords'
 
 function escapeXml(raw: string): string {
   return raw
@@ -73,7 +74,7 @@ export function buildLyricPosterSvg(params: {
     ? `<clipPath id="coverClip"><rect x="88" y="1104" width="136" height="136" rx="22" /></clipPath><image href="${escapeXml(coverDataUrl)}" x="88" y="1104" width="136" height="136" preserveAspectRatio="xMidYMid slice" clip-path="url(#coverClip)" />`
     : `<rect x="88" y="1104" width="136" height="136" rx="22" fill="${escapeXml(accent)}" opacity="0.24" /><text x="156" y="1188" text-anchor="middle" font-size="48" fill="#161513">♫</text>`
 
-  const metaLine = [track.artist, track.album].filter(Boolean).join(' · ')
+  const metaLine = [track.artist, track.album].map(givenName).filter(Boolean).join(' · ')
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350">
   <defs>

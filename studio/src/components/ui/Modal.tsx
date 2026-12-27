@@ -1,4 +1,4 @@
-import { useLayoutEffect, useId, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useI18n } from '../../i18n'
@@ -12,6 +12,8 @@ interface ModalProps {
   widthClass?: string
   /** A short question with its own layout: the title is only read out, and there is no close button beside the answers. */
   question?: boolean
+  /** The sheet belongs to its content from edge to edge: the title is only read out, and it hangs from the top, so a list in it can grow without moving. */
+  bare?: boolean
   children: ReactNode
 }
 
@@ -22,6 +24,7 @@ export function Modal({
   subtitle,
   widthClass = 'max-w-lg',
   question = false,
+  bare = false,
   children,
 }: ModalProps) {
   const { locale } = useI18n()
@@ -32,7 +35,14 @@ export function Modal({
     onCloseRef.current = onClose
   })
 
-  useFocusTrap(open, dialogRef)
+  // Asked while it is drawn: once it stands there, a field in it may have taken the focus already.
+  const [was, setWas] = useState(false)
+  const [opener, setOpener] = useState<Element | null>(null)
+  if (open !== was) {
+    setWas(open)
+    if (open) setOpener(document.activeElement)
+  }
+  useFocusTrap(open, dialogRef, opener)
 
   useLayoutEffect(() => {
     if (!open) return
@@ -47,7 +57,7 @@ export function Modal({
 
   const modalNode = (
     <div
-      className="weft-backdrop-enter fixed inset-0 z-[75] flex items-center justify-center bg-[var(--scrim)] p-4"
+      className={`weft-backdrop-enter fixed inset-0 z-[75] flex justify-center bg-[var(--scrim)] ${bare ? 'items-start p-2 pt-[max(0.5rem,11dvh)]' : 'items-center p-4'}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -67,7 +77,7 @@ export function Modal({
         }}
         className={`weft-glass-float weft-modal-enter flex max-h-[calc(100dvh-2rem)] w-full flex-col ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] outline-none`}
       >
-        {question ? <h2 id={titleId} className="sr-only">{title}</h2> : <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4 pb-1">
+        {question || bare ? <h2 id={titleId} className="sr-only">{title}</h2> : <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4 pb-1">
           <div className="min-w-0 pt-0.5">
             <h2 id={titleId} className="text-[15px] leading-6 font-semibold tracking-[-0.01em] text-[var(--ink)]">
               {title}
@@ -84,9 +94,11 @@ export function Modal({
             <X className="h-3.5 w-3.5" />
           </button>
         </div>}
-        <div className={`min-h-0 max-h-[88dvh] overflow-x-hidden overflow-y-auto px-5 pb-5 md:max-h-[80vh] ${question ? 'pt-6' : 'pt-3'}`}>
-          {children}
-        </div>
+        {bare ? children : (
+          <div className={`min-h-0 max-h-[88dvh] overflow-x-hidden overflow-y-auto px-5 pb-5 md:max-h-[80vh] ${question ? 'pt-6' : 'pt-3'}`}>
+            {children}
+          </div>
+        )}
       </div>
     </div>
   )

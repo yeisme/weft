@@ -234,7 +234,10 @@ export interface ConnectPlanDTO {
   manual_only?: boolean
   exists: boolean
   backup_hint?: string
+  /** The Weft entry alone, never the rest of the file. */
   preview: string
+  /** The file cannot be written by Weft (comments in JSON), so the entry has to be put in by hand. */
+  cannot_merge?: boolean
   print_form_fields?: ConnectFormFieldDTO[]
   notes?: string
 }

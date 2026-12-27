@@ -8,7 +8,7 @@ import { cachedAssets } from '../../../state/assetLists'
 import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
 import { assetMention } from '../assetMention'
-import { fileSize } from '../FileCard'
+import { fileSize } from '../FileCover'
 import { pictureUrl, resolveAssetMediaKind } from '../media/mediaKind'
 import { kindName } from '../objects/objectFacts'
 import { Facts } from './Facts'
@@ -68,7 +68,7 @@ export function SelectionPanel({ ids, readOnly, onFilterByTag }: { ids: readonly
           <button type="button" className="weft-icon-btn" aria-label={zh ? '一起交给 Agent' : 'Give them to the Agent'} title={zh ? '一起交给 Agent' : 'Give them to the Agent'} onClick={() => assets[0] && useUIStore.getState().sendAssetToAgent(assets[0].id, assets.map(assetMention).join(' '))}><AtSign size={16} strokeWidth={1.8} /></button>
         </span>
       </div>
-      <div className="weft-panel-card">
+      <div className="weft-panel-parts">
         <TagsBlock assets={assets} readOnly={readOnly} onFilter={onFilterByTag} />
         <FoldersBlock assets={assets} readOnly={readOnly} />
         <section>

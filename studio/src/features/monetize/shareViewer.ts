@@ -16,7 +16,7 @@ function hexBytes(hex: string): Uint8Array {
 
 function parseCode(value: string): Uint8Array {
   const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-  const normalized = value.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace('O', '0')
+  const normalized = value.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0')
   if (normalized.length !== 26) throw new Error('Invalid share code')
   const out = new Uint8Array(16)
   for (let i = 0; i < normalized.length; i++) {
@@ -71,7 +71,8 @@ export async function openSealedShare(file: File, code: string): Promise<Blob> {
   const codeId = [...new Uint8Array(digest).slice(0, 8)].map((value) => value.toString(16).padStart(2, '0')).join('')
   const entry = keys.entries.find((item) => item.code_id === codeId && typeof item.wrapped === 'string')
   if (!entry) throw new Error('Invalid or revoked share code')
-  const wrapped = Uint8Array.from(atob(entry.wrapped.replace(/-/g, '+').replace(/_/g, '/') + '=='), (char) => char.charCodeAt(0))
+  // The daemon writes it without padding, and 60 bytes need none: `atob` refuses padding that does not belong.
+  const wrapped = Uint8Array.from(atob(entry.wrapped.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0))
   const packId = hexBytes(site.pack_id)
   const kek = await hkdf(codeBytes, packId, 'weft.v3.kek', 32)
   const wrapKey = await crypto.subtle.importKey('raw', kek, 'AES-GCM', false, ['decrypt'])

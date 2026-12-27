@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Clock, Globe, KeyRound, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import {
   approveCompanionPairing,
   companionQueryKeys,
@@ -8,11 +8,12 @@ import {
 } from '../../api/endpoints/companion'
 import { subscribeCompanionPairingSSE, type CompanionPairRequestedEventDTO } from '../../api/sse'
 import { formatActionError } from '../../api/errorMessage'
-import { Badge } from '../../components/ui/Badge'
+import { Say, SetRow } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { useRegionCompanionT, type RegionCompanionKey } from '../../i18n/regionCompanionCopy'
+import { useRegionCompanionT } from '../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../state/ui'
+import { formatCompanionKindLabel, formatCompanionScopeLabel } from './companionLabels'
 
 export interface CompanionPairingChallenge {
   challenge_id: string
@@ -24,40 +25,6 @@ export interface CompanionPairingChallenge {
   scopes?: string[]
   expires_at: string
   created_at?: string
-}
-
-export function formatCompanionKindLabel(
-  rc: (key: RegionCompanionKey) => string,
-  kind?: string,
-): string {
-  switch ((kind ?? '').toLowerCase()) {
-    case 'clipper':
-      return rc('companion.kind.clipper')
-    case 'raycast':
-      return rc('companion.kind.raycast')
-    case 'shortcuts':
-      return rc('companion.kind.shortcuts')
-    default:
-      return rc('companion.kind.custom')
-  }
-}
-
-export function formatCompanionScopeLabel(
-  rc: (key: RegionCompanionKey) => string,
-  scope: string,
-): string {
-  switch (scope.toLowerCase()) {
-    case 'read':
-      return rc('companion.scope.read')
-    case 'capture':
-      return rc('companion.scope.capture')
-    case 'tag':
-      return rc('companion.scope.tag')
-    case 'full':
-      return rc('companion.scope.full')
-    default:
-      return scope
-  }
 }
 
 function formatCodeDisplay(code: string): string {
@@ -143,115 +110,24 @@ export function CompanionPairingModal({
   }
 
   return (
-    <Modal
-      open
-      onClose={() => {
-        if (!busy) void handleDeny()
-      }}
-      title={
-        <span className="inline-flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-[var(--signal)]" />
-          <span>{rc('pair.title')}</span>
-          {queuedCount > 0 && (
-            <Badge tone="neutral">{rc('pair.queueCount', { count: queuedCount })}</Badge>
-          )}
-        </span>
-      }
-      subtitle={rc('pair.subtitle')}
-      widthClass="max-w-md"
-    >
-      <div data-testid="companion-pairing-modal" className="space-y-4">
-        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-4 py-3.5 text-center">
-          <div className="text-[11px] font-medium text-[var(--ink-3)]">{rc('pair.codeLabel')}</div>
-          <div
-            data-testid="companion-pairing-code"
-            className="mt-1 font-mono text-3xl font-semibold tracking-[0.22em] text-[var(--ink)] tabular-nums"
-          >
-            {formatCodeDisplay(challenge.code)}
-          </div>
-          <div
-            data-testid="companion-pairing-expiry"
-            className={`mt-1.5 inline-flex items-center gap-1 text-[11px] tabular-nums ${
-              expired ? 'text-[var(--danger)]' : 'text-[var(--ink-2)]'
-            }`}
-          >
-            <Clock className="h-3 w-3" />
-            <span>{expired ? rc('pair.expired') : rc('pair.expiresIn', { time: timeLabel })}</span>
-          </div>
+    <Modal open onClose={() => { if (!busy) void handleDeny() }} title={rc('pair.title')} subtitle={queuedCount > 0 ? rc('pair.queueCount', { count: queuedCount }) : undefined} widthClass="max-w-md">
+      <div data-testid="companion-pairing-modal">
+        <div className="pb-5 text-center">
+          <p className="text-[13px] leading-5 text-pretty text-[var(--ink-2)]">{rc('pair.subtitle')}</p>
+          <p data-testid="companion-pairing-code" className="mt-4 font-mono text-[34px] leading-[44px] font-medium tracking-[.16em] text-[var(--ink)] tabular-nums">{formatCodeDisplay(challenge.code)}</p>
+          <p data-testid="companion-pairing-expiry" className={`mt-1 text-[12px] leading-[18px] tabular-nums ${expired ? 'text-[var(--danger)]' : 'text-[var(--ink-3)]'}`}>{expired ? rc('pair.expired') : rc('pair.expiresIn', { time: timeLabel })}</p>
         </div>
-
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-          <dt className="text-[var(--ink-3)]">{rc('pair.clientLabel')}</dt>
-          <dd className="font-semibold text-[var(--ink)]">{challenge.name}</dd>
-
-          <dt className="text-[var(--ink-3)]">{rc('pair.kindLabel')}</dt>
-          <dd className="text-[var(--ink-2)]">{formatCompanionKindLabel(rc, challenge.kind)}</dd>
-
-          <dt className="text-[var(--ink-3)]">{rc('pair.originLabel')}</dt>
-          <dd className="flex min-w-0 items-center gap-1.5 text-[var(--ink-2)]">
-            <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-            <span className="truncate font-mono text-[11px]">
-              {boundOrigin || rc('pair.originLoopback')}
-            </span>
-          </dd>
-
-          <dt className="text-[var(--ink-3)]">{rc('pair.scopesLabel')}</dt>
-          <dd className="flex flex-wrap gap-1">
-            {scopes.map((scope) => (
-              <span
-                key={scope}
-                className="inline-flex items-center gap-1 rounded-[var(--radius-chip,6px)] bg-[var(--bg-well)] px-2 py-0.5 text-[11px] text-[var(--ink)]"
-              >
-                <ShieldCheck className="h-3 w-3 text-[var(--ok)]" />
-                <span>{formatCompanionScopeLabel(rc, scope)}</span>
-              </span>
-            ))}
-          </dd>
-        </dl>
-
-        {readOnly && (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-[var(--radius-control,10px)] bg-[var(--star-bg)] px-3 py-2 text-xs text-[var(--star)]"
-          >
-            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-            <span>{rc('pair.readOnlyNotice')}</span>
-          </div>
-        )}
-
-        {error && (
-          <div
-            role="alert"
-            data-testid="companion-pairing-error"
-            className="rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-xs text-[var(--danger)]"
-          >
-            {error}
-          </div>
-        )}
-
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="md"
-            data-testid="companion-pair-deny"
-            disabled={busy !== null}
-            onClick={() => void handleDeny()}
-          >
-            <X className="h-3.5 w-3.5" />
-            <span>{busy === 'deny' ? rc('pair.denying') : rc('pair.deny')}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            data-testid="companion-pair-approve"
-            disabled={readOnly || expired || busy !== null}
-            onClick={() => void handleApprove()}
-          >
-            <Check className="h-3.5 w-3.5" />
-            <span>{busy === 'approve' ? rc('pair.approving') : rc('pair.approve')}</span>
-          </Button>
+        <div className="border-t border-[var(--line)]">
+          <SetRow name={rc('pair.clientLabel')}><span className="text-[var(--ink)]">{challenge.name}</span></SetRow>
+          <SetRow name={rc('pair.kindLabel')}>{formatCompanionKindLabel(rc, challenge.kind)}</SetRow>
+          <SetRow name={rc('pair.originLabel')}><code className="truncate text-[12px]">{boundOrigin || rc('pair.originLoopback')}</code></SetRow>
+          <SetRow name={rc('pair.scopesLabel')}>{scopes.map((scope) => formatCompanionScopeLabel(rc, scope)).join(' · ')}</SetRow>
+        </div>
+        {readOnly && <Say role="status" tone="warn" icon={<TriangleAlert size={16} />}>{rc('pair.readOnlyNotice')}</Say>}
+        {error && <Say role="alert" tone="bad" testId="companion-pairing-error">{error}</Say>}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button data-testid="companion-pair-deny" disabled={busy !== null} onClick={() => void handleDeny()}>{busy === 'deny' ? rc('pair.denying') : rc('pair.deny')}</Button>
+          <Button variant="primary" data-testid="companion-pair-approve" disabled={readOnly || expired || busy !== null} onClick={() => void handleApprove()}>{busy === 'approve' ? rc('pair.approving') : rc('pair.approve')}</Button>
         </div>
       </div>
     </Modal>

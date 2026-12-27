@@ -5,34 +5,8 @@ import { Button, type ButtonSize, type ButtonVariant } from '../../components/ui
 import { host } from '../../host'
 import { useV3InteropT } from '../../i18n/v3InteropCopy'
 import { useUIStore } from '../../state/ui'
-import { LED_TONE_CLASS, type LedState } from './v3InteropModel'
 
-/** Small shared pieces of the V3 interop surfaces. Styles live in `v3InteropCraft.css`. */
-
-export function SectionHead({
-  kicker,
-  title,
-  standfirst,
-  actions,
-  as: Heading = 'h3',
-}: {
-  kicker: ReactNode
-  title: ReactNode
-  standfirst?: ReactNode
-  actions?: ReactNode
-  as?: 'h2' | 'h3' | 'h4'
-}) {
-  return (
-    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0 max-w-[62ch] space-y-1">
-        <div className="at-kicker">{kicker}</div>
-        <Heading className="at-title text-[15px]">{title}</Heading>
-        {standfirst && <p className="at-caption">{standfirst}</p>}
-      </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
-    </header>
-  )
-}
+/** Two small pieces the settings and the prototype screens share. */
 
 export interface FilterChipOption<T extends string> {
   value: T
@@ -65,33 +39,20 @@ export function FilterChips<T extends string>({
             aria-pressed={active}
             data-testid={`${testIdPrefix}-${opt.value}`}
             onClick={() => onChange(opt.value)}
-            className={`v3-tint inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium ${
+            className={`v3-tint inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium ${
               active
-                ? 'at-paper border-[var(--line-strong)] bg-[var(--bg-elevated)] text-[var(--ink)]'
+                ? 'border-[var(--line-strong)] bg-[var(--bg-elevated)] text-[var(--ink)]'
                 : 'border-[var(--line)] bg-transparent text-[var(--ink-2)]'
             }`}
           >
             <span>{opt.label}</span>
             {opt.count !== undefined && (
-              <span className={`at-folio text-[10px] ${active ? 'text-[var(--ink-2)]' : ''}`}>{opt.count}</span>
+              <span className={`text-[12px] font-normal tabular-nums ${active ? 'text-[var(--ink-2)]' : 'text-[var(--ink-3)]'}`}>{opt.count}</span>
             )}
           </button>
         )
       })}
     </div>
-  )
-}
-
-export function StatusLed({ state, label, replayKey }: { state: LedState; label?: string; replayKey?: string }) {
-  return (
-    <span
-      key={replayKey}
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      data-state={state}
-      className={`v3-led ${LED_TONE_CLASS[state]}`}
-    />
   )
 }
 

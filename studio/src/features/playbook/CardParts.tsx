@@ -1,71 +1,63 @@
-import { Trash2 } from 'lucide-react'
-import { useDeskCopy } from '../../i18n/playbookDeskCopy'
-import { Link } from 'react-router-dom'
+import { Copy, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { Kinds } from '../../components/page/PageBar'
+import { useIsMobile } from '../../app/useIsMobile'
 import type { PatternCardDTO, PromptRecipeDTO } from '../../api/endpoints/playbook'
+import type { ContextMenuItem } from '../../components/ui/ContextMenu'
 import { useI18nStore } from '../../i18n'
-import type { DeskRoute } from './usePlaybookRoute'
+import { categoryName, useDeskCopy } from '../../i18n/playbookDeskCopy'
+import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
+import { DRAWERS, useTagWords } from './playbookPlaces'
+import { usePlaybookRoute } from './usePlaybookRoute'
+
 export type Card = PatternCardDTO | PromptRecipeDTO
-export type ListProps = { route: DeskRoute; compact: boolean }
+export const isPrompt = (card: Card): card is PromptRecipeDTO => 'template_body' in card
 
-export function CardTitle({ card, route, compact }: { card: Card } & ListProps) {
-  const zh = useI18nStore((s) => s.locale === 'zh-CN')
+/** The tags of a card as words. Each leads to every card that has it. */
+export function Tags({ card, onPick }: { card: Card; onPick: (tag: string) => void }) {
+  const word = useTagWords()
+  if (!card.tags?.length) return null
   return (
-    <div className="flex items-start justify-between gap-2">
-      <h3 className={'at-title min-w-0 ' + (compact ? 'line-clamp-2 text-sm [text-wrap:pretty]' : 'text-base')}>
-        <Link
-          to={route.href(card.slug)}
-          replace={compact}
-          data-pb-item={card.slug}
-          aria-current={route.item === card.slug ? 'page' : undefined}
-          data-testid={'template_body' in card ? 'pb-render-open-' + card.slug : undefined}
-          className="after:absolute after:inset-0 after:rounded-[var(--radius-card)] focus-visible:after:outline"
-        >
-          {card.title}
-        </Link>
-      </h3>
-      <span
-        className="text-xs shrink-0 text-[var(--ink-2)]"
-        aria-label={(zh ? '评分 ' : 'Rating ') + card.rating}
-      >
-        ★ {card.rating}
-      </span>
-    </div>
+    <p className="weft-words" data-testid={`pb-${isPrompt(card) ? 'prompt' : 'pattern'}-tags-${card.slug}`}>
+      {card.tags.map((tag) => <button key={tag} type="button" title={tag} data-tag={tag} onClick={() => onPick(tag)}>{word(tag)}</button>)}
+    </p>
   )
 }
 
-export function Tags({ card, route }: { card: Card; route: DeskRoute }) {
-  return (
-    <div
-      data-testid={'pb-' + ('template_body' in card ? 'prompt' : 'pattern') + '-tags-' + card.slug}
-      className="flex flex-wrap gap-x-2 text-xs text-[var(--ink-2)]"
-    >
-      {card.tags?.map((tag, i) => (
-        <span className="min-w-0" key={tag}>
-          {i > 0 && '· '}
-          <button
-            className="relative hover:text-[var(--signal)] max-md:min-h-11 max-md:min-w-11"
-            onClick={() => route.filter({ tag: route.tag === tag ? '' : tag, ns: '' })}
-          >
-            #{tag}
-          </button>
-        </span>
-      ))}
-    </div>
-  )
-}
-
-export type ListingActions = { remove: (card: Card) => void; pending: boolean }
-export function RemoveCard({ card, remove, pending }: { card: Card } & ListingActions) {
+/** One quiet line: rating, category, uses, where the card comes from. */
+export function useFacts() {
   const t = useDeskCopy()
-  return (
-    <button
-      type="button"
-      className="relative inline-flex h-7 w-7 items-center justify-center text-[var(--ink-3)] hover:text-[var(--danger)] max-md:h-11 max-md:w-11"
-      aria-label={t('remove') + ' ' + card.title}
-      disabled={pending}
-      onClick={() => remove(card)}
-    >
-      <Trash2 className="h-4 w-4" />
-    </button>
-  )
+  const pb = useProtoPlaybookT()
+  const zh = useI18nStore((s) => s.locale === 'zh-CN')
+  return (card: Card) => [
+    isPrompt(card) && categoryName(card.category, zh),
+    card.rating > 0 && `★ ${card.rating}`,
+    card.use_count > 0 && pb('pb.useCount', { count: card.use_count }),
+    card.builtin && t(card.modified ? 'modified' : 'builtin'),
+  ].filter(Boolean).join(' · ')
+}
+
+export interface CardActs {
+  edit: (card: Card) => void
+  reset: (card: Card) => void
+  remove: (card: Card) => void
+}
+
+/** What can be done with a card itself, the same in the list and behind its name. */
+export function useCardMenu(acts: CardActs, onCopy?: (card: Card) => void) {
+  const t = useDeskCopy()
+  return (card: Card): ContextMenuItem[] => [
+    { id: 'edit', label: t('edit'), icon: <Pencil size={16} />, shortcut: 'E', onSelect: () => acts.edit(card) },
+    ...(onCopy ? [{ id: 'copy', label: t(isPrompt(card) ? 'copy' : 'prd'), icon: <Copy size={16} />, onSelect: () => onCopy(card) }] : []),
+    ...(card.builtin && card.modified ? [{ id: 'reset', label: t('reset'), icon: <RotateCcw size={16} />, onSelect: () => acts.reset(card) }] : []),
+    { id: 'line', divider: true },
+    { id: 'delete', label: t('remove'), icon: <Trash2 size={16} />, danger: true, onSelect: () => acts.remove(card) },
+  ]
+}
+
+/** On a phone the side bar is put away, so the four kinds stand on the line of the page. Elsewhere it holds what the page has of its own. */
+export function PlaybookBar({ children }: { children?: React.ReactNode }) {
+  const t = useDeskCopy()
+  const route = usePlaybookRoute()
+  if (!useIsMobile()) return children
+  return <Kinds label={t('kinds')} value={route.drawer} onChange={route.switchDrawer} options={DRAWERS.map(({ id }) => ({ value: id, label: t(id), testId: `pb-tab-${id}` }))} />
 }

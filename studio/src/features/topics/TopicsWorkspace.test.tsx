@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
@@ -238,7 +238,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument()
     })
 
-    expect(screen.getByTestId('top-query-bar')).toHaveTextContent('话题与模块')
+    expect(screen.getByTestId('top-query-bar')).toHaveTextContent('话题')
 
     expect(screen.getByTestId('topics-page-body').className).toContain('pb-24')
     const card = screen.getByTestId('topic-card-top_1')
@@ -297,7 +297,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
     expect(screen.getByTestId('module-card-mod_code')).toBeInTheDocument()
   })
 
-  it('surfaces Assets, Tasks, and Topics & Modules inside TagPreviewDrawer via /api/v1/tags/{key}/entities', async () => {
+  it('shows the assets, tasks, topics and modules that carry a tag, all at once', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.startsWith('/api/v1/auth/status')) {
@@ -353,32 +353,21 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument()
     })
 
-    // Right-click TagGalleryCard opens native macOS ContextMenu
+    // The menu of a tag is under the right button as well.
     fireEvent.contextMenu(screen.getByTestId('tag-gallery-card-design'), { clientX: 220, clientY: 160 })
-    expect(screen.getByTestId('tag-context-menu-design')).toBeInTheDocument()
-    expect(screen.getByTestId('context-menu-item-filter')).toBeInTheDocument()
+    expect(within(screen.getByTestId('tag-menu')).getByTestId('context-menu-item-find')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByTestId('tag-context-menu-design')).toBeNull()
+    expect(screen.queryByTestId('tag-menu')).toBeNull()
 
-    const tagButtons = screen.getAllByText('#design')
-    fireEvent.click(tagButtons[tagButtons.length - 1]!)
+    fireEvent.click(screen.getByTestId('tag-open-design'))
     await waitFor(() => {
       expect(screen.getByTestId('tag-preview-drawer')).toBeInTheDocument()
       expect(screen.getByTestId('tag-drawer-asset-ast_1')).toBeInTheDocument()
     })
 
-    // Switch to Tasks tab
-    fireEvent.click(screen.getByTestId('tag-drawer-tab-tasks'))
-    await waitFor(() => {
-      expect(screen.getByTestId('tag-drawer-task-tsk_m1')).toBeInTheDocument()
-    })
-
-    // Switch to Topics & Modules tab
-    fireEvent.click(screen.getByTestId('tag-drawer-tab-topics'))
-    await waitFor(() => {
-      expect(screen.getByTestId('tag-drawer-topic-top_1')).toBeInTheDocument()
-      expect(screen.getByTestId('tag-drawer-module-mod_design')).toBeInTheDocument()
-    })
+    expect(await screen.findByTestId('tag-drawer-task-tsk_m1')).toBeInTheDocument()
+    expect(screen.getByTestId('tag-drawer-topic-top_1')).toBeInTheDocument()
+    expect(screen.getByTestId('tag-drawer-module-mod_design')).toBeInTheDocument()
   })
 
   it('deep-links /topics?module=mod_code directly into parent Topic workspace and highlights the module', async () => {
@@ -596,7 +585,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
 
     // Open New Watch modal and confirm zero native <select>
     fireEvent.click(screen.getByTestId('research-new-watch-btn'))
-    expect(screen.getByTestId('research-watch-modal')).toBeInTheDocument()
+    expect(screen.getByTestId('research-watch-form')).toBeInTheDocument()
     expect(document.querySelectorAll('select').length).toBe(0)
   })
 
@@ -751,7 +740,7 @@ describe('ResearchWatchPanel recovery states', () => {
       expect(screen.getByTestId('research-digests-error')).toBeInTheDocument()
     })
 
-    const retryButtons = screen.getAllByText('重试')
+    const retryButtons = screen.getAllByText('再试一次')
     expect(retryButtons).toHaveLength(2)
     fireEvent.click(retryButtons[0])
     fireEvent.click(retryButtons[1])
@@ -789,17 +778,17 @@ describe('a research run that brings nothing back', () => {
   it('says why at once and on the watch itself, which no longer looks fine', async () => {
     show(watch)
     const card = await screen.findByTestId('research-watch-card-rw_wiki')
-    expect(card).toHaveTextContent('每日一次 · 尚未运行 · zh.wiki.test/wiki/栅格')
+    expect(card).toHaveTextContent('每天 · 还没看过 · zh.wiki.test/wiki/栅格')
     expect(screen.queryByTestId('research-why-rw_wiki')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('research-run-watch-rw_wiki'))
     expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent(why)
-    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: '这次调研没有结果', description: why })
+    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: '这次没有看成', description: why })
   })
 
   it('says in words that the last run was cut off', async () => {
     show({ ...watch, last_status: 'failed', last_error: 'interrupted' })
-    expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent('上次还没跑完，Weft 就退出了')
+    expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent('上次还没看完，Weft 就退出了')
   })
 })
 

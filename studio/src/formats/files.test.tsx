@@ -1,17 +1,14 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pendingPreviews } from '../api/endpoints/vault'
 import type { AssetDTO } from '../api/types.gen'
 import { AssetPreviewPopover } from '../components/markdown/AssetPreviewPopover'
-import { HoverDwellPreviewBody } from '../components/ui/HoverDwellPreviewBody'
-import { AssetCardPreview } from '../features/vault/AssetCardPreview'
 import { LookStrip } from '../features/vault/look/LookStrip'
-import { tileAspectRatio } from '../features/vault/gridMetrics'
 import { DocumentStage } from '../features/vault/media/DocumentStage'
 import { queryKeys } from '../state/queryClient'
 import { setStudioLocale } from '../i18n'
-import { FileCard } from '../features/vault/FileCard'
+import { FileCover } from '../features/vault/FileCover'
 import { FileStage } from '../features/vault/media/FileStage'
 import { clipboardFiles, documentUrl, needsFileStage, pictureUrl } from '../features/vault/media/mediaKind'
 import { familyOf, formats, labelFor } from './registry'
@@ -42,9 +39,9 @@ describe('File previews', () => {
 
   it('uses the derived picture and handles a failed request', () => {
     setStudioLocale('zh-CN')
-    render(<FileCard asset={{ ...file, blob: { ...file.blob!, preview: 'ready' } }} />)
+    render(<FileCover asset={{ ...file, blob: { ...file.blob!, preview: 'ready' } }} />)
     const image = screen.getByRole('img')
-    expect(image.getAttribute('src')).toContain('thumb256')
+    expect(image.getAttribute('src')).toContain('preview1024')
     fireEvent.error(image)
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('封面没能载入')).toBeTruthy()
@@ -73,43 +70,23 @@ function asset(format: string, preview: 'ready' | 'none' | 'pending' = 'none'): 
       media_kind: f.kind as NonNullable<AssetDTO['blob']>['media_kind'], has_text: f.text } }
 }
 
-it.each([
-  ['md', 'paper-note-flip'], ['docx', 'paper-note-flip'], ['mp3', 'audio-card'],
-  ['mp4', 'video-scrub-tile'], ['mov', 'video-scrub-tile'], ['code', 'code-stage-flip'],
-  ['txt', 'bookmark-flip'],
-])('preserves the %s card with format metadata', (id, testId) => {
-  const a = asset(id)
-  if (id === 'code') a.language = 'go'
-  if (id === 'txt') a.source_type = 'web'
-  render(<QueryClientProvider client={new QueryClient()}><AssetCardPreview asset={a} /></QueryClientProvider>)
-  expect(screen.getByTestId(testId + '-' + id)).toBeTruthy()
-})
-
-it('keeps interactive cards, pending photos and unsupported films out of the wrong player', () => {
-  const { rerender, container } = render(<AssetCardPreview asset={asset('html')} />)
-  expect(screen.getByText('Readable excerpt')).toBeTruthy()
-  rerender(<AssetCardPreview asset={asset('heic', 'pending')} />)
-  expect(screen.getByRole('img')).toBeTruthy()
-  rerender(<AssetCardPreview asset={asset('avi', 'ready')} />)
-  expect(screen.getByRole('img', { name: 'Letter' }).className).toContain('object-cover')
-  expect(container.querySelector('video')).toBeNull()
-  expect(needsFileStage(asset('avi', 'ready'))).toBe(true)
+it('does not try to play a film the browser cannot', () => {
   setStudioLocale('en')
-  rerender(<FileStage asset={asset('avi', 'ready')} playback />)
+  expect(needsFileStage(asset('avi', 'ready'))).toBe(true)
+  const { container } = render(<FileStage asset={asset('avi', 'ready')} playback />)
+  expect(container.querySelector('video')).toBeNull()
   expect(screen.getByText('Browsers cannot play this film. Open it in another app.')).toBeTruthy()
 })
 
-it('keeps PDF frames and audio controls in hover and markdown previews', () => {
+it('shows the thing itself over a reference: a page as its cover, a sound with its button', () => {
+  setStudioLocale('en')
   const client = new QueryClient()
-  client.setQueryData(queryKeys.vaultAsset('pdf'), asset('pdf', 'ready'))
-  const { container } = render(<QueryClientProvider client={client}>
-    <HoverDwellPreviewBody asset={asset('pdf', 'ready')} zh={false} />
-    <HoverDwellPreviewBody asset={asset('mp3')} zh={false} />
-    <AssetPreviewPopover assetId="pdf" placement={{ left: 0, top: 0, width: 200 }}
-      previewProps={{ onMouseEnter: vi.fn(), onMouseLeave: vi.fn() }} />
-  </QueryClientProvider>)
-  expect(container.querySelectorAll('iframe[src="/original"]')).toHaveLength(2)
-  expect(screen.getByTestId('hover-preview-audio-play-mp3')).toBeTruthy()
+  for (const id of ['pdf', 'mp3']) client.setQueryData(queryKeys.vaultAsset(id), asset(id, id === 'pdf' ? 'ready' : 'none'))
+  const props = { placement: { left: 0, top: 0, width: 200 }, previewProps: { onMouseEnter: vi.fn(), onMouseLeave: vi.fn() } }
+  const { container } = render(<QueryClientProvider client={client}><AssetPreviewPopover assetId="pdf" {...props} /><AssetPreviewPopover assetId="mp3" {...props} /></QueryClientProvider>)
+  expect(screen.getByTestId('weft-asset-preview-pdf').querySelector('img[src="/thumb"], img[src="/cover"]')).toBeTruthy()
+  expect(container.querySelector('iframe')).toBeNull()
+  expect(within(screen.getByTestId('weft-asset-preview-mp3')).getByRole('button', { name: /Play/ })).toBeTruthy()
 })
 
 it('selects document readers and uses UTF-8 text only below the limit', async () => {
@@ -145,23 +122,14 @@ it('opens extracted text directly or switches from a cover to a reader', async (
   expect(screen.queryByText('Cover')).toBeNull()
 })
 
-it('uses available pictures in the strip and fits the cover to a document tile', () => {
+it('uses available pictures in the strip', () => {
   const book = asset('pdf', 'ready')
-  Object.assign(book.blob!, { width: 100, height: 300, preview_width: 600, preview_height: 400 })
-  expect(tileAspectRatio(book)).toBe(1.5)
-  book.blob!.preview_width = 1200
-  expect(tileAspectRatio(book)).toBe(2.1)
   expect(pictureUrl(asset('pdf'))).toBeUndefined()
   expect(pictureUrl(asset('png'))).toBe('/original')
   expect(pictureUrl(asset('woff2', 'ready'), 'preview1024')).toBe('/cover')
   expect(pictureUrl(asset('glb', 'ready'))).toBe('/thumb')
-  const { rerender, container } = render(<LookStrip items={[book, asset('docx')]} currentIndex={0} onSelect={vi.fn()} />)
+  const { container } = render(<LookStrip items={[book, asset('docx')]} currentIndex={0} onSelect={vi.fn()} />)
   expect(container.querySelectorAll('img[src="/thumb"]')).toHaveLength(1)
-  rerender(<AssetCardPreview asset={book} />)
-  expect(screen.getByRole('img', { name: 'Letter' }).className).toContain('object-contain')
-  expect(screen.getByText('PDF')).toBeTruthy()
-  expect(container.querySelector('[data-mat-window]')).toBeTruthy()
-  expect(container.querySelector('.weft-card-foot')).toBeTruthy()
 })
 
 it('requests the two painter capabilities before limiting the queue', async () => {
@@ -171,17 +139,9 @@ it('requests the two painter capabilities before limiting the queue', async () =
   expect(fetchQueue).toHaveBeenCalledWith(expect.stringContaining('for=video,woff2'), expect.anything())
 })
 
-it('keeps Lottie, compact notes and legacy previews', () => {
-  const a = asset('json')
-  a.title = 'motion.lottie.json'
-  const { rerender } = render(<AssetCardPreview asset={a} />)
-  expect(screen.getByTestId('lottie-lazy-tile-json')).toBeTruthy()
-  rerender(<AssetCardPreview asset={asset('md')} density="compact" />)
-  expect(screen.getByText('Letter')).toBeTruthy()
+it('still knows the picture of a film from before formats were stored', () => {
   const legacy = asset('mov')
   delete legacy.blob!.format
   expect(pictureUrl(legacy)).toBe('/thumb')
   expect(needsFileStage(legacy)).toBe(false)
-  rerender(<AssetCardPreview asset={legacy} />)
-  expect(screen.getByTestId('video-scrub-tile-mov')).toBeTruthy()
 })

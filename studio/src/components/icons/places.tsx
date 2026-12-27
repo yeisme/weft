@@ -192,3 +192,55 @@ export const BoardIcon = (props: PlaceIconProps) => (
     <rect x="9.4" y="10.6" width="8.2" height="6.4" rx="2" opacity={BACK} />
   </Glyph>
 )
+
+/** Pages one after the other. */
+export const DeckIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <rect x="4.6" y="2.6" width="10.8" height="3" rx="1.4" opacity={BACK} />
+    <rect x="2.6" y="5.2" width="14.8" height="10" rx="2.4" opacity={MID} />
+    <path d="M8.6 8.2v4c0 .5.5.7.9.5l3.2-2c.3-.2.3-.7 0-.9l-3.2-2c-.4-.3-.9 0-.9.4z" stroke="var(--ground, var(--bg-rail))" strokeWidth="1.2" paintOrder="stroke" />
+    <rect x="7" y="16.4" width="6" height="1.5" rx=".75" />
+  </Glyph>
+)
+
+/** Several beside each other, and one of them it is. */
+export const DecisionIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <rect x="2.6" y="5" width="4.4" height="10" rx="1.6" opacity={BACK} />
+    <rect x="7.8" y="3" width="4.4" height="14" rx="1.6" />
+    <rect x="13" y="5" width="4.4" height="10" rx="1.6" opacity={BACK} />
+  </Glyph>
+)
+
+/** Colours fanned out. */
+export const SwatchIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <rect x="3" y="2.8" width="5.6" height="14.4" rx="2" />
+    <path d="M10 6.2l1.6-1.6c.8-.8 2-.8 2.8 0l1.2 1.2c.8.8.8 2 0 2.8L10 14.2z" opacity={MID} />
+    <path d="M11.4 17.2l4.2-4.3h.1c1 0 1.7.8 1.7 1.7v.9c0 1-.8 1.7-1.7 1.7z" opacity={BACK} />
+    <circle cx="5.8" cy="14.2" r="1.1" fill="var(--ground, var(--bg-rail))" />
+  </Glyph>
+)
+
+/** What the playbook holds: a card with steps, a sentence with a gap in it, and an eye. */
+export const PatternIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <rect x="5.6" y="2.6" width="11.8" height="11.8" rx="2.6" opacity={BACK} />
+    <rect x="2.6" y="5.6" width="11.8" height="11.8" rx="2.6" />
+    <path d="M5.6 9.6h5.8M5.6 13.2h3.4" fill="none" stroke="var(--ground, var(--bg-rail))" strokeWidth="1.5" strokeLinecap="round" />
+  </Glyph>
+)
+export const PromptIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <path d="M2.4 6.2c0-1.6 1.3-2.8 2.8-2.8h9.6c1.6 0 2.8 1.3 2.8 2.8v5.2c0 1.6-1.3 2.8-2.8 2.8H9.4l-3.3 2.6c-.4.3-1 .1-1-.5v-2.1c-1.5-.1-2.7-1.3-2.7-2.8z" opacity={BACK} />
+    <rect x="5" y="6.1" width="3" height="1.7" rx=".85" />
+    <rect x="8.8" y="5.5" width="6" height="2.9" rx="1.2" />
+    <rect x="5" y="10" width="7.4" height="1.7" rx=".85" />
+  </Glyph>
+)
+export const TasteIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <path d="M10 4.2c4.2 0 7 2.9 8.2 5.2.2.4.2.8 0 1.2-1.2 2.3-4 5.2-8.2 5.2s-7-2.9-8.2-5.2c-.2-.4-.2-.8 0-1.2C3 7.1 5.8 4.2 10 4.2z" opacity={BACK} />
+    <circle cx="10" cy="10" r="3.4" />
+  </Glyph>
+)

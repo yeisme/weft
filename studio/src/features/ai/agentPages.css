@@ -1,0 +1,17 @@
+/* Skills, automation and remote agents in the settings. Only what the page kit does not have. */
+@layer components {
+  /* What opens below a line when it is pressed or tried: on the page itself, as wide as the line. */
+  .weft-unfold { min-width: 0; padding-block: 4px 18px; }
+  .weft-unfold[data-indent] { padding-left: 32px; }
+  .weft-unfold + .weft-line::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-unfold + .weft-line:is(:hover, :focus-within, [data-current])::before { opacity: 0; }
+
+  /* A smaller heading inside a part, where two kinds of things follow each other. */
+  .weft-minor-head { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 16px; color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
+  .weft-minor-head > span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+  .weft-minor-head > button { margin-left: auto; }
+  .weft-part-body > .weft-minor-head:first-child { min-height: 42px; margin-top: 0; }
+
+  /* Something to type into a terminal, or what came out of one, between two hairlines. */
+  .weft-shell-text { padding-block: 10px; border-block: 1px solid var(--line); color: var(--ink); font-family: var(--font-mono); font-size: 12px; line-height: 19px; overflow-wrap: anywhere; white-space: pre-wrap; }
+}

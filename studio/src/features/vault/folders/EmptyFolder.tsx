@@ -24,7 +24,7 @@ export function GoneFolder({ onBack }: { onBack: () => void }) {
     <div data-testid="folder-not-found" className="flex flex-1 flex-col items-center justify-center gap-1 px-6 pb-40 text-center">
       <h2 className="text-[17px] leading-6 font-semibold text-[var(--ink)]">{zh ? '找不到这个文件夹' : 'This folder is not there'}</h2>
       <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? '它可能被移到了回收站，从那里可以放回来。' : 'It may be in the trash. You can put it back from there.'}</p>
-      <Button size="sm" variant="secondary" className="mt-3" onClick={onBack}>{zh ? '回到全部资产' : 'Back to the library'}</Button>
+      <Button size="sm" variant="secondary" className="mt-3" onClick={onBack}>{zh ? '回到全部素材' : 'Back to the library'}</Button>
     </div>
   )
 }

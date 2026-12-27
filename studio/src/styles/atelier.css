@@ -66,14 +66,6 @@
     border-radius: var(--radius-card-sm);
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .at-card-link:not(:disabled):hover {
-      border-color: var(--line-strong);
-      background-color: color-mix(in oklab, var(--bg-hover), var(--bg-surface) 62%);
-      box-shadow: var(--shadow-card-hover);
-    }
-  }
-
   .at-card[aria-current="page"],
   .at-card[aria-pressed="true"],
   .at-card[data-selected="true"] {
@@ -81,26 +73,16 @@
     border-color: var(--card-selected-line);
   }
 
-  /* Board columns, shelves and fields: a flat tint, no line. */
-  .at-tray {
-    background-color: var(--bg-well);
-    border-radius: var(--radius-card);
-  }
-
   .at-well {
     background-color: var(--bg-well);
   }
 
   /* Where the thing you are dragging will land. One signal outline, the same on a card and on a tray. */
-  .at-card[data-drag-over="true"],
-  .at-tray[data-drag-over="true"] {
+  .at-card[data-drag-over="true"] {
     background-color: color-mix(in oklab, var(--signal) 8%, var(--bg-surface));
     outline: 2px solid var(--signal);
     outline-offset: -2px;
   }
-
-  .at-paper { box-shadow: var(--shadow-card); }
-  .at-sheet { box-shadow: var(--shadow-card-hover); }
 
   /* Held above the page: menus, the Agent layer, dialogs. */
   .at-float { box-shadow: var(--shadow-float); }
@@ -145,9 +127,7 @@
     touch-action: manipulation;
   }
 
-  .at-press.at-card:not(:disabled):active,
-  .at-press.at-paper:not(:disabled):active,
-  .at-press.at-sheet:not(:disabled):active {
+  .at-press.at-card:not(:disabled):active {
     background-color: var(--bg-active);
   }
 
@@ -216,6 +196,7 @@
   .weft-icon-btn { position: relative; width: 32px; }
   .weft-icon-btn[data-size="sm"] { width: 26px; height: 26px; }
   :is(.weft-tool, .weft-icon-btn):is([aria-expanded="true"], [aria-pressed="true"], :active) { color: var(--ink); background-color: var(--bg-active); }
+  .weft-tool > small { color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
   .weft-tool > b { min-width: 18px; padding-inline: 5px; border-radius: 9px; color: var(--signal-fg); background-color: var(--signal); font-size: 11px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
   :is(.weft-chip, .weft-tool, .weft-icon-btn, .weft-swatch):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
   :is(.weft-chip, .weft-tool, .weft-icon-btn):disabled { opacity: .4; pointer-events: none; }
@@ -311,15 +292,6 @@
     color: var(--ink);
   }
 
-  .at-section {
-    font-size: var(--text-section);
-    line-height: var(--leading-section);
-    font-weight: 620;
-    letter-spacing: -0.012em;
-    text-wrap: balance;
-    color: var(--ink);
-  }
-
   .at-title {
     font-size: var(--text-title);
     line-height: var(--leading-title);
@@ -327,14 +299,6 @@
     letter-spacing: -0.006em;
     text-wrap: balance;
     color: var(--ink);
-  }
-
-  /* One-line promise under a title. */
-  .at-standfirst {
-    font-size: var(--text-body);
-    line-height: 1.65;
-    color: var(--ink-2);
-    text-wrap: pretty;
   }
 
   .at-numeral {

@@ -173,7 +173,7 @@ describe('AgentLayer and AgentComposer behavior', () => {
     act(() => {
       handleSSEPayload(
         'agent.chunk',
-        JSON.stringify({ session_id: 'sess_live', kind: 'text', delta: '正在整理 3 项资产…' }),
+        JSON.stringify({ session_id: 'sess_live', kind: 'text', delta: '正在整理 3 项素材…' }),
         qc,
       )
       handleSSEPayload(
@@ -195,7 +195,7 @@ describe('AgentLayer and AgentComposer behavior', () => {
     off()
 
     await waitFor(() => {
-      expect(screen.getByTestId('agent-streaming-bubble')).toHaveTextContent('正在整理 3 项资产…')
+      expect(screen.getByTestId('agent-streaming-bubble')).toHaveTextContent('正在整理 3 项素材…')
     })
     expect(seenTypes).toEqual(
       expect.arrayContaining([
@@ -340,10 +340,8 @@ describe('AgentLayer and AgentComposer behavior', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('remote-acp-panel')).toBeInTheDocument()
-      expect(screen.getByTestId('engine-local-only-agy-acp')).toHaveTextContent(
-        '仅限本机 · 禁止远程反代',
-      )
-      expect(screen.getByTestId('remote-node-card-rn_1')).toHaveTextContent('脱敏 4 次')
+      expect(screen.getByTestId('engine-local-only-agy-acp')).toHaveTextContent('只能在本机用')
+      expect(screen.getByTestId('remote-node-card-rn_1')).toHaveTextContent('涂掉过 4 处密钥')
     })
 
     // Zero raw snake_case enum leaks inside AgentManagerPanel
@@ -362,8 +360,12 @@ describe('AgentLayer and AgentComposer behavior', () => {
       expect(createAgent?.body?.engine_id).toBe('claude-acp')
     })
 
-    // Revoke node (4003)
-    fireEvent.click(screen.getByTestId('remote-node-revoke-rn_1'))
+    // Revoke node (4003): in the menu of its line, and asked before it is done
+    await waitFor(() => expect(screen.queryByTestId('bind-remote-agent-form')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('remote-node-more-rn_1'))
+    fireEvent.click(screen.getByTestId('context-menu-item-revoke'))
+    expect(requests.some((r) => r.url === '/api/v1/acp/remote/nodes/rn_1:revoke')).toBe(false)
+    fireEvent.click(screen.getByTestId('remote-node-revoke-yes'))
     await waitFor(() => {
       expect(requests.some((r) => r.url === '/api/v1/acp/remote/nodes/rn_1:revoke')).toBe(true)
     })

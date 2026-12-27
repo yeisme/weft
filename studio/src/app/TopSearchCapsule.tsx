@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { HelpCircle, Search, X } from 'lucide-react'
 import type { SearchHitDTO } from '../api/endpoints/search'
@@ -75,10 +75,8 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
   const [spotlightOpen, setSpotlightOpen] = useState(false)
   const [spotlightQuery, setSpotlightQuery] = useState('')
   const [focused, setFocused] = useState(false)
-  const searchWrapRef = useRef<HTMLDivElement>(null)
+  const listId = useId()
   const pillWrapRef = useRef<HTMLDivElement>(null)
-  const spotlightPopoverRef = useRef<HTMLDivElement>(null)
-  const syntaxPopoverRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const spotlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -89,24 +87,6 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
     },
     [],
   )
-
-  useEffect(() => {
-    if (!syntaxOpen && !spotlightOpen) return
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (
-        searchWrapRef.current?.contains(target) ||
-        spotlightPopoverRef.current?.contains(target) ||
-        syntaxPopoverRef.current?.contains(target)
-      ) {
-        return
-      }
-      setSyntaxOpen(false)
-      setSpotlightOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    return () => window.removeEventListener('mousedown', onDown)
-  }, [spotlightOpen, syntaxOpen])
 
   const commitQuery = (nextFullQuery: string) => {
     if (debounceRef.current) {
@@ -151,7 +131,6 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
 
   return (
     <div
-      ref={searchWrapRef}
       className={`relative flex items-center justify-center ${
         isMobile
           ? 'min-w-0 flex-1'
@@ -230,7 +209,13 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
             }
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            // Enter that ends a word in an input method does not search yet.
+            if (e.nativeEvent.isComposing) return
+            const first = e.key === 'ArrowDown' && document.getElementById(listId)?.querySelector('button')
+            if (first) {
+              e.preventDefault()
+              first.focus()
+            } else if (e.key === 'Enter') {
               e.preventDefault()
               const trimmed = inputValue.trim()
               if (trimmed.startsWith('/')) {
@@ -313,9 +298,11 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
       {showSpotlight && (
         <SpotlightPreviewPopover
           query={spotlightQuery}
+          listId={listId}
           anchorRef={pillWrapRef}
-          popoverRef={spotlightPopoverRef}
           onSelectHit={handleSelectSpotlightHit}
+          onClose={() => setSpotlightOpen(false)}
+          onLeave={() => searchInputRef.current?.focus()}
           onViewAll={() => {
             const raw = inputValue.trim()
             const q = raw.startsWith('@') ? raw.slice(1).trim() : combineWithPredicates(inputValue)
@@ -324,23 +311,18 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
         />
       )}
 
-      {syntaxOpen && (
-        <QuerySyntaxPopover
-          anchorRef={pillWrapRef}
-          popoverRef={syntaxPopoverRef}
-          onInsertExpr={(expr, keepInputFocus) => {
-            if (keepInputFocus) {
-              setInputValue(inputValue ? `${inputValue.trim()} ${expr}` : expr)
-              setSyntaxOpen(false)
-              searchInputRef.current?.focus()
-              return
-            }
-            const next = urlQ ? `${urlQ.trim()} ${expr}` : expr
-            commitQuery(next)
-            setSyntaxOpen(false)
-          }}
-        />
-      )}
+      <QuerySyntaxPopover
+        open={syntaxOpen}
+        anchorRef={pillWrapRef}
+        onClose={() => setSyntaxOpen(false)}
+        onInsert={(expr) => {
+          setSyntaxOpen(false)
+          // What still needs a word is finished in the field.
+          if (!expr.endsWith(':')) return commitQuery(urlQ ? `${urlQ.trim()} ${expr}` : expr)
+          setInputValue(inputValue ? `${inputValue.trim()} ${expr}` : expr)
+          searchInputRef.current?.focus()
+        }}
+      />
     </div>
   )
 }

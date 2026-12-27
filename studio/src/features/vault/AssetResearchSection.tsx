@@ -102,7 +102,6 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
       {modalOpen && (
         <ResearchWatchModal
           key={editingWatch ? editingWatch.id : `new-asset-watch-${asset.id}`}
-          open={modalOpen}
           targetKind="asset"
           targetId={asset.id}
           defaultName={asset.title || asset.id}

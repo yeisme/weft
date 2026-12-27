@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { formatTrackLength } from './musicFormat'
+import { useMusicName } from './trackWords'
 
 /** Live queue (reactive to reorder / enqueue), with the current track marked and scrolled into view. */
 export function NowPlayingQueueView() {
   const t = useMusicMobileT()
+  const named = useMusicName()
   const queue = useAudioPlayerStore((state) => state.queue)
   const currentIndex = useAudioPlayerStore((state) => state.currentIndex)
   const playing = useAudioPlayerStore((state) => state.playing)
@@ -63,7 +65,7 @@ export function NowPlayingQueueView() {
                   <span className="block truncate text-sm font-medium text-[var(--ink)]">
                     {item.title}
                   </span>
-                  <span className="block truncate text-xs text-[var(--ink-2)]">{item.artist}</span>
+                  <span className="block truncate text-xs text-[var(--ink-2)]">{named(item.artist)}</span>
                 </span>
                 <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--ink-2)]">
                   {formatTrackLength(item.duration_ms)}

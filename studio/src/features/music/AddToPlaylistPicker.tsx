@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ListMusic, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { AudioPlaylistDTO, AudioTrackDTO } from '../../api/endpoints/audio'
 import { useIsMobile } from '../../app/useIsMobile'
+import { PlaylistIcon } from '../../components/icons/music'
+import { stepThrough } from '../../components/page/useArrowFocus'
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { Modal } from '../../components/ui/Modal'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../../state/ui'
 import { appendToPlaylistWithUndo } from './playlistActions'
+import '../../components/ui/picker.css'
 
 interface AddToPlaylistPickerProps {
   /** The track to add; `null` keeps the picker closed. */
@@ -17,9 +20,6 @@ interface AddToPlaylistPickerProps {
   /** Hand off to the full editor with this track pre-selected. */
   onCreateNew: (track: AudioTrackDTO) => void
 }
-
-const ROW =
-  'flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left text-sm text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50'
 
 function PickerList({
   track,
@@ -47,49 +47,15 @@ function PickerList({
   }
 
   return (
-    <ul data-testid="playlist-picker" className="space-y-0.5 pb-1">
-      <li>
-        <button
-          type="button"
-          data-testid="picker-new-playlist"
-          onClick={() => {
-            onClose()
-            onCreateNew(track)
-          }}
-          className={ROW}
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--bg-active)]">
-            <Plus className="h-4 w-4" />
-          </span>
-          {t('newPlaylistOption')}
+    <div data-testid="playlist-picker" className="weft-picker-free" onKeyDown={stepThrough}>
+      {playlists.map((playlist, i) => (
+        <button key={playlist.id} type="button" autoFocus={i === 0} className="weft-picker-row" data-testid={`picker-playlist-${playlist.id}`} disabled={busyId !== null} onClick={() => void add(playlist)}>
+          <em aria-hidden="true">{playlist.cover_url ? <img src={playlist.cover_url} alt="" /> : <PlaylistIcon />}</em>
+          <span><b>{playlist.name}</b><small>{t('trackCount', { count: playlist.track_count })}</small></span>
         </button>
-      </li>
-      {playlists.map((playlist) => (
-        <li key={playlist.id}>
-          <button
-            type="button"
-            data-testid={`picker-playlist-${playlist.id}`}
-            disabled={busyId !== null}
-            onClick={() => void add(playlist)}
-            className={ROW}
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--bg-active)]">
-              {playlist.cover_url ? (
-                <img src={playlist.cover_url} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <ListMusic className="h-4 w-4 text-[var(--ink-2)]" />
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{playlist.name}</span>
-              <span className="block text-xs text-[var(--ink-2)]">
-                {t('trackCount', { count: playlist.track_count })}
-              </span>
-            </span>
-          </button>
-        </li>
       ))}
-    </ul>
+      <button type="button" className="weft-picker-row" data-testid="picker-new-playlist" onClick={() => { onClose(); onCreateNew(track) }}><em aria-hidden="true"><Plus size={17} strokeWidth={1.9} /></em><span><b>{t('newPlaylistOption')}</b></span></button>
+    </div>
   )
 }
 

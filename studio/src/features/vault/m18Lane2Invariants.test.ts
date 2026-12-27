@@ -46,8 +46,6 @@ describe('Lane 2 lease invariants (M18 Wave 1)', () => {
   it('reads shared swatches and stage colours instead of local colour arrays', () => {
     expect(byName('SmartFolderModal.tsx')).toContain("design/swatches")
     expect(byName('LibraryWelcomeCanvas.tsx')).toContain("design/swatches")
-    expect(byName('AssetCardPreview.tsx')).toContain('getStageColor')
-    expect(byName('AssetCardPreview.tsx')).not.toMatch(/#[0-9a-fA-F]{6}/)
     expect(byName('LibraryBatchDock.tsx')).toContain('useDockStack')
   })
 

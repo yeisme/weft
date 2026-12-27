@@ -2,12 +2,16 @@ import { useMemo, useState, type DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, GripVertical, Plus, Search, X } from 'lucide-react'
 import type { AudioPlaylistDTO, AudioTrackDTO } from '../../api/endpoints/audio'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { Modal } from '../../components/ui/Modal'
+import { formatActionError } from '../../api/errorMessage'
+import { FormSheet } from '../../components/ui/FormSheet'
+import { Field, Input } from '../../components/ui/Input'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../../state/ui'
+import { MusicCoverArt } from './MusicCoverArt'
 import { indexTracks, moveItem, sameList } from './musicLibrary'
 import { createPlaylistWithUndo, updatePlaylistWithUndo } from './playlistActions'
+import { useMusicName } from './trackWords'
+import '../../components/ui/picker.css'
 
 interface MusicPlaylistModalProps {
   open: boolean
@@ -20,232 +24,87 @@ interface MusicPlaylistModalProps {
   onClose: () => void
 }
 
-const ICON_BUTTON =
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-30'
+function Song({ track, id }: { track?: AudioTrackDTO; id: string }) {
+  const named = useMusicName()
+  return (
+    <>
+      <em aria-hidden="true">{track && <MusicCoverArt coverUrl={track.cover_url} accentColor={track.accent_color} seed={track.asset_id} peaks={track.waveform_peaks} size="xs" />}</em>
+      <span><b>{track?.title ?? id}</b>{track && <small>{named(track.artist)}</small>}</span>
+    </>
+  )
+}
 
-function PlaylistForm({
-  playlist,
-  seedTrackIds,
-  library,
-  onClose,
-}: Omit<MusicPlaylistModalProps, 'open'>) {
+function PlaylistForm({ playlist, seedTrackIds, library, onClose }: Omit<MusicPlaylistModalProps, 'open'>) {
   const t = useMusicMobileT()
   const qc = useQueryClient()
   const [name, setName] = useState(playlist?.name ?? '')
   const [ids, setIds] = useState<string[]>(() => [...(playlist?.track_ids ?? seedTrackIds ?? [])])
   const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [held, setHeld] = useState<number | null>(null)
 
   const index = useMemo(() => indexTracks(library), [library])
   const inList = useMemo(() => new Set(ids), [ids])
   const candidates = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return library
-      .filter((track) => !inList.has(track.asset_id))
-      .filter(
-        (track) =>
-          !needle ||
-          `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(needle),
-      )
-      .slice(0, 30)
+    return library.filter((track) => !inList.has(track.asset_id) && (!needle || `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(needle))).slice(0, 30)
   }, [inList, library, query])
 
   const trimmed = name.trim()
-  const dirty = playlist
-    ? trimmed !== playlist.name || !sameList(ids, playlist.track_ids)
-    : true
-  const canSave = trimmed.length > 0 && dirty && !busy
-
+  const changed = !playlist || trimmed !== playlist.name || !sameList(ids, playlist.track_ids)
   const save = async () => {
-    if (!canSave) return
-    setBusy(true)
     try {
-      const deps = { qc, t }
-      if (playlist) await updatePlaylistWithUndo(deps, playlist, { name: trimmed, trackIds: ids })
-      else await createPlaylistWithUndo(deps, { name: trimmed, trackIds: ids })
-      onClose()
-    } catch {
-      useUIStore.getState().pushToast({
-        tone: 'error',
-        title: t('saveFailed'),
-      })
-    } finally {
-      setBusy(false)
+      if (playlist) await updatePlaylistWithUndo({ qc, t }, playlist, { name: trimmed, trackIds: ids })
+      else await createPlaylistWithUndo({ qc, t }, { name: trimmed, trackIds: ids })
+    } catch (err) {
+      useUIStore.getState().pushToast({ tone: 'error', ...formatActionError(err, t('saveFailed')) })
+      return false
     }
   }
-
-  const onDrop = (event: DragEvent<HTMLLIElement>, to: number) => {
+  const drop = (event: DragEvent<HTMLLIElement>, to: number) => {
     event.preventDefault()
-    if (dragIndex !== null && dragIndex !== to) setIds((current) => moveItem(current, dragIndex, to))
-    setDragIndex(null)
+    if (held !== null && held !== to) setIds((now) => moveItem(now, held, to))
+    setHeld(null)
   }
 
   return (
-    <form
-      data-testid="playlist-form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
-      className="space-y-4"
-    >
-      <label className="block text-xs font-medium text-[var(--ink-2)]">
-        {t('playlistName')}
-        <input
-          data-testid="playlist-name"
-          value={name}
-          maxLength={120}
-          autoFocus
-          placeholder={t('playlistNamePlaceholder')}
-          onChange={(event) => setName(event.target.value)}
-          className="mt-1 h-10 w-full weft-field rounded-[var(--radius-control)] px-3 text-sm placeholder:text-[var(--ink-3)]"
-        />
-      </label>
-
-      <section aria-label={t('playlistTracks')}>
-        <h3 className="mb-1.5 text-xs font-medium text-[var(--ink-2)]">
-          {t('playlistTracks')} · {ids.length}
-        </h3>
-        {ids.length === 0 ? (
-          <EmptyState title={t('playlistEmpty')} variant="inline" />
-        ) : (
-          <ul
-            data-testid="playlist-items"
-            className="max-h-56 divide-y divide-[var(--line)] overflow-y-auto rounded-xl border border-[var(--line)]"
-          >
-            {ids.map((id, position) => {
+    <FormSheet testId="playlist" title={playlist ? t('editPlaylist') : t('createPlaylist')} yes={t('savePlaylist')} ready={Boolean(trimmed) && changed} widthClass="max-w-lg" onClose={onClose} onSubmit={save}>
+      <Field label={t('playlistName')}><Input autoFocus data-testid="playlist-name" value={name} maxLength={120} placeholder={t('playlistNamePlaceholder')} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field as="div" label={`${t('playlistTracks')} ${ids.length || ''}`}>
+        {!ids.length ? <p className="py-1.5 text-[13px] leading-5 text-[var(--ink-3)]">{t('playlistEmpty')}</p> : (
+          <ul data-testid="playlist-items" className="weft-picker-list weft-songs">
+            {ids.map((id, at) => {
               const track = index.get(id)
+              const title = track?.title ?? id
               return (
-                <li
-                  key={id}
-                  data-testid={`playlist-item-${id}`}
-                  draggable
-                  onDragStart={() => setDragIndex(position)}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={(event) => onDrop(event, position)}
-                  onDragEnd={() => setDragIndex(null)}
-                  className={`flex items-center gap-1 px-1.5 py-1 ${
-                    dragIndex === position ? 'bg-[var(--bg-active)]' : ''
-                  }`}
-                >
-                  <GripVertical
-                    className="h-4 w-4 shrink-0 cursor-grab text-[var(--ink-3)]"
-                    aria-label={t('dragToReorder')}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-[var(--ink)]">
-                      {track?.title ?? id}
-                    </span>
-                    {track && (
-                      <span className="block truncate text-[11px] text-[var(--ink-2)]">
-                        {track.artist}
-                      </span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`${t('moveUp')}: ${track?.title ?? id}`}
-                    disabled={position === 0}
-                    onClick={() => setIds((current) => moveItem(current, position, position - 1))}
-                    className={ICON_BUTTON}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${t('moveDown')}: ${track?.title ?? id}`}
-                    disabled={position === ids.length - 1}
-                    onClick={() => setIds((current) => moveItem(current, position, position + 1))}
-                    className={ICON_BUTTON}
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${t('removeTrack')}: ${track?.title ?? id}`}
-                    onClick={() => setIds((current) => current.filter((value) => value !== id))}
-                    className={ICON_BUTTON}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                <li key={id} data-testid={`playlist-item-${id}`} className="weft-picker-row" data-active={held === at || undefined} draggable onDragStart={() => setHeld(at)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, at)} onDragEnd={() => setHeld(null)}>
+                  <Song track={track} id={id} />
+                  <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${t('moveUp')}: ${title}`} disabled={at === 0} onClick={() => setIds((now) => moveItem(now, at, at - 1))}><ArrowUp size={15} /></button>
+                  <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${t('moveDown')}: ${title}`} disabled={at === ids.length - 1} onClick={() => setIds((now) => moveItem(now, at, at + 1))}><ArrowDown size={15} /></button>
+                  <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${t('removeTrack')}: ${title}`} onClick={() => setIds((now) => now.filter((other) => other !== id))}><X size={15} /></button>
+                  <GripVertical size={15} aria-label={t('dragToReorder')} />
                 </li>
               )
             })}
           </ul>
         )}
-      </section>
-
-      <section aria-label={t('addSongs')}>
-        <h3 className="mb-1.5 text-xs font-medium text-[var(--ink-2)]">{t('addSongs')}</h3>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-3)]" />
-          <input
-            data-testid="playlist-search"
-            value={query}
-            placeholder={t('searchSongs')}
-            aria-label={t('searchSongs')}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-9 w-full weft-field rounded-[var(--radius-control)] pl-9 pr-3 text-sm placeholder:text-[var(--ink-3)]"
-          />
-        </div>
-        <ul className="mt-1.5 max-h-40 divide-y divide-[var(--line)] overflow-y-auto rounded-xl border border-[var(--line)]">
-          {candidates.length === 0 && (
-            <li className="px-3 py-3 text-center text-xs text-[var(--ink-2)]">{t('noMatches')}</li>
-          )}
+      </Field>
+      <Field as="div" label={t('addSongs')}>
+        <Input leadingIcon={<Search size={14} />} data-testid="playlist-search" value={query} placeholder={t('searchSongs')} aria-label={t('searchSongs')} onChange={(e) => setQuery(e.target.value)} />
+        <ul className="weft-picker-list weft-songs">
+          {!candidates.length && <li className="px-2 py-2 text-[13px] leading-5 text-[var(--ink-3)]">{t(query.trim() || !library.length ? 'noMatches' : 'allInPlaylist')}</li>}
           {candidates.map((track) => (
-            <li key={track.asset_id} className="flex items-center gap-2 px-2 py-1">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-[var(--ink)]">{track.title}</span>
-                <span className="block truncate text-[11px] text-[var(--ink-2)]">{track.artist}</span>
-              </span>
-              <button
-                type="button"
-                data-testid={`playlist-add-${track.asset_id}`}
-                aria-label={`${t('addToPlaylist')}: ${track.title}`}
-                onClick={() => setIds((current) => [...current, track.asset_id])}
-                className={ICON_BUTTON}
-              >
-                <Plus className="h-4 w-4" />
-              </button>
+            <li key={track.asset_id}>
+              <button type="button" className="weft-picker-row" data-testid={`playlist-add-${track.asset_id}`} aria-label={`${t('addToPlaylist')}: ${track.title}`} onClick={() => setIds((now) => [...now, track.asset_id])}><Song track={track} id={track.asset_id} /><Plus size={15} /></button>
             </li>
           ))}
         </ul>
-      </section>
-
-      <div className="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-9 rounded-full px-4 text-sm text-[var(--ink-2)] hover:bg-[var(--bg-hover)]"
-        >
-          {t('cancel')}
-        </button>
-        <button
-          type="submit"
-          data-testid="playlist-save"
-          disabled={!canSave}
-          className="h-9 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-fg)] disabled:opacity-40"
-        >
-          {t('savePlaylist')}
-        </button>
-      </div>
-    </form>
+      </Field>
+    </FormSheet>
   )
 }
 
-export function MusicPlaylistModal(props: MusicPlaylistModalProps) {
-  const t = useMusicMobileT()
-  const { open, playlist, onClose } = props
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={playlist ? t('editPlaylist') : t('createPlaylist')}
-      widthClass="max-w-lg"
-    >
-      {/* Re-keyed per target so a fresh form (and fresh state) mounts each time it opens. */}
-      <PlaylistForm key={playlist?.id ?? 'new'} {...props} />
-    </Modal>
-  )
+/** The songs of a playlist and their order. */
+export function MusicPlaylistModal({ open, ...form }: MusicPlaylistModalProps) {
+  // Another playlist is another form, with nothing left from the last one.
+  return open ? <PlaylistForm key={form.playlist?.id ?? 'new'} {...form} /> : null
 }

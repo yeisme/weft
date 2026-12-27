@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, KeyRound, Link2, ShieldCheck } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import {
   createRemoteNode,
   enrollRemoteNode,
@@ -10,30 +10,25 @@ import {
   type RemoteNodeTransport,
   type RemoteSandboxTier,
 } from '../../api/endpoints/remoteAcp'
+import { Choice } from '../../components/page/PageBar'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Disclosure } from '../../components/ui/Disclosure'
+import { Field, Input, PasswordInput } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { RISK_TIERS } from './remoteWords'
+import './agentPages.css'
 
-type EnrollMode = 'token' | 'direct'
-
-interface RemoteNodeEnrollModalProps {
-  open: boolean
-  onClose: () => void
-}
-
-const INPUT_CLS =
-  'weft-field h-8 w-full rounded-[var(--radius-control-sm)] px-2.5 text-xs'
-
-export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalProps) {
-  const { t } = useI18n()
+/** Brings another computer in, with a command to run over there or with its address. */
+export function RemoteNodeEnrollModal({ onClose }: { onClose: () => void }) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
-
-  const [mode, setMode] = useState<EnrollMode>('token')
+  const [mode, setMode] = useState<'token' | 'direct'>('token')
   const [name, setName] = useState('')
   const [endpointUrl, setEndpointUrl] = useState('')
   const [bearerToken, setBearerToken] = useState('')
@@ -42,55 +37,36 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
   const [sandboxTier, setSandboxTier] = useState<RemoteSandboxTier>('tier1_os_sandbox')
   const [submitting, setSubmitting] = useState(false)
   const [issued, setIssued] = useState<EnrollRemoteNodeResponse | null>(null)
-  const [copiedField, setCopiedField] = useState<'cmd' | 'token' | null>(null)
+  const [copied, setCopied] = useState<'cmd' | 'token' | null>(null)
+  const address = zh ? '节点地址' : 'Address'
+  const secret = zh ? '访问令牌' : 'Access token'
+  const reach = zh ? '风险上限' : 'Risk limit'
+  const sandbox = zh ? '沙箱' : 'Sandbox'
 
-  const handleClose = () => {
-    setIssued(null)
-    setName('')
-    setEndpointUrl('')
-    setBearerToken('')
-    setSubmitting(false)
-    onClose()
-  }
-
-  const handleCopy = async (text: string, field: 'cmd' | 'token') => {
+  const copy = async (text: string, what: 'cmd' | 'token') => {
     try {
       await host.copyText(text)
-      setCopiedField(field)
+      setCopied(what)
       pushToast({ tone: 'success', title: t('common.copied') })
-      setTimeout(() => setCopiedField((c) => (c === field ? null : c)), 1500)
+      setTimeout(() => setCopied((now) => (now === what ? null : now)), 1500)
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || submitting) return
+    if (!name.trim() || (mode === 'direct' && !endpointUrl.trim()) || submitting) return
     setSubmitting(true)
+    const common = { name: name.trim(), transport, allowed_risk_tier: riskTier, sandbox_tier: sandboxTier }
     try {
       if (mode === 'token') {
-        const res = await enrollRemoteNode({
-          name: name.trim(),
-          transport,
-          allowed_risk_tier: riskTier,
-          sandbox_tier: sandboxTier,
-        })
-        setIssued(res)
+        setIssued(await enrollRemoteNode(common))
         void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.nodes })
       } else {
-        if (!endpointUrl.trim()) return
-        await createRemoteNode({
-          name: name.trim(),
-          endpoint_url: endpointUrl.trim(),
-          transport,
-          token: bearerToken.trim() || undefined,
-          allowed_risk_tier: riskTier,
-          sandbox_tier: sandboxTier,
-        })
+        await createRemoteNode({ ...common, endpoint_url: endpointUrl.trim(), token: bearerToken.trim() || undefined })
         void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.nodes })
         pushToast({ tone: 'success', title: t('remoteAcp.nodeSavedToast') })
-        handleClose()
+        onClose()
       }
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
@@ -100,200 +76,64 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={handleClose}
-      title={t('remoteAcp.enrollModalTitle')}
-      subtitle={t('remoteAcp.enrollModalSubtitle')}
-      widthClass="max-w-lg"
-    >
-      <div data-testid="remote-node-enroll-modal" className="space-y-3.5 text-xs">
+    <Modal open onClose={onClose} title={t('remoteAcp.enrollModalTitle')} subtitle={zh ? '把另一台电脑接进来，让那边的 Agent 替你做事。' : 'Bring in another computer and let its Agents work for you.'} widthClass="max-w-md">
+      <div data-testid="remote-node-enroll-modal">
         {issued ? (
-          <div data-testid="remote-enroll-result" className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ok)]">
-              <ShieldCheck className="h-4 w-4" />
-              <span>{t('remoteAcp.tokenIssuedTitle')}</span>
-            </div>
-            <p className="text-[11px] leading-relaxed text-[var(--ink-2)]">
-              {t('remoteAcp.tokenIssuedHint')}
-            </p>
-            <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] break-all text-[var(--ink)]">
-              {issued.connect_command}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="primary"
-                  data-testid="copy-enroll-cmd-btn"
-                  onClick={() => void handleCopy(issued.connect_command, 'cmd')}
-                >
-                  {copiedField === 'cmd' ? (
-                    <Check className="h-3 w-3" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  <span>{t('remoteAcp.copyCommand')}</span>
+          <div data-testid="remote-enroll-result" className="grid gap-3">
+            <p className="text-[13px] leading-5 text-[var(--ink-2)]">{zh ? '在那台电脑的终端里运行这条命令。令牌只显示这一次。' : 'Run this in a terminal on that computer. The token is shown only now.'}</p>
+            <pre className="weft-shell-text">{issued.connect_command}</pre>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button onClick={onClose}>{t('common.close')}</Button>
+              {issued.enrollment_token && (
+                <Button data-testid="copy-enroll-token-btn" onClick={() => void copy(issued.enrollment_token, 'token')}>
+                  {copied === 'token' ? <Check size={14} /> : <Copy size={14} />}{t('remoteAcp.copyToken')}
                 </Button>
-                {issued.enrollment_token && (
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    data-testid="copy-enroll-token-btn"
-                    onClick={() => void handleCopy(issued.enrollment_token, 'token')}
-                  >
-                    {copiedField === 'token' ? (
-                      <Check className="h-3 w-3" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
-                    <span>{t('remoteAcp.copyToken')}</span>
-                  </Button>
-                )}
-              </div>
-              <Button size="xs" variant="ghost" onClick={handleClose}>
-                {t('common.close')}
+              )}
+              <Button variant="primary" data-testid="copy-enroll-cmd-btn" onClick={() => void copy(issued.connect_command, 'cmd')}>
+                {copied === 'cmd' ? <Check size={14} /> : <Copy size={14} />}{zh ? '复制命令' : 'Copy command'}
               </Button>
             </div>
           </div>
         ) : (
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-            <SegmentedPill
-              size="xs"
-              value={mode}
-              onChange={setMode}
-              ariaLabel={t('remoteAcp.enrollModalTitle')}
-              options={[
-                {
-                  value: 'token' as EnrollMode,
-                  label: t('remoteAcp.modeEnrollToken'),
-                  icon: <KeyRound className="h-3 w-3" />,
-                  testId: 'enroll-mode-token',
-                },
-                {
-                  value: 'direct' as EnrollMode,
-                  label: t('remoteAcp.modeDirectEndpoint'),
-                  icon: <Link2 className="h-3 w-3" />,
-                  testId: 'enroll-mode-direct',
-                },
-              ]}
-            />
-
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-                {t('remoteAcp.fieldNodeName')}
-              </label>
-              <input
-                required
-                data-testid="enroll-node-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('remoteAcp.fieldNodeNamePlaceholder')}
-                className={INPUT_CLS}
-              />
-            </div>
-
+          <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+            <Choice wide label={zh ? '怎么接' : 'How to connect'} value={mode} onChange={setMode} options={[
+              { value: 'token', label: zh ? '用配对命令' : 'With a command', testId: 'enroll-mode-token' },
+              { value: 'direct', label: zh ? '填节点地址' : 'By address', testId: 'enroll-mode-direct' },
+            ]} />
+            <Field label={t('remoteAcp.fieldNodeName')}><Input required autoFocus data-testid="enroll-node-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('remoteAcp.fieldNodeNamePlaceholder')} /></Field>
             {mode === 'direct' && (
               <>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-                    {t('remoteAcp.fieldEndpointUrl')}
-                  </label>
-                  <input
-                    required
-                    type="url"
-                    data-testid="enroll-endpoint-url"
-                    value={endpointUrl}
-                    onChange={(e) => setEndpointUrl(e.target.value)}
-                    placeholder={t('remoteAcp.fieldEndpointPlaceholder')}
-                    className={`${INPUT_CLS} font-mono`}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-                    {t('remoteAcp.fieldBearerToken')}
-                  </label>
-                  <input
-                    type="password"
-                    data-testid="enroll-bearer-token"
-                    value={bearerToken}
-                    onChange={(e) => setBearerToken(e.target.value)}
-                    placeholder={t('remoteAcp.fieldBearerPlaceholder')}
-                    className={`${INPUT_CLS} font-mono`}
-                  />
-                </div>
+                <Field label={address}><Input required type="url" mono data-testid="enroll-endpoint-url" value={endpointUrl} onChange={(e) => setEndpointUrl(e.target.value)} placeholder={t('remoteAcp.fieldEndpointPlaceholder')} /></Field>
+                <Field label={secret} hint={zh ? '只存在这台电脑上。' : 'Stays on this computer.'}><PasswordInput mono aria-label={secret} data-testid="enroll-bearer-token" autoComplete="off" value={bearerToken} onChange={(e) => setBearerToken(e.target.value)} /></Field>
               </>
             )}
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-                  {t('remoteAcp.fieldTransport')}
-                </label>
-                <SegmentedPill
-                  size="xs"
-                  value={transport}
-                  onChange={setTransport}
-                  ariaLabel={t('remoteAcp.fieldTransport')}
-                  options={[
-                    { value: 'wss', label: t('remoteAcp.transportWss') },
-                    { value: 'https_sse', label: t('remoteAcp.transportHttpsSse') },
-                  ]}
-                />
+            <Field as="div" label={reach} hint={`${RISK_TIERS[riskTier][zh ? 'zh' : 'en'][1]}${zh ? '' : ' '}${zh ? '实际能做什么，由远程节点的策略决定。' : 'What it can really do is decided by the node’s own policy.'}`}>
+              <Choice wide label={reach} value={riskTier} onChange={setRiskTier}
+                options={(Object.keys(RISK_TIERS) as AllowedRemoteRiskTier[]).map((tier) => ({ value: tier, label: RISK_TIERS[tier][zh ? 'zh' : 'en'][0], testId: `enroll-risk-${tier}` }))} />
+            </Field>
+            <Disclosure variant="line" label={zh ? '连接方式和沙箱' : 'Connection and sandbox'}>
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <Field as="div" label={t('remoteAcp.fieldTransport')}>
+                  <CustomSelect value={transport} onChange={(value) => setTransport(value as RemoteNodeTransport)} ariaLabel={t('remoteAcp.fieldTransport')} className="w-full"
+                    options={[{ value: 'wss', label: t('remoteAcp.transportWss') }, { value: 'https_sse', label: t('remoteAcp.transportHttpsSse') }]} />
+                </Field>
+                <Field as="div" label={sandbox}>
+                  <CustomSelect value={sandboxTier} onChange={(value) => setSandboxTier(value as RemoteSandboxTier)} ariaLabel={sandbox} className="w-full"
+                    options={[
+                      { value: 'tier1_os_sandbox', label: zh ? '系统沙箱' : 'System sandbox' },
+                      { value: 'tier2_hardened_container', label: zh ? '加固容器' : 'Hardened container' },
+                      { value: 'tier3_kata_microvm', label: zh ? '微型虚拟机' : 'Small virtual machine' },
+                      { value: 'none', label: t('remoteAcp.sandboxNone') },
+                    ]} />
+                </Field>
               </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-                  {t('remoteAcp.fieldRiskTier')}
-                </label>
-                <SegmentedPill
-                  size="xs"
-                  value={riskTier}
-                  onChange={setRiskTier}
-                  ariaLabel={t('remoteAcp.fieldRiskTier')}
-                  options={[
-                    { value: 'R0', label: 'R0' },
-                    { value: 'R1', label: 'R1' },
-                    { value: 'R2', label: 'R2' },
-                    { value: 'R3', label: 'R3' },
-                  ]}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-                {t('remoteAcp.fieldSandboxTier')}
-              </label>
-              <CustomSelect
-                value={sandboxTier}
-                onChange={(v) => setSandboxTier(v as RemoteSandboxTier)}
-                ariaLabel={t('remoteAcp.fieldSandboxTier')}
-                className="w-full"
-                options={[
-                  { value: 'tier1_os_sandbox', label: t('remoteAcp.sandboxTier1') },
-                  { value: 'tier2_hardened_container', label: t('remoteAcp.sandboxTier2') },
-                  { value: 'tier3_kata_microvm', label: t('remoteAcp.sandboxTier3') },
-                  { value: 'none', label: t('remoteAcp.sandboxNone') },
-                ]}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="ghost" onClick={handleClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                data-testid="enroll-submit-btn"
-                disabled={submitting}
-              >
-                {submitting
-                  ? t('remoteAcp.generating')
-                  : mode === 'token'
-                    ? t('remoteAcp.generateToken')
-                    : t('remoteAcp.connectNode')}
+            </Disclosure>
+            <div className="flex justify-end gap-2">
+              <Button onClick={onClose}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="primary" data-testid="enroll-submit-btn" loading={submitting}>
+                {mode === 'token'
+                  ? submitting ? t('remoteAcp.generating') : zh ? '生成配对命令' : 'Make the command'
+                  : submitting ? t('common.saving') : t('remoteAcp.connectNode')}
               </Button>
             </div>
           </form>

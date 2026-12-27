@@ -1,10 +1,11 @@
 import type { AssetDTO } from '../../../api/types.gen'
 import { familyOf } from '../../../formats/registry'
-import { pictureUrl, resolveAssetMediaKind } from '../media/mediaKind'
+import { htmlToPreviewText } from '../cardText'
+import { isLottieJsonAsset, pictureUrl, resolveAssetMediaKind } from '../media/mediaKind'
 
 /** How a file is laid out on the wall. The layout tells the format, so no badge has to. */
 export type ObjectKind =
-  | 'photo' | 'vector' | 'design' | 'video' | 'audio' | 'font' | 'model' | 'book' | 'slides'
+  | 'photo' | 'vector' | 'motion' | 'design' | 'video' | 'audio' | 'font' | 'model' | 'book' | 'slides'
   | 'table' | 'quote' | 'note' | 'code' | 'link' | 'file'
 
 /** Notes of up to this many characters are set large, so they can be read from afar. */
@@ -12,12 +13,14 @@ export const QUOTE_CHARS = 56
 
 export const isLink = (asset: AssetDTO) => Boolean(asset.source_url) && asset.blob?.format !== 'pdf'
 
-/** The text a tile shows: the note itself, without Markdown marks at the start of a line. */
+/** The text a tile shows: the note itself, without Markdown marks at the start of a line. Of a page it is what a visitor reads, or what was said about it, never its source. */
 export function objectText(asset: AssetDTO): string {
-  return (asset.excerpt || asset.summary || asset.note || '').trim()
+  const page = asset.blob?.mime === 'text/html' && !asset.source_url
+  return ((page ? htmlToPreviewText(asset.excerpt ?? '') : asset.excerpt) || asset.summary || asset.note || '').trim()
 }
 
 export function objectKind(asset: AssetDTO): ObjectKind {
+  if (isLottieJsonAsset(asset)) return 'motion'
   const b = asset.blob
   const media = resolveAssetMediaKind(asset)
   const seen = Boolean(pictureUrl(asset))
@@ -64,6 +67,10 @@ export function objectRatio(asset: AssetDTO, kind = objectKind(asset)): number {
   switch (kind) {
     case 'photo': case 'design': return a
     case 'vector': return clamp(a, 0.75, 1.7)
+    case 'motion': {
+      const [w, h] = ['w', 'h'].map((side) => Number(new RegExp(`"${side}"\\s*:\\s*(\\d+)`).exec(asset.excerpt ?? '')?.[1]))
+      return w && h ? clamp(w / h, 0.75, 1.7) : 1
+    }
     case 'video': return pictureAspect(asset, 16 / 9)
     case 'audio': return pictureUrl(asset) ? 1 : 1.62
     case 'font': return 1.4

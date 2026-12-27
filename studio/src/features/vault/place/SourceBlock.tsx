@@ -4,7 +4,7 @@ import { formatActionError } from '../../../api/errorMessage'
 import { host } from '../../../host'
 import { useI18n } from '../../../i18n'
 import { useUIStore } from '../../../state/ui'
-import { extractDomain } from '../cardHelpers'
+import { extractDomain } from '../domain'
 
 /** Where it was taken from: the site, and the path below it. */
 export function SourceBlock({ asset, readOnly, busy, onRefresh }: { asset: AssetDTO; readOnly: boolean; busy: boolean; onRefresh: () => void }) {

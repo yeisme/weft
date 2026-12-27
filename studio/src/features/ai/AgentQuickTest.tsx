@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2, Play, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import {
   acpQueryKeys,
   createAgentSession,
@@ -12,11 +12,13 @@ import {
 import { subscribeAgentSSE } from '../../api/sse'
 import { formatActionError } from '../../api/errorMessage'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { formatProviderMode } from './agentLabels'
+import { modeWords, took } from './runWords'
+import './agentPages.css'
 
 interface AgentQuickTestProps {
   agent: AcpAgentDTO
@@ -57,8 +59,10 @@ function extractAssistantReply(res: PromptAgentSessionResponse): {
   return { text: '' }
 }
 
+/** Says one thing to an Agent and shows what comes back, below its line. */
 export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
   const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
 
@@ -161,7 +165,7 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
           : Math.max(1, Math.round(performance.now() - startTimeRef.current))
 
       setResult({
-        reply: text || (finalStatus === 'running' ? '' : t('agentMgr.quickTestNoReply')),
+        reply: text || (finalStatus === 'running' ? '' : zh ? '这次没有回话。' : 'No answer this time.'),
         latencyMs: elapsed,
         providerMode,
         status: finalStatus ?? 'completed',
@@ -181,71 +185,26 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
   }
 
   return (
-    <div
-      data-testid={`agent-quicktest-box-${agent.slug}`}
-      className="mt-3 space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-[var(--ink-2)]">
-          {t('agentMgr.quickTestTitle')} · {agent.name}
-        </span>
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          onClick={onClose}
-          className="rounded-[6px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
+    <div data-testid={`agent-quicktest-box-${agent.slug}`} className="weft-unfold grid gap-3" data-indent="">
       <form onSubmit={(e) => void handleRun(e)} className="flex items-center gap-2">
-        <input
-          type="text"
-          disabled={daemonReadonly || running}
-          data-testid={`agent-quicktest-input-${agent.slug}`}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder={t('agentMgr.quickTestPlaceholder')}
-          className="h-8 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs placeholder:text-[var(--ink-3)]"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          variant="primary"
-          data-testid={`agent-quicktest-run-${agent.slug}`}
-          disabled={daemonReadonly || running || !prompt.trim()}
-        >
-          {running ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
-          <span>{running ? t('agentMgr.quickTestRunning') : t('agentMgr.quickTestRun')}</span>
+        <Input data-testid={`agent-quicktest-input-${agent.slug}`} aria-label={zh ? `跟 ${agent.name} 说一句话` : `Say something to ${agent.name}`}
+          disabled={daemonReadonly || running} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={zh ? '跟它说一句话' : 'Say something to it'} />
+        <Button type="submit" loading={running} data-testid={`agent-quicktest-run-${agent.slug}`} disabled={daemonReadonly || !prompt.trim()}>
+          {running ? (zh ? '等回话…' : 'Waiting…') : zh ? '发送' : 'Send'}
         </Button>
+        <button type="button" className="weft-icon-btn" aria-label={t('common.close')} onClick={onClose}><X size={15} /></button>
       </form>
 
       {result && (
-        <div
-          data-testid={`agent-quicktest-result-${agent.slug}`}
-          className="space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-surface)] p-2.5"
-        >
-          <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
-            <Badge
-              tone={result.error ? 'danger' : result.providerMode === 'live_llm' ? 'signal' : 'ok'}
-            >
-              {result.error
-                ? t('agentMgr.statusError')
-                : formatProviderMode(result.providerMode ?? agent.kind, t)}
-            </Badge>
-            <span
-              data-testid={`agent-quicktest-latency-${agent.slug}`}
-              className="font-mono tabular-nums"
-            >
-              {result.latencyMs}ms
-            </span>
-          </div>
-          {result.error ? (
-            <div className="text-[11px] text-[var(--danger)]">{result.error}</div>
-          ) : (
-            <WeftMarkdown content={result.reply} compact showToolbar={false} hideMeta />
-          )}
+        <div data-testid={`agent-quicktest-result-${agent.slug}`} className="min-w-0">
+          {result.error
+            ? <p className="text-[13px] leading-5 text-[var(--danger)]">{result.error}</p>
+            : <WeftMarkdown content={result.reply} compact showToolbar={false} hideMeta />}
+          <p className="mt-1.5 text-[12px] leading-[18px] text-[var(--ink-3)]">
+            {result.error ? t('agentMgr.statusError') : modeWords(result.providerMode, t) || formatProviderMode(result.providerMode ?? agent.kind, t)}
+            {' · '}
+            <span data-testid={`agent-quicktest-latency-${agent.slug}`} className="tabular-nums">{took(result.latencyMs, zh)}</span>
+          </p>
         </div>
       )}
     </div>

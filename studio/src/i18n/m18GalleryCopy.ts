@@ -140,16 +140,16 @@ const zhCN: Record<M18GalleryKey, string> = {
   'lightbox.backdropAmbient': '环境光',
   'lightbox.rate': '评为 {rating} 星',
   'lightbox.rateShortcutHint': '←/→ 切换 · 0–5 评分（0 清除）· ⌘0 复位缩放 · I 检视栏 · Space 关闭',
-  'lightbox.inspectorSheet': '资产详情',
+  'lightbox.inspectorSheet': '素材详情',
 
   // 封面取色音频卡
   'audio.fullscreen': '全屏播放',
   'audio.seekAria': '播放进度',
   'audio.durationAria': '时长 {duration}',
 
-  // 手机资产详情 Sheet
-  'sheet.title': '资产详情',
-  'sheet.close': '关闭资产详情',
+  // 手机素材详情 Sheet
+  'sheet.title': '素材详情',
+  'sheet.close': '关闭素材详情',
   'sheet.openQuickLook': '打开快速查看',
   'sheet.playInMiniPlayer': '在迷你播放器中播放',
   'sheet.addTag': '添加标签',

@@ -1,6 +1,6 @@
 import type { AssetDTO } from '../../../api/types.gen'
 import { describe, expect, it } from 'vitest'
-import { objectKind, objectRatio } from './objectKind'
+import { objectKind, objectRatio, objectText } from './objectKind'
 
 const file = (format: string, extra: Partial<AssetDTO['blob']> = {}, asset: Partial<AssetDTO> = {}): AssetDTO => ({
   id: format,
@@ -36,6 +36,14 @@ describe('object kinds', () => {
     expect(objectKind(file('md', { mime: 'text/markdown' }, { note: 'Short note' }))).toBe('quote')
     expect(objectKind(file('md', { mime: 'text/markdown' }, { note: 'A'.repeat(100) }))).toBe('note')
     expect(objectKind(file('other', { mime: 'image/png', preview: 'none' }))).toBe('file')
+  })
+
+  it('shows of a page what a visitor reads, and never its source', () => {
+    const page = (excerpt: string, summary = '') => file('html', { mime: 'text/html', media_kind: 'interactive' }, { excerpt, summary })
+    expect(objectText(page('<!doctype html><html><head><style>body{margin:0;padding:24px'))).toBe('')
+    expect(objectText(page('<!doctype html><html><head><style>body{margin:0;padding:24px', '一张可以调颜色的样张'))).toBe('一张可以调颜色的样张')
+    expect(objectText(page('<body><h1>Warm paper</h1><p>Twelve columns.</p>'))).toBe('Warm paper · Twelve columns.')
+    expect(objectText(file('md', { mime: 'text/markdown' }, { excerpt: 'a < b' }))).toBe('a < b')
   })
 
   it('keeps object ratios inside the promises of their material', () => {

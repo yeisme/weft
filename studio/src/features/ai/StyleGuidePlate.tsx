@@ -23,7 +23,7 @@ export function StyleGuidePlate({ guide, t, className = '' }: { guide: StyleGuid
       role="img"
       aria-label={t('packs.specimenAria', { name: guide.name })}
       data-motif={recipe.motif}
-      className={`v3-plate @container relative aspect-[5/2] w-full overflow-hidden rounded-[10px] ${className}`}
+      className={`weft-guide-face @container relative aspect-[5/2] w-full overflow-hidden ${className}`}
       style={{ backgroundColor: palette.ground, color: palette.ink, fontFamily: FACE[recipe.face] }}
     >
       <div aria-hidden="true" className="absolute inset-0">

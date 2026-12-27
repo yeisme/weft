@@ -20,7 +20,7 @@ export function MobileAgentItem() {
   const unread = activity?.unread ?? 0
   return (
     <button type="button" data-testid="mobile-agent" aria-label={now?.busy ? `Agent：${now.words}` : 'Agent'} onClick={() => setPanel('thread')}
-      className="relative z-[1] flex min-h-11 min-w-11 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[11px] font-medium text-[var(--ink-2)] weft-mobile-target">
+      className="relative z-[1] flex min-h-11 min-w-11 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[12px] font-medium text-[var(--ink-2)] weft-mobile-target">
       <AgentFigure size={22} state={state} />
       <span>{words}</span>
       {unread > 0 && <i aria-hidden="true" className="absolute right-[22%] top-1 h-2 w-2 rounded-full bg-[var(--signal)]" />}

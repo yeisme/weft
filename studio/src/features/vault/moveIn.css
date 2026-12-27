@@ -1,0 +1,12 @@
+/* Moving in from another program. */
+.weft-movein { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.weft-movein > [role="radiogroup"] { border-block: 1px solid var(--line); }
+.weft-movein > [role="radiogroup"] .weft-line { min-height: 54px; padding-block: 7px; }
+.weft-movein-account { padding-top: 14px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.weft-movein-account > h3 { color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 600; }
+.weft-movein-account > ul { max-height: 184px; margin-block: 8px; overflow-y: auto; scrollbar-width: thin; }
+.weft-movein-account li { display: flex; align-items: baseline; gap: 16px; min-height: 30px; padding-block: 5px; }
+.weft-movein-account li + li { border-top: 1px solid var(--line); }
+.weft-movein-account li > span { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.weft-movein-account li > small { flex: none; color: var(--ink-3); font-size: 12px; }
+.weft-movein > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

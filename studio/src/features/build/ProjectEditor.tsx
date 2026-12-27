@@ -44,12 +44,8 @@ export interface ProjectEditorProps {
   project: CreatorProjectDTO
   projects: CreatorProjectDTO[]
   readOnly: boolean
-  switcherOpen: boolean
-  onSwitcherOpenChange: (next: boolean) => void
-  creating: boolean
-  onCreatingChange: (next: boolean) => void
   onSelectProject: (projectId: string) => void
-  onCreateProject: (title: string, summary: string) => Promise<void>
+  onNew?: () => void
   onUpdated: () => void
   onDelete: () => void
 }
