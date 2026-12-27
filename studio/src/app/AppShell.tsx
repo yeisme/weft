@@ -1,5 +1,5 @@
 import { usePreviewPainter } from '../formats/previewPainter'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { RotateCcw, X } from 'lucide-react'
@@ -119,6 +119,7 @@ function StudioShell() {
     daemonReadonly,
     searchInputRef,
     openQuickCreate,
+    openSettings: useCallback(() => navigate('/settings'), [navigate]),
   })
 
   useEffect(() => {

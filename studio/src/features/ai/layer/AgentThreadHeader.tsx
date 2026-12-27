@@ -49,7 +49,7 @@ export function AgentThreadHeader({ thread, docked, phone, onCollapse }: { threa
         items={[
           { id: 'activity', label: zh ? '在做和做过的事' : 'What is going on', icon: <History size={16} />, onSelect: () => (docked ? setAiDockTab('jobs') : setAgentPanel('activity')) },
           ...(docked ? [{ id: 'skills', label: zh ? '单独跑一个技能' : 'Run a single skill', icon: <Sparkles size={16} />, onSelect: () => setAiDockTab('skills') }] : []),
-          { id: 'research', label: zh ? '调研设置' : 'Research settings', icon: <SlidersHorizontal size={16} />, onSelect: () => navigate('/ai?tab=rules') },
+          { id: 'research', label: zh ? '调研设置' : 'Research settings', icon: <SlidersHorizontal size={16} />, onSelect: () => navigate('/settings/research') },
         ]} />
     </header>
   )

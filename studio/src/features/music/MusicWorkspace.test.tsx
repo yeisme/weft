@@ -1330,7 +1330,7 @@ describe('MobileBottomNav', () => {
     expect(within(nav).getByRole('link', { name: 'All' })).not.toHaveAttribute('aria-current')
     expect(within(nav).getByRole('link', { name: 'Build' })).not.toHaveAttribute('aria-current')
     expect(within(nav).getByRole('link', { name: 'Tasks' })).not.toHaveAttribute('aria-current')
-    expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/sync')
+    expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/settings')
 
     fireEvent.click(within(nav).getByTestId('mobile-create'))
     expect(useUIStore.getState().captureModalOpen).toBe(true)
@@ -1342,7 +1342,7 @@ describe('MobileBottomNav', () => {
     ['/library?q=type%3Aaudio', 'All'],
     ['/build/example', 'Build'],
     ['/tasks', 'Tasks'],
-    ['/sync', 'Me'],
+    ['/settings', 'Me'],
   ])('highlights the right tab for %s', (route, label) => {
     renderMusic(<MobileBottomNav />, { route })
     expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
@@ -1510,7 +1510,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     expect(within(screen.getByTestId('top-query-bar')).getByText('Music')).toBeInTheDocument()
     // Appearance and language moved from the top bar to the foot of the side bar.
     expect(within(screen.getByTestId('top-query-bar')).queryByTestId('theme-switcher-btn')).toBeNull()
-    expect(within(screen.getByTestId('left-rail')).getByRole('button', { name: 'Appearance and language' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('left-rail')).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
 
     cleanup()
     setStudioLocale('zh-CN')

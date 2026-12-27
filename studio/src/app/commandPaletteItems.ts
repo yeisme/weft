@@ -7,7 +7,8 @@ import type {
   CreatorProjectDTO,
   VaultFacetsResponse,
 } from '../api/types.gen'
-import { localizeSmartFolderName, type TranslationKey } from '../i18n'
+import { SETTINGS, settingsUrl } from '../features/settings/sections'
+import { localizeSmartFolderName, useI18nStore, type TranslationKey } from '../i18n'
 import { STUDIO_THEMES, type StudioTheme } from '../state/ui'
 import { buildBuildUrl, buildLibraryUrl } from './router'
 import { getFolderBreadcrumbLabel } from '../features/vault/folderTree'
@@ -193,7 +194,7 @@ export function buildCommandItems({
     { id: 'build', section: 'actions', label: t('nav.build'), hint: '/build', icon: 'action', run: () => navigate('/build') },
     { id: 'monetize', section: 'actions', label: t('nav.monetize'), hint: '/share', icon: 'action', run: () => navigate('/share') },
     { id: 'insights', section: 'actions', label: t('nav.insights'), hint: '/insights', icon: 'action', run: () => navigate('/insights') },
-    { id: 'ai', section: 'actions', label: t('nav.aiMcp'), hint: '/ai', icon: 'action', run: () => navigate('/ai') },
+    { id: 'settings', section: 'actions', label: t('nav.settings'), hint: '⌘,', icon: 'action', run: () => navigate('/settings') },
     { id: 'capture-local', section: 'actions', label: `${t('capture.title')} · ${t('capture.tabLocal')}`, hint: '⌘N', icon: 'action', run: () => openCaptureModal('local') },
     { id: 'capture-url', section: 'actions', label: `${t('capture.title')} · ${t('capture.tabUrl')}`, icon: 'action', run: () => openCaptureModal('url') },
     { id: 'capture-thought', section: 'actions', label: `${t('capture.title')} · ${t('capture.tabThought')}`, icon: 'action', run: () => openCaptureModal('thought') },
@@ -208,6 +209,13 @@ export function buildCommandItems({
     })),
     { id: 'lang', section: 'actions', label: t('nav.switchLanguage'), icon: 'action', run: () => toggleLocale() },
   ]
+
+  if (q) {
+    const zh = useI18nStore.getState().locale === 'zh-CN'
+    for (const { id, name, about } of SETTINGS.flatMap((group) => group.sections)) {
+      actions.push({ id: `settings-${id}`, section: 'actions', label: `${t('nav.settings')} · ${zh ? name.zh : name.en}`, hint: zh ? about.zh : about.en, icon: 'action', run: () => navigate(settingsUrl(id)) })
+    }
+  }
 
   for (const act of fuzzyFilter(actions, q, [{ name: 'label', weight: 0.7 }, { name: 'hint', weight: 0.3 }])) {
     out.push(act)

@@ -1,7 +1,6 @@
-import { supportsModel } from './agentTarget'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, RefreshCw } from 'lucide-react'
+import { Activity, Check, RefreshCw, Trash2 } from 'lucide-react'
 import {
   acpQueryKeys,
   checkAcpAgentHealth,
@@ -19,13 +18,18 @@ import {
 } from '../../api/endpoints/remoteAcp'
 import { formatActionError } from '../../api/errorMessage'
 import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
+import { Part } from '../../components/page/Part'
+import { Question } from '../../components/page/Question'
 import { Button } from '../../components/ui/Button'
+import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { SettingsSection } from '../settings/SettingsSection'
 import { AgentCardRow } from './AgentCardRow'
 import { AgentEditModal, EMPTY_AGENT_FORM, type AgentFormState } from './AgentEditModal'
 import { formatAgentHealthMessage } from './agentLabels'
+import { supportsModel } from './agentTarget'
 import { RemoteAcpPanel } from './RemoteAcpPanel'
 
 function splitCsv(raw: string): string[] {
@@ -55,7 +59,8 @@ export function AgentManagerPanel() {
   const [saving, setSaving] = useState(false)
   const [checkingId, setCheckingId] = useState<string | null>(null)
   const [registeringSlug, setRegisteringSlug] = useState<string | null>(null)
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<AcpAgentDTO | null>(null)
+  const menu = useContextMenu<AcpAgentDTO>()
   const [quickTestAgentId, setQuickTestAgentId] = useState<string | null>(null)
 
   const agentsQuery = useQuery({
@@ -225,13 +230,9 @@ export function AgentManagerPanel() {
   }
 
   const handleDelete = async (id: string) => {
-    if (confirmDeleteId !== id) {
-      setConfirmDeleteId(id)
-      return
-    }
+    setDeleting(null)
     try {
       await deleteAcpAgent(id)
-      setConfirmDeleteId(null)
       if (quickTestAgentId === id) setQuickTestAgentId(null)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.deletedToast') })
@@ -240,119 +241,51 @@ export function AgentManagerPanel() {
     }
   }
 
-  return (
-    <div data-testid="agent-manager-panel" className="space-y-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="font-semibold text-[var(--ink)]">{t('agentMgr.title')}</div>
-          <p className="mt-0.5 text-[11px] text-[var(--ink-2)]">{t('agentMgr.subtitle')}</p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => void agentsQuery.refetch()}>
-            <RefreshCw className={`h-3 w-3 ${agentsQuery.isFetching ? 'animate-spin' : ''}`} />
-            <span>{t('agentMgr.scanLocal')}</span>
-          </Button>
-          {!daemonReadonly && (
-            <Button
-              size="sm"
-              variant="primary"
-              data-testid="add-agent-btn"
-              onClick={openCreateModal}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('agentMgr.addAgent')}</span>
-            </Button>
-          )}
-        </div>
-      </div>
+  const zh = locale === 'zh-CN'
+  const chosen = menu.menu.data
+  const isActive = (agent: AcpAgentDTO) => activeAgentId === agent.id || activeAgentId === agent.slug
 
-      {discovered.length > 0 && (
-        <div className="at-card at-bound p-4">
-          <div className="mb-2.5 text-[11px] font-semibold text-[var(--ink)]">
-            {t('agentMgr.discoveredTitle')}
-          </div>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+  return (
+    <SettingsSection id="agents"
+      main={daemonReadonly ? undefined : { label: t('agentMgr.addAgent'), onClick: openCreateModal, testId: 'add-agent-btn' }}
+      actions={<button type="button" className="weft-tool" onClick={() => void agentsQuery.refetch()}><RefreshCw size={15} className={agentsQuery.isFetching ? 'motion-safe:animate-spin' : ''} /><span>{t('agentMgr.scanLocal')}</span></button>}>
+      <div data-testid="agent-manager-panel">
+        <Part name={zh ? '在用的' : 'In use'} count={agents.length || undefined}>
+          {agentsQuery.isError ? (
+            <EmptyState variant="error" testId="agent-manager-query-error" title={t('ai.dataUnavailable')} action={{ label: t('ai.retryData'), onClick: () => void agentsQuery.refetch() }} />
+          ) : agents.length === 0 ? <p className="weft-part-none">{t('agentMgr.empty')}</p> : agents.map((agent) => (
+            <AgentCardRow key={agent.id} agent={agent} isActive={isActive(agent)} isQuickTesting={quickTestAgentId === agent.id} isChecking={checkingId === agent.id} daemonReadonly={daemonReadonly}
+              onToggleQuickTest={() => setQuickTestAgentId((now) => (now === agent.id ? null : agent.id))} onCloseQuickTest={() => setQuickTestAgentId(null)}
+              onToggleEnabled={() => void handleToggleEnabled(agent)} onEdit={() => openEditModal(agent)} onMenu={(at) => menu.openAt(at.x, at.y, agent)} />
+          ))}
+        </Part>
+
+        {discovered.length > 0 && (
+          <Part name={t('agentMgr.discoveredTitle')} count={discovered.length} note={zh ? '在这台电脑上找到的命令行工具。' : 'Command-line tools found on this computer.'}>
             {discovered.map((cli) => (
-              <div
-                key={cli.slug}
-                data-testid={`discovered-cli-${cli.slug}`}
-                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 font-medium text-[var(--ink)]">
-                    <HeadlessTermIcon size={13} className="shrink-0 text-[var(--ink-2)]" />
-                    <span className="truncate">{cli.name || cli.slug}</span>
-                  </div>
-                  <div className="mt-0.5 truncate font-mono text-[10px] text-[var(--ink-3)]">
-                    {cli.version ? `${cli.command} · ${cli.version}` : cli.command}
-                  </div>
-                </div>
-                {!daemonReadonly && (
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    disabled={registeringSlug === cli.slug}
-                    onClick={() => void handleQuickRegister(cli)}
-                  >
-                    {t('agentMgr.registerOneClick')}
-                  </Button>
-                )}
+              <div key={cli.slug} className="weft-line" data-tall="" data-still="" data-testid={`discovered-cli-${cli.slug}`}>
+                <span className="weft-line-sign"><HeadlessTermIcon size={17} /></span>
+                <div className="weft-line-words"><b>{cli.name || cli.slug}</b><small>{cli.version ? `${cli.command} · ${cli.version}` : cli.command}</small></div>
+                {!daemonReadonly && <Button size="sm" disabled={registeringSlug === cli.slug} onClick={() => void handleQuickRegister(cli)}>{t('agentMgr.registerOneClick')}</Button>}
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-2.5">
-        {agentsQuery.isError ? (
-          <EmptyState
-            variant="error"
-            testId="agent-manager-query-error"
-            title={t('ai.dataUnavailable')}
-            action={{ label: t('ai.retryData'), onClick: () => void agentsQuery.refetch() }}
-          />
-        ) : agents.length === 0 ? (
-          <div className="at-card p-6 text-center text-xs text-[var(--ink-3)]">
-            {t('agentMgr.empty')}
-          </div>
-        ) : (
-          agents.map((agent) => (
-            <AgentCardRow
-              key={agent.id}
-              agent={agent}
-              isActive={activeAgentId === agent.id || activeAgentId === agent.slug}
-              isQuickTesting={quickTestAgentId === agent.id}
-              isChecking={checkingId === agent.id}
-              confirmDelete={confirmDeleteId === agent.id}
-              daemonReadonly={daemonReadonly}
-              onToggleQuickTest={() =>
-                setQuickTestAgentId((curr) => (curr === agent.id ? null : agent.id))
-              }
-              onCloseQuickTest={() => setQuickTestAgentId(null)}
-              onSetDefault={() => setActiveAgentId(agent.id)}
-              onHealth={() => void handleHealth(agent)}
-              onToggleEnabled={() => void handleToggleEnabled(agent)}
-              onEdit={() => openEditModal(agent)}
-              onDelete={() => void handleDelete(agent.id)}
-            />
-          ))
+          </Part>
         )}
+
+        <RemoteAcpPanel />
       </div>
 
-      <RemoteAcpPanel />
-
-      <AgentEditModal
-        open={modalOpen}
-        form={form}
-        saving={saving}
-        remoteNodes={remoteNodes}
-        remoteEngines={remoteEngines}
-        remoteDataUnavailable={remoteDataUnavailable}
-        permissionSupport={permissionSupport}
-        onChange={setForm}
-        onClose={() => setModalOpen(false)}
-        onSubmit={(e) => void handleSave(e)}
-      />
-    </div>
+      <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={chosen?.name} testId="agent-menu" items={chosen ? [
+        { id: 'default', label: t('agentMgr.setDefault'), icon: <Check size={16} />, checked: isActive(chosen), disabled: !chosen.enabled, onSelect: () => setActiveAgentId(chosen.id) },
+        { id: 'health', label: t('agentMgr.healthCheck'), icon: <Activity size={16} />, onSelect: () => void handleHealth(chosen) },
+        ...(daemonReadonly || chosen.builtin ? [] : [{ id: 'line', divider: true }, { id: 'delete', label: t('common.delete'), icon: <Trash2 size={16} />, danger: true, onSelect: () => setDeleting(chosen) }]),
+      ] : []} />
+      {deleting && (
+        <Question testId="agent-delete" title={zh ? `删除「${deleting.name}」？` : `Delete “${deleting.name}”?`} yes={t('common.delete')} onNo={() => setDeleting(null)} onYes={() => void handleDelete(deleting.id)}
+          body={zh ? '它的设置会删掉，聊过的内容还在。' : 'Its settings are deleted. Your conversations stay.'} />
+      )}
+      <AgentEditModal open={modalOpen} form={form} saving={saving} remoteNodes={remoteNodes} remoteEngines={remoteEngines} remoteDataUnavailable={remoteDataUnavailable} permissionSupport={permissionSupport}
+        onChange={setForm} onClose={() => setModalOpen(false)} onSubmit={(e) => void handleSave(e)} />
+    </SettingsSection>
   )
 }

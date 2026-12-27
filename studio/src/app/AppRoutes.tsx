@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Skeleton } from '../components/ui/Skeleton'
+import { movedSettingsUrl } from '../features/settings/sections'
 import { AppShell } from './AppShell'
 
 const LibraryPage = lazy(() =>
@@ -30,11 +31,9 @@ const MonetizePage = lazy(() =>
 const InsightsPage = lazy(() =>
   import('../features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })),
 )
-const AiHubPage = lazy(() =>
-  import('../features/ai/AiHubPage').then((m) => ({ default: m.AiHubPage })),
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
-
-const SyncCenterPage = lazy(() => import('../features/sync/SyncCenterPage'))
 const MusicPage = lazy(() => import('../features/music/MusicPage').then((m) => ({ default: m.MusicPage })))
 const SharedDocumentPage = lazy(() =>
   import('../features/share/SharedDocumentPage').then((m) => ({ default: m.SharedDocumentPage })),
@@ -67,6 +66,12 @@ function RouteFallback() {
       </div>
     </div>
   )
+}
+
+/** The settings used to be two pages with tabs. Links to them still arrive. */
+function MovedSettings() {
+  const { pathname, search } = useLocation()
+  return <Navigate to={movedSettingsUrl(pathname, search)} replace />
 }
 
 export function StudioRoutes() {
@@ -177,18 +182,11 @@ export function StudioRoutes() {
             </Suspense>
           }
         />
-        <Route
-          path="/ai"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <AiHubPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/sync"
-          element={<Suspense fallback={<RouteFallback />}><SyncCenterPage /></Suspense>}
-        />
+        {['/settings', '/settings/:section'].map((path) => (
+          <Route key={path} path={path} element={<Suspense fallback={<RouteFallback />}><SettingsPage /></Suspense>} />
+        ))}
+        <Route path="/ai" element={<MovedSettings />} />
+        <Route path="/sync" element={<MovedSettings />} />
         <Route
           path="/music"
           element={<Suspense fallback={<RouteFallback />}><MusicPage /></Suspense>}

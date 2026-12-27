@@ -39,6 +39,7 @@ interface UseGlobalUndoRedoOptions {
   daemonReadonly: boolean
   searchInputRef: RefObject<HTMLInputElement | null>
   openQuickCreate: (action?: QuickCreateActionId) => void
+  openSettings?: () => void
 }
 
 /**
@@ -50,6 +51,7 @@ export function useGlobalUndoRedo({
   daemonReadonly,
   searchInputRef,
   openQuickCreate,
+  openSettings,
 }: UseGlobalUndoRedoOptions) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -137,6 +139,9 @@ export function useGlobalUndoRedo({
       } else if (meta && !event.altKey && !event.shiftKey && (key === 'n' || event.code === 'KeyN')) {
         event.preventDefault()
         if (!daemonReadonly) openCaptureModal('local')
+      } else if (meta && event.key === ',') {
+        event.preventDefault()
+        openSettings?.()
       } else if (meta && key === 'b') {
         event.preventDefault()
         toggleSidebar()
@@ -168,6 +173,7 @@ export function useGlobalUndoRedo({
     handleUndo,
     openCaptureModal,
     openQuickCreate,
+    openSettings,
     searchInputRef,
     setCommandPaletteOpen,
     setShortcutsOpen,

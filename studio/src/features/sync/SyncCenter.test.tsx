@@ -1,12 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OAuthKind } from '../../api/endpoints/auth'
-import { setStudioLocale } from '../../i18n'
+import { SettingsRail } from '../../app/rail/SettingsRail'
 import { host } from '../../host'
+import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import SyncCenterPage from './SyncCenterPage'
+import { SettingsPage } from '../settings/SettingsPage'
 
 const local = { id: 'alice', display_name: 'Alice', auth_kind: 'local' }
 const otherLocal = { id: 'lin', display_name: 'Lin', auth_kind: 'local' }
@@ -126,7 +128,7 @@ function mount(handler?: Handler) {
   })
   render(
     <QueryClientProvider client={createStudioQueryClient()}>
-      <SyncCenterPage />
+      <MemoryRouter initialEntries={['/settings/account']}><SettingsRail /><SettingsPage /></MemoryRouter>
     </QueryClientProvider>,
   )
   return calls
@@ -148,7 +150,7 @@ afterEach(() => {
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 
 describe('Account & Sync', () => {
-  it('offers four sections and configures OIDC without echoing or overwriting a stored secret', async () => {
+  it('has its parts in the side bar and configures OIDC without echoing or overwriting a stored secret', async () => {
     const authURL =
       'https://id.test/authorize?state=s1&code_challenge=test&code_challenge_method=S256'
     const calls = mount((path, method, body) => {
@@ -162,9 +164,8 @@ describe('Account & Sync', () => {
           code_challenge_method: 'S256',
         }
     })
-    expect(
-      within(screen.getByRole('group', { name: 'Account & Sync' })).getAllByRole('button'),
-    ).toHaveLength(4)
+    for (const part of ['Account', 'Devices & sync', 'Running & diagnostics']) expect(button(part)).toBeVisible()
+    expect(await screen.findByRole('button', { name: /^Sync conflicts\s*1$/ })).toBeVisible()
     for (const name of ['GitHub', 'Google', 'Feishu', 'Generic OIDC'])
       expect(await screen.findByRole('region', { name })).toBeVisible()
     const oidc = within(screen.getByRole('region', { name: 'Generic OIDC' }))
@@ -252,7 +253,7 @@ describe('Account & Sync', () => {
 
   it('saves LAN settings and pairs using the returned code, expiry and discovered endpoint', async () => {
     const calls = mount()
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     const name = await screen.findByLabelText('Device name')
     expect(screen.getByText('dev-book')).toBeVisible()
     expect(screen.getByText('001-book')).toBeVisible()
@@ -287,7 +288,7 @@ describe('Account & Sync', () => {
 
   it('registers the headless hub using the identity from its pairing handshake', async () => {
     const calls = mount()
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     fireEvent.change(await screen.findByLabelText('Headless hub URL'), {
       target: { value: peer.endpoint_url },
     })
@@ -316,7 +317,7 @@ describe('Account & Sync', () => {
 
   it('reports sync counts from the server and refreshes the peer list after revocation', async () => {
     const calls = mount()
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
     await waitFor(() =>
       expect(useUIStore.getState().toasts.at(-1)?.title).toBe(
@@ -335,7 +336,7 @@ describe('Account & Sync', () => {
     ['Edit and save merge', 'manual_merge'],
   ])('compares aligned lines and resolves using %s', async (label, strategy) => {
     const calls = mount()
-    fireEvent.click(button(/Conflicts/))
+    fireEvent.click(button(/^Sync conflicts/))
     fireEvent.click(await screen.findByRole('button', { name: /Cover/ }))
     const diff = within(screen.getByRole('region', { name: 'Compare versions' }))
     expect(diff.getByText('Local version')).toBeVisible()
@@ -365,7 +366,7 @@ describe('Account & Sync', () => {
   it('shows active runtime, saves the hub, probes without local credentials, and copies both launch commands', async () => {
     const copy = vi.spyOn(host, 'copyText').mockResolvedValue()
     const calls = mount((path) => (path.includes('nas.test') ? { ok: true, api: 1 } : undefined))
-    fireEvent.click(button('Runtime mode'))
+    fireEvent.click(button('Running & diagnostics'))
     expect(await screen.findByText('Currently running')).toBeVisible()
     const embedded = within(screen.getByRole('region', { name: 'Embedded backend' }))
     expect(embedded.getByText('Currently running')).toBeVisible()
@@ -399,7 +400,7 @@ describe('Account & Sync', () => {
   it('reports a desktop adapter without target switching and leaves hub configuration available', async () => {
     vi.spyOn(host, 'kind', 'get').mockReturnValue('mygo')
     mount()
-    fireEvent.click(button('Runtime mode'))
+    fireEvent.click(button('Running & diagnostics'))
     expect(
       await screen.findByText('This desktop build does not expose backend switching.'),
     ).toBeVisible()
@@ -413,7 +414,7 @@ describe('Account & Sync', () => {
     Object.defineProperty(host, 'setServerTarget', { value: switchTarget, configurable: true })
     try {
       mount()
-      fireEvent.click(button('Runtime mode'))
+      fireEvent.click(button('Running & diagnostics'))
       const url = await screen.findByLabelText('Headless hub URL')
       expect(button('Switch to remote service')).toBeDisabled()
       fireEvent.change(url, { target: { value: 'https://nas.test' } })
@@ -446,7 +447,7 @@ describe('Account & Sync', () => {
           }
         : undefined,
     )
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     fireEvent.click(await screen.findByRole('button', { name: 'Generate 6-digit code' }))
     expect(await screen.findByText('Code expired. Generate a new one to pair.')).toBeVisible()
     expect(screen.queryByText('012345')).toBeNull()
@@ -458,7 +459,7 @@ describe('Account & Sync', () => {
         ? Response.json({ error: { message: 'Vault unavailable' } }, { status: 503 })
         : undefined,
     )
-    fireEvent.click(button(/Conflicts/))
+    fireEvent.click(button(/^Sync conflicts/))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sync data is unavailable. Retry to load it again.',
     )
@@ -486,16 +487,16 @@ describe('Account & Sync', () => {
     expect(form.className).not.toContain('rounded-[var(--radius-control')
 
     // Devices & Conflicts tabs also stay free of diagnostics clutter
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     expect(await screen.findByLabelText('Device name')).toBeVisible()
     expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
 
-    fireEvent.click(button(/Conflicts/))
+    fireEvent.click(button(/^Sync conflicts/))
     expect(await screen.findByRole('button', { name: /Cover/ })).toBeVisible()
     expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
 
     // Runtime tab hosts LocalCacheDiagnosticsPanel as a flat typographic ledger with all test hooks
-    fireEvent.click(button('Runtime mode'))
+    fireEvent.click(button('Running & diagnostics'))
     const diag = await screen.findByTestId('sync-diagnostics-panel')
     expect(diag).toBeVisible()
     expect(screen.getByTestId('diag-query-count')).toBeVisible()

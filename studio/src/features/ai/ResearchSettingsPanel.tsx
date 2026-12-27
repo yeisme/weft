@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { researchRunKeys, saveResearchSettings, type ResearchAgentChoice, type ResearchLimits, type ResearchSettings } from '../../api/endpoints/researchRuns'
 import { formatActionError } from '../../api/errorMessage'
+import { Part, SetRow } from '../../components/page/Part'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Switch } from '../../components/ui/Switch'
 import { useI18n } from '../../i18n'
@@ -47,36 +48,35 @@ export function ResearchSettingsPanel() {
 
   const off = readonly || save.isPending
   const now = data.effective
-  const row = 'flex min-h-11 items-center justify-between gap-4'
+  const auto = zh ? '贴了链接就自动去读' : 'Read links as soon as they are pasted'
+  const who = zh ? '谁来读' : 'Who reads'
   return (
-    <section id="research" data-testid="research-settings" className="max-w-[640px] text-[13px] leading-5 text-[var(--ink)]">
-      <h2 className="at-title">{zh ? '链接调研' : 'Link research'}</h2>
-      <p className="mt-1 mb-3 text-[var(--ink-2)]">{zh ? '贴了链接，Agent 去读它和它指向的内容，把报告挂在链接下面。标签和文件夹只提建议，你点了才生效。' : 'Paste a link and the Agent reads it and what it points to. The report goes under the link; tags and folders are only suggested.'}</p>
-      <div className="divide-y divide-[var(--line)]">
-        <div className={row}>
-          <span>{zh ? '贴了链接就自动去读' : 'Read links as soon as they are pasted'}</span>
-          <Switch checked={data.auto} disabled={off} ariaLabel={zh ? '贴了链接就自动去读' : 'Read links as soon as they are pasted'} onCheckedChange={(auto) => change({ auto })} />
-        </div>
-        <div className={row}>
-          <span>{zh ? '谁来读' : 'Who reads'}<em className="block text-[12px] leading-[18px] text-[var(--ink-3)] not-italic">{now.usable ? w(SEARCH[now.search]) : now.reason ? w(WHY_NOT[now.reason]) : ''}</em></span>
-          <CustomSelect value={data.agent_id} disabled={off} onChange={(agent_id) => change({ agent_id, provider_id: '', model: '' })} className="w-56" ariaLabel={zh ? '谁来读' : 'Who reads'}
+    <div id="research" data-testid="research-settings">
+      <Part name={zh ? '什么时候读' : 'When'}>
+        <SetRow name={auto} help={zh ? '报告挂在链接下面。标签和文件夹只提建议，你点了才生效。' : 'The report goes under the link. Tags and folders are only suggested.'}>
+          <Switch checked={data.auto} disabled={off} ariaLabel={auto} onCheckedChange={(next) => change({ auto: next })} />
+        </SetRow>
+      </Part>
+      <Part name={who}>
+        <SetRow name="Agent" help={now.usable ? w(SEARCH[now.search]) : now.reason ? w(WHY_NOT[now.reason]) : undefined}>
+          <CustomSelect value={data.agent_id} disabled={off} onChange={(agent_id) => change({ agent_id, provider_id: '', model: '' })} className="w-56" ariaLabel={who}
             options={[
               { value: '', label: zh ? `自动选（现在是 ${now.name}）` : `Automatic (now ${now.name})` },
               ...data.choices.map((choice) => ({ value: choice.agent_id, label: choice.name, disabled: !choice.usable, description: choice.usable ? undefined : choice.reason && w(WHY_NOT[choice.reason]) })),
             ]} />
-        </div>
+        </SetRow>
+      </Part>
+      <Part name={zh ? '到哪里为止' : 'How far'} note={zh ? '用的是你自己接入的模型额度。到上限就停，已经读到的照样写进报告。' : 'It uses the quota of your own model and stops here. What was read by then still goes into the report.'}>
         {LIMITS.map(({ key, zh: cn, en, unit, choices }) => {
           const value = data.limits[key]
           return (
-            <div key={key} className={row}>
-              <span>{zh ? cn : en}</span>
+            <SetRow key={key} name={zh ? cn : en}>
               <CustomSelect value={String(value)} disabled={off} onChange={(next) => change({ limits: { ...data.limits, [key]: Number(next) } })} className="w-36" ariaLabel={zh ? cn : en}
                 options={[...new Set([...choices, value])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: n === 0 ? (zh ? '不搜索' : 'No search') : `${n} ${w(unit)}` }))} />
-            </div>
+            </SetRow>
           )
         })}
-      </div>
-      <p className="mt-3 text-[12px] leading-[18px] text-[var(--ink-3)]">{zh ? '用的是你自己接入的模型额度，到上限就停，已经读到的照样写进报告。' : 'It uses the quota of your own model and stops at these limits. What was read by then still goes into the report.'}</p>
-    </section>
+      </Part>
+    </div>
   )
 }

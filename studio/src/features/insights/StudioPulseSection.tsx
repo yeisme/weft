@@ -97,7 +97,7 @@ export function StudioPulseSection({ pulse }: StudioPulseSectionProps) {
         <button
           type="button"
           data-testid="pulse-card-remote-acp"
-          onClick={() => navigate('/ai')}
+          onClick={() => navigate('/settings/agents')}
           className={PULSE_CARD_CLASS}
         >
           <div className="flex items-center justify-between gap-2">
@@ -121,7 +121,7 @@ export function StudioPulseSection({ pulse }: StudioPulseSectionProps) {
         <button
           type="button"
           data-testid="pulse-card-automation"
-          onClick={() => navigate('/ai')}
+          onClick={() => navigate('/settings/rules')}
           className={PULSE_CARD_CLASS}
         >
           <div className="flex items-center justify-between gap-2">

@@ -262,8 +262,8 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
         <p>{t('scopeNote')}</p>
         {inRouter && (
           <div className="-mx-1.5 flex gap-1 pt-1 text-[11px] font-medium text-[var(--ink-2)] [&>a]:rounded-[var(--radius-chip)] [&>a]:px-1.5 [&>a]:py-0.5 [&>a:hover]:bg-[var(--bg-hover)] [&>a:hover]:text-[var(--ink)]">
-            <Link to="/ai?tab=agents" onClick={onClose}>{t('manageAgents')}</Link>
-            <Link to="/ai?tab=providers" onClick={onClose}>{t('manageProviders')}</Link>
+            <Link to="/settings/agents" onClick={onClose}>{t('manageAgents')}</Link>
+            <Link to="/settings/models" onClick={onClose}>{t('manageProviders')}</Link>
           </div>
         )}
       </div>

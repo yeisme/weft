@@ -60,7 +60,7 @@ it('centers the mobile marker on the last selected link after rapid switches', a
   daemon()
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(68)
   vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute('href') === '/sync' ? 280 : 0
+    return this.getAttribute('href') === '/settings' ? 280 : 0
   })
   render(<QueryClientProvider client={testClient()}><MemoryRouter initialEntries={['/library']}><MobileBottomNav /></MemoryRouter></QueryClientProvider>)
   const marker = screen.getByTestId('mobile-bottom-nav').querySelector<HTMLElement>('.weft-mobile-indicator')!

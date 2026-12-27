@@ -288,20 +288,16 @@ function loadInitialReducedMotion(): boolean {
   return safeGetStorage(REDUCED_MOTION_STORAGE_KEY) === 'true'
 }
 
+export const FONT_STACKS: Record<FontPairing, string> = {
+  sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif',
+  serif: 'ui-serif, Georgia, "Noto Serif SC", serif',
+  system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+}
+
 export function applyFontPairingToDocument(pairing: FontPairing): void {
   if (typeof document === 'undefined') return
   document.documentElement.dataset.fontPairing = pairing
-  const stack =
-    pairing === 'serif'
-      ? 'ui-serif, Georgia, "Noto Serif SC", serif'
-      : pairing === 'system'
-        ? 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-        : '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif'
-  if (stack) {
-    document.documentElement.style.setProperty('--font-sans', stack)
-  } else {
-    document.documentElement.style.removeProperty('--font-sans')
-  }
+  document.documentElement.style.setProperty('--font-sans', FONT_STACKS[pairing])
 }
 
 export function applyReducedMotionToDocument(reduced: boolean): void {

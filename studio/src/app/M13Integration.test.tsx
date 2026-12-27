@@ -42,7 +42,7 @@ afterEach(() => {
 })
 
 describe('M13 Cross-Lane Integration Seams', () => {
-  it('opens Account & Sync from the identity capsule and keeps drawer commands in their headers', async () => {
+  it('opens the account from the identity capsule and keeps drawer commands in their headers', async () => {
     const user = { id: 'u1', display_name: '林桥', auth_kind: 'local' }
     const workspace = { id: 'w1', name: '默认工作区' }
     daemon({
@@ -62,11 +62,12 @@ describe('M13 Cross-Lane Integration Seams', () => {
     )
     const capsule = await screen.findByRole('link', { name: /林桥/ })
     expect(capsule).toHaveTextContent('存在服务器上 · 9 项')
-    expect(capsule).toHaveTextContent('2 冲突')
+    expect(within(capsule).getByRole('img', { name: '有冲突待处理' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '2 冲突' })).toHaveAttribute('href', '/settings/conflicts')
     fireEvent.click(capsule)
-    expect(await screen.findByRole('heading', { name: '账号与同步' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: '账号' })).toBeVisible()
     const bar = within(screen.getByTestId('top-query-bar'))
-    expect(bar.getByText('账号与同步')).toBeVisible()
+    expect(bar.getByText('账号')).toBeVisible()
     expect(bar.queryByRole('button', { name: /⌘B|固定或收起右侧栏/ })).toBeNull()
     fireEvent.keyDown(window, { key: 'b', metaKey: true })
     expect(bar.getByTestId('top-expand-left-btn')).toBeVisible()

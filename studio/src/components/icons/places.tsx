@@ -6,11 +6,11 @@ export interface PlaceIconProps extends Omit<SVGProps<SVGSVGElement>, 'color'> {
 }
 
 /** Two tones of one colour: what lies behind is lighter. `--tone-back` and `--tone` can be set from outside. */
-function Glyph({ size = 18, children, ...rest }: PlaceIconProps & { children: ReactNode }) {
+export function Glyph({ size = 18, children, ...rest }: PlaceIconProps & { children: ReactNode }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" {...rest}>{children}</svg>
 }
-const BACK = 0.36
-const MID = 0.62
+export const BACK = 0.36
+export const MID = 0.62
 /** A badge sits on the glyph with a gap of the ground around it. */
 const ring = { stroke: 'var(--ground, var(--bg-rail))', strokeWidth: 2.4, paintOrder: 'stroke', strokeLinejoin: 'round' } as const
 

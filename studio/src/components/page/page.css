@@ -99,6 +99,15 @@
   .weft-line-words { flex: 1 1 auto; min-width: 0; text-align: left; }
   .weft-line-words > :is(b, button, a) { display: block; max-width: 100%; overflow: hidden; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
   .weft-line-words > :is(small, p) { display: block; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-line-words > :is(small, p)[data-wrap] { white-space: normal; text-wrap: pretty; }
+  /* A word after a name: the kind, "default", "built in". */
+  .weft-line-words em { margin-left: 8px; color: var(--ink-3); font-size: 12px; font-style: normal; font-weight: 400; }
+  .weft-line-words [data-tone="signal"] { color: var(--signal); }
+  .weft-line-words [data-tone="ok"] { color: var(--ok); }
+  .weft-line-words [data-tone="warn"] { color: var(--star); }
+  .weft-line-words [data-tone="bad"] { color: var(--danger); }
+  .weft-line-sign { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; color: var(--ink-2); }
+  .weft-line[data-off] > :is(.weft-line-sign, .weft-line-words) { opacity: .55; }
   .weft-line-facts { display: flex; flex: none; align-items: center; gap: 14px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
   .weft-line-facts > * { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .weft-line-acts { display: flex; flex: none; align-items: center; gap: 2px; margin-right: -6px; opacity: 0; }

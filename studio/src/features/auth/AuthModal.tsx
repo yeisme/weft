@@ -29,7 +29,7 @@ export function AuthModal() {
           <button type="button" onClick={close} className="min-h-8 rounded-[8px] px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)]">
             {t('continueLocal')}
           </button>
-          <Link to="/sync" onClick={close} className="inline-flex min-h-8 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)]">
+          <Link to="/settings/account" onClick={close} className="inline-flex min-h-8 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)]">
             {t('openSync')}
             <ArrowUpRight className="size-3" />
           </Link>

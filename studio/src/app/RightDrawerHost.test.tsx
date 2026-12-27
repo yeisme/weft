@@ -395,27 +395,3 @@ describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Sear
     expect(screen.queryByTestId('top-expand-left-btn')).toBeNull()
   })
 })
-
-describe('ThemeSwitcher 4-palette selector', () => {
-  it('is at the foot of the side bar and switches between the palettes', () => {
-    render(
-      <QueryClientProvider client={createStudioQueryClient()}>
-        <MemoryRouter initialEntries={['/library']}>
-          <LeftRail />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    const open = () => fireEvent.click(within(screen.getByTestId('left-rail')).getByTestId('theme-switcher-btn'))
-    open()
-    expect(screen.getByTestId('theme-switcher-popover')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('theme-option-sage'))
-    expect(useUIStore.getState().theme).toBe('sage')
-    expect(document.documentElement.dataset.theme).toBe('sage')
-
-    open()
-    fireEvent.click(screen.getByTestId('theme-option-sand'))
-    expect(useUIStore.getState().theme).toBe('sand')
-    expect(document.documentElement.dataset.theme).toBe('sand')
-  })
-})

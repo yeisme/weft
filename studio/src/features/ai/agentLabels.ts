@@ -64,7 +64,7 @@ export function resolveRouteLabel(pathname: string, t: TranslatorFn): string {
   if (pathname.startsWith('/build')) return t('nav.build')
   if (pathname === '/monetize' || pathname === '/share') return t('nav.monetize')
   if (pathname === '/insights') return t('nav.insights')
-  if (pathname === '/ai') return t('nav.aiMcp')
+  if (pathname.startsWith('/settings')) return t('nav.settings')
   return t('nav.all')
 }
 

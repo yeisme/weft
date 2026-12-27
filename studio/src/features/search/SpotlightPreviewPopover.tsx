@@ -45,11 +45,11 @@ export const SPOTLIGHT_QUICK_ROUTES: readonly SpotlightQuickRoute[] = [
   { id: 'topics', route: '/topics', keywords: 'topics modules research 话题 模块 选题' },
   { id: 'build', route: '/build', keywords: 'build docs script storyboard 落地 文档 分镜' },
   { id: 'prototypes', route: '/prototypes', keywords: 'prototypes screen html ui mockup 原型 界面' },
-  { id: 'monetize', route: '/monetize', keywords: 'monetize deliver packs export 作品交付 交付 导出' },
+  { id: 'share', route: '/share', keywords: 'monetize deliver packs export 作品交付 交付 导出' },
   { id: 'insights', route: '/insights', keywords: 'insights stats analytics 洞察 统计' },
   { id: 'tags', route: '/tags', keywords: 'tags 标签' },
   { id: 'search', route: '/search', keywords: 'search 全局搜索 搜索' },
-  { id: 'ai', route: '/ai', keywords: 'ai mcp skills agents 技能' },
+  { id: 'settings', route: '/settings', keywords: 'settings preferences ai mcp skills agents sync 设置 偏好 技能 模型 同步 账号' },
 ]
 
 export function matchQuickRoutes(rawQuery: string): SpotlightQuickRoute[] {
@@ -181,11 +181,11 @@ export function SpotlightPreviewPopover({
       topics: t('nav.topics'),
       build: t('nav.build'),
       prototypes: locale === 'zh-CN' ? '原型' : 'Prototypes',
-      monetize: t('nav.monetize'),
+      share: t('nav.monetize'),
       insights: t('nav.insights'),
       tags: t('nav.tags'),
       search: t('nav.search'),
-      ai: t('nav.aiMcp'),
+      settings: t('nav.settings'),
     }
     return map[id] ?? id
   }

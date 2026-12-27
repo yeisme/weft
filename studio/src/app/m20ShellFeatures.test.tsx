@@ -21,7 +21,7 @@ import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
 import { daemon } from '../test/library'
-import { AppearancePrefsSection } from './AppearancePrefsSection'
+import { AppearanceSettings } from '../features/settings/AppearanceSettings'
 import { NotificationBell } from './NotificationBell'
 import { PomodoroWidget } from './PomodoroWidget'
 import { TopDisplayPopover } from './TopDisplayPopover'
@@ -101,8 +101,8 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('05:00')
   })
 
-  it('#48 AppearancePrefsSection persists font pairing and reduced motion', () => {
-    render(<AppearancePrefsSection />)
+  it('#48 the appearance settings keep the typeface and the reduced motion', () => {
+    render(<AppearanceSettings />)
     fireEvent.click(screen.getByTestId('font-pairing-serif'))
     expect(useUIStore.getState().fontPairing).toBe('serif')
     expect(document.documentElement.dataset.fontPairing).toBe('serif')
@@ -323,15 +323,15 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     )
   })
 
-  it('#56 ShortcutsModal pins and badges the active route section', () => {
+  it('#56 the shortcuts of the page somebody is on come first', () => {
     useUIStore.getState().setShortcutsOpen(true)
     render(
       <MemoryRouter initialEntries={['/music']}>
         <ShortcutsModal />
       </MemoryRouter>,
     )
-    const musicSection = screen.getByTestId('shortcuts-section-music')
-    expect(musicSection).toHaveAttribute('data-route-match', 'true')
-    expect(screen.getByTestId('shortcuts-active-route-badge')).toBeInTheDocument()
+    const parts = screen.getAllByTestId(/^shortcuts-section-/)
+    expect(parts[0]).toHaveAttribute('data-testid', 'shortcuts-section-music')
+    expect(parts.length).toBeGreaterThan(1)
   })
 })

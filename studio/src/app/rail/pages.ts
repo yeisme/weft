@@ -1,7 +1,8 @@
 import type { ComponentType } from 'react'
 import {
-  AgentsIcon, DeliverIcon, DocsIcon, InsightsIcon, LibraryIcon, MusicIcon, PlaybookIcon, PrototypesIcon, TasksIcon, TopicsIcon, type PlaceIconProps,
+  DeliverIcon, DocsIcon, InsightsIcon, LibraryIcon, MusicIcon, PlaybookIcon, PrototypesIcon, TasksIcon, TopicsIcon, type PlaceIconProps,
 } from '../../components/icons/places'
+import { SettingsIcon } from '../../components/icons/settings'
 
 export interface RailPage {
   path: string
@@ -28,7 +29,7 @@ export const MORE_PAGES: readonly RailPage[] = [
   { path: '/share', zh: '交付', en: 'Deliver', full: { zh: '作品交付', en: 'Deliver & packs' }, Icon: DeliverIcon, also: ['/monetize'] },
   { path: '/music', zh: '音乐', en: 'Music', full: { zh: '音乐', en: 'Music' }, Icon: MusicIcon },
   { path: '/insights', zh: '洞察', en: 'Insights', full: { zh: '创作洞察', en: 'Insights' }, Icon: InsightsIcon },
-  { path: '/ai', zh: 'AI', en: 'AI', full: { zh: 'AI 与连接', en: 'AI & connections' }, Icon: AgentsIcon },
+  { path: '/settings', zh: '设置', en: 'Settings', full: { zh: '设置', en: 'Settings' }, Icon: SettingsIcon },
 ]
 
 export const isPage = (page: RailPage, pathname: string) =>

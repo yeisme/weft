@@ -411,7 +411,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
 
     fireEvent.click(screen.getByTestId('pulse-card-remote-acp'))
     await waitFor(() => {
-      expect(screen.getByTestId('ai-hub-page')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-agents')).toBeInTheDocument()
     })
   })
 
@@ -496,11 +496,11 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
 
     // The button of that menu now says which of its pages is open
     fireEvent.click(within(screen.getByRole('group', { name: 'Pages' })).getByRole('button', { name: 'Deliver & packs' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^AI & connections/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
     await waitFor(() => {
-      expect(screen.getByTestId('ai-hub-page')).toBeInTheDocument()
+      expect(screen.getByTestId('settings-appearance')).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByTestId('ai-tab-mcp'))
+    fireEvent.click(screen.getByTestId('settings-rail-connections'))
     await waitFor(() => {
       expect(screen.getByText('weft_find')).toBeInTheDocument()
     })

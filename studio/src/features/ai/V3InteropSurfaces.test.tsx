@@ -14,7 +14,7 @@ import type {
 import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
-import { AiHubPage } from './AiHubPage'
+import { ConnectionSettings, ExtensionSettings } from '../settings/agentSections'
 import { EcosystemConnectorsStrip } from './EcosystemConnectorsStrip'
 import { HostConnectPanel } from './HostConnectPanel'
 import { McpAppsSandboxStage } from './McpAppsSandboxStage'
@@ -536,18 +536,15 @@ describe('PluginsPacksPanel', () => {
   })
 })
 
-// ---- AiHubPage wiring -------------------------------------------------------------------------
+// ---- In the settings --------------------------------------------------------------------------
 
-describe('AiHubPage V3 wiring', () => {
-  it('adds the Extensions tab and the MCP sub-views without mounting them up front', async () => {
+describe('connections and extensions in the settings', () => {
+  it('asks for hosts and apps only when somebody looks at them', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(
       async () => new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
     )
-    wrap(<AiHubPage />)
-    expect(screen.getByTestId('ai-tab-extensions')).toHaveTextContent('Extensions')
-
-    fireEvent.click(screen.getByTestId('ai-tab-mcp'))
-    expect(screen.getByTestId('mcp-view-server')).toBeInTheDocument()
+    const first = wrap(<ConnectionSettings />)
+    expect(screen.getByTestId('mcp-view-server')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('external-mcp-panel')).toBeInTheDocument()
     expect(api.listConnectHosts).not.toHaveBeenCalled()
     expect(api.listMcpApps).not.toHaveBeenCalled()
@@ -557,7 +554,8 @@ describe('AiHubPage V3 wiring', () => {
     fireEvent.click(screen.getByTestId('mcp-view-apps'))
     expect(await screen.findByTestId('mcp-apps-stage')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('ai-tab-extensions'))
+    first.unmount()
+    wrap(<ExtensionSettings />)
     expect(await screen.findByTestId('plugins-packs-panel')).toBeInTheDocument()
     await screen.findByTestId('plugin-row-cjk-linter')
   })

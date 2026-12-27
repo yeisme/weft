@@ -73,6 +73,12 @@ export const SHORTCUT_CATALOG: ReadonlyArray<ShortcutEntry> = [
     label: { 'zh-CN': '撤销 / 重做最近变更', en: 'Undo / Redo last change' },
   },
   {
+    id: 'global-settings',
+    section: 'global',
+    keys: ['⌘,'],
+    label: { 'zh-CN': '打开设置', en: 'Open the settings' },
+  },
+  {
     id: 'global-help',
     section: 'global',
     keys: ['?'],

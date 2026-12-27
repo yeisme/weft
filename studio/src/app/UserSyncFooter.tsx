@@ -1,138 +1,56 @@
 import { useIsMutating, useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { identityQuery } from '../api/endpoints/auth'
 import { peerSyncKey, runtimeQuery } from '../api/endpoints/sync'
+import { SettingsIcon } from '../components/icons/settings'
 import { Tooltip } from '../components/ui/Tooltip'
 import { useI18n } from '../i18n'
-import { ThemeSwitcher } from './ThemeSwitcher'
+import { formatShortcutKeys, usePlatformInfo } from './platform'
 
-export function UserSyncFooter({
-  assetCount,
-  onNavigate,
-}: {
-  assetCount?: number
-  onNavigate?: () => void
-}) {
+const DOT = { syncing: 'var(--signal)', ready: 'var(--ok)', attention: 'var(--star)', unknown: 'var(--ink-3)' }
+
+/** Who somebody is and whether their devices agree, with the settings beside it. */
+export function UserSyncFooter({ assetCount, onNavigate }: { assetCount?: number; onNavigate?: () => void }) {
   const { t } = useI18n()
-  const identityQueryState = useQuery({ ...identityQuery, retry: false })
-  const runtimeQueryState = useQuery({ ...runtimeQuery, retry: false })
-  const identity = identityQueryState.data
-  const runtime = runtimeQueryState.data
-  const statusUnavailable = identityQueryState.isError || runtimeQueryState.isError
+  const { platform } = usePlatformInfo()
+  const { pathname } = useLocation()
+  const who = useQuery({ ...identityQuery, retry: false })
+  const run = useQuery({ ...runtimeQuery, retry: false })
   const syncing = useIsMutating({ mutationKey: peerSyncKey }) > 0
-
-  const name = identity?.user?.display_name || t('sync.localCreator')
-  const mode = runtime?.mode ?? identity?.runtime_mode
-  const conflicts = runtime?.open_conflicts
-  const status = syncing
-    ? 'syncing'
-    : conflicts == null
-      ? 'unknown'
-      : conflicts > 0
-        ? 'attention'
-        : 'ready'
-  const dot = {
-    syncing: 'bg-[var(--signal)]',
-    ready: 'bg-[var(--ok)]',
-    attention: 'bg-[var(--star)]',
-    unknown: 'bg-[var(--ink-3)]',
-  }
-  const subtitle = [
-    mode && t(mode === 'headless' ? 'sync.headless' : 'sync.embedded'),
-    assetCount !== undefined && t('common.itemsCount', { count: assetCount }),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-  const retryStatus = () => {
-    void Promise.all([identityQueryState.refetch(), runtimeQueryState.refetch()])
-  }
+  const user = who.data?.user
+  const name = user?.display_name || t('sync.localCreator')
+  const mode = run.data?.mode ?? who.data?.runtime_mode
+  const conflicts = run.data?.open_conflicts
+  const status = syncing ? 'syncing' : conflicts == null ? 'unknown' : conflicts > 0 ? 'attention' : 'ready'
+  const facts = [mode && t(mode === 'headless' ? 'sync.headless' : 'sync.embedded'), assetCount !== undefined && t('common.itemsCount', { count: assetCount })].filter(Boolean).join(' · ') || t(`sync.${status}`)
 
   return (
-    <footer className="shrink-0 space-y-1.5 px-2.5 pt-1.5 pb-2.5">
-      {statusUnavailable && (
-        <div className="flex items-center justify-between gap-1.5 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
-          <span className="min-w-0 flex-1 truncate" title={t('sync.dataUnavailable')}>
-            {t('sync.dataUnavailable')}
-          </span>
+    <footer className="weft-who">
+      {(who.isError || run.isError) && (
+        <div className="weft-who-note">
+          <span title={t('sync.dataUnavailable')}>{t('sync.dataUnavailable')}</span>
           <Tooltip label={t('common.refresh')} side="top">
-            <button
-              type="button"
-              data-testid="user-sync-retry"
-              aria-label={t('common.refresh')}
-              onClick={retryStatus}
-              className="flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <RefreshCw className="size-3" />
-            </button>
+            <button type="button" className="weft-icon-btn" data-size="sm" data-testid="user-sync-retry" aria-label={t('common.refresh')} onClick={() => void Promise.all([who.refetch(), run.refetch()])}><RefreshCw size={13} /></button>
           </Tooltip>
         </div>
       )}
-
       {conflicts != null && conflicts > 0 && (
-        <Link
-          to="/sync"
-          onClick={onNavigate}
-          className="flex items-center justify-between gap-1.5 rounded-[var(--radius-control-sm,8px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-1 text-[10px] font-medium text-[var(--danger)] transition-opacity hover:opacity-85"
-        >
-          <span className="flex min-w-0 items-center gap-1 truncate">
-            <AlertTriangle className="size-3 shrink-0" />
-            <span className="truncate">
-              {t(conflicts === 1 ? 'sync.conflictOne' : 'sync.conflictCount', {
-                count: conflicts,
-              })}
-            </span>
-          </span>
+        <Link to="/settings/conflicts" onClick={onNavigate} className="weft-who-note" data-tone="bad">
+          <AlertTriangle size={13} aria-hidden="true" /><span>{t(conflicts === 1 ? 'sync.conflictOne' : 'sync.conflictCount', { count: conflicts })}</span>
         </Link>
       )}
-
       <div className="flex items-center gap-1">
-        <Link
-          to="/sync"
-          onClick={onNavigate}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
-        >
-          <span className="relative shrink-0">
-            <span className="flex size-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-full bg-[var(--bg-active)] text-[12px] font-semibold leading-none text-[var(--ink)]">
-              {identity?.user?.avatar_url ? (
-                <img
-                  src={identity.user.avatar_url}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="size-full object-cover"
-                />
-              ) : (
-                Array.from(name.trim())[0]?.toUpperCase()
-              )}
-            </span>
-            <span
-              role="img"
-              aria-label={t(`sync.${status}`)}
-              className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-[var(--bg-rail)] ${dot[status]}`}
-            />
+        <Link to="/settings/account" onClick={onNavigate} className="weft-who-me">
+          <span className="weft-who-face">
+            {user?.avatar_url ? <img src={user.avatar_url} alt="" referrerPolicy="no-referrer" /> : Array.from(name.trim())[0]?.toUpperCase()}
+            <i role="img" aria-label={t(`sync.${status}`)} style={{ background: DOT[status] }} />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] leading-4 font-medium text-[var(--ink)]">
-              {name}
-            </span>
-            <span
-              className="block truncate text-[11px] leading-4 text-[var(--ink-3)]"
-              title={subtitle || t(`sync.${status}`)}
-            >
-              {subtitle || t(`sync.${status}`)}
-            </span>
-            {conflicts != null && conflicts > 0 && (
-              <span className="sr-only">
-                {t(conflicts === 1 ? 'sync.conflictOne' : 'sync.conflictCount', {
-                  count: conflicts,
-                })}
-              </span>
-            )}
-          </span>
+          <span className="min-w-0 flex-1"><b>{name}</b><small title={facts}>{facts}</small></span>
         </Link>
-
-        <ThemeSwitcher />
+        <Tooltip label={t('nav.settings')} keys={formatShortcutKeys(['mod', ','], platform)} side="top">
+          <Link to="/settings" onClick={onNavigate} className="weft-icon-btn" data-testid="rail-settings" aria-label={t('nav.settings')} aria-current={pathname.startsWith('/settings') ? 'page' : undefined}><SettingsIcon size={17} /></Link>
+        </Tooltip>
       </div>
     </footer>
   )

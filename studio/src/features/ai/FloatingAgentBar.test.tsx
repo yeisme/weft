@@ -9,7 +9,7 @@ import { useAgentRunStore } from '../../state/agentRunStore'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AgentThreadView } from './AgentThreadView'
-import { AiHubPage } from './AiHubPage'
+import { AgentManagerPanel } from './AgentManagerPanel'
 import { ContextBudgetMeter } from './ContextBudgetMeter'
 import { AgentLayer } from './layer/AgentLayer'
 
@@ -334,11 +334,10 @@ describe('AgentLayer and AgentComposer behavior', () => {
     const qc = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc}>
-        <AiHubPage />
+        <AgentManagerPanel />
       </QueryClientProvider>,
     )
 
-    fireEvent.click(screen.getByTestId('ai-tab-agents'))
     await waitFor(() => {
       expect(screen.getByTestId('remote-acp-panel')).toBeInTheDocument()
       expect(screen.getByTestId('engine-local-only-agy-acp')).toHaveTextContent(

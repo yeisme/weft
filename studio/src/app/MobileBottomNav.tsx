@@ -42,10 +42,10 @@ const LEFT_TARGETS: readonly NavTarget[] = [
 
 const PROFILE_TARGET: NavTarget = {
   key: 'profile',
-  to: '/sync',
+  to: '/settings',
   label: 'mobileProfile',
   Icon: UserRound,
-  isActive: (pathname) => pathname.startsWith('/sync'),
+  isActive: (pathname) => pathname.startsWith('/settings'),
 }
 
 function NavLinkItem({

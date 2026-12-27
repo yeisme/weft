@@ -83,8 +83,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (location.pathname.startsWith('/build')) return t('nav.build')
     if (location.pathname === '/monetize' || location.pathname === '/share') return t('nav.monetize')
     if (location.pathname === '/insights') return t('nav.insights')
-    if (location.pathname === '/sync') return t('sync.title')
-    if (location.pathname === '/ai') return t('nav.aiMcp')
+    if (location.pathname.startsWith('/settings')) return locale === 'zh-CN' ? '设置' : 'Settings'
     if (location.pathname === '/prototypes' || location.pathname.startsWith('/prototypes/')) return pt('proto.title')
     if (location.pathname === '/playbook' || location.pathname.startsWith('/playbook/')) return pt('pb.title')
     if (urlParams.view === 'unsorted') return locale === 'zh-CN' ? '未整理' : 'Unsorted'

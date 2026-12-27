@@ -246,7 +246,7 @@ export function PrototypeWorkbenchPage() {
         onSelectScreen={setActiveScreenId}
         onBack={() => navigate('/prototypes')}
         onOpenProject={(pid) => navigate(`/build/${encodeURIComponent(pid)}`)}
-        onOpenAiSettings={() => navigate('/ai')}
+        onOpenAiSettings={() => navigate('/settings/models')}
         onToggleScreens={panes.toggleScreens}
         onToggleInspector={panes.toggleInspector}
         onChangeDevice={setDevice}
@@ -332,7 +332,7 @@ export function PrototypeWorkbenchPage() {
               tweaksState={tweaksState}
               busy={anyBusy}
               onApplyEdit={(prompt, applyQueuedPins) => editMut.mutate({ prompt, applyQueuedPins })}
-              onOpenAiSettings={() => navigate('/ai')}
+              onOpenAiSettings={() => navigate('/settings/models')}
               onRunCritique={() => critiqueMut.mutate()}
               onAutoFix={(resolveQueuedPins) => autoFixMut.mutate(resolveQueuedPins)}
               onRestoreRevision={(revisionId, revisionNo) =>
