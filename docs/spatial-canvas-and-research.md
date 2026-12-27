@@ -18,7 +18,7 @@ The slider under **Display**, `⌘+` and `⌘-`, or `⌘` with the wheel over th
 
 ### Zero-layout-shift downward filter popovers
 
-In both Library (`LibraryFilterPopover`) and `/search` (`SearchFilterPopover`), clicking **Filters** opens a solid opaque popover directly below the trigger button with an active-filter count badge and 1-click **Reset**. The underlying asset grid or search list shifts by **`0px`** vertically.
+In the library (`LibraryFilterPopover`) and in `/search` (`SearchFilterSheet`), **Filter** opens a sheet held at its button, which also counts the filters that are on. What lies below does not move.
 
 ### Native macOS right-click `ContextMenu`
 
@@ -55,9 +55,9 @@ Reversible operations across Library, Spatial Canvas, Tags and Topics register `
 - **Full-Window Finder Drag-and-Drop (`LibraryDropOverlay`):** Dragging local files from Finder anywhere over `/library` shows a translucent drop overlay and ingests dropped files sequentially into the Vault with live query refresh and a summary toast.
 - **Perceptual & Tag Similar Assets (`GET /api/v1/vault/assets/{id}/similar?limit=8`):** `AssetInspector` embeds `AssetSimilarSection` showing top matches ranked by `phash` Hamming similarity (`0.60`), shared normalized tag Jaccard overlap (`0.30`) and dominant palette / `media_kind` affinity (`0.10`), labeled with match percentage and localized reason (`visual_phash`, `shared_tags`, `same_kind_palette`).
 
-### Insights v2 — Studio Pulse Bento (`v1.4.0`)
+### Insights: `studio_pulse` (`v1.4.0`)
 
-`GET /api/v1/insights` adds an additive `studio_pulse` payload (`tasks_total`, `tasks_done`, `tasks_in_progress`, `canvas_boards`, `canvas_nodes`, `canvas_edges`, `research_watches_active`, `research_digests_total`, `research_unread`, `remote_acp_nodes`, `remote_acp_online`, `remote_acp_redactions`, `automation_runs_7d`). `InsightsPage` renders `StudioPulseSection` at the top of `/insights` as four click-through Bento cards routing straight to `/tasks`, `/topics` and `/ai`.
+`GET /api/v1/insights` adds an additive `studio_pulse` payload (`tasks_total`, `tasks_done`, `tasks_in_progress`, `canvas_boards`, `canvas_nodes`, `canvas_edges`, `research_watches_active`, `research_digests_total`, `research_unread`, `remote_acp_nodes`, `remote_acp_online`, `remote_acp_redactions`, `automation_runs_7d`). `InsightsPage` shows them among its figures and under what helped, each leading to the tasks, the topics or the part of the settings it is about.
 
 ---
 
@@ -92,21 +92,21 @@ Response shape:
 }
 ```
 
-- **Spotlight instant preview (`TopQueryBar`):** Typing in the top glass capsule opens an opaque downward popover showing the top hits (`limit=6`) with a footer action (**View all in Search ↵**) navigating to `/search?q=...`.
-- **Dedicated `/search` center (`SearchPage`):** Accessible from `LeftRail` right under Workbench, offering entity `SegmentedPill` tabs with live counts, zero-shift `SearchFilterPopover`, highlighted `SearchResultCard` items, persisted recent-search pills and 1-click **Save as Smart Folder**.
+- **While you type (`TopSearchCapsule`, `SpotlightPreviewPopover`):** the first hits (`limit=6`) stand under the field. `↓` goes into them, `Enter` opens `/search?q=...` with all of them. On a page with a search of its own the field searches that page.
+- **All results (`/search`, `SearchPage`):** the kinds with their counts above, the hits as an index with the words you looked for marked, the chosen one beside it, what you searched before, and **Save as smart folder**.
 - **CLI parity (`weft search`, `v1.4.0`):** Run `weft search "<query>" [--scope all|assets|tasks|topics|projects|digests|tags] [--limit 20] [--no-daemon] [--json]` directly from the terminal.
 
 ---
 
 ## 4. Multi-Board Infinite Spatial Canvas (`/tasks`), Canvas -> Build & Compact Checklist
 
-`/tasks` retires fixed 4-column Kanban in favor of a dual-mode workspace controlled by `SegmentedPill`:
+The canvas is one of the five views of [Tasks](tasks-and-topics.md) (`/tasks?view=canvas`):
 
-### Multi-Board Spatial Canvas (default)
+### Several boards
 
 Built on SQLite tables `canvas_nodes` and `canvas_edges` (Migration `008`), `SpatialCanvas` provides an Apple Freeform × Heptabase × Obsidian Canvas environment with full multi-board navigation (`?board=<boardId>`):
 
-- **Multi-board selector & Topic auto-hydration (`v1.4.0`):** `CanvasBoardSelector` switches between `default`, every Topic (`topic:<id>` with color dot and module count), custom boards and inline new-board creation. Opening an empty Topic board—either from `CanvasBoardSelector` or via **Open in Spatial Canvas** in `TopicModuleWorkspace` / `TopicBentoCard` context menu (`/tasks?board=topic:<id>`)—automatically calls idempotent `POST /api/v1/canvas/boards/topic:<id>:hydrate-topic` to lay out the Topic frame, modules, tasks, linked assets, research digests and edges.
+- **Multi-board selector & Topic auto-hydration (`v1.4.0`):** `CanvasBoardSelector` switches between `default`, every Topic (`topic:<id>` with color dot and module count), custom boards and inline new-board creation. Opening an empty Topic board—either from `CanvasBoardSelector` or from the menu of a topic (`/tasks?board=topic:<id>`)—automatically calls idempotent `POST /api/v1/canvas/boards/topic:<id>:hydrate-topic` to lay out the Topic frame, modules, tasks, linked assets, research digests and edges.
 - **Navigation & instant capture:** Fine theme-adaptive dot-grid (`light`/`dark`/`sage`/`sand`); pan with Space+drag, middle-mouse drag or blank-canvas drag; zoom `35%–200%` with `Ctrl/⌘+Wheel` or floating `CanvasToolbar`; 1-click **Fit**; optional `16px` snap-to-grid; interactive bottom-left `CanvasMinimap`; **double-click blank canvas** to drop a ready-to-edit sticky `note` at snapped world coordinates (undoable); and **`⌘F` / `Ctrl+F`** (`CanvasSearchOverlay`) to filter nodes in real time and cycle (`↑`/`↓`/`Enter`) with smooth viewport pan and highlight.
 - **6 node kinds:**
   - `frame`: Resizable Topic/Module grouping container rendered behind cards.
@@ -118,9 +118,9 @@ Built on SQLite tables `canvas_nodes` and `canvas_edges` (Migration `008`), `Spa
 - **Edges, Tidy Layout & Canvas -> Build export (`v1.4.0`):** Drag from node edge ports to draw smooth SVG cubic-bezier connectors (`solid` or `dashed`); click an edge to delete it; multi-select via marquee box or Shift-click to batch-drag nodes with debounced `POST /api/v1/canvas/nodes:batch-layout` persistence. Click **Tidy Layout** (`:auto-layout`) in `CanvasToolbar` for deterministic non-overlapping arrangement (`48px` frame spacing, `108px` horizontal card gaps) with full `⌘Z` restore via `:batch-layout`. Open `CanvasExportMenu` in `CanvasToolbar` to **Copy Structured Markdown** (`:export-markdown`) or **Export to Build Project** (`:export-project`, creating a `build` blueprint linking every canvas asset `ref_id` into `project_assets` and opening `/build?project=<id>`).
 - **Starter seed:** `POST /api/v1/vault/starter:seed?locale=zh-CN|en` populates the `default` board with 2 topic frames, linked tasks, asset cards, 1 research digest card and 4 smooth edges.
 
-### Compact Checklist (1-click toggle)
+### The same tasks as a list
 
-Switch `SegmentedPill` to **Compact Checklist** whenever you want a focused linear list with inline quick-add, checkbox toggle, `TaskDetailModal` (with `@` mentions) and 1-click Agent dispatch. All existing `/api/v1/tasks`, `POST /api/v1/projects/{id}:sync-tasks` and `weft task list` workflows continue unchanged.
+Choose **List** in the **View** menu for one line per task, with a line to write new ones, a tick, the details at the right (with `@` mentions) and Agent dispatch. All existing `/api/v1/tasks`, `POST /api/v1/projects/{id}:sync-tasks` and `weft task list` workflows continue unchanged.
 
 ### Spatial Canvas HTTP, CLI & SSE API
 

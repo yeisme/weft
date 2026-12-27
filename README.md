@@ -41,7 +41,7 @@ export PATH="$PWD/bin:$PATH"
 weft up
 ```
 
-In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a Trash that keeps things until you empty it and project revisions), or type directly into the bottom Floating Agent bar with `@` and `/`.
+In the empty Library, choose **Start with examples** (**先放一套示例** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Choose one of the five themes under **Settings → Appearance** (`⌘,`), find anything with `⌘K`, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a Trash that keeps things until you empty it and project revisions), or type directly into the bottom Floating Agent bar with `@` and `/`.
 
 Leave Studio running and try these commands in a second shell with `bin` on its path:
 
@@ -141,11 +141,11 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Reference workspace objects, switch models, review history sharing and follow Agent runs | [Streaming and dispatch](docs/agent-streaming-and-dispatch.md) |
 | Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
-| Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
+| Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), tags & insights | [Creator workflow and Studio craft](docs/creator-workflow.md) |
 | Look up the colours of the five themes and their contrast, type sizes, layers, motion, the Agent layer and the shared controls | [Visual design system](docs/visual-design-system.md) |
-| Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
+| Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
 | Build interactive multi-screen prototypes, decks & launch kits with `DESIGN.md` and compound assets into Pattern Cards, parameterized Prompt Recipes, six-dim tags & `TASTE.md` | [Prototype Studio and Designer Playbook](docs/prototype-studio-and-playbook.md) |
-| Configure Kanban and swimlanes, review task runs, sync checklists and inspect tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
+| Work with the timeline, the board and the lanes, review task runs, sync checklists and inspect tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
 | Export and publish public, unlisted, or sealed static shares | [Sharing and export](docs/sharing-and-export.md) |
 | Package creator work, configure storefront metadata and export `.weftpack` archives | [Monetization and `.weftpack`](docs/monetization-and-weftpack.md) |

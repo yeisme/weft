@@ -16,11 +16,11 @@ Loading the starter workspace via `POST /api/v1/vault/starter:seed?locale=zh-CN|
 
 ## 2. Task Center (`/tasks`)
 
-Open **Tasks** from the left rail or jump to `/tasks` with the command palette. Each view works with the same four states, `todo`, `in_progress`, `review` and `done`.
+Open **Tasks** from the side bar or with `⌘K`. The side bar then shows today, what is under way and each topic. The **View** menu switches between five ways to look at the same tasks; each works with the same four states, `todo`, `in_progress`, `review` and `done`.
 
-- **Kanban** gives populated columns more space. Empty columns still accept drops and quick entry. Expand them individually. Phones show one column and four status selectors with counts.
-- **Swimlanes** group by priority, topic, project or assignee (user or Agent). Create in a cell or drag between lanes to change its group and status together. Switching topics clears incompatible modules. Changing projects detaches the old checklist line.
-- **Timeline** schedules work by due date and links to the compact checklist. Rescheduling a completed item keeps it completed.
+- **Board** gives populated columns more space. Empty columns still accept drops and quick entry. Expand them individually. Phones show one column and four status selectors with counts.
+- **Lanes** group by priority, topic, project or assignee (user or Agent). Create in a cell or drag between lanes to change its group and status together. Switching topics clears incompatible modules. Changing projects detaches the old checklist line.
+- **Timeline** puts tasks under the day they are due. **List** is the same without days. Rescheduling a completed item keeps it completed.
 - **Canvas** arranges tasks alongside other objects. If the task saves but its card fails to mount, retry the card from the same browser tab without creating another task.
 
 Choose priority and date ordering or switch to manual ordering for drag insertion and keyboard-accessible move controls. Undo restores the last board move when the task revision is still current. Batch edit changes status, priority or assignee on selected tasks. Failed items remain selected. Optional work-in-progress limits warn when the full column exceeds its limit, even with filters active. They never block a move.
@@ -46,10 +46,10 @@ Every Build blueprint checklist (`- [ ]` / `- [x]`) can synchronize bidirectiona
 
 ## 3. Topics and Modules (`/topics`)
 
-Open **Topics** (`/topics`) to organize larger multi-asset initiatives into Bento cards:
+Open **Topics** (`/topics`) to keep larger undertakings together:
 
-- **Topic grid (`TopicBentoCard`):** Displays cover image or color dot, description, module completion progress bar, open/total task ratio and tag pills.
-- **Module workspace (`TopicModuleWorkspace`):** Click any topic to open its structured module grid grouped by kind (`design`, `code`, `content`, `release`, `research`). Each module card surfaces:
+- **All topics (`TopicCard`, `TopicsKanbanView`):** a wall, or columns by how far a topic is. Each has its picture, its name and one line: how many of its parts are done, how many tasks are open, and whether there is news.
+- **Module workspace (`TopicModuleWorkspace`):** Opening a topic shows its parts by kind (`design`, `code`, `content`, `release`, `research`). Each has:
   - attached vault asset thumbnails
   - inline checkable module tasks (toggleable directly inside the module)
   - a one-click jump to its linked Build project

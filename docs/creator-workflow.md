@@ -1,6 +1,6 @@
 # Creator workflow and Studio craft
 
-Weft organizes local creative work across five stages—**Sparks → Curated → Build → Realize → Monetize**—inside a calm desktop interface built with zero heavy frontend charting or editor libraries.
+Weft organizes local creative work across five stages—**Sparks → Curated → Building → Ready → Shipped**—inside a calm desktop interface built with zero heavy frontend charting or editor libraries.
 
 ## 1. The look and its five themes
 
@@ -14,11 +14,11 @@ Weft looks like a gallery: a plain ground, pictures without frames, one typeface
 | `sand` Sand | Warm off-white |
 | `midnight` Midnight | Dark blue |
 
-Change it with the button beside your name at the foot of the side bar. The choice stays in this browser. Every theme meets WCAG AA for text; tests read the values from the stylesheet. Colours, sizes, motion and components are described in the [visual design system](visual-design-system.md).
+Change it under **Settings → Appearance**, which opens from the button beside your name at the foot of the side bar, or type its name after `⌘K`. The choice stays in this browser. Every theme meets WCAG AA for text; tests read the values from the stylesheet. Colours, sizes, motion and components are described in the [visual design system](visual-design-system.md).
 
 ## 2. The library
 
-**The side bar** holds the pages in one row, then the whole library, what is not filed and what you used last, your pinned folders, all folders as a tree, smart folders, and at its foot the trash.
+**The side bar** holds the pages in one row, and below them what is inside the page you are on: documents in Build, today and the topics in Tasks, playlists in Music, the parts of the settings in Settings. In the library it is everything, what is not filed and what you used last, your pinned folders, all folders as a tree and smart folders. The trash is at its foot.
 
 - Drag a thing onto a folder to file it. From one folder to another it moves; hold `⌥` and it lies in both. Drag folders to put them in order or into each other. Hold something over a closed folder and it opens. Everything is one step for `⌘Z`.
 - Make and rename folders in place. Give them a colour, a pin and a note. In the tree the arrow keys walk, open and close.
@@ -40,40 +40,41 @@ Change it with the button beside your name at the foot of the side bar. The choi
 
 The Agent lies above all of this in a sheet of its own. Read [Work with the Agent](agent-streaming-and-dispatch.md).
 
-## 3. Tags Visual Gallery, cross-entity drawer and governance table
+## 3. Tags
 
-`TagsPage` (`/tags`) opens in **Gallery** view by default and switches cleanly to a compact **Table** view, with sorting by usage or name:
+`/tags` shows every tag as pictures of what has it, or as an index under the names of the groups.
 
-- **Visual Gallery cards (`TagGalleryCard`):** Powered by `GET /api/v1/tags` single-query `preview_assets` (up to 4 items) and `palette` (up to 5 hex swatches). Each card shows an adaptive 1-, 2-, 3- or 4-tile collage (real thumbnails for images; clean typographic specimen tiles for code, Markdown, audio or interactive assets), a `3px` dominant palette strip, `#tag`, pin star, `tabular-nums` count and hover quick actions (Filter, Rename, Merge, Delete).
-- **Cross-entity tag drawer (`TagPreviewDrawer`):** Selecting a tag opens the shared right sidebar with `Assets`, `Tasks` and `Topics & Modules` segments backed by `GET /api/v1/tags/{key}/entities`, uniting vault media with planning tasks and topic modules under one `#tag`.
-- **Atomic cleanup:** Rename and drag-to-merge run transactionally and log before-states to `change_log` for `⌘Z` undo.
+- Press a tag and the panel at the right says what has it: assets, tasks, topics and their parts (`GET /api/v1/tags/{key}/entities`). The tag that is open is in the address (`?tag=`).
+- Rename a tag, give it a colour, a pin or a group from its `⋯` menu. Merging asks which name stays. Both are one step for `⌘Z`.
+- **Tidy up** suggests tags for what has none. Nothing changes until you accept it.
 
 ## 4. Hybrid Live Preview Markdown, `@` / `/` popovers and 2-row Build chrome
 
 Build (`ProjectEditor`) and Lightbox (`AssetLightbox`) render and edit Markdown without external editor packages:
 
-- **Obsidian-style Live Preview (`LiveMarkdownEditor`):** Build defaults to **Live** mode alongside **Split**, **Source** and **Preview** via `SegmentedPill`. Markdown splits cleanly along block boundaries: unfocused blocks render live with `WeftMarkdown` (headings, YAML frontmatter pills, interactive `- [ ]` checklists, `<details>`, `:::note|tip|warn` callouts, visual asset preview cards and syntax-highlighted code blocks); clicking any block activates an auto-growing `<textarea>` for that block and returns to live preview on blur or `⌘/Ctrl+Enter`.
+- **Obsidian-style Live Preview (`LiveMarkdownEditor`):** Build defaults to **Live** mode alongside **Split**, **Source** and **Preview**. Markdown splits cleanly along block boundaries: unfocused blocks render live with `WeftMarkdown` (headings, YAML frontmatter pills, interactive `- [ ]` checklists, `<details>`, `:::note|tip|warn` callouts, visual asset preview cards and syntax-highlighted code blocks); clicking any block activates an auto-growing `<textarea>` for that block and returns to live preview on blur or `⌘/Ctrl+Enter`.
 - **Readable `@[Title](weft://...)` mentions and `#tag` chips:** Inserting an asset, task, topic or module writes human-readable syntax—`@[Title](weft://asset/<id>)`, `@[Title](weft://task/<id>)`, `@[Title](weft://topic/<id>)`, `@[Title](weft://module/<id>)`—instead of raw ULID noise, while staying 100% backward-compatible with legacy bare `weft://asset/<id>` URIs. Inline `#tag` tokens render as clickable pills without disturbing `# Heading` lines or hex color codes (`#141413`). Hovering an asset chip opens a macOS Quick Look preview; clicking task/topic/module chips navigates directly to `/tasks` or `/topics`.
 - **Universal `@` and `/` cursor popovers (`MarkdownMentionPopover`):**
-  - Typing `@` in Build (or inside `AssetInspector` creator notes) opens a viewport-clamped glass popover filtering `All / Assets / Tasks / Topics / Modules / Tags` with keyboard `↑ / ↓ / Enter / Esc`.
+  - Typing `@` in Build (or inside `AssetInspector` creator notes) opens a list held at the cursor, filtered by `All / Assets / Tasks / Topics / Modules / Tags` with keyboard `↑ / ↓ / Enter / Esc`.
   - Typing `/` at the start of a line opens a block command menu (H1, H2, checklist, fenced code block, `:::tip` callout, `<details>` disclosure, asset reference, horizontal rule).
 - **2-row Build top chrome (`+130px` writing canvas):** Row 1 combines the project switcher pill, inline editable title, stage `SegmentedPill`, save state and compact actions (**Sync Tasks**, Export `.md`, Save, New Project). Row 2 pairs the compact `BilingualBar` (`Original / 中文 / English / Bilingual Split`, AI Translate, Glossary) with a collapsible **Linked Assets (`N`)** glass popover (replacing a permanent 68px strip) and the `Live / Split / Source / Preview` mode switch.
 - **2-way checklist sync:** Clicking **Sync Tasks** (`POST /api/v1/projects/{id}:sync-tasks`) keeps Build `- [ ]`/`- [x]` checklists synchronized with `/tasks`.
 
-## 5. Tasks (`/tasks`), Topics (`/topics`) and Sharing (`/share`)
+## 5. Tasks (`/tasks`), Topics (`/topics`) and Deliver (`/share`)
 
-- **Task Center (`/tasks`):** Canvas, timeline, Kanban and swimlanes share four statuses, priorities, due dates, checklist sync and reviewed Agent dispatch (`POST /api/v1/tasks/{id}:run-agent`).
-- **Topics & Modules (`/topics`):** Bento topic cards opening a structured module workspace (`design`, `code`, `content`, `release`, `research`) combining attached asset thumbnails, inline checkable tasks and linked Build blueprints. See [Tasks, topics and modules](tasks-and-topics.md).
-- **Sharing (`/share`):** Audit a project before export, choose public, unlisted or sealed delivery, inspect versions, manage labeled recipient codes, revoke access, copy links or QR codes, export metadata-only CSV, and preview remote or local imports before confirmation. See [Sharing and export](sharing-and-export.md). `/monetize` remains a legacy compatibility route for existing deploy workflows.
+- **Tasks:** a timeline, a list, a board, lanes and a canvas of the same tasks, with priorities, due dates, checklist sync and reviewed Agent dispatch (`POST /api/v1/tasks/{id}:run-agent`).
+- **Topics:** a wall of what is going on, or columns by how far it is. A topic opens as a page with its parts (`design`, `code`, `content`, `release`, `research`), their tasks and assets, and the sites that are looked at regularly. See [Tasks, topics and modules](tasks-and-topics.md).
+- **Deliver:** the works that are ready, what was sent and to whom, publishing to a website, and opening what somebody sent you. See [Sharing and export](sharing-and-export.md). `/monetize` leads here.
 
-## 6. Interactive pure-SVG Insights charts
+## 6. Insights
 
-`InsightsPage` (`/insights`) visualizes your vault in a 2×2 pure-SVG grid backed by `GET /api/v1/insights?locale=zh-CN|en`:
+`/insights` reads `GET /api/v1/insights?locale=zh-CN|en` and says how the collecting and the work go:
 
-- **Interactive Ring Chart:** Switch breakdown between Media Kind, Stage and Capture Source; hover any slice for live center totals and percentages; click a slice to jump to `/library` with the corresponding SOOTY filter.
-- **30-Day Stacked Velocity Chart:** Smooth trend curve with 7d / 30d / cumulative toggles and a hover crosshair tooltip (zero layout shift).
-- **Tag Co-occurrence Matrix:** Low-saturation heatmap of top co-occurring tag pairs; hover to inspect joint frequency and click any pair to open `/library` filtered by `tag:a tag:b`.
-- **Localized Next Actions:** Actionable suggestions returned in natural Chinese or English with direct query links.
+- Six figures, each of which leads to what it counts.
+- The last 30 days, a bar for each: what came in, what was finished, what was written. Point at a day or walk with the arrow keys; press it to see what came in. A goal for the week can be set below.
+- What could be done next, in a sentence that leads there.
+- What there is most of: kinds, sources, stages, tags, tags that go together, colours. Everything opens the library with that filter.
+- Export as CSV or JSON.
 
 ## 7. 100% Chinese and English localization
 

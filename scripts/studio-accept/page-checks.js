@@ -53,11 +53,14 @@ window.weftCheck = (() => {
       if (middle && !el.contains(middle) && !middle.contains(el)) continue
       const scrolls = el.closest('[style*="overflow"], .overflow-x-auto, .overflow-auto, .weft-seg-wide') ?? [...function* up(n) { while ((n = n.parentElement)) yield n }(el)].find((n) => /auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth)
       if (!scrolls && box.top < innerHeight && box.bottom > 0 && (box.right > innerWidth + 1 || box.left < -1)) out.beyond.push(name(el))
-      if (touch && box.top < innerHeight && box.bottom > 0 && !el.closest('p, li > a, .weft-prose, .research-points')) {
+      // Words in a text, the days of a chart (the finger glides over them) and the cards of a canvas (as large as the zoom makes them) are left out.
+      if (touch && box.top < innerHeight && box.bottom > 0 && !el.closest('p, li > a, .weft-prose, .research-points, .weft-days-plot, [data-node-kind]')) {
         // A control may be drawn smaller when the place that answers is large enough.
         const cx = box.left + box.width / 2, cy = box.top + box.height / 2
         const reach = (dx, dy) => { const hit = document.elementFromPoint(cx + dx, cy + dy); return Boolean(hit) && (el.contains(hit) || hit.contains(el) && hit.closest('button, a, label, [role]') === el.closest('button, a, label, [role]')) }
-        if ((box.height < 40 && !(reach(0, 20) && reach(0, -20))) || (box.width < 40 && !(reach(20, 0) && reach(-20, 0)))) out.small.push(`${name(el)} ${Math.round(box.width)}×${Math.round(box.height)}`)
+        // How far it answers from its middle, to both sides together: a name may stand in the upper half of a line that answers as a whole.
+        const span = (dx, dy) => [1, -1].reduce((sum, way) => { let n = 0; while (n < 40 && reach(dx * way * (n + 4), dy * way * (n + 4))) n += 4; return sum + n }, 0)
+        if ((box.height < 40 && span(0, 1) < 40) || (box.width < 40 && span(1, 0) < 40)) out.small.push(`${name(el)} ${Math.round(box.width)}×${Math.round(box.height)}`)
       }
     }
     for (const el of document.querySelectorAll('button, h1, h2, h3, h4, [role="tab"]')) {

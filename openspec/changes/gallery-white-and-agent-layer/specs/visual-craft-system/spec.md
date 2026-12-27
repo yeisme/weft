@@ -95,6 +95,39 @@ Quick Look SHALL lie above the docks on one quiet ground, with one bar at the to
 
 ## ADDED Requirements
 
+### Requirement: A page is an index
+
+Every page SHALL be set like an index: the name of a part in a column at the left, what belongs to it at the right, a hairline between entries. Content MUST NOT stand in a box, on a sheet of its own or on a resting shadow; a ground SHALL mean that something is pointed at or chosen. Pictures SHALL lie straight on the page with their words below them.
+
+#### Scenario: Look for a box
+
+- **WHEN** tasks, topics, documents, the Playbook, tags, insights, delivery or a part of the settings is shown
+- **THEN** no entry has a border on all sides, a shadow or a ground of its own while nothing points at it
+
+#### Scenario: On a narrow page
+
+- **WHEN** the page is narrower than 780px
+- **THEN** the name of a part stands above what belongs to it, and nothing scrolls sideways
+
+### Requirement: Marks are words and actions wait
+
+Kinds of things SHALL be words on the line of the page, and a mark behind a name SHALL be a word, not a badge. A window SHALL have one filled button. What can be done with an entry SHALL appear with the pointer or the keyboard, and SHALL always show where there is no pointer; more than two actions SHALL go into a menu, which SHALL also open with the right button.
+
+#### Scenario: Point at an entry
+
+- **WHEN** somebody points at an entry, or walks to it with the keyboard
+- **THEN** its actions appear without moving anything
+- **AND** on a screen that is touched they are there all the time
+
+### Requirement: A page brings only what it needs
+
+What every page waits for MUST NOT include the Markdown parser, YAML, formulas, archives or QR codes; they SHALL come with the pages that use them.
+
+#### Scenario: Something heavy gets in
+
+- **WHEN** a part of the shell begins to import the Markdown parser
+- **THEN** a test fails and names the chain of files that brought it in
+
 ### Requirement: The side bar is one list
 
 The side bar SHALL hold, from the top: the pages, the whole library with what is not filed and what was used last, the pinned folders, all folders as a tree, smart folders, and at its foot the trash and the account. Each entry SHALL show how much it holds. A page or folder MUST NOT appear twice in the same group.

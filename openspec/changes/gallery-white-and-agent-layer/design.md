@@ -12,7 +12,7 @@
 | Colour | one accent for selection, links and focus. The filled button is ink, one per screen |
 | Space | separates first, one hairline second |
 
-The names of the old materials (`--keycap`, `--paper-face`, `.at-paper` …) are still defined and draw nothing, so pages that have not been rebuilt lose their paper at once and nothing breaks. They go with the roll-out.
+The names of the old materials (`--keycap`, `--paper-face` …) are still defined and draw nothing. The classes of the paper, the cards that turned over and the glass went with the roll-out; what still uses a token name is listed in tasks 5.11 to 5.13.
 
 ## The Agent layer
 
@@ -27,6 +27,19 @@ It is one sheet. The box has a line for the words and a line of controls: `+`, w
 **An error stands where it happened.** What keeps words from being sent is written in the box and goes with the next change. Messages are for things that happen elsewhere. On a desk they come in at the top right, because the bottom belongs to the Agent, the player and the selection.
 
 **A report waits for nobody.** Its suggestions can be taken or left, so it is news until it was seen, and never "waiting for you".
+
+## A page is an index
+
+The owner on 2026-12-27: "the card interface is really ugly". Lighter cards were the first answer and not enough: a page of twelve white boxes is a page of boxes, whatever their shadow. So the box went, not its decoration.
+
+- **One layout.** `components/page/` has the page (`PageFrame`), its parts (`Part`: a name in a column of 168px, the content beside it), a line (`.weft-line`), a setting (`SetRow`) and a remark (`Say`). A page writes only what is its own. The rules are in the design guide, 4.12.
+- **What takes the place of a box.** The left edge says what belongs together, a hairline says where the next one begins, and a ground says what is pointed at. Three things that look alike and mean different things became three things that look different.
+- **The side bar follows the page.** `app/rail/rails.ts` gives each page its own. It was one list of everything before, the same on every page.
+- **One place for each thing.** Settings lay on two pages with ten tabs, in a popover and in the sign-in dialog, delivery on two pages. Now `/settings` and `/share`; the old addresses lead there, because links to them stand in documents, in the terminal and in people's bookmarks.
+
+## What every page waits for
+
+`main.tsx` and everything it imports statically is loaded before the first page shows. The side bar of the documents needed one line of a document, its icon, and took it from the Markdown parser, which brought YAML along: 115 KB for every page. `components/markdown/docPresentation.ts` reads that line alone, and `design/firstLoad.test.ts` walks the static imports and names the chain when a parser gets in again.
 
 ## The library
 
@@ -51,4 +64,6 @@ Studio runs on Preact, and so do its tests; only the reader for shared pages is 
 
 ## Risks
 
-- **Pages that are not rebuilt yet** wear the new colours on the old layout until group 5 is done. That is why nothing is merged before the owner has approved the look.
+- **A few places are not rebuilt yet** (tasks 5.11 to 5.13) and wear the new colours on the old layout. Nothing is merged before the owner has approved the look.
+- **Pages without boxes lean on their edges.** One entry that begins two pixels off shows at once. `design/pageKitContract.test.ts` keeps one name to one style sheet, because two that shared a name had moved each other.
+- **Actions that wait for the pointer are not found by everybody.** The same actions are under the right button, in `⌘K` or in the panel at the right, and on a touch screen they always show.

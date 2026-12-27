@@ -1,6 +1,6 @@
 # Weft 视觉设计系统 · 画廊白
 
-> 本文描述当前实现。素材库、阅读页、Agent 层、回收站和侧栏已经按它重做。任务、话题、沉淀库、原型、音乐和设置目前只换了颜色，版式按[变更任务清单](../openspec/changes/gallery-white-and-agent-layer/tasks.md)第 5 组铺开。
+> 本文描述当前实现。所有页面都按 §4.12 的版式重做过。还留着旧样子的几处：原型工作台、画布里的节点、决策矩阵、运行时间线、改动对比卡、歌词编辑和歌词海报、文档里的生成式组件、独立的分享页，进度见[变更任务清单](../openspec/changes/gallery-white-and-agent-layer/tasks.md)第 5 组。
 > 颜色只写在 `studio/src/styles/paperTokens.css`。§2.3 和 §2.4 的表由 `scripts/design-tokens.py --write` 生成，不手抄。
 > 相关规格：[Visual Craft System](../openspec/specs/visual-craft-system/spec.md) · [Studio Craft & Themes](../openspec/specs/studio-craft-and-themes/spec.md)。更早的纸张风格见 git 历史和[归档](archive/m21-studio-atelier-closure.md)。
 
@@ -8,8 +8,8 @@
 
 ## 0. 三句话
 
-- **素材是主角。** 图片就是卡片，不加框、不加阴影、不裱边。
-- **底下都是平的。** 先靠留白分开，再靠一条细线，阴影只给真正浮起来的东西。
+- **素材是主角。** 图片直接放在页面上，不加框、不加阴影、不裱边。
+- **没有卡片。** 一页就是一份目录：先靠留白分开，再靠一条细线。阴影只给真正浮起来的东西。
 - **一处强调。** 一个蓝色只用于选中、链接和焦点；一屏最多一个实心按钮。
 
 ---
@@ -29,12 +29,12 @@
 
 | # | 定律（中文 · English） | 量化阈值 | M18 前的实测 | 校验方式 |
 |---|---|---|---|---|
-| L1 | 反框中框 · Anti-Box-in-Box | 每张卡片 **≤ 1 层结构描边**（卡片外沿）；内部只用底色、间距、字重分层；卡内徽章 **0 描边** | 文本/网页/音频/交互卡 = **2 层结构描边 + 1–2 个描边徽章**；代码卡 1 层 + 2 条分隔线 | 组件测试：卡片根节点之外无 `border` ≥ 1px 的后代（焦点环除外） |
+| L1 | 反框中框 · Anti-Box-in-Box | 页面上 **0 个**装内容的盒子（§4.12）；浮起来的东西 **1 层**描边，里面只用细线、间距和字重分层；名字后面的标记是文字，**0 个**徽章 | 文本/网页/音频/交互卡 = **2 层结构描边 + 1–2 个描边徽章**；代码卡 1 层 + 2 条分隔线 | 组件测试：卡片根节点之外无 `border` ≥ 1px 的后代（焦点环除外） |
 | L2 | 顶栏预算 · Chrome Budget | 桌面顶部 chrome **≤ 52px**（目标 48px，单行）；`/build` **1 行**；手机顶栏 56px | `/build` = **3 行 ≈ 144px**（shell 48 + 行一 ≈52 + 行二 ≈43 + 1），打开格式栏 ≈181px，最坏 ≈273px | Playwright 量 `top-query-bar` 与首行正文的 `getBoundingClientRect()` |
 | L3 | 强调色纪律 · Accent Discipline | 每屏 **≤ 1 个** `--signal` 填充焦点（文字链接、焦点环除外）；信号色填充面积 ≤ 视口 2%；非测试 TSX 中 **0 个** `#2563eb` 系字面量 | `#2563eb` 字面量 **16 处 / 11 个文件**；浅色主题 `--signal`、`--focus-ring`、`--chart-1` 全是 Tailwind 蓝 | `release-verify` 结构守卫 + 截图审阅 |
 | L4 | 留白比 · Negative Space Ratio | 顶部 chrome / 视口高 ≤ **6%**（48/900 = 5.3%）；页面边距桌面 24px、手机 16px；卡内边距 12px（标准）/16px（Hero）；`/library` 首屏留白（非 chrome、非内容块面积）≥ 30% | `/build` chrome / 视口 = 144/900 = **16%** | 1440×900 截图像素统计 |
-| L5 | 圆角纪律 · Radius Discipline | **10 个**语义圆角令牌（见 §4.3） | **25 种** `rounded-*` 写法（`[3px]`…`[28px]`），卡片 14px 与内部媒体 12px 不一致 | 视觉回归测试统计 class |
-| L6 | 字号纪律 · Type Discipline | UI **9 级**字号 + 文档 3 档阅读字号；UI 最小 11px（10px 仅限大写微标签与数字徽章） | **22 种**字号写法，含 `9px`、`9.5px`、`10.5px`、`11.5px`、`12.5px`、`13.5px` | 视觉回归测试统计 class |
+| L5 | 圆角纪律 · Radius Discipline | **12 个**语义圆角令牌（见 §4.3） | **25 种** `rounded-*` 写法（`[3px]`…`[28px]`），卡片 14px 与内部媒体 12px 不一致 | 视觉回归测试统计 class |
+| L6 | 字号纪律 · Type Discipline | UI **9 级**字号 + 文档 3 档阅读字号；页面上的文字最小 12px（10px、11px 只剩快捷键、角标和还没重做的几处） | **22 种**字号写法，含 `9px`、`9.5px`、`10.5px`、`11.5px`、`12.5px`、`13.5px` | 视觉回归测试统计 class |
 | L7 | 层级纪律 · Layer Discipline | 全部浮层使用 §4.3 的**命名层级**；全屏浏览必须高于底部胶囊 | **18 种** z 值；Quick Look 灯箱 `z-50` 被迷你播放器 `z-[55]` 与 Agent 栏 `z-[60]` 盖住（真实缺陷） | 组件测试 + 双视口截图 |
 | L8 | 动效分级 · Motion Tiers | 4 档时长（120/180/260/320ms），退出 = 进入 × 70%；每段动画都有 reduced-motion 回退 | 时长散落在 150/200/220/260/280/300ms；底部 Sheet 无退出动画 | `prefers-reduced-motion` 模拟截图 + 代码审查 |
 | L9 | 可读标签 · Labels | 每个纯图标按钮都有可访问名 + `Tooltip`（有快捷键则带 `<kbd>`）；新代码不允许只靠原生 `title=` | **195 处**原生 `title=`；Toast、灯箱存在硬编码英文 `aria-label` | 单测 + axe 抽查 |
@@ -194,9 +194,9 @@
 
 **文件夹颜色**（`features/vault/folders/folderColors.ts`）另有一组七色：红、橙、黄、绿、蓝、紫、粉，加上默认的中性色。侧栏里图标只有 16px，颜色必须一眼分得开，所以比身份色更鲜明。颜色旁边总有文件夹名。
 
-**`studio/src/design/stageColors.ts`：资产与项目共用的阶段色**，随主题变化，没有一档是红色（红色只表示出了问题）。
+**`studio/src/design/stageColors.ts`：素材与项目共用的阶段色**，随主题变化，没有一档是红色（红色只表示出了问题）。
 
-| 阶段 | 资产 / 项目 | 颜色 |
+| 阶段 | 素材 / 项目 | 颜色 |
 |---|---|---|
 | 收集箱 / 构想 | spark / idea | `--ink-3` |
 | 已整理 | curated | `--stage-curated`（`--chart-2`） |
@@ -230,9 +230,9 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 | `--text-meta` | 11 / 16px | 450 | 元信息、时间、快捷键 | `10.5px`、`11px` |
 | `--text-ui` | 12 / 18px | 450–500 | 紧凑 UI、按钮 xs/sm | `11.5px`、`text-xs`、`12px` |
 | `--text-body` | 13 / 20px | 400 | UI 正文、列表行 | `12.5px`、`13px`、`13.5px`（UI 场景） |
-| `--text-emph` | 14 / 21px | 500–600 | 卡片标题、行标题 | `text-sm`、`14px` |
-| `--text-title` | 16 / 24px | 600 | 卡片标题、弹窗标题（`.at-title`） | `15px`、`text-base`、`16px` |
-| `--text-section` | 20 / 28px | 600，`-0.01em` | 页面标题（`PageFrame` h1，`.at-section`）、分区标题 | `text-lg`、`text-xl` |
+| `--text-emph` | 14 / 21px | 500–600 | 一行的名字 | `text-sm`、`14px` |
+| `--text-title` | 16 / 24px | 600 | 弹窗和空状态的标题（`.at-title`） | `15px`、`text-base`、`16px` |
+| `--text-section` | 20 / 28px | 600，`-0.01em` | 页面标题（`PageFrame` h1） | `text-lg`、`text-xl` |
 | `--text-hero` | 28 / 34px | 650，`-0.02em` | 专辑 Hero、文档 H1 | `text-2xl`、`24px` |
 | `--text-display` | 44 / 48px | 700，`-0.035em` | Listen Now 展示标题、封面标题 | `text-4xl`…`text-7xl`（M18 上限 44px） |
 
@@ -304,10 +304,11 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 |---|---|---|
 | `--radius-micro` | 4px | 复选框、行内代码 |
 | `--radius-chip` | 6px | 行内引用、快捷键 |
+| `--radius-plate` | 6px | 直接放在页面上的图：素材、封面、截图 |
 | `--radius-control-sm` | 8px | 菜单里的一行、工具提示 |
 | `--radius-control` | 10px | 输入框、下拉选择 |
 | `--radius-card-sm` | 12px | 小卡片、行内的空状态 |
-| `--radius-card` | 14px | 资产卡、普通卡片、弹层、Toast |
+| `--radius-card` | 14px | 弹层、消息 |
 | `--radius-stage` | 16px | 大型独立浮层。工作台与检视栏沿用 14px 卡片圆角 |
 | `--radius-overlay` | 18px | 模态框、悬停抽屉、命令面板 |
 | `--radius-art` | 20px | 网格中的专辑封面（测试锁定） |
@@ -344,7 +345,7 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 | 微 Micro | 120ms | 84ms | `--ease-spring` | 开关、复选框、悬停变色 |
 | 浮层 Popover | 180ms | 126ms | `--ease-spring` | 菜单、弹层、命令面板、消息滑入、分段滑块 |
 | 抽屉 Drawer | 260ms | 182ms | `--ease-spring` | 侧边抽屉、检视栏、停靠栏让位、消息展开 |
-| 页签 Sheet | 320ms | 224ms | `--ease-sheet` | 底部 Sheet、全屏播放器、手机资产详情 |
+| 页签 Sheet | 320ms | 224ms | `--ease-sheet` | 底部 Sheet、全屏播放器、手机素材详情 |
 
 静置时一切静止。播放和加载中的进度只反映当前活动。系统或应用开启减弱动画时，反馈改用颜色、轮廓或最终位置。
 
@@ -433,7 +434,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | 阅读器 `.weft-reader-stage`、`library-tools` 等 CSS 文件 | 用 `container:` 命名容器和 `@container name (…)` 查询，流体字号与留白用 `cqw` 而不是 `vw` |
 | 禁止 | 在舞台 `<main>`、`PageFrame`、页面根上放 `container-type`：容器会让 auto 宽度的 flex 子项塌成约 2px、让子元素外边距不再穿透，影响其内所有页面；早期容器查询草案还让容器成为 `position: fixed` 后代的包含块（Chromium 159 实测不会，桌面壳所用的系统 WebKit 未实测）。浮层一律 portal 到 `document.body`，叶子容器就不会影响它们 |
 
-回归门禁：`src/design/layoutContainerContract.test.ts` 读取源码，`features/**` 内出现视口 `lg:`/`xl:`/`2xl:` 工具类即失败（仅 `features/monetize/**` 因 `export-only-sharing` 删除而暂列白名单），并检查容器变体所在 feature 内确有 `@container`，且 `AppShell.tsx`、`PageFrame.tsx` 与舞台 CSS 规则没有 `container-type`。
+回归门禁：`src/design/layoutContainerContract.test.ts` 读取源码，`features/**` 内出现视口 `lg:`/`xl:`/`2xl:` 工具类即失败，没有例外，并检查容器变体所在 feature 内确有 `@container`，且 `AppShell.tsx`、`PageFrame.tsx` 与舞台 CSS 规则没有 `container-type`。
 
 示例阈值：原型工作台（`workbenchLayout.ts`）≥ 1100px 三栏内联，760–1100px 屏幕树折叠为顶栏选择器，< 760px 检视栏变为覆盖 Sheet，预览区在内联时始终 ≥ 360px；阅读器 ≤ 1080px 时目录变为标题加章节胶囊、整页给书，≤ 860px 翻页控件换行，≤ 620px 进入手机排版。
 
@@ -467,8 +468,8 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 | 类 | 用途 |
 |---|---|
-| `.at-card`、`.at-card-link` | 装文字或控件的卡片；可点的卡片悬停变色 |
-| `.at-tray`、`.at-well` | 压低的底：看板列、轨道 |
+| `.at-card` | 装内容的卡片。新页面不用，只剩捕捉小窗、独立分享页和开头列出的那几处旧界面 |
+| `.at-well` | 压低的底：轨道 |
 | `.at-ink`、`.at-key` | 实心主按钮；带细线的次按钮 |
 | `.weft-search` | 搜索框：胶囊形，焦点描在整个胶囊上 |
 | `.weft-chip` | 几个里选一个，选中的填实 |
@@ -480,8 +481,8 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 | 排印角色 | 用途 |
 |---|---|
-| `.at-display` / `.at-section` / `.at-title` | 页面大标题 / 分区标题 / 卡片标题，同一种无衬线字体，靠字号和字重分级 |
-| `.at-kicker`、`.at-standfirst`、`.at-caption`、`.at-folio` | 标题上方的小字；标题下的一句话；图注；计数和时间 |
+| `.at-display` / `.at-title` | 大标题 / 小标题，同一种无衬线字体，靠字号和字重分级。页面和各部分的名字由 `PageFrame`、`Part` 写 |
+| `.at-kicker`、`.at-caption`、`.at-folio` | 标题上方的小字；图注；计数和时间 |
 | `.at-numeral` | 大数字，等宽数字 |
 | `.at-rule` | 贯穿一行的 1px 分隔线 |
 
@@ -508,26 +509,36 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 7. **一个窗口一个实心按钮**，在右上角，由页面的 `main` 给出。页面里的其他动作是文字按钮（`.weft-tool`）、图标按钮（`.weft-icon-btn`）或 `Button`（`secondary`）。
 8. **一行的动作平时不出现**，指针移上去或键盘走到时才出现（`.weft-line-acts`）；超过两个就收进 `⋯` 菜单。开关一直在。触屏上全部常显。
 9. **要填好几项的事放进对话框**，不在页面上展开一整块表单。
-10. **不能反悔的事先问一句**，用 `Question`；能撤销的事直接做，再给撤销。
+10. **不能反悔的事先问一句**，用 `Question`；能撤销的事直接做，再给撤销。看得见的结果不再弹消息。
 11. **图就是图。** 图片、封面、截图直接放在页面上，圆角 6px（`--radius-plate`），名字和说明写在下面，不压在图上。
+12. **侧栏跟着页面走。** 每一页的侧栏列出这一页里面的东西，见 `studio/src/app/rail/`。素材库是文件夹和标签，落地是文档，任务是今天、进行中和各个话题，音乐是歌单，设置是它的各个部分。没有自己内容的页面显示素材库的侧栏。
+13. **同一件事只有一个叫法和一个入口。** 能新建的东西都写在 `newThings.ts`，主按钮旁的菜单、⌥N 和 ⌘K 从同一处读。设置只有 `/settings` 一页，发出去的东西只有 `/share` 一页，旧地址会转过去。
 
 **组件**
 
 | 用途 | 用什么 |
 |---|---|
 | 一整页 | `PageFrame`（名字、第一行、搜索、主按钮），设置里用 `SettingsSection` |
+| 第一行的几种内容；一个设置值 | `Kinds`；`Choice` |
 | 页面的版心 | `<Sheet>`；阅读和设置用 `<Sheet narrow>` |
 | 一个部分 | `<Part name count note beside>` |
 | 一条内容 | `.weft-line`，两行以上加 `data-tall`；里面依次放 `.weft-line-sign`（图标）、`.weft-line-words`（`b` 名字、`em` 名字后的小字、`small` 事实）、`.weft-line-facts`、`.weft-line-acts`、开关 |
 | 一项设置 | `<SetRow name help>`，控件放不下一行时加 `tall` |
 | 一句提醒 | `<Say tone icon>` |
+| 填几项的窗口 | `FormSheet`：几个字段、取消和保存，左下角是删除 |
+| 不能反悔时问的那一句 | `Question`，焦点先在安全的答案上 |
+| 边打字边挑一个 | `Picker`；在窗口里用 `PickList`；挑素材用 `AssetField` |
+| 挂在按钮上的小面板 | `Popover`，会避开窗口边缘，Esc 关掉，焦点还给按钮 |
+| 一件素材本来的样子 | `ObjectLook`，⌘K 的预览和引用的预览都用它 |
 | 看板的一栏 | `.weft-column`，里面是 `.weft-block` |
 | 一面墙 | `.weft-wall`，里面是 `<Plate>` |
 | 一排数字 | `.weft-figures` 里放 `.weft-figure`（`small` 名字、`b` 数字、`p` 说明） |
 | 什么都没有 | `.weft-part-none` 一句话；整页都空才用 `EmptyState` |
 | 从几个里选一个，选之前能看到样子 | `.weft-samples`，见 `AppearanceSettings.tsx` |
 
-**样板**：设置里的「外观与语言」「模型」「Agent」、任务的时间线、话题的模块页。
+**样板**：设置里的「外观与语言」「模型」「Agent」、任务的时间线、话题的模块页、交付的「作品」。
+
+**首屏**：每一页都要等 `main.tsx` 静态引用的全部代码。Markdown 解析器、YAML、公式、压缩包和二维码跟着用到它们的页面加载，`design/firstLoad.test.ts` 看着这件事，并说出是哪一串引用把它们带了进来。
 
 ---
 
@@ -607,23 +618,21 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 ### 5.5 EmptyState
 
 ```
-        ╭──────╮
-        │  ◇   │   40px 圆底：--bg-well，描线图标（--ink-2）
-        ╰──────╯
-   还没有收藏任何声音                ← 14px / 600 / --ink
-   把音频拖进资产库，这里就会出现封面与歌词。 ← 12px / --ink-2，最多两行，最宽 320px
-        [ 导入音频 ]   ⌘N            ← 唯一主按钮（sm）+ 可选快捷键提示
+              ◇                      ← 描线图标，28–30px，--ink-3，后面没有底
+       还没有能交付的作品              ← 16px / 600 / --ink
+在「落地」里把文档推到「已定稿」，它就会出现在这里。 ← 13px / --ink-2，最宽 380px
+          [ 去落地 ]                 ← 一个次按钮 + 可选快捷键提示
 ```
 
 | 变体 | 场景 | 规格 |
 |---|---|---|
-| region（默认） | 整页、整区为空 | 垂直居中，内部间距 12/16px |
-| inline | 列表内、弹层内为空 | 水平排列：24px 图标 + 一句话 + 按钮 |
+| region（默认） | 整页、整区为空 | 居中，上下留白 56px，最宽 460px |
+| inline | 列表内、弹层内为空 | 水平排列：图标 + 一句话 + 按钮 |
 | filtered | 过滤后为空 | 主按钮固定为“清除条件” |
 | first-run | 首次使用 | 允许一个次级文字链接（如“导入 .weftpack”） |
 | error | 加载失败 | 图标换成 `--danger` 色，按钮“重试”，文字说明原因 |
 
-禁止虚线框（`border-dashed` 只保留给拖放目标）。
+禁止虚线框（`border-dashed` 只保留给拖放目标）。一页里只有一部分是空的，用 `.weft-part-none` 写一句话。
 
 ### 5.6 底部操作区
 
@@ -643,7 +652,8 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | 外观 | `weft-glass-float`，圆角 18px，1px `--line-strong`；遮罩 `--scrim`，不模糊 |
 | 头部 | 标题 15px/600，副标题 13px `--ink-2`，关闭按钮 26px（手机 44px） |
 | 进入 / 退出 | 透明度 + `scale(0.98 → 1)` 180ms / 126ms；reduced motion 仅透明度 |
-| 无障碍 | 焦点陷阱；打开时聚焦第一个输入框，否则聚焦关闭按钮；关闭后焦点回到触发器；`aria-labelledby` 指向标题；`Esc` 关闭 |
+| 无障碍 | 焦点陷阱；打开时焦点进到标了 `autofocus` 的那一项，没有就是第一个输入框，再没有就是窗口本身，不落在关闭按钮上；关闭后回到打开它的地方；`aria-labelledby` 指向标题；`Esc` 只关最上面的一个 |
+| 变体 | `question`：一句话加两个答案，没有关闭按钮；`bare`：内容自己占满，从上方垂下来，⌘K 用它 |
 | 手机 | 宽度 `calc(100vw - 32px)`，最大高 88dvh，内容区滚动 |
 
 ### 5.8 MobileBottomSheet
@@ -662,7 +672,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 ```
  ╭────────────────────────────────────────────────╮   左右各 16px 内缩，距安全区 8px
- │  ⌂ 资产   落地实现   任务   ( + )   ◉ Agent   我的 │   高 56px，胶囊形，实色底加 --shadow-float
+ │ 素材库    落地    任务   ( + )   ◉ Agent   我的 │   高 56px，胶囊形，实色底加 --shadow-float
  ╰────────────────────────────────────────────────╯   当前项背后有一块平移的底片
 ```
 
@@ -670,7 +680,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 |---|---|
 | 预留 | `--mobile-nav-h: 4rem`（56px 胶囊 + 8px 间隙），外壳仍用 `pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))]`（测试锁定的类名不变） |
 | 类名契约 | 保留 `md:hidden` 与 `pb-[env(safe-area-inset-bottom)]` 中的 `safe-area-inset-bottom` |
-| 选项 | 全部资产 `/library`、落地实现 `/build`、任务中心 `/tasks`、创建（主色 44px 圆钮，打开采集窗口）、Agent（小形象和它此刻的状态，点开是整屏对话）、我的 `/sync`；每项 ≥ 44×44px，标签 11px |
+| 选项 | 素材库 `/library`、落地 `/build`、任务 `/tasks`、创建（主色 44px 圆钮，打开采集窗口）、Agent（小形象和它此刻的状态，点开是整屏对话）、我的 `/settings`；每项 ≥ 44×44px，标签 11px |
 | 激活 | `aria-current="page"`，滑动底片 260ms；图标描边 2.4，字重 600 |
 | 按压 | `scale(0.96)` 120ms |
 | 键盘弹出 | `visualViewport.height < innerHeight × 0.75` 时隐藏，避免遮挡输入框 |

@@ -9,7 +9,7 @@ set -u
 base=$1 token=$(cat "$2") out=$3; shift 3
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out"
-[ $# -gt 0 ] || set -- /library /trash /search /build /tasks /topics /playbook /prototypes /music /tags /ai /insights /sync
+[ $# -gt 0 ] || set -- /library /trash /search /build /tasks /topics /playbook /prototypes /music /tags /share /insights /settings/appearance /settings/agents /settings/connections /settings/devices
 checks="$(cat "$here/page-checks.js"); JSON.stringify({ page: weftCheck.page(), contrast: weftCheck.contrast(), layer: weftCheck.layer() })"
 
 look() { # THEME WIDTH HEIGHT PATH...

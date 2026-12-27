@@ -205,7 +205,7 @@ target_locale: en
 enabled: false
 ```
 
-Reload disk changes at any time via Studio (`AI & MCP -> Dynamic Rules -> Reload local directory`) or:
+Reload disk changes at any time via Studio (`Settings -> Automation -> Reload files`) or:
 
 ```sh
 curl -X POST -H "X-Weft-Token: $(cat "$WEFT_DATA/run/token")" \

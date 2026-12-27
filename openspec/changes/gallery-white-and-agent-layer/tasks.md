@@ -26,20 +26,28 @@
 
 - [x] 4.1 `/build` in the new look, serif text kept
 
-## 5. Roll-out, after the owner has approved the look
+## 5. Roll-out
 
-- [ ] 5.1 Tasks and topics
-- [ ] 5.2 Playbook and tags
-- [ ] 5.3 Prototypes and music
-- [ ] 5.4 Settings, connections, insights, sign-in and the other dialogs
-- [ ] 5.5 The page of the global search
-- [ ] 5.6 Files, classes and token names of the old look removed
-- [ ] 5.7 Visual design system: the sections about single pages
-- [ ] 5.8 Canvas: a card has eleven stops for the Tab key; one is enough, the rest by arrow keys or menu
+The owner decided on 2026-12-27: the side bar follows the page, all settings on one page, delivery and sharing as one page, and no cards anywhere ("the card interface is really ugly").
+
+- [x] 5.1 One skeleton for every page (`components/page/`, design guide 4.12) and a side bar for each page (`app/rail/`)
+- [x] 5.2 Tasks and topics
+- [x] 5.3 Playbook, tags and insights
+- [x] 5.4 Prototypes (the wall and the design systems) and music
+- [x] 5.5 One page for the settings; the pages for AI and sync, the popover for the look and the sign-in dialog are gone
+- [x] 5.6 One page for delivery; `/monetize` leads there
+- [x] 5.7 The page of the global search, `⌘K`, the menu for new things and the dialogs
+- [x] 5.8 Files, classes and token names of the old look that nothing used any more
+- [x] 5.9 Visual design system: 4.12 and the sections about single pages
+- [x] 5.10 What every page waits for: no parser in the first bundle, and a test that watches it
+- [ ] 5.11 The workbench of a prototype and its design check
+- [ ] 5.12 Canvas: the cards, and one stop for the Tab key instead of eleven, the rest by arrow keys or menu
+- [ ] 5.13 Decision matrix, timeline of a run, comparison of changes, lyrics editor and poster, generated blocks in documents, the page for people without Weft
+- [ ] 5.14 Words of the interface that no page uses any more (`i18n/`)
 
 ## 6. Acceptance
 
-- [ ] 6.1 The owner has seen library, reading page, Agent, trash and folders and approves the look
+- [ ] 6.1 The owner has seen all pages and approves the look (pictures: `temp/ui-eval/`, not in the repository)
 - [x] 6.2 Every point of the Agent layer belongs to it: library, Quick Look, docked, phone; it gives way to dialogs
 - [x] 6.3 The keyboard alone, from the side bar to a sent question and back to the picture
 - [x] 6.4 Five themes at 1440 and 390, contrast, sideways scrolling, names, sizes for a finger: `scripts/studio-accept/accept.sh`, no findings on 13 pages (tasks, topics and prototypes were nearly empty)

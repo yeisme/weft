@@ -1,10 +1,10 @@
 # Deploy storefronts and Creator Hubs to Vercel and Cloudflare Pages
 
-Weft `v1.2.0` (M12) adds an integrated **Cloud Deploy** workflow inside **Monetize (`/monetize`)** backed by the pure-Go `internal/deploy/` engine. Publish a single bilingual product storefront or a unified multi-pack **Creator Portfolio Hub** to Vercel, Cloudflare Pages, or an offline static ZIP archive—with zero cloud credentials written to SQLite or `.weftpack` exports.
+Weft `v1.2.0` (M12) adds an integrated **Cloud Deploy** workflow, the third view of **Deliver** (`/share?tab=publish`; `/monetize?tab=deploy` leads there), backed by the pure-Go `internal/deploy/` engine. Publish a single bilingual product storefront or a unified multi-pack **Creator Portfolio Hub** to Vercel, Cloudflare Pages, or an offline static ZIP archive—with zero cloud credentials written to SQLite or `.weftpack` exports.
 
 ## 1. Dual-channel fast authentication
 
-Open **Monetize → Cloud Deploy** to inspect the **Vercel** and **Cloudflare Pages** connection cards (`GET /api/v1/deploy/providers`). Both providers support two fast login channels plus environment fallback (`VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`):
+Open **Deliver → Publish** to see whether **Vercel** and **Cloudflare Pages** are connected (`GET /api/v1/deploy/providers`). Both providers support two fast login channels plus environment fallback (`VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`):
 
 1. **Browser Quick Login (`:cli-login`):**
    - Weft detects local `vercel` and `wrangler` binaries via `exec.LookPath` and checks existing CLI sessions using `os.UserHomeDir()` / `os.UserConfigDir()` (zero hardcoded host paths).
@@ -57,7 +57,7 @@ Upload the extracted directory directly to Vercel, Cloudflare Pages, Netlify or 
 
 ## 3. One-click cloud deploy, SSE progress and `showcase_url` writeback
 
-Launch deployments from **Monetize → Cloud Deploy** (`CloudDeployPanel`) or click **One-Click Deploy** directly on any `PackProductCard` (`DeployQuickModal`):
+Publish from **Deliver → Publish** (`CloudDeployPanel`), or choose **Publish to a website…** in the `⋯` menu of a work (`DeployQuickModal`):
 
 1. Choose **Target** (`Creator Hub` or a specific project), **Provider** (`Vercel`, `Cloudflare Pages` or `Offline ZIP`), **Site Name** and **Locale** (`bilingual` default, `zh-CN` or `en`).
 2. Submitting calls `POST /api/v1/deploy/run`:
@@ -65,8 +65,8 @@ Launch deployments from **Monetize → Cloud Deploy** (`CloudDeployPanel`) or cl
    - **Cloudflare Pages (`provider: "cloudflare"`):** Publishes via Cloudflare Pages API or local `wrangler pages deploy`.
    - **Offline Bundle (`provider: "bundle"`):** Compiles and verifies the static bundle locally and records the artifact run.
 3. Step-by-step progress streams live to Studio over `GET /api/v1/events` (`deploy.progress`).
-4. Every run persists in SQLite `deployments` (Migration `007`) and displays in the **Deployment History** table (`GET /api/v1/deploy/history?limit=30`) with clickable live HTTPS URLs, inspect links, durations and one-click re-deploy.
-5. When a `target_kind: "project"` deployment produces an HTTPS live URL, Weft **automatically writes that URL back to `creator_projects.showcase_url`**, lighting up the project's 5/5 `PackAuditRing` readiness check.
+4. Every run persists in SQLite `deployments` (Migration `007`) and is listed under **Published before** (`GET /api/v1/deploy/history?limit=30`) with clickable live HTTPS URLs, inspect links, durations and one-click re-deploy.
+5. When a `target_kind: "project"` deployment produces an HTTPS live URL, Weft **automatically writes that URL back to `creator_projects.showcase_url`**. The line under the works then counts it as published.
 
 ## 4. HTTP, SSE and CLI reference
 
