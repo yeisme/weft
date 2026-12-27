@@ -1,21 +1,48 @@
-# Work with a streaming Agent
+# Work with the Agent
 
-## Give the Agent context
+## Where the Agent is
 
-Type `@` or `＠` in the floating bar or the Agent drawer, then enter part of a name. Use the type filters to narrow the results. **More** opens a second row with topics, modules, folders, prototypes and tags. Type `/` for commands and skills. In larger libraries the picker searches the local asset index after you finish composing a search term.
+The Agent has one sheet of its own that lies above everything: the library, Quick Look, the player and the side bars. Only a dialog that needs an answer comes before it. The box at the bottom is always there. What you talk about opens above it, and nothing of the Agent stands on the page by itself.
 
-- Use **↑** and **↓** to move through results. With an empty search, **←** and **→** change the filter. Press **Enter** or **Tab** to insert the highlighted name at the cursor. **Shift+Enter** starts a new line. **Esc** closes the picker.
-- Choose **Select multiple** to combine items across filters. Click each result or use **Enter** to toggle it. Choose **Insert** or press **⌘+Enter** on macOS or **Ctrl+Enter** elsewhere to insert the group in selection order. The same shortcut on a single result begins a group.
-- Use **Backspace** or **Delete** on a highlighted name to remove the reference as a unit. Use the remove button for attachments above the text box. Undo and redo restore text and references together.
-- The floating bar and drawer share one draft per session. Studio keeps the 32 most recently edited drafts in memory while the app shell is mounted. Reloading the page clears them. Sending clears only an unchanged draft after the server accepts it.
+- **`⌘J`** puts the caret into the box from anywhere. After sending it stays there. **`Esc`** folds the conversation, and once more brings you back to where you were on the page.
+- **Dock to the right** in the head of the conversation moves it into the side bar, beside Quick Look or a document. Weft remembers it.
+- **On a phone** the figure stands in the bar at the bottom and opens the conversation over the whole screen.
+- **The figure** looks different while the Agent is idle, listening, reading, searching, writing, waiting for you, done or in trouble. Words beside it always say what it is doing. Press it to see what is going on and what was done, also in other conversations. What ended while you were away is marked until you open it.
 
-The submitted message contains readable links at the positions of the references. Studio sends the current asset IDs with each turn, including an empty list when there are none. For other workspace objects, the prompt request includes `workspace_context.references` with the selected kind and ID. The runtime checks each reference against the message and looks up metadata for up to 12 distinct tasks, blueprints, topics, modules, folders, prototypes or tags per turn. Folder references use `collection` in links. This lookup excludes folder children and blueprint bodies. Active workspace context is handled separately. A selected tag is encoded as `@[Title](weft://tag/<encoded-key>)`. Typing a plain hashtag alone does not grant a metadata lookup.
+The box says what the Agent can see: the thing in front of you, the open folder or document, or what you ticked. The eye or the cross beside it takes that away. Right of it you choose how far the Agent may go and which model answers.
 
-The picker stays aligned with the input. The command preview appears only when the menu has at least 520 pixels of space. Escape dismisses the menu. A lone trigger cannot be sent.
+| Permission | The built-in Agent | Other Agents |
+| --- | --- | --- |
+| Look only | Reads and answers, changes nothing | The same |
+| Ask first | Shows each change and waits for your click | Runs read-only and suggests its changes |
+| Go ahead | Changes things directly; each step can be undone | Changes files in its folder directly |
+
+For a tool Weft cannot hold to a permission, the menu says so instead of offering a choice.
+
+## Give the Agent something to work with
+
+**Paste** and the box recognises it:
+
+- Links, each one once. The Agent reads them by itself unless you switch that off beside them. Read [Paste a link and go on](spatial-canvas-and-research.md#6-paste-a-link-and-go-on).
+- Pictures and files become attachments.
+- Cells from a spreadsheet become a table, colours become swatches, and a text of more than 1,500 characters folds into one piece. Press the piece to put it back into the box.
+
+**`+`** adds files, something from the library, a prompt from the Playbook, the shape of the answer, or switches from chat to research.
+
+**`@`** finds assets, tasks, topics, modules, folders, projects, prototypes and tags. **`/`** finds commands and skills.
+
+- **↑** and **↓** move through the results. With an empty search, **←** and **→** change the filter. **Enter** or **Tab** inserts the highlighted name. **Shift+Enter** starts a new line. **Esc** closes the list.
+- Choose **Select multiple** to combine items across filters. Choose **Insert** or press **⌘+Enter** on macOS or **Ctrl+Enter** elsewhere to insert the group in selection order.
+- **Backspace** or **Delete** removes a name as a unit.
+- With an empty box, **↑** brings back your last message.
+
+Words, links and attachments you have not sent are kept per conversation, also over a reload. Weft keeps the 32 most recent drafts in this browser.
+
+The submitted message contains readable links at the positions of the references. Studio sends the current asset IDs with each turn, including an empty list when there are none. For other workspace objects, the prompt request includes `workspace_context.references` with the selected kind and ID. The runtime checks each reference against the message and looks up metadata for up to 12 distinct tasks, blueprints, topics, modules, folders, prototypes or tags per turn. Folder references use `collection` in links. This lookup excludes folder children and blueprint bodies. A selected tag is encoded as `@[Title](weft://tag/<encoded-key>)`. Typing a plain hashtag alone does not grant a metadata lookup.
 
 ## Compare assets locally
 
-1. In Library, select **Compare assets** in the toolbar or the batch selection bar. The Agent drawer also offers **Compare assets**. Type `/compare` in either composer to start with the referenced assets. Review the choices in the dialog before running.
+1. Tick assets in the library and choose **Compare**, pick it among the ways to begin in an empty Agent box, or type `/compare` to start with the assets you referenced. Review the choices in the dialog before running.
 2. Choose two to six distinct assets. Search keeps the previous choices. Remove a selection to replace it. Restricted assets are unavailable.
 3. **Compare** opens a new thread. Return to the earlier thread or the new conversation draft to resume editing. This action runs on the local daemon without a model request. Sending the history to a different provider later requires confirmation.
 4. Use A and B to choose a pair. Picking the other side swaps the two. **Differences only** hides shared values. **Open asset** navigates to the current library item. The comparison itself is a snapshot of the original metadata.
@@ -32,21 +59,19 @@ One sheet groups the question, response and generated content for each turn. Use
 - **Save to canvas** creates a note. With a Build document open, use **More actions** to insert the same result. Each action has its own undo entry. The saved note or document retains the other options for later editing.
 - Unsaved changes belong to the open result. They do not change the source message, model history or provider request. The [share reader](sharing-and-export.md#read-only-results) displays only the saved values.
 
-## Switch between details and the Agent
+## Choose who answers
 
-Select a task or tag to see **Details** in the right sidebar. Return to **Agent** to continue drafting. Use the lock beside the Agent tab to keep the conversation in front while browsing. The reference button adds the selected object explicitly. Selecting an object alone leaves the draft unchanged.
+The button with the name of the model opens one menu: the Agents as tabs and, for the chosen one, its providers and models. Search narrows the list, and an ID that is not listed can be typed. Picking a row applies it at once. **Manage agents** and **Manage providers** open the settings.
 
-In Library, selecting a tile updates an open Details panel. With Agent locked, use **Attach** to add the selection to your draft. An unlocked Agent shows the selected asset above the composer. **Detach** removes that automatic reference from the current draft in both composers. Explicit mentions remain separate.
+When you go on with a different Agent or provider, a strip above the box shows where the conversation would go, how many messages and what else goes along. Share and continue, start a new conversation with just this request, or cancel. See [model selection and consent](acp-and-engine.md#model-selection-and-history-sharing).
 
-Choose the model beside the input to change the Agent, provider or model for the thread. One menu lists the Agents as tabs and, for the selected Agent, its providers and models. Search narrows the list, and typing an ID that is not listed offers it as a custom model. Picking a row applies it at once. **Manage agents** and **Manage providers** open the underlying settings. The decision lens is a separate tool. For a different Agent or provider, a strip above the composer shows the destination, history count and context when you send. Share and continue, start a new thread with just this request and its context, or cancel to keep editing. The strip does not block the draft. See [model selection and consent](acp-and-engine.md#model-selection-and-history-sharing).
-
-The floating composer keeps one fixed shape: text on the first row, then the model, format, `@`, `/`, drawer and send controls. It does not change size when it takes focus.
+With the Agent docked, the side bar has two tabs, **Details** and **Agent**. The lock beside the Agent tab keeps the conversation in front while you select other things.
 
 ## Review a task before dispatch
 
-1. Open a task from Kanban, swimlanes, the canvas or the checklist and choose **Dispatch Agent**. A confirmation bar shows the task title, priority, linked context, selected Agent and an editable instruction. Find it in the drawer if the Agent tab is visible, or at the bottom of the canvas otherwise.
+1. Open a task from Kanban, swimlanes, the canvas or the checklist and choose **Dispatch Agent**. A confirmation bar shows the task title, priority, linked context, selected Agent and an editable instruction. It stands above the box, in the sheet or in the docked panel.
 2. Adjust the instruction, choose the Agent and model, or add and remove references. For example, ask *Check margins on the attached cover and propose two changes*. Press **Esc** or **Cancel** to discard the draft. The task stays in its previous state.
-3. Press **Enter** or **Confirm dispatch** to start the turn. Studio sends one `POST /api/v1/tasks/{id}:run-agent` with the edited prompt, Agent, target overrides, asset IDs, workspace references, locale and `async: true`. Follow the returned session in the right drawer.
+3. Press **Enter** or **Confirm dispatch** to start the turn. Studio sends one `POST /api/v1/tasks/{id}:run-agent` with the edited prompt, Agent, target overrides, asset IDs, workspace references, locale and `async: true`. The conversation opens above the box.
 
 Task dispatch starts a conversation. **Agent runs** in the task details reopens the recorded session and offers a new dispatch after failure or cancellation. Changes proposed by the Agent still require your approval before they are applied to the vault.
 
@@ -56,9 +81,12 @@ Expand the steps within the turn to see the timeline. As the Agent loads context
 
 - **Scroll up** to read an earlier passage without following incoming text. Return to the bottom or use the jump button to resume following the reply.
 - In a live turn, complete rows can appear before a generated block closes. Once the turn ends, an invalid or unfinished block shows a source fallback in Studio. It no longer looks like ongoing work.
-- **Stop** cancels the active turn. The partial reply remains in the session, marked as cancelled. If you close the drawer, the floating bar still offers Stop and a way back to the live output.
-- **Queue a follow-up** by typing during generation and pressing Enter. The queue count increases. Follow-ups run one at a time in submission order in the same session when the active turn ends.
-- **Reopen a session** with the session switcher to inspect its messages. The drawer shows the current selection. The executor under a reply comes from that turn. Older messages may have no model recorded. Use the completed assistant message for the final Markdown, or review its proposals individually.
+- **Stop** ends what is being written and keeps the text so far, marked as cut off. **Stop all** also clears what waits.
+- **Enter while it works** puts your next message in line. You see what waits, and can change or remove each one. They are answered in order.
+- **`⌘+Enter` while it works** takes over: the answer stops, keeps what it had, and your message is next. In a running research a message changes its direction at once.
+- **Ask again.** Under your last question you can edit it and send it anew, and any answer can be written once more. What came after it is removed.
+- **A restart loses nothing.** Turns, waiting messages, usage and what you have not seen yet are kept. A turn the restart cut off is marked, and waiting messages are sent only when you say so.
+- **Earlier conversations** are behind the title of the open one. Find, rename or delete them there. Deleting is for good and asks first. The executor under a reply comes from that turn. Older messages may have no model recorded. Use the completed assistant message for the final Markdown, or review its proposals individually.
 
 API clients subscribe to `GET /api/v1/events` and match events by `session_id`. A `202` acknowledges an asynchronous request. Use session status and the stored assistant message to determine its outcome.
 

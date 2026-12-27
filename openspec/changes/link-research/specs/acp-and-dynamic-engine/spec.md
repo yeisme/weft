@@ -29,12 +29,17 @@ A message SHALL be able to take the place of the running turn. A conversation SH
 
 ### Requirement: One list of what Agents do
 
-Weft SHALL list the turns, tasks and research runs of all Agents with status, current step, conversation and whether the person has seen the result or has to decide something. The marks SHALL survive a reload.
+Weft SHALL list the turns, tasks and research runs of all Agents with status, current step, conversation and whether the person has seen the result or has to decide something. The marks SHALL survive a reload. An entry whose conversation was deleted SHALL open the card it was about, and an entry with nothing left to open MUST NOT be listed.
 
 #### Scenario: Something finished while nobody looked
 
 - **WHEN** a run ends and nobody has opened it
 - **THEN** the list counts it as unread until it is opened or marked as read
+
+#### Scenario: The conversation was deleted
+
+- **WHEN** the conversation of a finished research is deleted and its card is still in the library
+- **THEN** the entry stays and opens the card
 
 ### Requirement: Limits instead of six rounds
 

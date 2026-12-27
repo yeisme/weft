@@ -95,7 +95,7 @@ flowchart LR
   HTTP --> Playbook["Designer Playbook (Patterns, Prompt Recipes, 6-dim Tags, TASTE.md, Distill Inbox)"]
   HTTP --> Sync["Paired LAN devices / headless sync hub"]
   HTTP --> Agents["Unified Agent runtime (BYOK / ACP stdio / Headless / acp.remote.v1)"]
-  HTTP --> Research["Autonomous Research Daemon (SSRF-safe, 60s scheduler)"]
+  HTTP --> Research["Research: pasted links and scheduled watches, one safe page reader"]
   HTTP --> Translate["Lossless translation & glossary"]
   HTTP --> Audio["Pure-Go audio library (HI-RES, 48-point waveform, LRC, byte ranges)"]
   HTTP --> Share["Portable static shares (public / unlisted / sealed)"]
@@ -105,7 +105,7 @@ flowchart LR
   Research --> Agents
   Audio --> Vault
   Vault --> CAS["SHA-256 media & prototype HTML objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–020)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–023)"]
   Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
@@ -117,7 +117,7 @@ flowchart LR
   Pack --> Deploy
 ```
 
-By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
+By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Clipping, link research and scheduled watches open only public HTTP and HTTPS addresses, checked again after every redirect; loopback, private, link-local and cloud-metadata addresses are refused. Thought capture redacts recognized credentials and host paths before storage. LLM and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
 
 ## Measured performance baseline
 

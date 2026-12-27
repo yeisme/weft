@@ -157,11 +157,11 @@ export const en = {
 
   // Themes
   'theme.selectorTitle': 'Theme',
-  'theme.light': 'Warm Paper',
-  'theme.dark': 'Obsidian Dark',
-  'theme.sage': 'Sage Paper',
-  'theme.sand': 'Warm Sand',
-  'theme.midnight': 'Midnight Slate',
+  'theme.light': 'Gallery White',
+  'theme.dark': 'Graphite',
+  'theme.sage': 'Sage',
+  'theme.sand': 'Sand',
+  'theme.midnight': 'Midnight',
 
   // Navigation & Shell
   'nav.workspace': 'Workspace',

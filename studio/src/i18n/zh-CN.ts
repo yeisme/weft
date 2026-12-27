@@ -155,11 +155,11 @@ export const zhCN: TranslationDict = {
 
   // Themes
   'theme.selectorTitle': '外观主题',
-  'theme.light': '瑞士暖纸',
-  'theme.dark': '黑曜暗房',
-  'theme.sage': '鼠尾草纸',
-  'theme.sand': '暖砂档案',
-  'theme.midnight': '午夜石青',
+  'theme.light': '画廊白',
+  'theme.dark': '石墨黑',
+  'theme.sage': '鼠尾草',
+  'theme.sand': '暖砂',
+  'theme.midnight': '午夜蓝',
 
   // Navigation & Shell
   'nav.workspace': '工作台',

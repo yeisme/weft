@@ -35,11 +35,20 @@ It is one sheet. The box has a line for the words and a line of controls: `+`, w
 - Folders are a tree with the keys of a tree view. Dragging a folder's asset to another folder moves it, with ⌥ it lies in both; from "All assets" it is added.
 - Quick Look draws its own controls for every family. A page of the web runs in a sandboxed frame without network. In the trash it offers nothing that would change the asset.
 
+## Live events
+
+A browser allows six connections to one address, and an event stream holds one of them for as long as it lasts. A page that was left stays in the back/forward cache with its stream open, so after six of them the next page waited for up to half a minute; with six tabs open the seventh never loaded.
+
+`api/eventStream.ts` ends the stream with the page (`pagehide`) and opens it again where it was (`pageshow`, `?since=`). A hidden tab gives its connection back after two seconds. One hidden tab goes on listening, chosen with `navigator.locks`, because a daemon that was started in the background stops when nobody listens. Where the browser has no locks (an address it does not trust) every hidden tab gives its connection back; there the daemon runs as a server and does not stop by itself.
+
+Ids of events go on from the clock, so an id from before a restart is never taken for one of the new daemon. What was missed is sent again, which keeps an answer whole that is being written. A chunk of a run that is known to have ended changes nothing, because the conversation may have been read whole in between.
+
+`state/refreshSoon.ts` gathers what events ask for: the first asks at once, the rest together, with pauses that grow from 0.3 s to 3 s for as long as more keeps coming.
+
 ## Preact
 
-Studio runs on Preact, which writes `autoFocus` as an attribute that browsers heed once per page. `app/autofocus.ts` brings React's behaviour back through `options.vnode`, so a field that opens in place is typed into at once.
+Studio runs on Preact, and so do its tests; only the reader for shared pages is built and tested with React. `app/preactGaps.ts` brings back what React does by itself: `autoFocus` for fields that open in place, and `tabIndex` on parts of a drawing. Events of a portal do not bubble to the component that opened it, so a dialog keeps Escape to itself.
 
 ## Risks
 
 - **Pages that are not rebuilt yet** wear the new colours on the old layout until group 5 is done. That is why nothing is merged before the owner has approved the look.
-- **Performance of the wall** with 10,000 assets: checked with the new tiles before the batch is handed over.

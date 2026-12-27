@@ -29,8 +29,8 @@
 - [x] 4.1 Store, engine, phases, events, two at once
 - [x] 4.2 `CompleteWithoutTools`, `PickAgent`, search
 - [x] 4.3 Steer, cancel, retry, interrupted
-- [ ] 4.4 Matching, suggestions, applying and undoing
-  - Done except one undo: a weekly look has no history entry, like a watch made in the interface, and is removed by deleting the watch. A folder made for a suggestion stays, empty, when its cards are taken out again.
+- [x] 4.4 Matching, suggestions, applying and undoing
+  - Two limits, written down in the guide: a weekly look has no history entry, like a watch made in the interface, and ends by deleting the watch; a folder made for a suggestion stays, empty, when its cards are taken out again.
 - [x] 4.5 Routes, settings, `weft research link`, search finds reports
 - [x] 4.6 The three defects of watches
 
@@ -45,4 +45,4 @@
 - [x] 6.1 The owner's two identical links, end to end, with a real Agent (Claude Code, Sonnet: 6 pages in 3 min 5 s, 8 points with sources, 6 suggestions, nothing applied by itself)
 - [x] 6.2 PDF, 404, sign-in page, script page, private address, a page with instructions for the Agent (the real model behind the owner's gateway refused that last page; Weft then wrote the report itself, without the library)
 - [x] 6.3 Steer, stop, reload, restart, leaving the page
-- [ ] 6.4 Docs and changelog
+- [x] 6.4 Docs and changelog

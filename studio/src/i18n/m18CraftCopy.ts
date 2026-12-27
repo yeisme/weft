@@ -25,7 +25,6 @@ const en = {
   zenExit: 'Exit Zen mode',
   dragToDismiss: 'Pull down to dismiss',
   miniPlayerLabel: 'Now playing',
-  themeMidnight: 'Midnight Slate',
 } as const
 
 export type M18CraftKey = keyof typeof en
@@ -50,7 +49,6 @@ const zhCN: Record<M18CraftKey, string> = {
   zenExit: '退出专注模式',
   dragToDismiss: '下拉关闭',
   miniPlayerLabel: '正在播放',
-  themeMidnight: '午夜石青',
 }
 
 export const m18CraftCopy = { 'zh-CN': zhCN, en } as const

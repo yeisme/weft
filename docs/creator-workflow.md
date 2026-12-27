@@ -2,31 +2,43 @@
 
 Weft organizes local creative work across five stages—**Sparks → Curated → Build → Realize → Monetize**—inside a calm desktop interface built with zero heavy frontend charting or editor libraries.
 
-## 1. Five low-saturation Studio themes
+## 1. The look and its five themes
 
-Open the theme popover in the top bar (`TopQueryBar`) to switch themes at any time. Selection persists in `localStorage` and applies immediately via `data-theme`:
+Weft looks like a gallery: a plain ground, pictures without frames, one typeface, one blue for links, focus and what is selected. A shadow is only under things that really float. Documents you read keep their serif text.
 
-| Theme | Palette character | Primary Accent | Focus Signal |
-| --- | --- | --- | --- |
-| `light` | Swiss Warm Paper (default) | ink stone `#161513` | clay red `#a8482a` |
-| `dark` | Obsidian Darkroom | paper white `#edece8` | safelight coral `#e8916c` |
-| `sage` | Sage Paper (low-glare archival green) | forest green `#1f6f5c` | same as accent |
-| `sand` | Warm Sand Archive (book-paper sepia) | ochre brown `#9a5b25` | same as accent |
-| `midnight` | Midnight Slate (deep graphite blue) | pale azurite `#c3d0f4` | quiet cobalt `#8fa9f2` |
+| Theme | Character |
+| --- | --- |
+| `light` Gallery White (default) | White, with a very light cool grey for the side bars |
+| `dark` Graphite | Neutral dark grey |
+| `sage` Sage | A green so quiet that it reads as white |
+| `sand` Sand | Warm off-white |
+| `midnight` Midnight | Dark blue |
 
-Every theme defines a five-level surface ladder, calibrated `--chart-1..5` data-visualization colors and `--syn-{keyword,string,number,comment,fn}` code syntax variables, all checked against WCAG 2.1 contrast by a test that parses `index.css` directly. The accent and the focus signal are deliberately different in `light`, `dark` and `midnight`, so what you *do* and what you are *looking at* stay visually apart. Cards use uniform `1px solid var(--line)` borders without neon accents, left colored stripes or nested boxes. Identity colors for topics, smart folders, tags and sticky notes come from the twelve shared paper swatches in `design/swatches.ts`; stage colors come from `design/stageColors.ts`.
+Change it with the button beside your name at the foot of the side bar. The choice stays in this browser. Every theme meets WCAG AA for text; tests read the values from the stylesheet. Colours, sizes, motion and components are described in the [visual design system](visual-design-system.md).
 
-## 2. Right sidebar and floating Agent bar
+## 2. The library
 
-The Library opens with capture, file selection and import options in an empty workspace. Once assets are available, use the media filters above the grid to narrow the current search. **All** clears the positive media filter while retaining other predicates. The statistics control reports the loaded results. The sidebar overview reports totals across the library, with filters for media, colors and tags.
+**The side bar** holds the pages in one row, then the whole library, what is not filed and what you used last, your pinned folders, all folders as a tree, smart folders, and at its foot the trash.
 
-Select **Compare assets** to compare local metadata, switch the active pair and [save a comparison to the canvas](agent-streaming-and-dispatch.md#compare-assets-locally).
+- Drag a thing onto a folder to file it. From one folder to another it moves; hold `⌥` and it lies in both. Drag folders to put them in order or into each other. Hold something over a closed folder and it opens. Everything is one step for `⌘Z`.
+- Make and rename folders in place. Give them a colour, a pin and a note. In the tree the arrow keys walk, open and close.
+- [The trash](markdown-and-undo-history.md) takes what you drop on it and says of each thing where it goes back to.
 
-The right sidebar opens to **Details** or **Agent**. Drag the divider or focus it and use the arrow keys to resize. Double-click it to return to 340 pixels. On narrow screens the sidebar overlays the workspace. Select a task or tag to open its details. Lock **Agent** to keep the conversation visible and choose when to reference the selection.
+**The wall** shows each kind of file by its own content: a film by its frames, a sound by its waveform, a font by its letters, a PDF by its first page, a table by its first rows. As a list the library is a table that sorts by name, kind, size, stars or date across everything, not only what is loaded.
 
-Press **Space** or **Enter** on a selected asset to open Quick Look. On desktop it opens beside the sidebar instead of covering it: the file stays on the left and the Agent on the right. The sidebar switches to **Agent** with the asset attached as context, and **Details** shows the asset's inspector, including image regions. Closing Quick Look puts the sidebar back unless you used it in the meantime. On phones Quick Look stays full screen.
+**What you can read about a thing** stands at the right: exposure of a photo, codec and frame rate of a film, glyphs of a font, sheets of a table, colours, folders, tags, similar things and the text Weft found inside. With nothing selected the panel describes the place you are in: how many things of which kinds, how large, since when, from which sites.
 
-Use the floating bar or sidebar to edit the same session draft, insert workspace references with `@`, choose commands with `/` and choose the agent, provider and model from the menu on the model button. Pick models from the list; type an ID only through the **Use “…”** row. Both composers keep one fixed shape. Read [Streaming and dispatch](agent-streaming-and-dispatch.md) for keyboard shortcuts, cross-provider history sharing and task review.
+| Keys | |
+| --- | --- |
+| `Space` or `Enter` | Quick Look. `←` `→` go on; with several things ticked, only through those |
+| Arrow keys, `⇧` + arrow, `x` | Walk, tick on the way, tick one |
+| `0`–`5`, `F`, `T`, `⌘C`, `⌫` | Stars, file, tag, copy, put in the trash |
+| `⌘J` | To the Agent and back |
+| `⌘Z`, `⇧⌘Z` | Undo, redo |
+
+**Quick Look** opens every kind of file: films frame by frame, sounds with a stretch that repeats, PDF, Word, tables, fonts and 3D models. Two ticked pictures can be compared. On a desk it opens beside the side bar at the right, so the conversation or the details stay where they are. A saved link shows its cover, its address and the report about it, if there is one.
+
+The Agent lies above all of this in a sheet of its own. Read [Work with the Agent](agent-streaming-and-dispatch.md).
 
 ## 3. Tags Visual Gallery, cross-entity drawer and governance table
 

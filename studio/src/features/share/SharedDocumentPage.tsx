@@ -266,8 +266,8 @@ export function SharedDocumentPage() {
             ariaLabel="Theme"
             className="w-28"
             options={[
-              { value: 'light', label: 'Warm Paper' },
-              { value: 'dark', label: 'Studio Dark' },
+              { value: 'light', label: 'Gallery White' },
+              { value: 'dark', label: 'Graphite' },
               { value: 'sage', label: 'Sage' },
               { value: 'sand', label: 'Sand' },
               { value: 'midnight', label: 'Midnight' },

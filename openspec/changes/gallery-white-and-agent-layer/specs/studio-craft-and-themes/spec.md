@@ -55,7 +55,7 @@ All routed pages SHALL reuse `PageFrame` (with `bottomClearance`). Everything th
 
 ### Requirement: Spacebar Quick Look lightbox
 
-With an asset selected and the focus outside inputs, `Space` SHALL toggle Quick Look for every kind of file. It SHALL support `←`/`→`, `0`–`5` for stars, `i` for the details, `Esc` to close, and SHALL have the keyboard while it is open. A film SHALL go frame by frame and at other speeds, a sound SHALL repeat a stretch between two points, a PDF, a Word file, a table, a font and a 3D model SHALL show their content, and any other file its name, size and the application that opens it. A saved page SHALL run in a frame without access to the network or to Weft. When several assets are ticked it SHALL go through those only and keep the ticks; when exactly two pictures are ticked it SHALL offer to compare them.
+With an asset selected and the focus outside inputs, `Space` SHALL toggle Quick Look for every kind of file. It SHALL support `←`/`→`, `0`–`5` for stars, `i` for the details, `Esc` to close, and SHALL have the keyboard while it is open. A film SHALL go frame by frame and at other speeds, a sound SHALL repeat a stretch between two points, a PDF, a Word file, a table, a font and a 3D model SHALL show their content, and any other file its name, size and the application that opens it. A saved page SHALL run in a frame without access to the network or to Weft. A saved link SHALL show its cover, its name, its address and a way to open the page, and the report about it when there is one, else the words of the page. When several assets are ticked it SHALL go through those only and keep the ticks; when exactly two pictures are ticked it SHALL offer to compare them.
 
 #### Scenario: Step and rate inside Quick Look
 
@@ -66,6 +66,11 @@ With an asset selected and the focus outside inputs, `Space` SHALL toggle Quick 
 
 - **WHEN** a creator ticks three assets, presses `Space`, goes on twice and closes
 - **THEN** exactly those three were shown, and all three are still ticked
+
+#### Scenario: A link that was looked into
+
+- **WHEN** a creator opens a saved link about which there is a report
+- **THEN** the headline of the report and its points are shown, one press leads to the words of the page, and the details beside it repeat neither the picture nor the report
 
 ### Requirement: Floating Batch Dock
 
@@ -86,6 +91,47 @@ In the library the focus SHALL follow the selection made with the arrow keys, an
 
 - **WHEN** someone clicks an asset, presses the right arrow and then Enter
 - **THEN** Quick Look opens the next asset, and after Escape that asset has the focus
+
+### Requirement: Copying takes the thing itself
+
+Copying an asset SHALL take the file in the desktop app. In a browser it SHALL take the picture, the words of a note, code or a table, and the address of anything else. The message SHALL say which of them it was. In the desktop app the menu of a note SHALL also offer its words.
+
+#### Scenario: A note in the browser
+
+- **WHEN** a creator copies a note in the browser and pastes it into a letter
+- **THEN** the letter has the text of the note
+
+### Requirement: From the page to the Agent and back
+
+`⌘J` SHALL put the caret into the box from anywhere. After sending it SHALL stay there. Escape SHALL first close what is open in the sheet, then fold the conversation, and then return the focus to where it was on the page. The first stop of the Tab key on every page SHALL be a way past the side bar to the content, and every stop SHALL be visible. On a phone, asking the Agent about something SHALL open the conversation with that thing in the box.
+
+#### Scenario: Ask about a picture without the mouse
+
+- **WHEN** someone walks to a picture with the arrow keys, presses `⌘J`, asks two questions and presses Escape twice
+- **THEN** both were sent without another click, and the focus is on the picture again
+
+#### Scenario: Ask on a phone
+
+- **WHEN** someone chooses to ask the Agent about a picture on a phone
+- **THEN** the conversation covers the screen, with the picture in the box
+
+### Requirement: What breaks stands alone
+
+When a page cannot be drawn, the side bar, the Agent and the way to every other page SHALL go on working. When the Agent's sheet cannot be drawn, the page SHALL go on working and the place of the sheet SHALL say so, with one button that opens it again.
+
+#### Scenario: The Agent's sheet fails
+
+- **WHEN** something in the conversation cannot be drawn
+- **THEN** the library stays as it is, and one line in the place of the box says that the page is not affected
+
+### Requirement: The window is named after what is open
+
+The title of the window SHALL be the name of the thing that is looked at, else of the open folder, document, prototype or topic, else of the page, followed by "Weft".
+
+#### Scenario: Three tabs
+
+- **WHEN** one tab shows a picture, one a folder and one the trash
+- **THEN** each can be told from the others by its title
 
 ### Requirement: What is pasted into the box is recognised
 

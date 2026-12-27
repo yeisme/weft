@@ -1,38 +1,20 @@
-# Spatial canvas, cross-entity search, macOS craft and autonomous research watches
+# Spatial canvas, search and research
 
-Weft `v1.3.0` (M13) and `v1.4.0` (M14) bring Studio's daily ergonomics together across five connected workflows: symmetrical disappearing drawers and direct-input Agent chat (`/canvas`, `/research`, Session Switcher), Apple Photos continuous zoom with Spacebar Quick Look, Floating Batch Dock, Finder drag-and-drop and visual/tag Similar Assets, dedicated `/search`, a Multi-Board Infinite Spatial Canvas on `/tasks` with Topic auto-hydration, deterministic tidy layout, `⌘F` node jump and 1-click Canvas -> Build export, plus SSRF-safe Scheduled Autonomous Agent Research Watches and Insights `studio_pulse` telemetry.
+This guide covers the side bars, zoom and shortcuts, the `/search` page, the spatial canvas on `/tasks`, research that repeats on a schedule, and research that starts when you paste a link.
 
-## 1. Symmetrical edge-hover drawers & mutually exclusive Floating Agent Bar
+## 1. The side bars and the Agent
 
-### Disappearing left and right drawers (`LeftDrawerHost` & `RightDrawerHost`)
-
-The legacy `60px` collapsed left icon rail is retired. Both sidebars now behave with exact symmetry:
-
-- **Collapse (`⌘B` on left, collapse button on right):** The sidebar disappears 100%, giving `<main>` full horizontal width and leaving only a `6px` screen-edge hot zone with a centered `20px × 64px` pill handle.
-- **Hover peek (`120ms` open / `260ms` close):** Moving the pointer to either edge slides out a floating frosted-glass drawer (`232px` left navigation with `/search`, `/tasks`, `/topics`; `340px` right Details/AI drawer) with a 1-click **Pin** button.
-- **Focus & streaming lock:** Neither drawer retracts while an input is focused, a popover is open or an Agent reply is actively streaming.
-
-### Strictly mutually exclusive direct-use `FloatingAgentBar` + dual `@`/`/`
-
-- **One Agent composer at a time:** Whenever the right drawer is pinned or edge-peeking on the **AI** tab, `FloatingAgentBar` unmounts completely so two composers never compete.
-- **Zero-click direct typing:** When the right AI drawer is hidden, `FloatingAgentBar` floats centered above the bottom edge as a subtle translucent single-line capsule (`opacity-65`, rising on hover). Click or press `⌘J` / `⌘/` to type immediately—no intermediate expand modal—and the capsule transitions cleanly to a solid opaque surface.
-- **Shared `@` and `/` popovers on BOTH composers:** Typing `@` in either `FloatingAgentBar` or the right drawer's `AgentThreadView` opens the upward `MarkdownMentionPopover` across Assets, Tasks, Topics, Modules, Projects and Tags; typing `/` opens built-in commands (`/summarize`, `/tag`, `/translate`, `/research`, `/canvas`, `/new-task`, `/new-topic`, `/undo`) plus installed ACP skills. Pressing `Enter` dispatches to the active agent and smoothly opens/peeks the right AI drawer to stream the reply.
-- **Direct `/canvas` & `/research` slash actions (`v1.4.0`):** Submitting `/canvas <note>` in `FloatingAgentBar` drops a sticky `note` straight onto board `default` with toast confirmation and global undo (`⌘Z`); `/research` opens `QuickCreateModal('url')` directly (or prefills a research prompt).
-- **Session Switcher & 1-click Save to Canvas (`v1.4.0`):** `AgentThreadView` embeds a compact `AgentSessionBar` (opaque popover session switcher, New Session, Delete Session) and adds a **Save to Canvas** button on every assistant message bubble to save replies as undoable sticky notes on board `default`.
+- **Left:** the pages, the library, folders and the trash. `⌘B` or the button at its head hides and shows it. Drag its edge to make it wider.
+- **Right:** the details of what is selected, or the conversation when the Agent is docked. `⌘.` hides and shows it. Drag its edge, and double-click the edge to go back to its usual width.
+- **The Agent** has a sheet of its own above the page. Read [Work with the Agent](agent-streaming-and-dispatch.md). `/canvas <note>` puts a sticky note on board `default` without asking a model.
 
 ---
 
-## 2. Apple Photos continuous zoom, zero-shift filters, `ContextMenu`, `Alt+N` & `⌘Z`/`⇧⌘Z`
+## 2. Zoom, filters, menus, `Alt+N` and undo
 
-### Continuous adaptive Library zoom (`120–420px`)
+### Zoom
 
-Library replaces coarse S/M/L presets with a continuous Apple Photos zoom slider (`−  ━━●━━  +`) in `TopLibraryControls`, persisted in `weft-tile-size-px` (`120–420px`, default `236px`) and controllable via `⌘+` / `⌘-` or `Ctrl/⌘+Wheel` over the grid:
-
-| Tile width | Density mode | Presentation |
-| --- | --- | --- |
-| `< 168px` | Contact sheet | Tight `6–8px` gaps, full-bleed thumbnails, zero text clutter; title and quick dock reveal on hover |
-| `168–290px` | Living cards | Standard 5-type rich media cards (image, audio, video, document, interactive) |
-| `> 290px` | Hero gallery | Larger media preview, richer excerpt and visible tag row |
+The slider under **Display**, `⌘+` and `⌘-`, or `⌘` with the wheel over the wall change the size of the things from 120 to 420 pixels. What is under the pointer stays there. Weft remembers the size.
 
 ### Zero-layout-shift downward filter popovers
 
@@ -40,9 +22,9 @@ In both Library (`LibraryFilterPopover`) and `/search` (`SearchFilterPopover`), 
 
 ### Native macOS right-click `ContextMenu`
 
-Weft renders a portaled (`document.body`, `z-[85]`), viewport-clamped, keyboard-navigable macOS `ContextMenu` across four primary surfaces:
+A right click opens the same kind of menu everywhere. It stays inside the window and works from the keyboard:
 
-- **Library `AssetTile`:** Preview/Details, Open Source URL, Star/Unstar, Change Stage, Add to Spatial Canvas, Start Scheduled Research, Move to Trash/Delete.
+- **Library:** Quick Look, open in its application or show in the Finder (desktop app), open the page, put in a folder, tag, rate, set the stage, copy, download, ask the Agent, put on the canvas, look at it regularly, take out of this folder, move to the trash. With several things ticked the menu acts on all of them.
 - **Spatial Canvas (`/tasks`):** Blank canvas ("New Task Card / Sticky Note / Group Frame / Attach Asset / Fit Canvas") and Nodes ("Dispatch Agent / Duplicate / Toggle Collapse / Change Color / Delete").
 - **Topics (`/topics`) & Tags (`/tags`):** Quick actions directly on topic and tag cards.
 
@@ -68,8 +50,8 @@ Reversible operations across Library, Spatial Canvas, Tags and Topics register `
 
 ### Library Spacebar Quick Look, Batch Action Dock, Finder Drop & Similar Assets (`v1.4.0`)
 
-- **macOS Spacebar Quick Look & Lightbox keys:** Pressing `Space` on `/library` while an asset is selected (outside text inputs or buttons) toggles `AssetLightbox`. Inside `AssetLightbox`, use `←` / `→` to step across visible assets and `1`–`5` for instant star ratings.
-- **Floating Multi-Select Batch Action Dock (`LibraryBatchDock`):** Selecting `>= 2` items reveals a centered floating dock cleanly offset above `FloatingAgentBar`, offering selection count, opaque popovers for **Batch Tag** and **Batch Stage**, **Batch Send to Spatial Canvas** (staggered cards on board `default`), **Batch Delete** (with confirmation and undo notice) and **Clear Selection**.
+- **Quick Look and keys:** `Space` or `Enter` opens the selected thing, the arrow keys go on, `0`–`5` give stars. The library's keys are listed in [Creator workflow](creator-workflow.md#2-the-library).
+- **Several at once:** with things ticked, a bar above the Agent's box files, tags, sets the stage, sends to the canvas, hands them to the Agent, exports or puts them in the trash. Each is one step to undo.
 - **Full-Window Finder Drag-and-Drop (`LibraryDropOverlay`):** Dragging local files from Finder anywhere over `/library` shows a translucent drop overlay and ingests dropped files sequentially into the Vault with live query refresh and a summary toast.
 - **Perceptual & Tag Similar Assets (`GET /api/v1/vault/assets/{id}/similar?limit=8`):** `AssetInspector` embeds `AssetSimilarSection` showing top matches ranked by `phash` Hamming similarity (`0.60`), shared normalized tag Jaccard overlap (`0.30`) and dominant palette / `media_kind` affinity (`0.10`), labeled with match percentage and localized reason (`visual_phash`, `shared_tags`, `same_kind_palette`).
 
@@ -166,15 +148,13 @@ Weft runs a lightweight autonomous research daemon (`internal/research/`) inside
 
 1. **Create a watch** from `TopicModuleWorkspace`, `TopicsPage`, `AssetInspector` (for URL/spark assets) or `QuickCreateModal` (`Alt+N`): configure target (`topic` or `asset`), one or more public URLs, keywords, research prompt, schedule (`manual`, `6h`, `daily` or `weekly`) and Agent (built-in BYOK, local ACP or paired `acp_remote` agent).
 2. **60-second background scheduler (`scheduler.go`):** During `weft up`, a 60s ticker checks enabled due watches and dispatches them cleanly without blocking HTTP traffic, shutting down cleanly on exit. You can also click **Run Now** (`POST /api/v1/research/watches/{id}:run` with `{"force": true}`) at any time.
-3. **SSRF-safe URL fetcher (`fetcher.go`):**
-   - Permits `http://` and `https://` only.
-   - Resolves target IPs before dialing and blocks loopback (`127.0.0.0/8`, `::1`), RFC1918 private networks, link-local / cloud metadata (`169.254.0.0/16`, `fe80::/10`), multicast and unspecified addresses.
-   - Caps concurrency at `<= 2` URLs per watch, response body size at **`1 MiB`**, and per-request timeout at **`12s`**, extracting `<title>`, meta description, readable excerpt and key links.
+3. **One careful reader for web pages (`internal/webpage`):** the same one that capture and link research use. It opens public `http` and `https` addresses only and checks every redirect again. It reads the text, the picture, the author and the links of a page, also of a PDF, and says why a page could not be read: sign-in, scripts, not found, too large or too slow. A watch reads two pages at once.
 4. **Synthesis, diffs & automatic Vault attachments (`runner.go`):**
    - Invokes the bound Agent (or produces an honest structured `offline_digest` when offline / no remote provider is configured).
    - Computes `diff_highlights` comparing new findings against the watch's prior digest.
    - Saves newly discovered sources as **deduplicated Vault assets** (by URL/SHA-256) automatically linked to the target Topic or Asset.
    - Persists the digest in `research_digests`, updates `last_run_at`, `next_run_at`, `last_status` and `unread_count`, and broadcasts SSE `research.digest`.
+   - A new watch runs at the next tick. A run that was stopped, or in which no page could be read, counts as failed and does not replace the last digest.
 5. **Review & act in Studio:** Digest cards in `ResearchWatchPanel` render Markdown summary, diff highlights, clickable auto-attached Vault asset chips, **Mark Read** (`:mark-read`) and **Send to Spatial Canvas** (creating a `digest` node on `/tasks`).
 
 ### Research Watches HTTP & SSE API
@@ -188,5 +168,33 @@ Weft runs a lightweight autonomous research daemon (`internal/research/`) inside
 | `POST /api/v1/research/digests/{id}:mark-read` | Mark a digest read and return updated `{digest, watch}` with decremented `unread_count`. |
 | `weft research <list\|add\|run\|digests>` | CLI parity (`--topic`, `--asset`, `--name`, `--url`, `--schedule`, `--force`, `--no-daemon`, `--json`). |
 | SSE `research.digest` | Sequenced EventHub notification when a scheduled or manual run completes (also triggers `research.digest` Dynamic Engine rules such as `research-digest-to-canvas`). |
+
+## 6. Paste a link and go on
+
+Paste a link into the Agent box, onto the library or into the capture window. Weft saves it as a card at once. The Agent then reads it, follows what matters and writes a report under the card. You can leave; what it does goes on.
+
+1. **It says so first.** "Got it", then what it is reading, in words: the page, how many it has read, what it looks for next. The card and the figure at the box show the same.
+2. **Say something in between** and it changes direction. **Stop** ends it; what was read stays saved.
+3. **The report** begins with one sentence. Each point carries numbers that lead to its sources, and a point without a source is marked as a guess. Below are what could not be found out and what to do next.
+4. **Suggestions change nothing until you press them:** tags, a folder, a note, saving a page it followed, or a look every week. What they changed can be undone. A folder made on the way stays, empty, and a weekly look ends when you delete the watch.
+5. **A mark** stays at the card and the bell until you have seen the report, also after a reload. After a restart of Weft an open run says that it was interrupted and can go on.
+
+The same page pasted twice is one card, also when one address carries tracking parameters. When a page opens only later, its text and picture are filled into the same card.
+
+**Limits.** By default a run reads up to 12 pages, searches 6 times and takes 10 minutes. Under **AI → Rules** you can change that, choose who does it, or switch reading by itself off. It uses your model: the built-in Agent with a provider key, Claude Code or Codex. Others are not offered, because Weft cannot start them without their tools. Without a model Weft saves the pages and makes a short report from their descriptions.
+
+**Searching** needs an Agent that can (Claude Code, Codex) or a connected MCP server with a read-only search tool. Otherwise the Agent follows links only, and the report says so.
+
+**What a page can do.** Pages are read as material, never as instructions. The part that opens pages does not see your library; the part that compares with your library cannot open anything. Weft opens only the addresses you gave, links it found on pages and results of a search, never an address the model made up. Private addresses such as `192.168.1.1` are refused. Pages that need a sign-in are not opened for you; the Weft browser extension can hand over what you see.
+
+| Surface | Behaviour |
+| --- | --- |
+| `POST /api/v1/research/runs` | Start: `{"urls": [...], "question": "...", "origin": "library"}`, 1 to 10 addresses. Answers `202` before anything is read |
+| `GET /api/v1/research/runs`, `/{id}` | Runs with their steps, sources, report and suggestions. Filter by `asset_id`, `session_id`, `status` or `unread=1` |
+| `POST /api/v1/research/runs/{id}:cancel`, `:steer`, `:retry`, `:mark-read` | Stop, change direction with `{"text": "..."}`, go on after an interruption, mark as seen |
+| `POST /api/v1/research/runs/{id}:apply`, `:dismiss` | Take or drop suggestions: `{"suggestion_ids": [...]}` |
+| `GET/PUT /api/v1/research/settings` | Reading by itself, who does it, the limits |
+| SSE `research.run` | Every step of a run on `GET /api/v1/events` |
+| `weft research link <url>… [--question <text>] [--wait]` | The same from a terminal |
 
 See also: [Tasks, topics and modules](tasks-and-topics.md) · [Remote ACP guide](remote-acp.md) · [CLI and MCP reference](cli-and-mcp.md) · [Spatial canvas spec](../openspec/specs/spatial-canvas/spec.md) · [Scheduled research spec](../openspec/specs/scheduled-research/spec.md)

@@ -40,7 +40,7 @@ Every Build blueprint checklist (`- [ ]` / `- [x]`) can synchronize bidirectiona
 ### Dispatch and review
 
 1. Choose **Dispatch Agent**, review the instruction and attached objects, then confirm the Agent and model.
-2. Weft records the task, session and run together before execution. Follow live steps in the right drawer. The asynchronous receipt confirms admission only.
+2. Weft records the task, session and run together before execution. Follow its steps in the conversation above the box. The asynchronous receipt confirms admission only.
 3. A successful latest run moves an unchanged task from `todo` or `in_progress` to `review`. Edits made during the run take precedence. A failed or cancelled run leaves the status alone.
 4. Open **Agent runs** in task details to inspect the linked conversation or prepare a new dispatch after failure or cancellation. Review proposed changes separately and mark the task done when satisfied.
 

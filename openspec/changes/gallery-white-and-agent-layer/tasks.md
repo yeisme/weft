@@ -32,14 +32,17 @@
 - [ ] 5.2 Playbook and tags
 - [ ] 5.3 Prototypes and music
 - [ ] 5.4 Settings, connections, insights, sign-in and the other dialogs
-- [ ] 5.5 Files, classes and token names of the old look removed
-- [ ] 5.6 Visual design system: the sections about single pages
+- [ ] 5.5 The page of the global search
+- [ ] 5.6 Files, classes and token names of the old look removed
+- [ ] 5.7 Visual design system: the sections about single pages
+- [ ] 5.8 Canvas: a card has eleven stops for the Tab key; one is enough, the rest by arrow keys or menu
 
 ## 6. Acceptance
 
 - [ ] 6.1 The owner has seen library, reading page, Agent, trash and folders and approves the look
-- [ ] 6.2 Every point of the Agent layer belongs to it: library, Quick Look, docked, phone; it gives way to dialogs
-- [ ] 6.3 The keyboard alone, from the side bar to a sent question
-- [ ] 6.4 Five themes at 1440 and 390, contrast
-- [ ] 6.5 10,000 assets
-- [ ] 6.6 WebKit
+- [x] 6.2 Every point of the Agent layer belongs to it: library, Quick Look, docked, phone; it gives way to dialogs
+- [x] 6.3 The keyboard alone, from the side bar to a sent question and back to the picture
+- [x] 6.4 Five themes at 1440 and 390, contrast, sideways scrolling, names, sizes for a finger: `scripts/studio-accept/accept.sh`, no findings on 13 pages (tasks, topics and prototypes were nearly empty)
+- [x] 6.5 9,792 assets: median frame 16.7 ms, worst 16.8 ms, on the wall and in the list; to the very end in 2.2 s; another folder in under 50 ms; no long task, 43 MB
+- [x] 6.6 WebKit: 24 pictures of library, Quick Look, Agent, trash and reading page, light, dark and phone, no errors
+- [x] 6.7 A page that was left, nine tabs, a restart of the daemon: events (`eventStream.ts`)

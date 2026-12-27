@@ -152,7 +152,7 @@ In `RemoteNodeEnrollModal` (or `POST /api/v1/acp/remote/nodes`), supply a node n
 
 1. Click **Health Test** on the node card (`POST /api/v1/acp/remote/nodes/{id}:health`) to verify reachability and latency.
 2. In **Agent Manager**, create an agent with `kind: "acp_remote"`, choose the paired `remote_node_id`, and pick any non-AGY `engine_id` (for example `claude-acp`, `codex-acp`, `pi-acp`, `opencode-acp` or `mcp-native`).
-3. Select the remote agent in `FloatingAgentBar`, `AgentThreadView`, `/tasks` dispatch or a Research Watch. Prompts are scrubbed through the 14 RE2 rules and checked against the R0–R4 classifier before transmission; if the remote node is offline or revoked, Weft returns a clear non-crashing error.
+3. Select the remote agent in the Agent box, when you dispatch a task, or in a research watch. Prompts are scrubbed through the 14 RE2 rules and checked against the R0–R4 classifier before transmission; if the remote node is offline or revoked, Weft returns a clear non-crashing error.
 
 ### Immediate revocation (`WSCloseRevoked = 4003`)
 
