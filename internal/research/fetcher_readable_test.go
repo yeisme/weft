@@ -38,7 +38,7 @@ func TestFetchURLStripsLayoutChrome(t *testing.T) {
 	}
 }
 
-func TestFetchURLGivesSixThousandCharactersAndTheFirstLinks(t *testing.T) {
+func TestFetchURLGivesSixThousandCharactersAndTheWholeText(t *testing.T) {
 	var body strings.Builder
 	body.WriteString(`<head><title>Long study</title><meta name="description" content="What it is about."></head><nav><a href="/menu">Menu</a></nav><main><h1>Long study</h1>`)
 	for i := range 20 {
@@ -57,8 +57,9 @@ func TestFetchURLGivesSixThousandCharactersAndTheFirstLinks(t *testing.T) {
 	if !strings.HasPrefix(page.Excerpt, "What it is about. — Long study Reference The finding") || strings.ContainsAny(page.Excerpt, "#[]\n") {
 		t.Fatalf("excerpt begins %q", page.Excerpt[:200])
 	}
-	if len(page.KeyLinks) != 12 || page.KeyLinks[0] != "https://site.test/ref/a" || page.URL != "https://site.test/long" {
-		t.Fatalf("%d links, first %q, at %q", len(page.KeyLinks), page.KeyLinks[0], page.URL)
+	if page.URL != "https://site.test/long" || !strings.HasPrefix(page.Text, "# Long study\n\n[Reference](https://site.test/ref/a) The finding") ||
+		strings.Count(page.Text, "](https://site.test/ref/") != 20 {
+		t.Fatalf("at %q, text begins %q", page.URL, page.Text[:200])
 	}
 }
 

@@ -486,8 +486,24 @@ func TestMigration022KeepsRunsAndFreesStuckWatches(t *testing.T) {
 	watch := `INSERT INTO research_watches(id,target_kind,target_id,name,last_status,created_at,updated_at) VALUES(?,'topic','t1','W',?,?,?)`
 	must(watch, "w1", "running", now, now)
 	must(watch, "w2", "succeeded", now, now)
+	// The sample watch of the older versions, in both languages, and one of the person's own.
+	sample := `INSERT INTO research_watches(id,target_kind,target_id,name,urls_json,created_at,updated_at) VALUES(?,'topic','t1',?,?,?,?)`
+	must(sample, "s-zh", "瑞士排版趋势监测", `["https://swissgrid.design/principles"]`, now, now)
+	must(sample, "s-en", "Swiss Editorial Trends Watch", `["https://swissgrid.design/principles"]`, now, now)
+	must(sample, "own", "瑞士排版趋势监测", `["https://a.example/one","https://swissgrid.design/principles"]`, now, now)
 
 	apply("022_runs_and_research.up.sql")
+
+	for id, want := range map[string]string{
+		"s-zh": `["https://zh.wikipedia.org/zh-cn/栅格设计"]`,
+		"s-en": `["https://en.wikipedia.org/wiki/International_Typographic_Style"]`,
+		"own":  `["https://a.example/one","https://swissgrid.design/principles"]`,
+	} {
+		var urls string
+		if err := db.QueryRowContext(ctx, `SELECT urls_json FROM research_watches WHERE id=?`, id).Scan(&urls); err != nil || urls != want {
+			t.Fatalf("pages of the watch %s = (%q, %v), want %q", id, urls, err, want)
+		}
+	}
 
 	var sess, read, reply string
 	if err := db.QueryRowContext(ctx, `SELECT session_id, read_at, response_markdown FROM agent_runs WHERE id='r1'`).Scan(&sess, &read, &reply); err != nil || sess != "s1" || read != now || reply != "Hi" {

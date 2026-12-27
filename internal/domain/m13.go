@@ -161,6 +161,10 @@ type ResearchSource struct {
 	Error   string `json:"error,omitempty"`
 }
 
+// ResearchDigestSample is the provider mode of a digest that comes with the samples. No page was read for it, so the first
+// real run has nothing to compare with.
+const ResearchDigestSample = "starter_seed"
+
 // ResearchDigest stores the structured result of a ResearchWatch run.
 type ResearchDigest struct {
 	ID               string           `json:"id"`

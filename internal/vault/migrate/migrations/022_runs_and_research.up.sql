@@ -88,3 +88,10 @@ INSERT OR IGNORE INTO research_settings(id) VALUES (1);
 
 -- 4. A watch whose run was cut off stayed 'running' for ever, and the scheduler skips those.
 UPDATE research_watches SET last_status = 'failed', last_error = 'interrupted' WHERE last_status = 'running';
+
+-- 5. The watch that comes with the samples read an address that does not exist. Whoever registers it could write into
+--    every library that has the samples, so those watches read a real page from here on.
+UPDATE research_watches
+   SET urls_json = CASE WHEN name = '瑞士排版趋势监测' THEN '["https://zh.wikipedia.org/zh-cn/栅格设计"]'
+                        ELSE '["https://en.wikipedia.org/wiki/International_Typographic_Style"]' END
+ WHERE urls_json = '["https://swissgrid.design/principles"]';

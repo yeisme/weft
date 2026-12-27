@@ -766,6 +766,52 @@ describe('ResearchWatchPanel recovery states', () => {
   })
 })
 
+describe('a research run that brings nothing back', () => {
+  const watch = {
+    id: 'rw_wiki', target_kind: 'topic', target_id: 'top_1', name: '栅格监测', urls: ['https://zh.wiki.test/wiki/%E6%A0%85%E6%A0%BC'], keywords: [], prompt: '',
+    schedule: 'daily', agent_id: '', enabled: true, last_status: 'succeeded', last_error: '', unread_count: 0,
+    created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z',
+  }
+  const why = '监测的页面一个都没读到：这个网页要登录后才能看到内容'
+
+  function show(now: typeof watch) {
+    let current = now
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes(':run')) {
+        current = { ...current, last_status: 'failed', last_error: why }
+        return new Response(JSON.stringify({ error: { code: 'VALIDATION_FAILED', message: why } }), { status: 422 })
+      }
+      return new Response(JSON.stringify(url.includes('/research/watches') ? { watches: [current] } : { digests: [], unread_total: 0 }), { status: 200 })
+    })
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <ResearchWatchPanel targetKind="topic" targetId="top_1" defaultName="x" assetsById={new Map()} readOnly={false} onOpenAsset={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('says why at once and on the watch itself, which no longer looks fine', async () => {
+    show(watch)
+    const card = await screen.findByTestId('research-watch-card-rw_wiki')
+    expect(card).toHaveTextContent('已更新')
+    expect(card).toHaveTextContent('zh.wiki.test/wiki/栅格')
+    expect(screen.queryByTestId('research-why-rw_wiki')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('research-run-watch-rw_wiki'))
+    expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent(why)
+    expect(screen.getByTestId('research-watch-card-rw_wiki')).toHaveTextContent('执行失败')
+    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: '这次调研没有结果', description: why })
+  })
+
+  it('says in words that the last run was cut off', async () => {
+    show({ ...watch, last_status: 'failed', last_error: 'interrupted' })
+    expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent('上次还没跑完，Weft 就退出了')
+  })
+})
+
 describe('Topic card bento interactions (M21 §3B)', () => {
   it('routes into the topic workspace when the card body is clicked and shows a labelled paused research status', async () => {
     const pausedWatch = {

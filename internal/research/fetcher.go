@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/webpage"
 )
@@ -19,7 +20,6 @@ import (
 const (
 	DefaultTimeout  = 12 * time.Second
 	maxExcerptRunes = 6000
-	maxKeyLinks     = 12
 )
 
 // FetchedPage holds the extracted readable text and key metadata from one URL.
@@ -28,7 +28,7 @@ type FetchedPage struct {
 	Title           string
 	MetaDescription string
 	Excerpt         string
-	KeyLinks        []string
+	Text            string // the page as Markdown
 	ContentType     string
 	StatusCode      int
 }
@@ -62,8 +62,8 @@ func ValidatePublicURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// FetchURL reads one page: its title, at most 6,000 characters of what it says, and its first links. A page without text
-// to read is an error that says why.
+// FetchURL reads one page: its title, its text, and at most 6,000 characters of that as plain words. A page without text to
+// read is an error that says why.
 func (f *Fetcher) FetchURL(ctx context.Context, rawURL string) (FetchedPage, error) {
 	if f == nil {
 		f = NewFetcher()
@@ -76,20 +76,38 @@ func (f *Fetcher) FetchURL(ctx context.Context, rawURL string) (FetchedPage, err
 		return FetchedPage{}, domain.NewError(domain.ErrForbiddenOrigin, "blocked non-public IP target")
 	}
 	if !p.OK() {
-		_, why := webpage.Why(p.Notice)
-		return FetchedPage{}, errors.New(why) // the digest of a watch prints it as it is
+		return FetchedPage{}, noText{p.Notice}
 	}
 	page := FetchedPage{URL: translated(f.restore, p.FinalURL), MetaDescription: p.Description, ContentType: p.ContentType, StatusCode: http.StatusOK}
-	for _, l := range p.Links[:min(len(p.Links), maxKeyLinks)] {
-		page.KeyLinks = append(page.KeyLinks, translated(f.restore, l.URL))
-	}
 	page.Excerpt = strings.Join(strings.Fields(webpage.PlainText(p.Text)), " ")
 	if page.MetaDescription != "" && !strings.Contains(page.Excerpt, page.MetaDescription) {
 		page.Excerpt = strings.TrimSuffix(page.MetaDescription+" — "+page.Excerpt, " — ")
 	}
 	page.Excerpt = truncateRunes(domain.RedactSensitiveText(page.Excerpt), maxExcerptRunes)
 	page.Title = truncateRunes(domain.RedactSensitiveText(p.Title), 180)
+	page.Text = capture.Redact(p.Text)
 	return page, nil
+}
+
+// noText is a page that was asked for and gives no text, with the reader's notice.
+type noText struct{ notice string }
+
+func (e noText) Error() string {
+	_, why := webpage.Why(e.notice)
+	return why
+}
+
+// whyNot says to the person why a page gave nothing.
+func (w words) whyNot(err error) string {
+	var page noText
+	var refused *domain.APIError
+	switch {
+	case errors.As(err, &page):
+		return w.pick(webpage.Why(page.notice))
+	case errors.As(err, &refused) && refused.Code == domain.ErrForbiddenOrigin:
+		return w.pick("这个地址在本机或内网里，Weft 只打开公开的网页", "This address is on this computer or a private network, and Weft only opens public pages")
+	}
+	return domain.RedactSensitiveText(err.Error())
 }
 
 func truncateRunes(s string, maxLen int) string {

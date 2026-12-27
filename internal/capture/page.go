@@ -300,8 +300,10 @@ func withoutTitle(text, title string) string {
 // Web addresses and code: their paths belong to the page, not to this computer.
 var pagePaths = regexp.MustCompile("(?s)```.*?```|`[^`\n]+`|https?://[^\\s<>()\"'`]+")
 
-// redact takes secrets and local paths out of saved text, as for everything captured. In addresses and code only secrets
-// are taken out, because replacing their paths would break links and commands.
+// Redact takes secrets and local paths out of the text of a page, as for everything captured. In addresses and code only
+// secrets are taken out, because replacing their paths would break links and commands.
+func Redact(s string) string { return redact(s) }
+
 func redact(s string) string {
 	var b strings.Builder
 	last := 0

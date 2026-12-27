@@ -7,6 +7,7 @@ import type {
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { shortAddress } from '../vault/look/pageWords'
 
 function scheduleLabelKey(schedule: ResearchSchedule) {
   switch (schedule) {
@@ -119,9 +120,14 @@ export function ResearchWatchItemCard({
         {watch.urls.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--ink-3)]">
             <Globe className="h-3 w-3 shrink-0" />
-            <span className="truncate font-mono">{watch.urls[0]}</span>
+            <span className="truncate" title={watch.urls[0]}>{shortAddress(watch.urls[0])}</span>
             {watch.urls.length > 1 && <span>+{watch.urls.length - 1}</span>}
           </div>
+        )}
+        {watch.last_status === 'failed' && watch.last_error && !isRunning && (
+          <p className="text-[11px] leading-relaxed text-[var(--ink-2)]" data-testid={`research-why-${watch.id}`}>
+            {watch.last_error === 'interrupted' ? st('research.interrupted') : watch.last_error}
+          </p>
         )}
       </div>
 

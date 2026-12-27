@@ -136,9 +136,10 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	if isZH {
 		noteData = []byte("# 创作工作台工艺准则\n\n1. **速度即手感。** 检索上万条参考素材应当即输即显。\n2. **细线优于重影。** 让排版、留白与真实画面建立信息层级。\n3. **先审后写。** 智能建议以差异卡片呈现，不静默修改本地资料库。\n4. **完全自主归档。** 内容寻址存储与可迁移 `.weftpack` 封装包，无平台锁定。\n")
 	}
-	webData := []byte("# International Typographic Style\n\nSource: https://swissgrid.design/principles\n\n- Anchor every element to an explicit 8px spatial rhythm.\n- Use tabular numerals (`tabular-nums`) for counts, sizes, and metrics.\n- Reserve saturated accent ink strictly for active focus and primary CTAs.\n")
+	webURL := starterWebURL(isZH)
+	webData := []byte("# International Typographic Style\n\nSource: " + webURL + "\n\n- Layouts are asymmetric, and still everything sits on a grid.\n- Sans-serif faces such as Akzidenz-Grotesk and Helvetica, set flush left and ragged right.\n- Photographs rather than illustrations or drawings.\n")
 	if isZH {
-		webData = []byte("# 国际主义平面网格比例笔记\n\n来源：https://swissgrid.design/principles\n\n- 所有版面元素对齐到明确的 8px 空间韵律。\n- 数量、尺寸与指标统一使用等宽数字（`tabular-nums`）。\n- 高饱和强调色仅留给当前焦点与主操作按钮。\n")
+		webData = []byte("# 国际主义平面网格比例笔记\n\n来源：" + webURL + "\n\n- 用固定的格子安排版面，重视比例、秩序和连续感。\n- 留白也要规划，它是版面的一部分。\n- 20 世纪 50 年代在前西德与瑞士成形，所以也叫瑞士平面设计风格。\n")
 	}
 	promptData := []byte("You are a meticulous Swiss-trained editorial art director.\nReview the selected layout and report:\n1. Visual hierarchy: what draws the eye first, second, third?\n2. Hairline & spacing rhythm: identify redundant boxes or cramped margins.\n3. Typography & contrast: check legibility in both Warm Paper Light and Dark Obsidian.\nReturn concise, actionable edits only.\n")
 	if isZH {
@@ -204,10 +205,10 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		zhTitle: "WCAG 对比度校验工具函数", zhNote: "零依赖 TypeScript 函数，用于验证浅纸与暗房主题下的文字对比度。", zhSummary: "用于设计色板 AA/AAA 达标检测的相对亮度计算模块。",
 	})
 	idWeb, _ := seedAsset(bilingualStarterAsset{
-		filename: "swiss-grid-reference.md", lang: "markdown", srcURL: "https://swissgrid.design/principles", stage: domain.StageSpark, rating: 4, src: domain.SourceWeb, rights: domain.RightsPublicEval,
+		filename: "swiss-grid-reference.md", lang: "markdown", srcURL: webURL, stage: domain.StageSpark, rating: 4, src: domain.SourceWeb, rights: domain.RightsPublicEval,
 		tags: []string{"web", "typography", "swiss", "reference"}, data: webData,
-		enTitle: "International Typographic Style — Grid Proportions", enNote: "Reference notes on asymmetric grids, optical baseline alignment, and modular type scales.", enSummary: "Curated web study on Swiss typographic proportion systems.",
-		zhTitle: "国际主义平面风格——网格比例参考", zhNote: "整理自网页的非对称网格、基线对齐与模数字阶笔记。", zhSummary: "关于瑞士排版比例体系的网页参考摘录。",
+		enTitle: "International Typographic Style — Grid Proportions", enNote: "Notes from the web on asymmetric grids, sans-serif type and photographs.", enSummary: "What the Swiss style is made of, in three points.",
+		zhTitle: "国际主义平面风格——网格比例参考", zhNote: "整理自网页的格子、比例与留白笔记。", zhSummary: "瑞士平面设计风格的三个要点。",
 	})
 	idPrompt, _ := seedAsset(bilingualStarterAsset{
 		filename: "art-director-critique-prompt.md", lang: "markdown", stage: domain.StageSpark, rating: 5, src: domain.SourceAIChat, rights: domain.RightsUserPrivate,
@@ -551,6 +552,15 @@ func seedStarterM12(
 	return len(topics), modTotal, len(tasks)
 }
 
+// starterWebURL is the page the sample note is taken from and the sample watch reads every day. It has to be a page
+// that exists on an address somebody looks after: every library with the samples opens it, and an Agent reads it.
+func starterWebURL(isZH bool) string {
+	if isZH {
+		return "https://zh.wikipedia.org/zh-cn/栅格设计"
+	}
+	return "https://en.wikipedia.org/wiki/International_Typographic_Style"
+}
+
 func seedStarterM13(
 	ctx context.Context,
 	st *store.Store,
@@ -582,9 +592,9 @@ func seedStarterM13(
 			TargetKind:  domain.ResearchTargetTopic,
 			TargetID:    t1.ID,
 			Name:        pick("瑞士排版趋势监测", "Swiss Editorial Trends Watch"),
-			URLs:        []string{"https://swissgrid.design/principles"},
-			Keywords:    []string{pick("瑞士", "swiss"), pick("网格", "grid"), pick("排版", "typography"), pick("对比度", "contrast")},
-			Prompt:      pick("追踪国际主义网格、暖纸对比度规范与桌面创意工具排版演进，提炼可执行改动。", "Track International Typographic Style proportions, warm-paper contrast ratios, and editorial desktop layout patterns."),
+			URLs:        []string{starterWebURL(isZH)},
+			Keywords:    []string{pick("瑞士", "swiss"), pick("网格", "grid"), pick("比例", "typography"), pick("留白", "asymmetric")},
+			Prompt:      pick("这一页有变化时，说清楚改了什么，哪些能用到我的版面里。", "When this page changes, say what is different and what I can use in my own layouts."),
 			Schedule:    domain.ResearchScheduleDaily,
 			AgentID:     "weft-byok",
 			Enabled:     true,
@@ -607,24 +617,23 @@ func seedStarterM13(
 				TargetID:   t1.ID,
 				Title:      pick("瑞士排版趋势简报 · 基线观察", "Swiss Editorial Trends Digest · Baseline"),
 				SummaryMD: pick(
-					"## 瑞士排版趋势观察\n\n- **8px 空间韵律与细线分隔**：新一代桌面创意工具趋向以 1px 低对比细线取代多层阴影，让内容与画面本身成为焦点。\n- **等宽数字与高可读暖纸底色**：在列表计数、尺寸与对比度指标上统一采用 `tabular-nums`，同时保证暖纸白与暗房黑曜石主题均达 WCAG AA 标准。\n- **已关联本地参考**："+domain.FormatAssetRef("国际主义平面风格——网格比例参考", idWeb)+"、"+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+"。\n",
-					"## Swiss Editorial Trends Summary\n\n- **8px rhythm & hairline clarity**: Modern desktop craft tools favor crisp 1px hairlines over heavy drop shadows so real media leads visual hierarchy.\n- **Tabular numerals & calm contrast**: Apply `tabular-nums` on dimensions, counts, and audit metrics while verifying WCAG AA contrast across Warm Paper and Obsidian themes.\n- **Attached Vault References**: "+domain.FormatAssetRef("International Typographic Style — Grid Proportions", idWeb)+", "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+".\n",
+					"## 这一页在讲什么\n\n- **先有格子**：版面先分成固定的格子，再放图文，求的是比例、秩序和连续感。\n- **留白也算版面**：空出来的地方和内容一起规划，信息读起来更快。\n- **你库里相关的素材**："+domain.FormatAssetRef("国际主义平面风格——网格比例参考", idWeb)+"、"+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+"。\n",
+					"## What this page is about\n\n- **A grid first**: layouts are asymmetric, and still everything sits on a grid.\n- **Type does the work**: sans-serif faces, flush left and ragged right, with the type itself as a main element of the design.\n- **Related in your library**: "+domain.FormatAssetRef("International Typographic Style — Grid Proportions", idWeb)+", "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+".\n",
 				),
 				DiffHighlights: []string{
-					pick("新增网格比例基准：12 栏非对称留白与 1px 细线规范", "Baseline captured: 12-column asymmetric margins and 1px hairline discipline"),
-					pick("对比度校验建议覆盖暖纸白与黑曜石暗房四套主题", "Contrast audit expanded across all 4 Warm Paper & Obsidian themes"),
-					pick("已自动归档 2 项关联参考素材至「瑞士暖纸设计系统」话题", "Auto-attached 2 reference Vault assets to Swiss Warm Paper System topic"),
+					pick("第一次记录，下次起只说有变化的地方", "First look at this page. From the next one on, only what changed"),
+					pick("已把 2 件相关素材挂到「瑞士暖纸设计系统」话题", "2 related assets were attached to the topic Swiss Warm Paper System"),
 				},
 				Sources: []domain.ResearchSource{
 					{
-						URL:     "https://swissgrid.design/principles",
-						Title:   pick("国际主义平面网格比例原则", "International Typographic Style — Principles"),
-						Excerpt: pick("以明确的 8px 空间韵律与克制留白建立持久的阅读秩序。", "Anchor visual hierarchy to explicit 8px spacing rhythm and disciplined margins."),
+						URL:     starterWebURL(isZH),
+						Title:   pick("栅格设计 - 维基百科，自由的百科全书", "International Typographic Style - Wikipedia"),
+						Excerpt: pick("运用固定的格子设计版面布局，其风格工整简洁。", "A systemic approach to graphic design that emphasizes simplicity, clarity, readability, and objectivity."),
 						Status:  "ok",
 					},
 				},
 				AttachedAssetIDs: attIDs,
-				ProviderMode:     "offline_digest",
+				ProviderMode:     domain.ResearchDigestSample,
 				DurationMS:       142,
 			})
 			if dErr == nil {

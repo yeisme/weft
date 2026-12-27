@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Radar } from 'lucide-react'
+import { formatActionError } from '../../api/errorMessage'
 import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
 import {
   listResearchDigests,
@@ -105,11 +106,11 @@ export function ResearchWatchPanel({
       if (res.digest) {
         setOptimisticDigests((prev) => [res.digest, ...prev.filter((d) => d.id !== res.digest.id)])
       }
-      invalidateResearch()
       pushToast({ tone: 'success', title: st('research.ranToast') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, st('research.runFailed')) })
     } finally {
+      invalidateResearch() // a run that failed has changed the watch as well
       setRunningWatchId(null)
     }
   }
