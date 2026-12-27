@@ -117,11 +117,8 @@ func (r *renderer) definitions(c *collector, n *html.Node) {
 				case len(items) == 0:
 					items = append(items, "- "+indent(text, 2, false))
 				case strings.HasSuffix(items[len(items)-1], "**"):
-					colon := ": "
-					if endsWithHan(strings.TrimSuffix(items[len(items)-1], "**")) {
-						colon = "："
-					}
-					items[len(items)-1] += colon + indent(text, 2, false)
+					term := strings.TrimSuffix(strings.TrimPrefix(items[len(items)-1], "- **"), "**")
+					items[len(items)-1] = "- " + defined(term, indent(text, 2, false))
 				default:
 					items[len(items)-1] += "  \n  " + indent(text, 2, false)
 				}
@@ -134,6 +131,14 @@ func (r *renderer) definitions(c *collector, n *html.Node) {
 	if len(items) > 0 {
 		c.add(block{md: strings.Join(items, "\n"), kind: listBlock})
 	}
+}
+
+// defined writes a name and what is said about it, with the colon of the language the name is in.
+func defined(name, said string) string {
+	if endsWithHan(name) {
+		return "**" + name + "**：" + said
+	}
+	return "**" + name + "**: " + said
 }
 
 func endsWithHan(s string) bool {

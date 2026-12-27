@@ -68,8 +68,8 @@ func TestNotices(t *testing.T) {
 			if p.Notice != c.want {
 				t.Fatalf("notice = %q, want %q (text %q)", p.Notice, c.want, p.Text)
 			}
-			if c.want == webpage.NoticeLogin && p.Text != "" {
-				t.Fatalf("a sign-in page was returned as content: %q", p.Text)
+			if c.want == webpage.NoticeLogin && p.Text+p.Description != "" {
+				t.Fatalf("a sign-in page was returned as content: %q, described as %q", p.Text, p.Description)
 			}
 			if c.text != (p.Text != "" && p.OK()) && c.want != webpage.NoticeScript {
 				t.Fatalf("text = %q, OK = %v", p.Text, p.OK())

@@ -50,6 +50,9 @@ func TestPages(t *testing.T) {
 			absent: []string{"Pricing", "Log in", "Press", "Jobs", "Cookies help", "Version 2", "window.stats"}},
 		{name: "teasers", address: "http://woodpaper.test/blog/", title: "日志", site: "木工与纸的笔记", kind: "listing", heading: "日志",
 			absent: []string{"首页", "版权所有", "RSS", "下一页"}},
+		{name: "wiki", address: "http://paperwiki.test/wiki/Laid_paper", title: "Laid paper", site: "paperwiki.test", kind: "article", heading: "Laid paper",
+			absent: []string{"the free encyclopedia", "confused with", "single source", "October 2024", "edit", "citation needed", "redlink", "Kinds of paper",
+				"Retrieved from", "Categor", "Talk", "Main page", "last edited", "Jump to"}},
 		{name: "repo", address: "http://github.test/inkline/inkline", title: "inkline/inkline: Draw with type", site: "GitHub", kind: "article",
 			heading: "Inkline", absent: []string{"Pricing", "Sign in", "Terms", "stars", "Last commit", "Issues", "Permalink"}},
 	}

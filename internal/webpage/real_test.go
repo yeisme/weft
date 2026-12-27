@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yeisme/weft/internal/webpage"
 )
 
 // Cases found by reading real pages.
@@ -125,5 +127,44 @@ func TestALogoBesideTheHeadingIsNotACard(t *testing.T) {
 	p := markdownOf(t, `<div class="top"><a href="/" class="logo"></a><h1>About us</h1></div><p>`+prose+`</p>`)
 	if p.Text != "# About us\n\n"+prose {
 		t.Fatalf("%q", p.Text)
+	}
+}
+
+// A page that does not describe itself is described by its first paragraph: not by the words under a picture, a date, a
+// label or a list that stands before it, and without the numbers of footnotes.
+func TestThePageIsDescribedByItsFirstParagraph(t *testing.T) {
+	var links strings.Builder
+	for i := range 40 {
+		links.WriteString(`<li><a href="/papers/` + strings.Repeat("x", i+1) + `">A paper with a rather long name, number ` + strings.Repeat("i", i+1) + `</a></li>`)
+	}
+	cases := []struct{ name, head, body, want string }{
+		{"after what is short or no sentence", "", `<h1>Laid paper</h1><p>3 March 2026.</p><figure><img src="/a.jpg" width="600"><figcaption>A mould from a mill near Basel, 1790</figcaption></figure>` +
+			`<ul><li>A list says this and that, and ends with a full stop as well.</li></ul>` +
+			`<p>The <em>mould</em> leaves its wires in the sheet.<sup><a href="#n1">[1]</a></sup> Held against the light, they show.</p><p>` + prose + `</p>`,
+			"The mould leaves its wires in the sheet. Held against the light, they show."},
+		{"in Chinese", "", `<h1>帘纹纸</h1><p>二〇二六年三月</p><p>抄纸帘上的竹丝在纸面留下一道道细纹，迎着光看，就能认出是哪家的纸。</p><p>` + prose + `</p>`,
+			"抄纸帘上的竹丝在纸面留下一道道细纹，迎着光看，就能认出是哪家的纸。"},
+		{"its own words come first", `<meta name="description" content="Paper with ribs.">`, `<h1>Laid paper</h1><p>` + prose + `</p>`, "Paper with ribs."},
+		{"a page of links", "", `<h1>Papers</h1><p>Every paper we keep, sorted by the mill that made it, with samples.</p><ul>` + links.String() + `</ul>`, ""},
+	}
+	for _, c := range cases {
+		w := newWeb(t)
+		w.html("paper.test/a", `<head><title>Paper</title>`+c.head+`</head><body><main>`+c.body+`</main></body>`)
+		if p := w.read("http://paper.test/a"); p.Description != c.want {
+			t.Errorf("%s: description %q, want %q (kind %s)", c.name, p.Description, c.want, p.Kind)
+		}
+	}
+}
+
+func TestPlainWords(t *testing.T) {
+	for markdown, want := range map[string]string{
+		"In *bitmap* or *outline* formats.":            "In bitmap or outline formats.",
+		"中文*强调*和**加粗**，还有 2*3*4":                       "中文强调和加粗，还有 2*3*4",
+		"![](https://a.test/x.png)\n\nUnder it":        "Under it",
+		"[A mould](https://a.test/m) of ~~wood~~ wire": "A mould of wood wire",
+	} {
+		if got := webpage.PlainText(markdown); got != want {
+			t.Errorf("%q reads %q, want %q", markdown, got, want)
+		}
 	}
 }

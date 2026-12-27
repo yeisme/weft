@@ -19,6 +19,7 @@ type sifter struct {
 	talk    int                 // characters in comments, all of them together
 	own     int                 // characters outside comments, menus, footers and side columns
 	cookies map[*html.Node]bool // elements that mention cookies
+	wiki    bool                // the page is made by MediaWiki
 }
 
 // A page with less than this of its own may be nothing but what people wrote under its title.
@@ -29,6 +30,9 @@ func newSifter(doc *html.Node) *sifter {
 		cookies: map[*html.Node]bool{}}
 	s.total = s.measure(doc, false)
 	s.heading = pageHeading(doc)
+	s.wiki = find(doc, func(n *html.Node) bool {
+		return n.DataAtom == atom.Meta && strings.EqualFold(attr(n, "name"), "generator") && strings.HasPrefix(attr(n, "content"), "MediaWiki")
+	}) != nil
 	s.own = s.total
 	walk(doc, func(n *html.Node) bool {
 		switch {
@@ -153,6 +157,9 @@ func (s *sifter) isChrome(n *html.Node) bool {
 	case "banner":
 		return !s.holdsHeading(n)
 	}
+	if s.wiki && wikiExtras.MatchString(attr(n, "class")) {
+		return true
+	}
 	words := classWords(n)
 	if hasWord(words, chromeWords) && !s.partOfTheWriting(n) {
 		// In a forum thread the comments are the page: no single one holds half of it, together they do.
@@ -194,6 +201,11 @@ var (
 	discussionWords  = wordSet("comment comments disqus commentlist")
 	commentSections  = wordSet("comments disqus commentlist")
 )
+
+// wikiExtras are what MediaWiki, the software of Wikipedia and most other wikis, puts around the writing: the edit link of a
+// section, the way back from a footnote, notices to whoever works on the page, "not to be confused with", and all that it
+// leaves out in print.
+var wikiExtras = regexp.MustCompile(`(^|\s)(mw-editsection|mw-cite-backlink|noprint|hatnote|[acfiot]mbox|navbox|catlinks|printfooter)(\s|$)`)
 
 // classWords splits the class list and the id into whole words: "post-comments siteNav" is post, comments, site, nav.
 // Names that describe the page around an element, such as layout-with-sidebar or category-social, say nothing about it.

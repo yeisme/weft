@@ -69,6 +69,8 @@ func writePage(p *Page, doc *html.Node, at *url.URL, browser bool) {
 		p.Notice, p.Text, p.Kind = NoticeLogin, "", "article"
 	case !browser && !carried && needsScripts(doc, beside):
 		p.Notice = NoticeScript
+	case p.Description == "" && !listing:
+		p.Description = lead(blocks)
 	}
 }
 

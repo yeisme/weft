@@ -109,6 +109,14 @@ func clip(s string, n int) string {
 }
 
 func (r *renderer) link(c *collector, n *html.Node) {
+	if r.sift.wiki && strings.Contains(attr(n, "href"), "redlink=1") { // to an article nobody has written yet
+		r.children(c, n)
+		return
+	}
+	if r.picture != nil && textOf(n) == "" && contains(n, r.picture) { // to a larger copy of the picture, or to a page about it
+		r.children(c, n)
+		return
+	}
 	// Two links with nothing between them are two things, not one word.
 	if before := n.PrevSibling; before != nil && before.DataAtom == atom.A {
 		c.line.space = true
@@ -234,6 +242,9 @@ func plain(md string) string {
 
 var bracketsInLabel = strings.NewReplacer("![", "(", "[", "(", "]", ")")
 
+// MarkdownLink is a link to an address, by words that may hold anything.
+func MarkdownLink(text, address string) string { return markdownLink(oneLine(guardStarts(text)), address) }
+
 // markdownLink writes brackets in the words as parentheses and in the address as escapes, which every reader of Markdown
 // understands.
 func markdownLink(text, address string) string {
@@ -256,6 +267,26 @@ func meaningfulAlt(alt string) bool {
 		!strings.Contains(alt, "://") && strings.ContainsFunc(alt, unicode.IsLetter)
 }
 
+// pictureOf is the one picture of a figure that has words under it. It belongs to what the page says, described or not.
+func (r *renderer) pictureOf(figure *html.Node) *html.Node {
+	var pictures []*html.Node
+	captioned := false
+	walk(figure, func(n *html.Node) bool {
+		if n != figure && r.sift.drop(n) {
+			return false
+		}
+		captioned = captioned || n.DataAtom == atom.Figcaption && textOf(n) != ""
+		if n.DataAtom == atom.Img {
+			pictures = append(pictures, n)
+		}
+		return true
+	})
+	if len(pictures) != 1 || !captioned {
+		return nil
+	}
+	return pictures[0]
+}
+
 func (r *renderer) image(c *collector, n *html.Node) {
 	alt := oneLine(attr(n, "alt"))
 	if utf8.RuneCountInString(alt) == 1 && !strings.ContainsFunc(alt, unicode.IsLetter) {
@@ -263,8 +294,14 @@ func (r *renderer) image(c *collector, n *html.Node) {
 		return
 	}
 	width, height := pixels(n, "width"), pixels(n, "height")
-	if !meaningfulAlt(alt) || width > 0 && width <= 32 && height <= 32 {
+	if width > 0 && width <= 32 && height <= 32 {
 		return
+	}
+	if !meaningfulAlt(alt) {
+		if n != r.picture {
+			return
+		}
+		alt = ""
 	}
 	if r.inLink { // unless the link says it already
 		if !strings.Contains(r.linkWords, strings.ToLower(alt)) {

@@ -11,14 +11,36 @@ var (
 	markdownStarts  = regexp.MustCompile(`(?m)^[ \t]*((#{1,6}|>|-|\*|\d+\.)[ \t]+)+`)
 	markdownMarks   = strings.NewReplacer("**", "", "~~", "", "`", "", `\|`, "|", `\#`, "#", `\>`, ">", `\<`, "<", "| ", "", " |", "")
 	blankLines      = regexp.MustCompile(`[ \t]*\n\s*\n`)
+	// *stressed*, but not the stars of 2*3*4.
+	stressed = regexp.MustCompile(`(^|[^\w*])\*([^*\s](?:[^*\n]*[^*\s])?)\*`)
+	// The number of a footnote, right behind what it belongs to: "objectivity.[1]", "1957[a]".
+	footnoteMark = regexp.MustCompile(`([^\s\[(])((?:\[(?:\d{1,3}|[a-z]|(?:note|注) ?\d{1,3})\])+)`)
 )
 
 // PlainText is the Markdown of a page as words only: what an excerpt shows and a summary is made of.
 func PlainText(markdown string) string {
 	markdown = markdownTargets.ReplaceAllString(markdown, "$1")
 	markdown = markdownStarts.ReplaceAllString(markdownLines.ReplaceAllString(markdown, ""), "")
-	return strings.TrimSpace(blankLines.ReplaceAllString(markdownMarks.Replace(markdown), "\n"))
+	markdown = stressed.ReplaceAllString(markdownMarks.Replace(markdown), "$1$2")
+	return strings.TrimSpace(blankLines.ReplaceAllString(markdown, "\n"))
 }
+
+// lead is the first paragraph that says something, for a page that does not describe itself. What comes before it on many
+// pages, such as the words under a picture, a date or a label, is short or no sentence.
+func lead(blocks []block) string {
+	for _, b := range blocks {
+		if b.kind != paragraph {
+			continue
+		}
+		words := footnoteMark.ReplaceAllString(oneLine(PlainText(b.md)), "$1")
+		if n := visibleRunes(words); n >= 120 || n >= 30 && endsASentence.MatchString(words) {
+			return clip(words, 600)
+		}
+	}
+	return ""
+}
+
+var endsASentence = regexp.MustCompile(`[.!?…。！？]["'”’」』)）]*$`)
 
 var reasons = map[string][2]string{
 	NoticeLogin:       {"这个网页要登录后才能看到内容", "This page can only be read after signing in"},

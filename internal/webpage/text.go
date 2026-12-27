@@ -118,7 +118,8 @@ type renderer struct {
 	sift      *sifter
 	page      *pageLinks
 	inLink    bool
-	linkWords string // what the link being written says, in lower case
+	picture   *html.Node // the one a caption belongs to, while its figure is written
+	linkWords string     // what the link being written says, in lower case
 	inHeading bool
 	written   int // characters of finished text, to stop near MaxText
 	cut       bool
@@ -161,7 +162,14 @@ func (r *renderer) node(c *collector, n *html.Node) {
 	switch n.DataAtom {
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		r.heading(c, n)
-	case atom.P, atom.Div, atom.Section, atom.Article, atom.Main, atom.Header, atom.Footer, atom.Aside, atom.Figure,
+	case atom.Figure:
+		was := r.picture
+		r.picture = r.pictureOf(n)
+		c.flush()
+		r.children(c, n)
+		c.flush()
+		r.picture = was
+	case atom.P, atom.Div, atom.Section, atom.Article, atom.Main, atom.Header, atom.Footer, atom.Aside,
 		atom.Figcaption, atom.Center, atom.Address, atom.Details, atom.Summary, atom.Body, atom.Fieldset, atom.Legend,
 		atom.Hgroup, atom.Nav, atom.Form, atom.Li, atom.Dt, atom.Dd, atom.Tr, atom.Td, atom.Th, atom.Caption:
 		c.flush()
