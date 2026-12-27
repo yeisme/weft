@@ -118,7 +118,7 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
     </div>
     {unchangedFields.length > 0 && changedFields.length > 0 && (
       <Disclosure
-        variant="card"
+        variant="line"
         label={t('sync.unchangedFields', { count: unchangedFields.length })}
         contentClassName="!p-0"
       >

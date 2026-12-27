@@ -218,7 +218,7 @@ export function AgentEditModal({
 
         {/* Collapsible Advanced Security Section */}
         <Disclosure
-          variant="card"
+          variant="line"
           icon={<Shield className="h-3.5 w-3.5" />}
           label={t('agentMgr.advancedSecurity')}
         >

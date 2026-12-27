@@ -21,7 +21,7 @@ export interface RailRowProps {
   onDrop?: (e: DragEvent) => void
 }
 
-/** One line of the side bar. The white key under the current one belongs to the marker that glides between them. */
+/** One line of the side bar. The tone under the current one belongs to the marker that glides between them. */
 export function RailRow({ label, icon, count, thumbs, active = false, spot, testId, ...rest }: RailRowProps) {
   return (
     <button type="button" className="weft-rail-row" data-testid={testId} aria-current={active ? 'page' : undefined} data-spot={spot} {...rest}>

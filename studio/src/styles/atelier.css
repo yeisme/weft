@@ -9,6 +9,8 @@
   --card-selected-line: var(--signal);
   --card-selected-bg: color-mix(in oklab, var(--signal) 7%, var(--bg-surface));
   --seg-on: var(--bg-surface);
+  /* A switch that is off still has to be seen as one. */
+  --switch-off: var(--line-control);
   /* The one thing in a list that is where you are: a white key, raised by a hair. */
   --raised: 0 0 0 .5px rgb(var(--shadow-rgb) / calc(.07 * var(--depth))), 0 1px 2.5px rgb(var(--shadow-rgb) / calc(.09 * var(--depth)));
   --stage-curated: var(--chart-2);
@@ -77,13 +79,6 @@
   .at-card[data-selected="true"] {
     background-color: var(--card-selected-bg);
     border-color: var(--card-selected-line);
-  }
-
-  /* An empty state inside a card or a floating sheet is that surface's content, so it draws no second frame. */
-  :is(.at-card, .weft-popover, .weft-glass-float) .at-empty {
-    background-color: transparent;
-    border-color: transparent;
-    box-shadow: none;
   }
 
   /* Board columns, shelves and fields: a flat tint, no line. */

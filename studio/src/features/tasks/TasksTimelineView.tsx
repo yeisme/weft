@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import type { CreateTaskRequest, TaskDTO } from '../../api/endpoints/tasks'
+import { Part, Sheet } from '../../components/page/Part'
 import { useArrowFocus } from '../../components/page/useArrowFocus'
 import { useI18n } from '../../i18n'
 import type { TaskActs } from './taskActs'
 import { TaskLine } from './TaskLine'
 import { TaskWriter } from './TaskWriter'
 import {
-  classifyTimelineBucket, computeBucketIso, formatTodayBadge, hasDraggedTask, readDraggedTaskId, TIMELINE_SECTION_META as META, TIMELINE_SECTIONS, type TimelineDropBucket,
+  classifyTimelineBucket, computeBucketIso, hasDraggedTask, monthAndWeekday, readDraggedTaskId, TIMELINE_SECTION_META as META, TIMELINE_SECTIONS, type TimelineDropBucket,
   type TimelineSectionKey,
 } from './taskTimelineHelpers'
 
@@ -51,43 +52,40 @@ export function TasksTimelineView({ tasks, onCreateTask, bucket = 'today', write
   const line = (task: TaskDTO, show: readonly ('priority' | 'state' | 'who' | 'topic' | 'due')[]) => <TaskLine key={task.id} task={task} show={show} dragging={held === task.id} onHold={hold} {...acts} />
 
   return (
-    <div ref={root} data-testid="tasks-timeline-view" className="weft-tasks">
-      {writes && !acts.readOnly && <TaskWriter ref={writer} into={into} onInto={setInto} onCreate={onCreateTask} />}
+    <div ref={root}>
+      <Sheet testId="tasks-timeline-view" className="weft-tasks">
+        {writes && !acts.readOnly && <Part className="weft-masthead" name={<><b>{new Date().getDate()}</b><span>{monthAndWeekday(locale)}</span></>}><TaskWriter ref={writer} into={into} onInto={setInto} onCreate={onCreateTask} /></Part>}
 
-      {TIMELINE_SECTIONS.filter((key) => grouped[key].length || held && META[key].droppable || (key === 'today' && writes && !onlyDone)).map((key) => {
-        const list = grouped[key]
-        const { droppable } = META[key]
-        const name = zh ? META[key].zh : META[key].en
-        return (
-          <section key={key} className="weft-part" data-testid={`timeline-section-${key}`} data-drag-over={over === key ? 'true' : undefined}
-            onDragOver={(e) => { if (droppable && !acts.readOnly && (held || hasDraggedTask(e.dataTransfer))) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(key) } }}
-            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((was) => (was === key ? null : was)) }}
-            onDrop={(e) => drop(key, e)}>
-            <header className="weft-part-head" data-tone={key === 'overdue' ? 'late' : undefined}>
-              <h2>{name}</h2>
-              {key === 'today' && <small>{formatTodayBadge(locale)}</small>}
-              {list.length > 0 && <small data-testid={`timeline-count-${key}`}>{list.length}</small>}
-              {droppable && writes && !acts.readOnly && (
+        {TIMELINE_SECTIONS.filter((key) => grouped[key].length || held && META[key].droppable || (key === 'today' && writes && !onlyDone)).map((key) => {
+          const list = grouped[key]
+          const { droppable } = META[key]
+          const name = zh ? META[key].zh : META[key].en
+          return (
+            <Part key={key} name={name} testId={`timeline-section-${key}`} tone={key === 'overdue' ? 'late' : undefined} over={over === key} count={list.length || undefined} countTestId={`timeline-count-${key}`}
+              onDragOver={(e) => { if (droppable && !acts.readOnly && (held || hasDraggedTask(e.dataTransfer))) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(key) } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((was) => (was === key ? null : was)) }}
+              onDrop={(e) => drop(key, e)}
+              beside={droppable && writes && !acts.readOnly && (
                 <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`timeline-section-add-${key}`} aria-label={zh ? `在「${name}」新建` : `Add to ${name}`} title={zh ? `在「${name}」新建` : `Add to ${name}`}
                   onClick={() => { setInto(key as TimelineDropBucket); writer.current?.focus() }}><Plus size={15} /></button>
-              )}
-            </header>
-            {list.length ? list.map((task) => line(task, key === 'today' || key === 'tomorrow' ? ['priority', 'state', 'who', 'topic'] : ['priority', 'state', 'who', 'topic', 'due']))
-              : <p className="weft-part-none">{held ? (zh ? `放到这里，改到${name}` : `Drop here to move it to ${name.toLowerCase()}`) : zh ? '今天没有安排' : 'Nothing is due today'}</p>}
-          </section>
-        )
-      })}
+              )}>
+              {list.length ? list.map((task) => line(task, key === 'today' || key === 'tomorrow' ? ['priority', 'state', 'who', 'topic'] : ['priority', 'state', 'who', 'topic', 'due']))
+                : <p className="weft-part-none">{held ? (zh ? `放到这里，改到${name}` : `Drop here to move it to ${name.toLowerCase()}`) : zh ? '今天没有安排' : 'Nothing is due today'}</p>}
+            </Part>
+          )
+        })}
 
-      {completed.length > 0 && (
-        <section className="weft-part" data-testid="timeline-section-completed">
-          {!onlyDone && (
-            <button type="button" className="weft-part-head weft-part-fold" data-testid="timeline-completed-toggle" aria-expanded={showDone} onClick={() => setShowDone((was) => !was)}>
-              <span>{zh ? '已完成' : 'Done'}</span><small data-testid="timeline-count-completed">{completed.length}</small><ChevronRight size={13} strokeWidth={2.2} aria-hidden="true" />
-            </button>
-          )}
-          {(showDone || onlyDone) && completed.map((task) => line(task, ['topic', 'due']))}
-        </section>
-      )}
+        {completed.length > 0 && (
+          <Part name={zh ? '已完成' : 'Done'} testId="timeline-section-completed" count={completed.length} countTestId="timeline-count-completed">
+            {!onlyDone && (
+              <button type="button" className="weft-more" data-testid="timeline-completed-toggle" aria-expanded={showDone} onClick={() => setShowDone((was) => !was)}>
+                <span>{showDone ? (zh ? '收起' : 'Hide them') : zh ? `看这 ${completed.length} 个` : `Show ${completed.length === 1 ? 'it' : `all ${completed.length}`}`}</span><ChevronRight size={13} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
+            {(showDone || onlyDone) && completed.map((task) => line(task, ['topic', 'due']))}
+          </Part>
+        )}
+      </Sheet>
     </div>
   )
 }

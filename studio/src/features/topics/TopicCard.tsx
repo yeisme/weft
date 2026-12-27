@@ -1,6 +1,5 @@
-import type { MouseEvent } from 'react'
-import { Ellipsis } from 'lucide-react'
 import type { TopicDTO } from '../../api/endpoints/topics'
+import { Plate } from '../../components/page/Plate'
 import { useI18n } from '../../i18n'
 import { computeTopicProgress, topicStatusLabelKey, type TopicNews } from './topicHelpers'
 import { TopicCover, type CoverShape } from './TopicCover'
@@ -34,16 +33,8 @@ export function TopicFacts({ topic, open, news }: Pick<TopicCardProps, 'topic' |
 
 /** A topic on the wall: its pictures, its name and one line. Everything else is inside, or in its menu. */
 export function TopicCard({ topic, open, thumbnails, news, shape, onOpen, onMenu }: TopicCardProps & { shape?: CoverShape }) {
-  const zh = useI18n().locale === 'zh-CN'
   return (
-    <article className="weft-plate" data-testid={`topic-card-${topic.id}`} onContextMenu={(e: MouseEvent) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }) }}>
-      <TopicCover topic={topic} thumbnails={thumbnails} shape={shape} />
-      <button type="button" className="weft-plate-name" data-stop="" data-testid={`topic-open-${topic.id}`} onClick={onOpen}>
-        {topic.color && <i className="weft-dot" style={{ background: topic.color }} />}<span>{topic.name}</span>
-      </button>
-      <p className="weft-plate-facts"><TopicFacts topic={topic} open={open} news={news} /></p>
-      <button type="button" className="weft-icon-btn weft-plate-more" data-testid={`topic-more-${topic.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${topic.name}`}
-        onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); onMenu({ x: box.right - 208, y: box.bottom + 5 }) }}><Ellipsis size={17} /></button>
-    </article>
+    <Plate testId={`topic-card-${topic.id}`} openTestId={`topic-open-${topic.id}`} moreTestId={`topic-more-${topic.id}`} name={topic.name} dot={topic.color} onOpen={onOpen} onMenu={onMenu}
+      face={<TopicCover topic={topic} thumbnails={thumbnails} shape={shape} />} facts={<TopicFacts topic={topic} open={open} news={news} />} />
   )
 }

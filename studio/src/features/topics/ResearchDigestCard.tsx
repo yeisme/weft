@@ -41,7 +41,7 @@ export function ResearchDigestCard({
   const sources = digest.sources ?? []
 
   return (
-    <article data-testid={`research-digest-${digest.id}`} data-highlighted={highlighted ? 'true' : undefined} data-chosen={highlighted || undefined} className="weft-block weft-digest" data-big="">
+    <article data-testid={`research-digest-${digest.id}`} data-highlighted={highlighted ? 'true' : undefined} data-chosen={highlighted || undefined} className="weft-digest">
       <header>
         {!isRead && <i className="weft-dot" style={{ background: 'var(--signal)' }} title={zh ? '还没读' : 'Unread'} />}
         <h3>{digest.title}</h3>

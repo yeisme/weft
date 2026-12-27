@@ -42,7 +42,7 @@ export function NoteObject({ asset }: ObjectProps) {
     return <CodeObject asset={asset} language={text[0].trim().replace(/^`+/, '')} source={text.slice(1, end < 0 ? undefined : end)} />
   }
   return (
-    <div className="obj-face obj-ground obj-note">
+    <div className="obj-face obj-paper obj-note">
       <h3 className="line-clamp-2">{asset.title}</h3>
       <div className="obj-note-text">{lines(text.join('\n'))}</div>
     </div>
@@ -52,7 +52,7 @@ export function NoteObject({ asset }: ObjectProps) {
 /** A line or two is set as large as it can be. */
 export function QuoteObject({ asset }: ObjectProps) {
   return (
-    <div className="obj-face obj-ground obj-quote">
+    <div className="obj-face obj-paper obj-quote">
       <p className="line-clamp-4">{plain(dropRepeatedTitle(objectText(asset), asset.title).replace(/^[>#\-*\s]+/, ''))}</p>
     </div>
   )
@@ -72,7 +72,7 @@ export function TableObject({ asset }: ObjectProps) {
   }, () => { /* the lanes fade out by themselves */ })
   const tabs = (facts?.sheets ?? []).map((sheet) => sheet.name).filter(Boolean)
   return (
-    <div className="obj-face obj-table">
+    <div className="obj-face obj-paper obj-table">
       <div className="obj-table-grid" style={vars({ '--rows': rows, '--cols': cols })} {...hover}>
         <table><tbody>
           {grid.map((row, r) => (
@@ -113,20 +113,14 @@ export function pageTitle(title: string, site: string): string {
   return last && (last.startsWith(name) || name.startsWith(last)) ? parts.slice(0, -1).join(' | ') : title
 }
 
-/** A saved page: its cover when it has one, the headline, and where it is from. */
+/** A saved page is its cover, and its headline is the caption under it. Without a cover it is set like a note. */
 export function LinkObject({ asset, height }: ObjectProps) {
-  const site = extractDomain(asset.source_url, asset.source_label)
-  const cover = pictureUrl(asset) ? objectPicture(asset, height) : ''
-  const title = pageTitle(asset.title, site)
+  if (pictureUrl(asset)) return <div className="obj-face obj-picture"><img className="obj-fill" src={objectPicture(asset, height)} alt="" loading="lazy" decoding="async" draggable={false} /></div>
   const text = plain(dropRepeatedTitle(objectText(asset), asset.title).replace(/\n+/g, ' '))
   return (
-    <div className="obj-face obj-ground obj-link" data-cover={cover ? '' : undefined}>
-      {cover && <div className="obj-link-cover"><img className="obj-fill" src={cover} alt="" loading="lazy" decoding="async" draggable={false} /></div>}
-      <div className="obj-link-words">
-        <h3 className={cover ? 'line-clamp-1' : 'line-clamp-3'}>{title}</h3>
-        {!cover && text && <p>{text}</p>}
-        <footer><i aria-hidden="true">{site.slice(0, 1).toUpperCase()}</i><span className="truncate">{site}</span></footer>
-      </div>
+    <div className="obj-face obj-paper obj-link">
+      <h3 className="line-clamp-3">{pageTitle(asset.title, extractDomain(asset.source_url, asset.source_label))}</h3>
+      {text && <p>{text}</p>}
     </div>
   )
 }
@@ -138,7 +132,7 @@ export function FileObject({ asset }: ObjectProps) {
   const ext = /\.([a-z0-9]{1,6})$/i.exec(name)?.[1] ?? labelFor(asset.blob?.format)
   const entries = asset.blob?.facts?.entries
   return (
-    <div className="obj-face obj-ground obj-file">
+    <div className="obj-face obj-paper obj-file">
       <b>{ext.toUpperCase()}</b>
       <p className="line-clamp-2">{name}</p>
       <span>{[fileSize(asset.blob?.size ?? 0), entries ? (zh ? `${entries} 个文件` : `${entries} files`) : ''].filter(Boolean).join(' · ')}</span>

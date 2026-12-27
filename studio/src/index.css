@@ -554,12 +554,11 @@
     backdrop-filter: none;
   }
 
-  /* Unified Atelier form control surface (Input, Textarea, CustomSelect triggers) */
+  /* A field is a tone on the page, like the search field and the select. It gets a ring when somebody writes in it. */
   .weft-field {
-    border: 1px solid var(--line-control);
-    background-color: var(--bg-surface);
+    border: 1px solid transparent;
+    background-color: var(--bg-well);
     color: var(--ink);
-    box-shadow: var(--deboss);
   }
 
   .weft-field::placeholder {
@@ -568,7 +567,7 @@
   }
 
   .weft-field:hover:not(:disabled):not([aria-disabled="true"]):not(:focus):not(:focus-within):not([data-open="true"]) {
-    border-color: var(--line-control);
+    background-color: var(--bg-hover);
   }
 
   .weft-field:focus,

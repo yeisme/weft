@@ -64,10 +64,10 @@ export function Switch({
   const track = (
     <span
       aria-hidden="true"
-      className={`at-well relative inline-flex shrink-0 items-center rounded-full border border-[var(--line-control)] bg-[var(--bg-well)] p-px transition-colors duration-[var(--dur-micro)] ease-[var(--ease-spring)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-disabled:opacity-45 ${TRACK_SIZE[size]} ${TONE_TRACK[tone]}`}
+      className={`relative inline-flex shrink-0 items-center rounded-full border border-transparent bg-[var(--switch-off)] p-px transition-colors duration-[var(--dur-micro)] ease-[var(--ease-spring)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-disabled:opacity-45 ${TRACK_SIZE[size]} ${TONE_TRACK[tone]}`}
     >
       <span
-        className={`weft-switch-thumb at-paper pointer-events-none block rounded-full transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none ${THUMB_DIM[size]}`}
+        className={`weft-switch-thumb pointer-events-none block rounded-full transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none ${THUMB_DIM[size]}`}
       />
     </span>
   )
@@ -92,18 +92,18 @@ export function Switch({
   if (layout === 'row') {
     return (
       <label
-        className={`flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 transition-colors duration-[var(--dur-micro)] hover:border-[var(--line-strong)] ${
+        className={`flex min-h-11 items-center justify-between gap-4 py-2 ${
           disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
         } ${className}`.trim()}
       >
         <span className="min-w-0 flex-1">
           {label && (
-            <span className="block text-xs font-medium leading-snug text-[var(--ink)]">
+            <span className="block text-[13px] leading-5 font-medium text-[var(--ink)]">
               {label}
             </span>
           )}
           {description && (
-            <span className="mt-0.5 block text-[11px] leading-snug text-[var(--ink-3)]">
+            <span className="block text-[12px] leading-[18px] text-[var(--ink-3)]">
               {description}
             </span>
           )}
@@ -124,9 +124,9 @@ export function Switch({
       {track}
       {(label || description) && (
         <span className="min-w-0">
-          {label && <span className="block text-xs font-medium text-[var(--ink)]">{label}</span>}
+          {label && <span className="block text-[13px] leading-5 font-medium text-[var(--ink)]">{label}</span>}
           {description && (
-            <span className="block text-[11px] text-[var(--ink-3)]">{description}</span>
+            <span className="block text-[12px] leading-[18px] text-[var(--ink-3)]">{description}</span>
           )}
         </span>
       )}

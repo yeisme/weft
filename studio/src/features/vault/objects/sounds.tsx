@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Pause, Play } from 'lucide-react'
 import { audioLibraryQuery } from '../../../api/endpoints/audio'
 import { labelFor } from '../../../formats/registry'
-import { useI18nStore } from '../../../i18n'
 import { useLibraryCraftT } from '../../../i18n/libraryCraftCopy'
 import { useAudioPlayerStore } from '../../../state/audioPlayerStore'
 import { deterministicPeaks, resamplePeaks, trackFromAsset } from '../../music/audioPeaks'
@@ -26,7 +25,7 @@ export function AudioObject({ asset, height }: ObjectProps) {
   const peaks = cover ? [] : resamplePeaks(track.waveform_peaks, BARS) ?? deterministicPeaks(asset.blob_sha256 || asset.id, BARS)
   const length = formatDurationMs(asset.blob?.duration_ms || track.duration_ms)
   return (
-    <div className={`obj-face obj-audio ${cover ? 'obj-picture' : 'obj-ground'}`} data-playing={playing || undefined} data-mine={mine || undefined}>
+    <div className={`obj-face obj-audio ${cover ? 'obj-picture' : 'obj-paper'}`} data-playing={playing || undefined} data-mine={mine || undefined}>
       {cover ? <img className="obj-fill" src={cover} alt="" loading="lazy" decoding="async" draggable={false} /> : (
         <>
           <b className="line-clamp-1">{asset.title}</b>
@@ -53,7 +52,6 @@ export function AudioObject({ asset, height }: ObjectProps) {
 
 /** A typeface shows itself. Moving along a variable font changes its weight. */
 export function FontObject({ asset, height }: ObjectProps) {
-  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
   const facts = asset.blob?.facts
   const weight = facts?.axes?.find((axis) => axis.tag === 'wght')
   const { touched, onPointerEnter } = useTouched()
@@ -71,12 +69,10 @@ export function FontObject({ asset, height }: ObjectProps) {
     (el, x) => { if (weight) el.style.setProperty('--wght', String(Math.round(weight.min + x * (weight.max - weight.min)))) },
     (el) => { el.style.removeProperty('--wght') },
   )
-  const styles = facts?.faces ?? 1
   return (
     <div className="obj-face obj-ground obj-font" onPointerEnter={onPointerEnter} {...(weight ? hover : {})}>
       <img className="obj-fill" src={objectPicture(asset, height)} alt="" loading="lazy" decoding="async" draggable={false} />
       {family && <div className="obj-font-live" style={{ fontFamily: `"${family}"`, fontWeight: 'var(--wght, 400)' }}>Aa</div>}
-      <span className="obj-tag">{weight ? (zh ? '可变字体' : 'Variable') : zh ? `${styles} 款` : `${styles} ${styles > 1 ? 'styles' : 'style'}`}</span>
     </div>
   )
 }

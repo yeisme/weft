@@ -5,6 +5,7 @@ import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { ModuleKind, ModuleStatus, TopicDTO, TopicModuleDTO } from '../../api/endpoints/topics'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { Kinds } from '../../components/page/PageBar'
+import { Sheet } from '../../components/page/Part'
 import type { ContextMenuItem } from '../../components/ui/ContextMenu'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
@@ -72,25 +73,20 @@ export function TopicModuleWorkspace({
         </>
       )}>
       {notice}
-      <div className="weft-topic">
+      <Sheet testId="topic-modules-grid" className="weft-topic">
         {(topic.description || facts.length > 0) && (
           <div className="weft-topic-lead">
             {topic.description && <p>{topic.description}</p>}
             {facts.length > 0 && <small>{facts.join(' · ')}</small>}
           </div>
         )}
-        {!modules.length ? (
-          <EmptyState testId="topic-no-modules" title={t('topics.noModules')} action={readOnly ? undefined : { label: t('topics.newModule'), onClick: onNewModule, variant: 'secondary' }} />
-        ) : (
-          <div data-testid="topic-modules-grid" className="weft-modules">
-            {shown.map((module) => (
-              <TopicModuleCard key={module.id} module={module} tasks={tasks.filter((task) => task.module_id === module.id)} assetsById={assetsById} project={module.project_id ? projectsById.get(module.project_id) : undefined} highlighted={highlightedModuleId === module.id} readOnly={readOnly}
-                onEdit={() => onEditModule(module)} onStatus={(status) => onModuleStatus(module, status)} onQuickAddTask={(title) => onQuickAddTask(module.id, title)} onOpenAsset={onOpenAsset} onOpenProject={onOpenProject} onOpenTask={(id) => navigate(`/tasks?task=${encodeURIComponent(id)}`)} />
-            ))}
-          </div>
-        )}
+        {!modules.length && <EmptyState testId="topic-no-modules" title={t('topics.noModules')} action={readOnly ? undefined : { label: t('topics.newModule'), onClick: onNewModule, variant: 'secondary' }} />}
+        {shown.map((module) => (
+          <TopicModuleCard key={module.id} module={module} tasks={tasks.filter((task) => task.module_id === module.id)} assetsById={assetsById} project={module.project_id ? projectsById.get(module.project_id) : undefined} highlighted={highlightedModuleId === module.id} readOnly={readOnly}
+            onEdit={() => onEditModule(module)} onStatus={(status) => onModuleStatus(module, status)} onQuickAddTask={(title) => onQuickAddTask(module.id, title)} onOpenAsset={onOpenAsset} onOpenProject={onOpenProject} onOpenTask={(id) => navigate(`/tasks?task=${encodeURIComponent(id)}`)} />
+        ))}
         <ResearchWatchPanel targetKind="topic" targetId={topic.id} defaultName={topic.name} highlightedDigestId={highlightedDigestId} assetsById={assetsById} readOnly={readOnly} onOpenAsset={onOpenAsset} />
-      </div>
+      </Sheet>
     </PageFrame>
   )
 }

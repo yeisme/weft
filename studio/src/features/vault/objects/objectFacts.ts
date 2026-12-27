@@ -44,9 +44,9 @@ export function addedOn(asset: AssetDTO, zh: boolean): string {
   return day.toLocaleDateString(zh ? 'zh-CN' : 'en-US', { year, month: zh ? 'long' : 'short', day: 'numeric' })
 }
 
-/** One line under a tile: the camera or the format, then the same numbers. A tile that already says it in words gets its day. */
+/** One line under a tile: the camera or the format, then the same numbers. A page says where it is from, writing the day it was added. */
 export function labelFacts(asset: AssetDTO, zh: boolean, kind?: ObjectKind): string {
-  if (kind && speaksForItself(kind)) return addedOn(asset, zh)
+  if (kind && kind !== 'link' && speaksForItself(kind)) return addedOn(asset, zh)
   if (asset.source_url) return extractDomain(asset.source_url, asset.source_label)
   const b = asset.blob
   const head = headFacts(asset, zh)

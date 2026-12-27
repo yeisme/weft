@@ -92,28 +92,22 @@ export function ModelObject({ asset, height }: ObjectProps) {
 
 /** A document is its first page. Hovering pulls the next one out from behind it. */
 export function BookObject({ asset, height }: ObjectProps) {
-  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
-  const pages = asset.blob?.facts?.pages ?? 0
   const text = objectText(asset)
   return (
     <div className="obj-face obj-ground obj-book" style={vars({ '--page': pictureAspect(asset, 0.72) })}>
       <div className="obj-page" data-back="" aria-hidden="true">{text}</div>
       <div className="obj-page"><Picture asset={asset} height={height} /></div>
-      {pages > 0 && <span className="obj-tag">{zh ? `${pages} 页` : `${pages} pp.`}</span>}
     </div>
   )
 }
 
 /** A deck is its first slide, with the next ones looking out above it. */
 export function SlidesObject({ asset, height }: ObjectProps) {
-  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
-  const slides = asset.blob?.facts?.slides ?? 0
   return (
     <div className="obj-face obj-ground obj-slides" style={vars({ '--page': pictureAspect(asset, 16 / 9) })}>
       <i className="obj-page" data-back="2" />
       <i className="obj-page" data-back="1" />
       <div className="obj-page"><Picture asset={asset} height={height} /></div>
-      {slides > 0 && <span className="obj-tag">{zh ? `${slides} 张` : `${slides} slides`}</span>}
     </div>
   )
 }

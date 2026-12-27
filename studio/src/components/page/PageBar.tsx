@@ -18,21 +18,34 @@ export interface Kind<T extends string> {
   testId?: string
 }
 
-/** A few kinds of things of which one, or all, are shown. */
-export function Kinds<T extends string>({ label, value, onChange, options }: {
+interface KindsProps<T extends string> {
   label: string
   value: T
   onChange: (value: T) => void
   options: readonly Kind<T>[]
-}) {
+}
+
+/** A few kinds of things of which one, or all, are shown. They are words on the line of the page, not buttons. */
+export function Kinds<T extends string>({ label, value, onChange, options }: KindsProps<T>) {
   return (
     <div role="group" aria-label={label} className="weft-tabs">
       {options.map((option) => (
-        <button key={option.value} type="button" className="weft-chip" data-testid={option.testId} aria-pressed={option.value === value}
+        <button key={option.value} type="button" className="weft-tab" data-testid={option.testId} aria-pressed={option.value === value}
           onClick={() => { if (option.value !== value) onChange(option.value) }}>
           {option.label}
           {option.count !== undefined && <small>{option.count.toLocaleString()}</small>}
         </button>
+      ))}
+    </div>
+  )
+}
+
+/** One of a few, where it is a setting and not a place: a track with a face on the one that is on. */
+export function Choice<T extends string>({ label, value, onChange, options, wide = false }: KindsProps<T> & { /** Fills its line. */ wide?: boolean }) {
+  return (
+    <div role="group" aria-label={label} className={wide ? 'weft-seg weft-seg-wide' : 'weft-seg'}>
+      {options.map((option) => (
+        <button key={option.value} type="button" data-testid={option.testId} aria-pressed={option.value === value} onClick={() => { if (option.value !== value) onChange(option.value) }}>{option.label}</button>
       ))}
     </div>
   )

@@ -54,8 +54,8 @@ export function ObjectWall({
 
   const kinds = useMemo(() => items.map(objectKind), [items])
   const ratios = useMemo(() => items.map((asset, i) => (square ? 1 : objectRatio(asset, kinds[i]))), [items, kinds, square])
-  const gap = isMobile ? 10 : tile < 168 ? 12 : tile > 290 ? 22 : 16
-  const rowGap = names ? 40 : gap
+  const gap = isMobile ? 12 : tile < 168 ? 14 : tile > 290 ? 26 : 20
+  const rowGap = names ? 48 : gap
   const target = isMobile ? Math.min(tile * 0.62, 150) : tile * 0.92
   const ids = useMemo(() => items.map((a) => a.id), [items])
   const picked = useMemo(() => (selectedAssetId ? ids.indexOf(selectedAssetId) : -1), [ids, selectedAssetId])

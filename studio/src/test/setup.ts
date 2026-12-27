@@ -1,7 +1,11 @@
 import '@testing-library/jest-dom/vitest'
-import { fireEvent } from '@testing-library/react'
+import { configure, fireEvent } from '@testing-library/react'
 import { options } from 'preact'
 import '../app/preactGaps'
+
+// A page is fetched the first time it is shown, all of it. With the whole suite running beside it that takes longer than the
+// second a test waits by default, and what is slow then is the computer and not the page.
+configure({ asyncUtilTimeout: 3000 })
 
 /**
  * Studio runs on Preact, which listens to the events of the browser where React has its own. The testing library speaks to

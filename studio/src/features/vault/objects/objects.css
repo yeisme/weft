@@ -1,8 +1,9 @@
-/* The wall. A picture is its own tile, without a frame. Everything else stands on one quiet ground, and its layout says
-   what kind of file it is. `--h` is the height of the row, set on each tile. */
+/* The wall. A picture is its own tile, without a frame. Words are set on the page itself, under one hairline, like a column
+   between the pictures of a magazine; only things that are looked at from all sides stand on a quiet ground. The layout says
+   what kind of file it is, the caption says its name. `--h` is the height of the row, set on each tile. */
 
 .obj {
-  --r: clamp(8px, calc(var(--h) * .065), 16px);
+  --r: clamp(4px, calc(var(--h) * .028), 8px);
   position: relative;
   flex: none;
   height: var(--h);
@@ -39,30 +40,34 @@
 
 .obj-ground { background: var(--bg-tile); }
 
+/* Words on the page. Under the pointer they get a ground, a little larger than they are. */
+.obj-paper { border-top: 1px solid var(--line-strong); border-radius: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .obj:hover .obj-paper { border-color: transparent; border-radius: 1px; background: var(--bg-tile); box-shadow: 0 0 0 9px var(--bg-tile); }
+}
+.obj[data-selected="true"] .obj-hit:has(+ .obj-body > .obj-paper) { outline-offset: 8px; border-radius: 1px; }
+
 .obj-fill { display: block; width: 100%; height: 100%; object-fit: cover; }
 .obj-fit { display: block; width: 100%; height: 100%; object-fit: contain; }
 
-/* The one or two facts a picture cannot say itself: how long, how many pages. */
+/* The one or two facts a picture cannot say itself: how long, how many pages. Plain words on its lower edge. */
 .obj-tag {
   position: absolute;
-  left: 8px;
+  left: 11px;
   bottom: 8px;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
-  padding-inline: 7px;
-  border-radius: 10px;
   color: #fff;
-  background: rgb(12 14 18 / .58);
-  font-size: 11px;
-  line-height: 20px;
-  font-weight: 550;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgb(0 0 0 / .5);
   white-space: nowrap;
 }
-.obj-ground > .obj-tag { color: var(--ink-2); background: color-mix(in srgb, var(--bg-surface) 84%, transparent); }
+.obj-picture:has(> .obj-tag)::before { content: ''; position: absolute; z-index: 1; inset: auto 0 0; height: 46px; background: linear-gradient(transparent, rgb(8 8 6 / .46)); pointer-events: none; }
 
 /* ---- Pictures ------------------------------------------------------------------------------------- */
 
@@ -127,7 +132,7 @@
 
 /* ---- Words ---------------------------------------------------------------------------------------- */
 
-.obj-note { display: flex; flex-direction: column; gap: calc(var(--h) * .035); padding: calc(var(--h) * .085) calc(var(--h) * .085) 0; }
+.obj-note { display: flex; flex-direction: column; gap: calc(var(--h) * .035); padding-top: calc(var(--h) * .055); }
 .obj-note, .obj-link, .obj-quote { overflow-wrap: anywhere; }
 .obj-note h3, .obj-link h3 { flex: none; font-size: clamp(12.5px, calc(var(--h) * .072), 19px); line-height: 1.34; font-weight: 620; letter-spacing: -.008em; text-wrap: balance; }
 /* The text runs out at the foot of the tile instead of being cut through a line. */
@@ -137,35 +142,25 @@
 .obj-note-text li { display: flex; gap: .6em; }
 .obj-note-text li::before { content: ''; flex: none; width: .28em; height: .28em; margin-top: .7em; border-radius: 50%; background: currentColor; opacity: .5; }
 
-.obj-quote { display: grid; align-items: center; padding: calc(var(--h) * .1); }
-.obj-quote p { font-size: clamp(14px, calc(var(--h) * .108), 30px); line-height: 1.42; font-weight: 600; letter-spacing: -.012em; text-wrap: balance; }
+.obj-quote { padding-top: calc(var(--h) * .07); }
+.obj-quote p { font-size: clamp(15px, calc(var(--h) * .118), 32px); line-height: 1.38; font-weight: 600; letter-spacing: -.012em; text-wrap: balance; }
 
-.obj-link { display: flex; flex-direction: column; }
-.obj-link-cover { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.obj-link-words { display: flex; flex-direction: column; gap: calc(var(--h) * .03); min-height: 0; padding: calc(var(--h) * .085); }
-.obj-link:not([data-cover]) .obj-link-words { flex: 1; }
-.obj-link[data-cover] .obj-link-words { flex: none; gap: 3px; padding: 10px 12px; }
-/* Many covers are white, like the page they lie on. */
-.obj-link[data-cover]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
-.obj-link[data-cover] h3 { font-size: clamp(12px, calc(var(--h) * .058), 14px); }
-.obj-link p { flex: 1; min-height: 0; overflow: hidden; color: var(--ink-2); font-size: clamp(10.5px, calc(var(--h) * .056), 14px); line-height: 1.62; -webkit-mask: linear-gradient(#000 60%, transparent 96%); mask: linear-gradient(#000 60%, transparent 96%); }
-.obj-link footer { display: flex; align-items: center; gap: 6px; margin-top: auto; min-width: 0; color: var(--ink-3); font-size: 11.5px; line-height: 16px; }
-.obj-link footer i { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: 5px; color: var(--bg-surface); background: var(--ink-3); font-size: 9.5px; line-height: 1; font-weight: 650; font-style: normal; }
-.obj-link[data-cover] footer i { display: none; }
+.obj-link { display: flex; flex-direction: column; gap: calc(var(--h) * .035); padding-top: calc(var(--h) * .055); }
+.obj-link p { flex: 1; min-height: 0; overflow: hidden; color: var(--ink-2); font-size: clamp(10.5px, calc(var(--h) * .056), 14px); line-height: 1.62; -webkit-mask: linear-gradient(#000 66%, transparent 97%); mask: linear-gradient(#000 66%, transparent 97%); }
 
-.obj-table { display: flex; flex-direction: column; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--line); }
+.obj-table { display: flex; flex-direction: column; }
 .obj-table table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: clamp(10px, calc(var(--h) * .054), 13.5px); font-variant-numeric: tabular-nums; }
-.obj-table :is(td, th) { overflow: hidden; padding: 0 calc(var(--h) * .055); border-top: 1px solid var(--line); text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 450; }
+.obj-table :is(td, th) { overflow: hidden; padding: 0 calc(var(--h) * .055) 0 0; border-top: 1px solid var(--line); text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 450; }
 .obj-table :is(td, th)[data-number] { text-align: right; }
 .obj-table td { color: var(--ink-2); }
 .obj-table td:first-child { color: var(--ink); }
-.obj-table th { border-top: 0; color: var(--ink-3); background: var(--bg-tile); font-weight: 600; }
+.obj-table th { border-top: 0; color: var(--ink); font-weight: 600; }
 .obj-table-grid { position: relative; flex: 1; min-height: 0; }
 .obj-lane { position: absolute; inset: 0; background: color-mix(in srgb, var(--signal) 10%, transparent); opacity: 0; pointer-events: none; }
 .obj-lane[data-lane="row"] { inset: 0 0 auto; height: calc(100% / var(--rows)); transform: translateY(calc(var(--row, 0) * 100%)); }
 .obj-lane[data-lane="col"] { inset: 0 auto 0 0; width: calc(100% / var(--cols)); transform: translateX(calc(var(--col, 0) * 100%)); }
 .obj:hover .obj-lane { opacity: 1; }
-.obj-tabs { display: flex; gap: 14px; padding: 7px calc(var(--h) * .055); border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; line-height: 14px; }
+.obj-tabs { display: flex; gap: 14px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; line-height: 14px; }
 .obj-tabs span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obj-tabs span:first-child { color: var(--ink); font-weight: 600; }
 
@@ -183,16 +178,16 @@
 .obj-code [data-tok="c"] { color: var(--code-syn-comment); }
 .obj-code [data-tok="f"] { color: var(--code-syn-fn); }
 
-.obj-file { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: calc(var(--h) * .085); font-size: 12px; line-height: 17px; }
+.obj-file { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding-top: calc(var(--h) * .055); font-size: 12px; line-height: 17px; }
 .obj-file b { margin-bottom: auto; color: var(--ink-3); font-size: clamp(20px, calc(var(--h) * .17), 44px); line-height: 1; font-weight: 650; letter-spacing: -.03em; }
 .obj-file p { font-weight: 550; word-break: break-word; }
 .obj-file span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* ---- Sound and type --------------------------------------------------------------------------------- */
 
-.obj-audio.obj-ground { display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--h) * .085); }
+.obj-audio.obj-paper { display: flex; flex-direction: column; justify-content: space-between; padding-top: calc(var(--h) * .055); }
 .obj-audio > b { padding-right: 42px; font-size: clamp(12.5px, calc(var(--h) * .072), 17px); line-height: 1.34; font-weight: 620; letter-spacing: -.008em; }
-.obj-audio svg { width: 100%; height: 40%; fill: color-mix(in srgb, var(--ink) 30%, transparent); }
+.obj-audio svg { width: 100%; height: 46%; fill: color-mix(in srgb, var(--ink) 34%, transparent); }
 .obj-audio[data-mine] rect[data-heard] { fill: var(--signal); }
 .obj-audio p { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
 
@@ -203,13 +198,14 @@
   z-index: 2;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   color: var(--accent-fg);
   background: var(--accent);
   cursor: pointer;
 }
+.obj-paper > .obj-play { right: 0; }
 .obj-play:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 @media (pointer: coarse) { .obj-play { width: 44px; height: 44px; } }
 
@@ -227,9 +223,9 @@
 
 .obj-label {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 2px;
-  right: 2px;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
   display: flex;
   gap: 8px;
   color: var(--ink-3);
@@ -239,6 +235,7 @@
   pointer-events: none;
 }
 .obj-label b { flex: 0 1 auto; overflow: hidden; color: var(--ink-2); font-weight: 500; text-overflow: ellipsis; }
+.obj-label > svg { flex: none; align-self: center; margin-right: -4px; color: var(--ink-3); }
 .obj-label span { flex: 0 1 auto; min-width: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
 /* The name comes first: what stands beside it gives way until nothing is left of it. */
 .obj-label b + span { flex-shrink: 9999; }
@@ -283,7 +280,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 24px 150px;
+  padding: 20px 24px 150px;
   scroll-padding-top: 20px;
 }
 
@@ -302,6 +299,3 @@
 /* What the Agent is doing with a saved link, at the foot of its tile until somebody has looked. */
 .obj-mark { position: absolute; right: 8px; bottom: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); height: 30px; padding: 0 12px 0 6px; border-radius: 15px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); font-size: 12px; line-height: 18px; pointer-events: none; }
 .obj-mark > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* On a saved link it takes the place of the line with the site, so it never lies over words. */
-.obj-link + .obj-mark { right: 0; bottom: 0; left: 0; width: auto; max-width: none; height: calc(var(--h) * .085 + 22px); padding: 0 calc(var(--h) * .085) calc(var(--h) * .085 - 6px); border-radius: 0 0 var(--r) var(--r); background: var(--bg-tile); box-shadow: none; }
-.obj-link[data-cover] + .obj-mark { height: 30px; padding: 0 12px 7px; box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 0 -1px var(--line); }

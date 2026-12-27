@@ -26,7 +26,7 @@ function Thumb({ id, asset, onOpen }: { id: string; asset?: AssetDTO; onOpen: ()
   )
 }
 
-/** One module of a topic: how far it is, what belongs to it and what is still to do. */
+/** One module of a topic, as a part of its page: on the left what it is and how far, on the right what belongs to it and what is still to do. */
 export function TopicModuleCard({ module, tasks, assetsById, project, highlighted, readOnly, onEdit, onStatus, onQuickAddTask, onOpenAsset, onOpenProject, onOpenTask }: {
   module: TopicModuleDTO
   tasks: readonly TaskDTO[]
@@ -64,53 +64,54 @@ export function TopicModuleCard({ module, tasks, assetsById, project, highlighte
   }
 
   return (
-    <article className="weft-block weft-module" data-big="" data-testid={`module-card-${module.id}`} data-chosen={highlighted || undefined} onContextMenu={(e) => { if (!readOnly) menu.openMenu(e) }}>
-      <header>
-        <span className="weft-module-state" data-status={module.status} title={t(moduleStatusLabelKey(module.status))}>{module.status === 'done' ? <DoneIcon size={18} /> : module.status === 'active' ? <DoingIcon size={18} /> : <i />}</span>
+    <section className="weft-part weft-module" data-testid={`module-card-${module.id}`} data-chosen={highlighted || undefined} onContextMenu={(e) => { if (!readOnly) menu.openMenu(e) }}>
+      <header className="weft-part-head">
         <h2>{module.name}</h2>
-        <small>{t(moduleKindLabelKey(module.kind))} · {t(moduleStatusLabelKey(module.status))}</small>
         {!readOnly && (
           <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`module-more-${module.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${module.name}`}
-            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.right - 208, box.bottom + 5) }}><Ellipsis size={16} /></button>
+            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.left, box.bottom + 5) }}><Ellipsis size={16} /></button>
         )}
+        <p className="weft-module-state" data-status={module.status}>
+          {module.status === 'done' ? <DoneIcon size={15} /> : module.status === 'active' ? <DoingIcon size={15} /> : <i />}
+          {t(moduleKindLabelKey(module.kind))} · {t(moduleStatusLabelKey(module.status))}
+        </p>
+        {Boolean(module.tags?.length) && <p>{module.tags!.map((tag) => `#${tag}`).join('  ')}</p>}
       </header>
-      {module.summary && <p className="weft-module-about">{module.summary}</p>}
 
-      {ids.length > 0 && (
-        <div className="weft-module-thumbs">
-          {ids.slice(0, MOST).map((id) => <Thumb key={id} id={id} asset={assetsById.get(id)} onOpen={() => onOpenAsset(id)} />)}
-          {ids.length > MOST && <button type="button" className="weft-module-rest" onClick={onEdit}>+{ids.length - MOST}</button>}
-        </div>
-      )}
-
-      <div className="weft-module-tasks">
-        {tasks.map((task) => (
-          <div key={task.id} className="weft-line" data-testid={`module-task-${task.id}`}>
-            <TaskTick task={task} readOnly={readOnly} onToggle={() => toggle(task)} />
-            <button type="button" className="weft-line-name" data-done={task.status === 'done' || undefined} onClick={() => onOpenTask(task.id)}>{task.title}</button>
-            <div className="weft-line-facts"><TaskFacts task={task} show={task.status === 'done' ? [] : ['priority', 'due']} topicLookup={NO_TOPICS} /></div>
+      <div className="weft-part-body">
+        {module.summary && <p className="weft-module-about">{module.summary}</p>}
+        {ids.length > 0 && (
+          <div className="weft-module-thumbs">
+            {ids.slice(0, MOST).map((id) => <Thumb key={id} id={id} asset={assetsById.get(id)} onOpen={() => onOpenAsset(id)} />)}
+            {ids.length > MOST && <button type="button" className="weft-module-rest" onClick={onEdit}>+{ids.length - MOST}</button>}
           </div>
-        ))}
-        {!readOnly && (
-          <form className="weft-module-write" onSubmit={(e) => { e.preventDefault(); void add() }}>
-            <Plus size={16} aria-hidden="true" />
-            <input className="weft-bare-input" data-testid={`module-quick-task-input-${module.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={`${t('topics.addModuleTask')} · ${module.name}`} placeholder={zh ? '添加任务' : 'Add a task'} />
-          </form>
+        )}
+        <div className="weft-module-tasks">
+          {tasks.map((task) => (
+            <div key={task.id} className="weft-line" data-testid={`module-task-${task.id}`}>
+              <TaskTick task={task} readOnly={readOnly} onToggle={() => toggle(task)} />
+              <button type="button" className="weft-line-name" data-done={task.status === 'done' || undefined} onClick={() => onOpenTask(task.id)}>{task.title}</button>
+              <div className="weft-line-facts"><TaskFacts task={task} show={task.status === 'done' ? [] : ['priority', 'due']} topicLookup={NO_TOPICS} /></div>
+            </div>
+          ))}
+          {!readOnly && (
+            <form className="weft-column-write" onSubmit={(e) => { e.preventDefault(); void add() }}>
+              <Plus size={16} aria-hidden="true" />
+              <input className="weft-bare-input" data-testid={`module-quick-task-input-${module.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={`${t('topics.addModuleTask')} · ${module.name}`} placeholder={zh ? '添加任务' : 'Add a task'} />
+            </form>
+          )}
+        </div>
+        {module.project_id && (
+          <button type="button" className="weft-more" data-testid={`module-open-project-${module.id}`} onClick={() => onOpenProject(module.project_id!)}><DocsIcon size={16} /><span className="truncate">{project?.title || t('topics.openProject')}</span><ArrowUpRight size={13} /></button>
         )}
       </div>
 
-      {(module.project_id || Boolean(module.tags?.length)) && (
-        <footer>
-          <span className="truncate">{module.tags?.map((tag) => `#${tag}`).join('  ')}</span>
-          {module.project_id && <button type="button" className="weft-chip" data-size="sm" data-testid={`module-open-project-${module.id}`} onClick={() => onOpenProject(module.project_id!)}><DocsIcon size={14} /><span className="truncate">{project?.title || t('topics.openProject')}</span><ArrowUpRight size={12} /></button>}
-        </footer>
-      )}
       <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={module.name} testId="module-menu"
         items={[
           { id: 'edit', label: t('topics.editModule'), icon: <Pencil className="h-4 w-4" />, onSelect: onEdit },
           { id: 'line', divider: true },
           ...MODULE_STATUSES.map((status) => ({ id: `status-${status}`, label: t(moduleStatusLabelKey(status)), checked: module.status === status, onSelect: () => { if (module.status !== status) onStatus(status) } })),
         ]} />
-    </article>
+    </section>
   )
 }

@@ -84,8 +84,7 @@ describe('Swiss card contract', () => {
   })
 
   it('keeps floating things on one sheet and empty states free of a second frame', () => {
-    expect(atelier).toMatch(/:is\(\.at-card, \.weft-popover, \.weft-glass-float\) \.at-empty\s*\{[^}]*border-color: transparent/)
-    expect(readFileSync('src/components/ui/EmptyState.tsx', 'utf8')).toContain('at-card at-empty')
+    expect(readFileSync('src/components/ui/EmptyState.tsx', 'utf8')).not.toMatch(/at-card|\bborder\b|shadow/)
   })
 
   it('holds everything about the Agent on one sheet, so nothing hangs over the page by itself', () => {

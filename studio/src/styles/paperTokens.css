@@ -36,6 +36,8 @@
   --leading-display: 48px;
 
   --radius-micro: 4px;
+  /* A picture that lies on the page: the corner of a print, not of a card. */
+  --radius-plate: 6px;
   --radius-chip: 6px;
   --radius-control-sm: 8px;
   --radius-control: 10px;
@@ -74,8 +76,8 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg-shell: #f5f5f7;
-  --bg-rail: #f5f5f7;
+  --bg-shell: #f7f6f4;
+  --bg-rail: #f7f6f4;
   --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
@@ -84,16 +86,16 @@
   --glass-idle: var(--bg-glass-strong);
   --glass-hover: var(--bg-elevated);
   --glass-solid: var(--bg-surface);
-  --bg-hover: rgb(0 0 0 / 0.045);
-  --bg-active: rgb(0 0 0 / 0.085);
-  --bg-well: rgb(0 0 0 / 0.045);
-  --line: #e8e8eb;
-  --line-strong: #d9d9dd;
-  --line-control: #86868b;
-  --ink: #1d1d1f;
-  --ink-2: #4a4a4f;
-  --ink-3: #68686d;
-  --accent: #1d1d1f;
+  --bg-hover: rgb(48 38 20 / 0.05);
+  --bg-active: rgb(48 38 20 / 0.095);
+  --bg-well: rgb(48 38 20 / 0.05);
+  --line: #e9e7e3;
+  --line-strong: #dad7d1;
+  --line-control: #8a857d;
+  --ink: #1c1b19;
+  --ink-2: #4c4944;
+  --ink-3: #6b675f;
+  --accent: #1c1b19;
   --accent-fg: #ffffff;
   --signal: #0a60d6;
   --signal-fg: #ffffff;
@@ -102,7 +104,7 @@
   --danger: #c5283d;
   --focus-ring: #0a60d6;
   --focus-halo: rgb(10 96 214 / 0.2);
-  --bg-tile: #f4f4f6;
+  --bg-tile: #f6f5f2;
   --signal-bg: rgb(10 96 214 / 0.09);
   --signal-border: rgb(10 96 214 / 0.28);
   --star-bg: rgb(138 90 0 / 0.09);

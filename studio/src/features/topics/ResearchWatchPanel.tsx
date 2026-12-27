@@ -15,7 +15,7 @@ import {
   type ResearchWatchDTO,
 } from '../../api/endpoints/research'
 import type { AssetDTO } from '../../api/types.gen'
-import { Kinds } from '../../components/page/PageBar'
+import { Choice } from '../../components/page/PageBar'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useI18n } from '../../i18n'
@@ -199,38 +199,40 @@ export function ResearchWatchPanel({
   )
 
   return (
-    <section data-testid="research-watch-panel" className="weft-research">
+    <section data-testid="research-watch-panel" className="weft-part">
       <header className="weft-part-head">
         <h2>{st('research.panelTitle')}</h2>
-        {unreadCount > 0 && <small className="!text-[var(--signal)]">{st('research.unreadCount', { count: unreadCount })}</small>}
-        {!readOnly && (
-          <span className="ml-auto flex items-center gap-1 font-normal">
+        {unreadCount > 0 && <small className="text-[var(--signal)]">{st('research.unreadCount', { count: unreadCount })}</small>}
+        <p>{st('research.emptyWatches')}</p>
+      </header>
+
+      <div className="weft-part-body">
+        {watchesQuery.isError ? failed('research-watches-error', st('research.watchesError'), () => void watchesQuery.refetch())
+          : watches.map((watch) => (
+            <ResearchWatchItemCard key={watch.id} watch={watch} isRunning={runningWatchId === watch.id || watch.last_status === 'running'} readOnly={readOnly} onRunNow={(w) => void handleRunNow(w)} onToggleEnabled={(w) => void handleToggleEnabled(w)} onEdit={(w) => setModalState({ open: true, watch: w })} />
+          ))}
+        {!readOnly && !watchesQuery.isError && (
+          <div className="flex min-h-[42px] flex-wrap items-center justify-between gap-2">
+            <button type="button" className="weft-tool -ml-3" data-testid="research-new-watch-btn" onClick={() => setModalState({ open: true, watch: null })}><Plus className="h-4 w-4" /><span>{st('research.newWatch')}</span></button>
             {watches.length > 0 && (
-              <Kinds label={zh ? '多久看一次' : 'How often'} value={every} onChange={(schedule) => void Promise.all(watches.map((watch) => updateResearchWatch(watch.id, { schedule }))).then(invalidateResearch)} options={[
+              <Choice label={zh ? '多久看一次' : 'How often'} value={every} onChange={(schedule) => void Promise.all(watches.map((watch) => updateResearchWatch(watch.id, { schedule }))).then(invalidateResearch)} options={[
                 { value: '6h', label: m20t('topics.cadenceRealtime'), testId: 'watch-cadence-realtime' },
                 { value: 'daily', label: m20t('topics.cadenceDaily'), testId: 'watch-cadence-daily' },
                 { value: 'weekly', label: m20t('topics.cadenceWeekly'), testId: 'watch-cadence-weekly' },
               ]} />
             )}
-            <button type="button" className="weft-tool" data-testid="research-new-watch-btn" onClick={() => setModalState({ open: true, watch: null })}><Plus className="h-4 w-4" /><span>{st('research.newWatch')}</span></button>
-          </span>
+          </div>
         )}
-      </header>
 
-      {watchesQuery.isError ? failed('research-watches-error', st('research.watchesError'), () => void watchesQuery.refetch())
-        : !watches.length ? watchesQuery.isSuccess && <p className="weft-part-none">{st('research.emptyWatches')}</p>
-          : watches.map((watch) => (
-            <ResearchWatchItemCard key={watch.id} watch={watch} isRunning={runningWatchId === watch.id || watch.last_status === 'running'} readOnly={readOnly} onRunNow={(w) => void handleRunNow(w)} onToggleEnabled={(w) => void handleToggleEnabled(w)} onEdit={(w) => setModalState({ open: true, watch: w })} />
-          ))}
-
-      {digestsQuery.isError ? failed('research-digests-error', st('research.digestsError'), () => void digestsQuery.refetch()) : digests.length > 0 && (
-        <div data-testid="research-digests-list" className="mt-4 space-y-3">
-          {digests.map((digest) => (
-            <ResearchDigestCard key={digest.id} digest={digest} highlighted={highlightedDigestId === digest.id} assetsById={assetsById} readOnly={readOnly} markingRead={markingDigestId === digest.id} sendingToCanvas={sendingDigestId === digest.id}
-              onMarkRead={(d) => void handleMarkRead(d)} onSendToCanvas={(d) => void handleSendToCanvas(d)} onOpenAsset={onOpenAsset} />
-          ))}
-        </div>
-      )}
+        {digestsQuery.isError ? failed('research-digests-error', st('research.digestsError'), () => void digestsQuery.refetch()) : digests.length > 0 && (
+          <div data-testid="research-digests-list" className="mt-3">
+            {digests.map((digest) => (
+              <ResearchDigestCard key={digest.id} digest={digest} highlighted={highlightedDigestId === digest.id} assetsById={assetsById} readOnly={readOnly} markingRead={markingDigestId === digest.id} sendingToCanvas={sendingDigestId === digest.id}
+                onMarkRead={(d) => void handleMarkRead(d)} onSendToCanvas={(d) => void handleSendToCanvas(d)} onOpenAsset={onOpenAsset} />
+            ))}
+          </div>
+        )}
+      </div>
 
       {modalState.open && (
         <ResearchWatchModal

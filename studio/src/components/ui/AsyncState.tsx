@@ -27,7 +27,7 @@ export function AsyncState({
     return (
       <div aria-busy="true" className={`min-h-32 ${className}`} data-testid="async-state-loading">
         {skeleton ?? (
-          <div className="space-y-3 rounded-[var(--radius-card)] bg-[var(--bg-surface)] p-4">
+          <div className="space-y-3 py-5">
             <Skeleton shape="line" w="35%" h={14} />
             <Skeleton shape="line" lines={3} h={11} />
             <Skeleton shape="block" h={88} />
@@ -43,7 +43,7 @@ export function AsyncState({
         variant="error"
         testId="async-state-error"
         className={className}
-        icon={<AlertTriangle className="h-4 w-4" />}
+        icon={<AlertTriangle className="h-6 w-6" strokeWidth={1.6} />}
         title={t('errorTitle')}
         body={t('errorBody')}
         action={onRetry ? { label: t('retry'), onClick: onRetry, variant: 'secondary' } : undefined}

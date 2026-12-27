@@ -1,5 +1,5 @@
 import { CalendarRange, Columns3, LayoutDashboard, List, ListFilter, Rows3, SlidersHorizontal } from 'lucide-react'
-import { Kinds } from '../../components/page/PageBar'
+import { Choice, Kinds } from '../../components/page/PageBar'
 import { SheetRow, ToolSheet, ViewMenu, type ViewOption } from '../../components/page/PageTools'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Switch } from '../../components/ui/Switch'
@@ -40,7 +40,7 @@ export function TasksTools({ prefs, change, view, onView }: Settings & { view: T
       {view !== 'canvas' && (
         <ToolSheet name="filter" label={t('query.filter')} icon={<ListFilter className="h-4 w-4" />} count={prefs.priority === 'all' ? 0 : 1} width={300} testId="tasks-filter-btn" sheetTestId="tasks-filter-sheet">
           <SheetRow label={zh ? '紧急程度' : 'Priority'} tall>
-            <Kinds label={t('tasks.filterPriorityAria')} value={prefs.priority} onChange={(priority) => change({ priority })}
+            <Choice wide label={t('tasks.filterPriorityAria')} value={prefs.priority} onChange={(priority) => change({ priority })}
               options={[{ value: 'all' as const, label: zh ? '不限' : 'Any', testId: 'tasks-priority-all' }, ...TASK_PRIORITIES.map((value) => ({ value, label: value.toUpperCase(), testId: `tasks-priority-${value}` }))]} />
           </SheetRow>
           <p className="text-[12px] leading-[18px] text-[var(--ink-3)]">{prefs.priority === 'all' ? (zh ? 'P0 最急，P3 最不急。' : 'P0 is the most urgent, P3 the least.') : t(taskPriorityLabelKey(prefs.priority))}</p>
@@ -51,7 +51,7 @@ export function TasksTools({ prefs, change, view, onView }: Settings & { view: T
         <ToolSheet name="display" label={zh ? '显示' : 'Display'} icon={<SlidersHorizontal className="h-4 w-4" />} width={312} testId="tasks-display-btn" sheetTestId="tasks-display-sheet">
           {view === 'swimlane' && (
             <SheetRow label={zh ? '每一行是' : 'One lane for each'} tall>
-              <Kinds<SwimlaneGroupBy> label={zh ? '泳道分组' : 'Lanes by'} value={prefs.group} onChange={(group) => change({ group })} options={[
+              <Choice<SwimlaneGroupBy> wide label={zh ? '泳道分组' : 'Lanes by'} value={prefs.group} onChange={(group) => change({ group })} options={[
                 { value: 'priority', label: zh ? '紧急程度' : 'Priority', testId: 'swimlane-group-priority' },
                 { value: 'topic', label: zh ? '话题' : 'Topic', testId: 'swimlane-group-topic' },
                 { value: 'assignee', label: zh ? '谁来做' : 'Who', testId: 'swimlane-group-assignee' },

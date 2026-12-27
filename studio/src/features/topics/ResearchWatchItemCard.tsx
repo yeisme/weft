@@ -38,11 +38,11 @@ export function ResearchWatchItemCard({ watch, isRunning, readOnly, onRunNow, on
     watch.urls.length > 0 && `${shortAddress(watch.urls[0])}${watch.urls.length > 1 ? ` +${watch.urls.length - 1}` : ''}`,
   ].filter(Boolean)
   return (
-    <div className="weft-line weft-line-flush" data-testid={`research-watch-card-${watch.id}`} onContextMenu={(e) => { if (!readOnly) menu.openMenu(e) }}>
-      <div className="min-w-0 flex-1 py-2">
-        <p className="truncate text-[14px] leading-[21px] font-medium text-[var(--ink)]">{watch.name}</p>
-        <p className="truncate text-[12px] leading-[18px] text-[var(--ink-3)]">{facts.join(' · ')}</p>
-        {failed && watch.last_error && <p className="mt-0.5 text-[12px] leading-[18px] text-[var(--danger)]" data-testid={`research-why-${watch.id}`}>{watch.last_error === 'interrupted' ? st('research.interrupted') : watch.last_error}</p>}
+    <div className="weft-line" data-tall="" data-testid={`research-watch-card-${watch.id}`} onContextMenu={(e) => { if (!readOnly) menu.openMenu(e) }}>
+      <div className="weft-line-words">
+        <b>{watch.name}</b>
+        <small>{facts.join(' · ')}</small>
+        {failed && watch.last_error && <p className="whitespace-normal text-[var(--danger)]" data-testid={`research-why-${watch.id}`}>{watch.last_error === 'interrupted' ? st('research.interrupted') : watch.last_error}</p>}
       </div>
       {!readOnly && (
         <>

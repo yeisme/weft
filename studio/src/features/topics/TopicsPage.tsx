@@ -4,7 +4,7 @@ import { Columns3, LayoutGrid, SlidersHorizontal } from 'lucide-react'
 import type { TopicDTO, TopicModuleDTO, TopicStatus } from '../../api/endpoints/topics'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { TopicsIcon } from '../../components/icons/places'
-import { Kinds } from '../../components/page/PageBar'
+import { Choice, Kinds } from '../../components/page/PageBar'
 import { SheetRow, ToolSheet, ViewMenu } from '../../components/page/PageTools'
 import { Question } from '../../components/page/Question'
 import { useArrowFocus } from '../../components/page/useArrowFocus'
@@ -85,8 +85,8 @@ export function TopicsPage() {
                 options={[{ id: 'wall' as const, label: zh ? '画廊' : 'Wall', Icon: LayoutGrid }, { id: 'stages' as const, label: zh ? '进度' : 'Progress', Icon: Columns3 }]} />
               {look.view === 'wall' && (
                 <ToolSheet name="display" label={zh ? '显示' : 'Display'} icon={<SlidersHorizontal className="h-4 w-4" />} testId="topics-display-btn" sheetTestId="topics-display-sheet">
-                  <SheetRow label={zh ? '一行几个' : 'In a row'}><Kinds label={zh ? '一行几个' : 'In a row'} value={look.columns} onChange={(columns) => change({ columns })} options={(['2', '3', '4'] as const).map((value) => ({ value, label: value, testId: `topics-cols-${value}` }))} /></SheetRow>
-                  <SheetRow label={zh ? '封面' : 'Covers'}><Kinds<CoverShape> label={zh ? '封面' : 'Covers'} value={look.shape} onChange={(shape) => change({ shape })} options={[
+                  <SheetRow label={zh ? '一行几个' : 'In a row'}><Choice label={zh ? '一行几个' : 'In a row'} value={look.columns} onChange={(columns) => change({ columns })} options={(['2', '3', '4'] as const).map((value) => ({ value, label: value, testId: `topics-cols-${value}` }))} /></SheetRow>
+                  <SheetRow label={zh ? '封面' : 'Covers'}><Choice<CoverShape> label={zh ? '封面' : 'Covers'} value={look.shape} onChange={(shape) => change({ shape })} options={[
                     { value: 'auto', label: '4:3', testId: 'topics-aspect-auto' }, { value: 'wide', label: '16:9', testId: 'topics-aspect-wide' }, { value: 'square', label: '1:1', testId: 'topics-aspect-square' },
                   ]} /></SheetRow>
                 </ToolSheet>

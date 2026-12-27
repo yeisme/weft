@@ -101,7 +101,7 @@ export function TasksSwimlaneView({ board, groupBy, projects, quickDefaults, tas
   return (
     <div ref={root} data-testid="tasks-swimlane-view" className="overflow-x-auto pb-4">
       <div className="weft-lanes" style={{ '--lanes': `${minWidth + 60}px` } as React.CSSProperties}>
-        <div className="grid gap-x-5" style={{ gridTemplateColumns }}>
+        <div className="grid gap-x-7" style={{ gridTemplateColumns }}>
           {TASK_STATUSES.map((status) => <ColumnHead key={status} status={status} board={board} count={tasks.filter((task) => task.status === status).length} total={board?.totals.filter((task) => task.status === status).length ?? 0} />)}
         </div>
         {lanes.map((lane) => {

@@ -132,9 +132,9 @@ const MONTHS_EN = [
   'Dec',
 ] as const
 
-export function formatTodayBadge(locale: 'zh-CN' | 'en', now: Date = new Date()): string {
-  if (locale === 'zh-CN') return `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS_ZH[now.getDay()]}`
-  return `${WEEKDAYS_EN[now.getDay()]}, ${MONTHS_EN[now.getMonth()]} ${now.getDate()}`
+/** What stands beside the number of the day. */
+export function monthAndWeekday(locale: 'zh-CN' | 'en', now: Date = new Date()): string {
+  return locale === 'zh-CN' ? `${now.getMonth() + 1}月 ${WEEKDAYS_ZH[now.getDay()]}` : `${MONTHS_EN[now.getMonth()]}, ${WEEKDAYS_EN[now.getDay()]}`
 }
 
 /** A date as people say it: the day of the week while it is near, and the year only when it is another one. */

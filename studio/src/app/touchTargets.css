@@ -1,12 +1,13 @@
 /* Only the Studio phone shell. Canvas nodes use world coordinates, and the native
-   capture window has its own fixed desktop geometry even at 360px. */
+   capture window has its own fixed desktop geometry even at 360px. A tick stays a small ring: its own
+   ::after reaches the 44px (page.css). */
 @media (max-width: 767px) {
   .weft-button,
   .weft-auth-panel :is(button, a, .weft-field),
   [data-testid="shared-document-page"] :is(header button, header a, .weft-field),
   .weft-stage :is(.weft-field, .weft-bare-input, [role="combobox"]),
   .weft-stage .at-well > :is(button, [role="tab"]),
-  .weft-canvas :where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), summary):not(:where([data-node-kind] *, [data-testid="canvas-viewport"] *, .research-points *)),
+  .weft-canvas :where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), summary):not(:where([data-node-kind] *, [data-testid="canvas-viewport"] *, .research-points *, .weft-tick)),
   [data-testid="prototype-workbench"] :where(button, summary),
   [data-testid="canvas-toolbar"] button,
   [data-testid="canvas-zoom-pct"],

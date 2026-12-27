@@ -1,18 +1,21 @@
 import { memo, useRef, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { Check, Ellipsis, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Check, Ellipsis, Sparkles } from 'lucide-react'
 import type { AssetDTO } from '../../../api/types.gen'
 import { useI18nStore } from '../../../i18n'
 import { useLibraryCraftT } from '../../../i18n/libraryCraftCopy'
 import { useGalleryT } from '../../../i18n/m18GalleryCopy'
 import { useAudioPlayerStore } from '../../../state/audioPlayerStore'
 import { useUIStore } from '../../../state/ui'
+import { extractDomain } from '../cardHelpers'
 import { dragAssets } from '../dragAssets'
 import { markInternalDragEnd } from '../dragPayload'
+import { pictureUrl } from '../media/mediaKind'
 import { vars } from './objectMedia'
 import { speaksForItself, type ObjectKind } from './objectKind'
 import { labelFacts } from './objectFacts'
 import { LinkMark } from './LinkMark'
 import { ObjectThing } from './ObjectThing'
+import { pageTitle } from './texts'
 
 /** How the things of a wall differ from those of the library: where they lie and what the first button does. */
 export interface WallPlace {
@@ -55,6 +58,7 @@ export const ObjectTile = memo(function ObjectTile({
   const zh = useI18nStore((s) => s.locale) === 'zh-CN'
   const ghost = useRef<(() => void) | null>(null)
   const playing = useAudioPlayerStore((s) => kind === 'audio' && s.playing && s.currentTrack()?.asset_id === asset.id)
+  const seen = Boolean(pictureUrl(asset))
   const facts = place?.note ? place.note(asset) : labelFacts(asset, zh, kind)
   const action = place?.action !== undefined ? place.action : { label: lct('hover.sendToAgent'), icon: <Sparkles className="h-3.5 w-3.5" />, run: () => useUIStore.getState().sendAssetToAgent(asset.id) }
 
@@ -111,7 +115,11 @@ export const ObjectTile = memo(function ObjectTile({
           <Ellipsis className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className="obj-label" aria-hidden="true">{(!speaksForItself(kind) || place?.note) && <b>{asset.title || asset.id}</b>}<span>{facts}</span></p>
+      <p className="obj-label" aria-hidden="true">
+        {kind === 'link' && <ArrowUpRight size={12} strokeWidth={2} />}
+        {(!speaksForItself(kind) || (kind === 'link' && seen) || place?.note) && <b>{(kind === 'link' ? pageTitle(asset.title, extractDomain(asset.source_url, asset.source_label)) : asset.title) || asset.id}</b>}
+        <span>{facts}</span>
+      </p>
     </div>
   )
 })

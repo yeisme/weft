@@ -20,9 +20,9 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 const INPUT_SIZE_CLASSES: Record<InputSize, string> = {
-  sm: 'h-7 rounded-[var(--radius-control-sm,8px)] text-[11px]',
-  md: 'h-8 rounded-[var(--radius-control,10px)] text-xs',
-  lg: 'h-9 rounded-[var(--radius-control,10px)] text-xs',
+  sm: 'h-7 rounded-[var(--radius-control-sm,8px)] text-[12px]',
+  md: 'h-8 rounded-[var(--radius-control-sm,8px)] text-[13px]',
+  lg: 'h-9 rounded-[var(--radius-control-sm,8px)] text-[13px]',
 }
 
 const INPUT_PAD_CLASSES: Record<InputSize, string> = {
@@ -53,7 +53,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         disabled={disabled}
         aria-invalid={invalid || rest['aria-invalid'] || undefined}
-        className={`weft-field at-well w-full min-w-0 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${monoClass} ${className}`.trim()}
+        className={`weft-field w-full min-w-0 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${monoClass} ${className}`.trim()}
         {...rest}
       />
     )
@@ -63,7 +63,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <div
       data-invalid={invalid ? 'true' : undefined}
       data-disabled={disabled ? 'true' : undefined}
-      className={`weft-field at-well flex w-full min-w-0 items-center gap-1.5 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${wrapperClassName}`.trim()}
+      className={`weft-field flex w-full min-w-0 items-center gap-1.5 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${wrapperClassName}`.trim()}
     >
       {leadingIcon && (
         <span className="flex shrink-0 items-center text-[var(--ink-3)]" aria-hidden="true">
@@ -137,7 +137,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
     <textarea
       ref={ref}
       aria-invalid={invalid || rest['aria-invalid'] || undefined}
-      className={`weft-field at-well w-full min-w-0 rounded-[var(--radius-control,10px)] px-3 py-2 text-xs leading-relaxed ${mono ? 'font-mono' : ''} ${className}`.trim()}
+      className={`weft-field w-full min-w-0 rounded-[var(--radius-control-sm,8px)] px-3 py-2 text-[13px] leading-relaxed ${mono ? 'font-mono' : ''} ${className}`.trim()}
       {...rest}
     />
   )
@@ -169,7 +169,7 @@ export function Field({
   const mode = as ?? (htmlFor ? 'div' : 'label')
   const header = (
     <span className="flex items-center justify-between gap-2">
-      <span className="text-[11px] font-medium leading-tight text-[var(--ink-2)]">
+      <span className="text-[12px] font-medium leading-[18px] text-[var(--ink-2)]">
         {label}
         {required && (
           <span className="ml-0.5 text-[var(--signal)]" aria-hidden="true">
@@ -177,18 +177,18 @@ export function Field({
           </span>
         )}
       </span>
-      {labelMeta && <span className="truncate text-[10px] text-[var(--ink-3)]">{labelMeta}</span>}
+      {labelMeta && <span className="truncate text-[11px] text-[var(--ink-3)]">{labelMeta}</span>}
     </span>
   )
 
   const footer = (
     <>
       {error ? (
-        <span role="alert" className="text-[11px] leading-snug text-[var(--danger)]">
+        <span role="alert" className="text-[12px] leading-[18px] text-[var(--danger)]">
           {error}
         </span>
       ) : hint ? (
-        <span className="text-[11px] leading-snug text-[var(--ink-3)]">{hint}</span>
+        <span className="text-[12px] leading-[18px] text-[var(--ink-3)]">{hint}</span>
       ) : null}
     </>
   )
@@ -200,7 +200,7 @@ export function Field({
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor={htmlFor}
-              className="text-[11px] font-medium leading-tight text-[var(--ink-2)]"
+              className="text-[12px] font-medium leading-[18px] text-[var(--ink-2)]"
             >
               {label}
               {required && (
@@ -210,7 +210,7 @@ export function Field({
               )}
             </label>
             {labelMeta && (
-              <span className="truncate text-[10px] text-[var(--ink-3)]">{labelMeta}</span>
+              <span className="truncate text-[11px] text-[var(--ink-3)]">{labelMeta}</span>
             )}
           </div>
         ) : (
