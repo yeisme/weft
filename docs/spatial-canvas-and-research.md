@@ -148,13 +148,13 @@ Weft runs a lightweight autonomous research daemon (`internal/research/`) inside
 
 1. **Create a watch** from `TopicModuleWorkspace`, `TopicsPage`, `AssetInspector` (for URL/spark assets) or `QuickCreateModal` (`Alt+N`): configure target (`topic` or `asset`), one or more public URLs, keywords, research prompt, schedule (`manual`, `6h`, `daily` or `weekly`) and Agent (built-in BYOK, local ACP or paired `acp_remote` agent).
 2. **60-second background scheduler (`scheduler.go`):** During `weft up`, a 60s ticker checks enabled due watches and dispatches them cleanly without blocking HTTP traffic, shutting down cleanly on exit. You can also click **Run Now** (`POST /api/v1/research/watches/{id}:run` with `{"force": true}`) at any time.
-3. **One careful reader for web pages (`internal/webpage`):** the same one that capture and link research use. It opens public `http` and `https` addresses only and checks every redirect again. It reads the text, the picture, the author and the links of a page, also of a PDF, and says why a page could not be read: sign-in, scripts, not found, too large or too slow. A watch reads two pages at once.
+3. **One careful reader for web pages (`internal/webpage`):** the same one that capture and link research use. It opens public `http` and `https` addresses only and checks every redirect again. It reads the text, the picture, the author and the links of a page, also of a PDF, and says why a page could not be read: sign-in, scripts, not found, too large or too slow. On a wiki it leaves out the edit links and the notices to its authors, and writes the box of facts as a list. A page that does not describe itself is described by its first paragraph. A watch reads two pages at once.
 4. **Synthesis, diffs & automatic Vault attachments (`runner.go`):**
    - Invokes the bound Agent (or produces an honest structured `offline_digest` when offline / no remote provider is configured).
-   - Computes `diff_highlights` comparing new findings against the watch's prior digest.
+   - Computes `diff_highlights` comparing new findings against the watch's prior digest. Also without a model they name the first new sentence of a page that changed. The digest that comes with the samples was written by hand, so the first real run compares with nothing.
    - Saves newly discovered sources as **deduplicated Vault assets** (by URL/SHA-256) automatically linked to the target Topic or Asset.
    - Persists the digest in `research_digests`, updates `last_run_at`, `next_run_at`, `last_status` and `unread_count`, and broadcasts SSE `research.digest`.
-   - A new watch runs at the next tick. A run that was stopped, or in which no page could be read, counts as failed and does not replace the last digest.
+   - A new watch runs at the next tick. A run that was stopped, or in which no page could be read, counts as failed and does not replace the last digest. The watch keeps the reason in `last_error`, and its card in Studio shows it.
 5. **Review & act in Studio:** Digest cards in `ResearchWatchPanel` render Markdown summary, diff highlights, clickable auto-attached Vault asset chips, **Mark Read** (`:mark-read`) and **Send to Spatial Canvas** (creating a `digest` node on `/tasks`).
 
 ### Research Watches HTTP & SSE API
@@ -163,7 +163,7 @@ Weft runs a lightweight autonomous research daemon (`internal/research/`) inside
 | --- | --- |
 | `GET/POST /api/v1/research/watches` | List watches (`{watches, items}`) or create a topic/asset watch (`manual`, `6h`, `daily`, `weekly`). |
 | `PATCH/DELETE /api/v1/research/watches/{id}` | Edit URLs, keywords, prompt, schedule, agent, `enabled` flag or delete watch (cascades digests). |
-| `POST /api/v1/research/watches/{id}:run` | Execute watch immediately (`{"force": true}`), returning `{watch, digest, attached_assets}`. |
+| `POST /api/v1/research/watches/{id}:run` | Execute watch immediately (`{"force": true}`), returning `{watch, digest, attached_assets}`, or `422` with the reason when none of its pages could be read. |
 | `GET /api/v1/research/digests` | List structured research digests (`{digests, items, unread_total}`; filterable by `watch_id`, `target_kind`, `target_id`, `unread_only`, `limit`; each digest stores structured `sources: [{url, title, excerpt, status?, error?}]`). |
 | `POST /api/v1/research/digests/{id}:mark-read` | Mark a digest read and return updated `{digest, watch}` with decremented `unread_count`. |
 | `weft research <list\|add\|run\|digests>` | CLI parity (`--topic`, `--asset`, `--name`, `--url`, `--schedule`, `--force`, `--no-daemon`, `--json`). |

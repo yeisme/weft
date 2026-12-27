@@ -71,9 +71,28 @@ The number of pages, searches and minutes of a run SHALL be limited, and a perso
 
 ### Requirement: Watches tell the truth
 
-A watch whose run was cut off SHALL be due again. A run in which no page could be read MUST be reported as failed and MUST NOT replace the last digest or count as unread. A new watch SHALL run for the first time without waiting for a whole interval.
+A watch whose run was cut off SHALL be due again. A run in which no page could be read MUST be reported as failed, with the reason on the watch and in the answer to whoever started it, and MUST NOT replace the last digest or count as unread. A new watch SHALL run for the first time without waiting for a whole interval.
 
 #### Scenario: All pages are offline
 
 - **WHEN** a watch runs and none of its pages can be read
 - **THEN** its status is failed, the last digest stays, and the unread count does not change
+
+#### Scenario: The page wants a sign-in
+
+- **WHEN** a person runs a watch whose only page answers with a sign-in form
+- **THEN** Studio says so at once, and the card of the watch says it until a run succeeds
+
+#### Scenario: One sentence is new
+
+- **WHEN** a page has gained a sentence since the last run and no model can be used
+- **THEN** the digest names that sentence and not the beginning of the page
+
+### Requirement: Samples that are true
+
+The note, the watch and the digest that come with the samples SHALL be about one page that exists, on an address somebody looks after. A library that still has the sample watch of an older version SHALL get the new address. The first real run after the samples MUST NOT report changes against the digest that was written by hand.
+
+#### Scenario: The first run of the sample watch
+
+- **WHEN** a person loads the samples and runs the watch
+- **THEN** the page is read, and the digest says what was recorded, not what changed

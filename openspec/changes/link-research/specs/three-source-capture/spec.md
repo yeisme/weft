@@ -4,6 +4,13 @@
 
 Weft SHALL read pages through one component that connects only to public addresses, sends no cookies, runs nothing found on a page and stops at fixed limits of time and size. It SHALL give the title, the main text as Markdown, the cover, the author, the date and the links, in the page's own character set.
 
+A page that does not describe itself SHALL be described by its first paragraph.
+
+#### Scenario: An article of a wiki
+
+- **WHEN** a link to an encyclopedia article with a notice to its authors, a box of facts and captioned pictures is saved
+- **THEN** the text begins with the facts as a list, the pictures stand by their captions, and neither the notice nor any edit link is in it
+
 #### Scenario: A page in GBK
 
 - **WHEN** a page declares or uses GBK
