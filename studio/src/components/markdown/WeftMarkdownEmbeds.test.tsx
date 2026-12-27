@@ -225,6 +225,37 @@ const HOSTILE_SVG =
   '<svg viewBox="0 0 10 10" onload="alert(1)"><script>alert(2)</script><foreignObject><div onclick="alert(3)">x</div></foreignObject>' +
   '<a href="javascript:alert(4)"><rect width="5" height="5" onmouseover="alert(5)" style="fill:url(javascript:alert(6))"/></a><circle r="2" fill="red"/></svg>'
 
+describe('pictures on websites', () => {
+  const page = (content: string) => render(<MemoryRouter><WeftMarkdown content={content} showToolbar={false} hideMeta /></MemoryRouter>)
+
+  it('are links and load nothing, whether they are described or not', () => {
+    const { container } = page('![](https://thumb.test/mould_%281790%29.jpg)\n\nA mould from a mill near Basel\n\nSee ![the sheet](http://a.test/x.png) here.')
+    const links = screen.getAllByTestId('md-picture-elsewhere')
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Picture', 'https://thumb.test/mould_%281790%29.jpg'], ['the sheet', 'http://a.test/x.png']])
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.textContent).not.toMatch(/[![\]()]/)
+  })
+
+  it('are named in Chinese too', () => {
+    setStudioLocale('zh-CN')
+    page('![](https://a.test/x.png)')
+    expect(screen.getByTestId('md-picture-elsewhere')).toHaveTextContent('图片')
+  })
+
+  it('that lead somewhere, such as a badge, go there', () => {
+    const { container } = page('[![Build](https://ci.test/b.svg)](https://ci.test/run) and [a link](https://a.test/)')
+    expect(screen.getByTestId('md-picture-elsewhere')).toHaveAttribute('href', 'https://ci.test/run')
+    expect(container.textContent).toContain('Build and a link')
+  })
+
+  it('stay as they were written in the rich editor', () => {
+    const source = 'See ![the sheet](https://a.test/x.png) and [![Build](https://ci.test/b.svg)](https://ci.test/run).'
+    const { container } = render(<div>{renderInlineMarkdown(source, 'k', { atom: richAtom })}</div>)
+    expect(container.querySelectorAll('[contenteditable="false"]')).toHaveLength(2)
+    expect(serializeRich(container.firstElementChild as HTMLElement).md).toBe(source)
+  })
+})
+
 describe('SVG fences · sanitized inline render', () => {
   it('draws ```svg and ```weft-svg inline instead of showing a code block', () => {
     renderMd(`${fence('svg', GOOD_SVG)}\n\n${fence('weft-svg', GOOD_SVG)}`)
