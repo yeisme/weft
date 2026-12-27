@@ -59,20 +59,27 @@ type ConnectFormField struct {
 // ConnectPlan is the dry-run plan produced by PlanConnect.
 // Host filesystem paths are tagged json:"-" so serialized API responses never leak them.
 type ConnectPlan struct {
-	Host            string             `json:"host"`
-	Name            string             `json:"name"`
-	Category        string             `json:"category"`
-	Format          string             `json:"format"`
-	Transport       string             `json:"transport"`
-	ConfigPath      string             `json:"-"`
-	ConfigPathHint  string             `json:"config_path_hint"`
-	DryRun          bool               `json:"dry_run"`
-	ManualOnly      bool               `json:"manual_only,omitempty"`
-	Exists          bool               `json:"exists"`
-	BackupHint      string             `json:"backup_hint,omitempty"`
-	Preview         string             `json:"preview"`
+	Host           string `json:"host"`
+	Name           string `json:"name"`
+	Category       string `json:"category"`
+	Format         string `json:"format"`
+	Transport      string `json:"transport"`
+	ConfigPath     string `json:"-"`
+	ConfigPathHint string `json:"config_path_hint"`
+	DryRun         bool   `json:"dry_run"`
+	ManualOnly     bool   `json:"manual_only,omitempty"`
+	Exists         bool   `json:"exists"`
+	BackupHint     string `json:"backup_hint,omitempty"`
+	// Preview is the Weft entry alone, in the shape this host's file wants it. Whatever else the file holds may include
+	// the keys of other services, so it is never shown, sent or logged.
+	Preview string `json:"preview"`
+	// CannotMerge means the file is there but is not strict JSON (Zed allows comments), so only its owner can put the entry in.
+	CannotMerge     bool               `json:"cannot_merge,omitempty"`
 	PrintFormFields []ConnectFormField `json:"print_form_fields,omitempty"`
 	Notes           string             `json:"notes,omitempty"`
+
+	content  string // the whole file, as ApplyConnect writes it
+	mergeErr error
 }
 
 // ConnectApplyResult is returned by ApplyConnect.
@@ -375,32 +382,42 @@ func PlanConnect(opts ConnectOptions) (ConnectPlan, error) {
 			aJSON, _ := json.Marshal(args)
 			block = "[mcp_servers.weft]\ncommand = \"weft\"\nargs = " + string(aJSON) + "\n"
 		}
-		plan.Preview = upsertTOMLSection(string(existing), "[mcp_servers.weft]", block)
+		plan.Preview = block
+		plan.content = upsertTOMLSection(string(existing), "[mcp_servers.weft]", block)
 		return plan, nil
 	}
+
+	rootKey := spec.RootKey
+	if rootKey == "" {
+		rootKey = "mcpServers"
+	}
+	entry := buildHostMCPEntry(spec.ID, endpoint, args, useHTTP)
+	alone, err := json.MarshalIndent(map[string]any{rootKey: map[string]any{"weft": entry}}, "", "  ")
+	if err != nil {
+		return ConnectPlan{}, err
+	}
+	plan.Preview = string(append(alone, '\n'))
 
 	root := map[string]any{}
 	if len(strings.TrimSpace(string(existing))) > 0 {
 		if err := json.Unmarshal(existing, &root); err != nil {
-			return ConnectPlan{}, fmt.Errorf("existing JSON config is invalid: %w", err)
+			plan.CannotMerge = true
+			plan.mergeErr = fmt.Errorf("existing JSON config is invalid: %w", err)
+			return plan, nil
 		}
-	}
-	rootKey := spec.RootKey
-	if rootKey == "" {
-		rootKey = "mcpServers"
 	}
 	servers, _ := root[rootKey].(map[string]any)
 	if servers == nil {
 		servers = map[string]any{}
 	}
-	servers["weft"] = buildHostMCPEntry(spec.ID, endpoint, args, useHTTP)
+	servers["weft"] = entry
 	root[rootKey] = servers
 
 	out, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
 		return ConnectPlan{}, err
 	}
-	plan.Preview = string(append(out, '\n'))
+	plan.content = string(append(out, '\n'))
 	return plan, nil
 }
 
@@ -437,6 +454,9 @@ func ApplyConnect(opts ConnectOptions) (ConnectApplyResult, error) {
 	if err != nil {
 		return ConnectApplyResult{}, err
 	}
+	if plan.mergeErr != nil {
+		return ConnectApplyResult{}, plan.mergeErr
+	}
 	plan.DryRun = false
 	if plan.ManualOnly {
 		return ConnectApplyResult{
@@ -462,7 +482,7 @@ func ApplyConnect(opts ConnectOptions) (ConnectApplyResult, error) {
 		}
 	}
 
-	if err := atomicWriteFile(plan.ConfigPath, []byte(plan.Preview), 0o600); err != nil {
+	if err := atomicWriteFile(plan.ConfigPath, []byte(plan.content), 0o600); err != nil {
 		return ConnectApplyResult{Plan: plan, BackupPath: backupPath, BackedUp: backupPath != ""}, err
 	}
 	return ConnectApplyResult{

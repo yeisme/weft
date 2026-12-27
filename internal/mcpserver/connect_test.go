@@ -76,6 +76,47 @@ func TestSupportedConnectHostsAll14AndPlanDryRun(t *testing.T) {
 	}
 }
 
+// What else is in the file of another tool is not Weft's to show: it may hold that tool's keys.
+func TestConnectPreviewShowsOnlyTheWeftEntry(t *testing.T) {
+	dir := t.TempDir()
+	const secret = "kept to itself"
+	files := map[string]string{
+		"cursor": `{"theme":"dark","mcpServers":{"other":{"command":"npx","env":{"API_KEY":"` + secret + `"}}}}`,
+		"codex":  "api_key = \"" + secret + "\"\n\n[mcp_servers.other]\ncommand = \"npx\"\n",
+		"zed":    "// Zed settings\n{\n  \"token\": \"" + secret + "\",\n  \"context_servers\": {}\n}\n",
+	}
+	for host, before := range files {
+		path := filepath.Join(dir, host+".conf")
+		if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		opts := ConnectOptions{Host: host, ConfigPath: path, AllowWrite: true}
+		plan, err := PlanConnect(opts)
+		if err != nil {
+			t.Fatalf("%s: %v", host, err)
+		}
+		raw, _ := json.Marshal(plan)
+		if strings.Contains(string(raw), secret) || strings.Contains(string(raw), "other") || !strings.Contains(plan.Preview, "weft") {
+			t.Errorf("%s: the preview must be the weft entry alone, got\n%s", host, plan.Preview)
+		}
+		if wantHand := host == "zed"; plan.CannotMerge != wantHand {
+			t.Errorf("%s: cannot_merge = %v, want %v", host, plan.CannotMerge, wantHand)
+		}
+
+		_, err = ApplyConnect(opts)
+		after, _ := os.ReadFile(path)
+		if host == "zed" {
+			if err == nil || string(after) != before {
+				t.Errorf("zed: a file with comments must be left alone, err %v, now\n%s", err, after)
+			}
+			continue
+		}
+		if err != nil || !strings.Contains(string(after), secret) || !strings.Contains(string(after), "weft") {
+			t.Errorf("%s: installing must keep what was there and add weft, err %v, now\n%s", host, err, after)
+		}
+	}
+}
+
 func TestDSHConnectWebProfileOnly(t *testing.T) {
 	home := t.TempDir()
 	dshHome := filepath.Join(home, "dsh-home")
