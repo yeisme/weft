@@ -6,6 +6,7 @@ import type { AutoClearDays, TrashFolderDTO } from '../../../api/endpoints/trash
 import type { AssetDTO } from '../../../api/types.gen'
 import { InspectorContent } from '../../../app/InspectorSelection'
 import { TrashGlyph } from '../../../components/icons/places'
+import { PageBar } from '../../../components/page/PageBar'
 import { AsyncState } from '../../../components/ui/AsyncState'
 import { Button } from '../../../components/ui/Button'
 import { ContextMenu, useContextMenu } from '../../../components/ui/ContextMenu'
@@ -26,7 +27,6 @@ import { itemsSaid, trashUrl, wentAlong } from './trashWords'
 import { askDestroy } from './useEmptyTrash'
 import { useTrash } from './useTrash'
 import { useTrashPages } from './useTrashPages'
-import '../libraryWorkspace.css'
 import './trash.css'
 
 const CLEAR: readonly AutoClearDays[] = [0, 7, 30, 90]
@@ -135,27 +135,27 @@ export function TrashPage() {
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]" data-testid="trash-page">
       {(!nothing || inside) && about && (
-        <div className="weft-library-bar">
-          <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-[var(--ink-3)]">
-            {inside && <button type="button" className="weft-icon-btn -ml-1.5" data-size="sm" data-testid="trash-up" aria-label={zh ? '上一层' : 'Up'} title={zh ? '上一层  ⌘↑' : 'Up  ⌘↑'} onClick={() => navigate(up)}><ArrowUp size={15} /></button>}
-            <span data-testid="trash-numbers" className="truncate">{numbers.filter(Boolean).join(' · ')}</span>
-          </div>
-          {here && !readOnly && (
-            <div className="library-tools">
+        <PageBar testId="trash-bar"
+          left={
+            <span className="flex min-w-0 items-center gap-2 text-[13px] text-[var(--ink-3)]">
+              {inside && <button type="button" className="weft-icon-btn -ml-1.5" data-size="sm" data-testid="trash-up" aria-label={zh ? '上一层' : 'Up'} title={zh ? '上一层  ⌘↑' : 'Up  ⌘↑'} onClick={() => navigate(up)}><ArrowUp size={15} /></button>}
+              <span data-testid="trash-numbers" className="truncate">{numbers.filter(Boolean).join(' · ')}</span>
+            </span>
+          }
+          right={!readOnly && (here ? (
+            <>
               <button type="button" className="weft-tool" data-testid="trash-restore-here" aria-label={zh ? '放回这个文件夹' : 'Put this folder back'} onClick={() => putBack([], [here])}><RotateCcw className="h-4 w-4" /><span>{zh ? '放回这个文件夹' : 'Put this folder back'}</span></button>
               <button type="button" className="weft-tool" data-danger="" data-testid="trash-destroy-here" aria-label={zh ? '永久删除' : 'Delete for good'} onClick={() => destroy([], [here])}><TrashGlyph size={16} /><span>{zh ? '永久删除' : 'Delete for good'}</span></button>
-            </div>
-          )}
-          {!inside && !readOnly && (
-            <div className="library-tools">
+            </>
+          ) : !inside && (
+            <>
               <button type="button" className="weft-tool" data-testid="trash-auto-clear" aria-haspopup="menu" aria-label={zh ? `自动清除：${clearName(days)}` : `Clear by itself: ${clearName(days)}`} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); clearMenu.openAt(box.left, box.bottom + 5) }}>
                 <Timer className="h-4 w-4" /><span className="text-[var(--ink-3)]">{zh ? '自动清除' : 'Clear by itself'}</span><span>{clearName(days)}</span><ChevronDown className="h-3.5 w-3.5" />
               </button>
               <button type="button" className="weft-tool" data-testid="trash-restore-all" aria-label={zh ? '全部放回' : 'Put all back'} onClick={() => void trash.restore({ all: true })}><RotateCcw className="h-4 w-4" /><span>{zh ? '全部放回' : 'Put all back'}</span></button>
               <Button size="sm" variant="secondary" className="ml-1 max-md:mr-2" data-testid="trash-empty-all" onClick={() => askDestroy({ all: true })}><span>{zh ? '清空' : 'Empty'}<span className="weft-wide">{zh ? '回收站' : ' the trash'}</span></span></Button>
-            </div>
-          )}
-        </div>
+            </>
+          ))} />
       )}
 
       <AsyncState isLoading={query.isLoading} error={query.isError && !items.length ? query.error : undefined} onRetry={() => void query.refetch()} className="flex-1">

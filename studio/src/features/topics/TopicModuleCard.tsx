@@ -1,271 +1,116 @@
 import { useState } from 'react'
-import { ArrowUpRight, Check, Circle, FileText, Pencil, Plus } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, FileText, Pencil, Plus } from 'lucide-react'
 import type { TaskDTO } from '../../api/endpoints/tasks'
-import type { TopicModuleDTO } from '../../api/endpoints/topics'
+import type { ModuleStatus, TopicModuleDTO } from '../../api/endpoints/topics'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
-import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
-import { EmptyState } from '../../components/ui/EmptyState'
+import { DocsIcon, DoingIcon, DoneIcon } from '../../components/icons/places'
+import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { useI18n } from '../../i18n'
-import {
-  moduleKindLabelKey,
-  moduleKindTone,
-  moduleStatusLabelKey,
-  moduleStatusTone,
-} from './topicHelpers'
+import { TaskFacts } from '../tasks/TaskFacts'
+import { TaskTick } from '../tasks/TaskLine'
+import { useTaskChange } from '../tasks/useTaskChange'
 import { pictureUrl } from '../vault/media/mediaKind'
+import { MODULE_STATUSES, moduleKindLabelKey, moduleStatusLabelKey } from './topicHelpers'
 
-export interface TopicModuleCardProps {
-  mod: TopicModuleDTO
-  tasks: readonly TaskDTO[]
-  assetsById: Map<string, AssetDTO>
-  linkedProject?: CreatorProjectDTO
-  highlighted: boolean
-  readOnly: boolean
-  onEditModule: () => void
-  onToggleTask: (task: TaskDTO) => Promise<void>
-  onQuickAddTask: (title: string) => Promise<boolean | void>
-  onOpenAsset: (assetId: string) => void
-  onOpenProject: (projectId: string) => void
-  onOpenTask: (taskId: string) => void
-}
+const NO_TOPICS = new Map<string, { name: string }>()
+const MOST = 6
 
-function AssetMiniThumb({
-  assetId,
-  asset,
-  onClick,
-}: {
-  assetId: string
-  asset?: AssetDTO
-  onClick: () => void
-}) {
-  const [failed, setFailed] = useState(false)
-  const thumbUrl = pictureUrl(asset)
-  const label = asset?.title || assetId
-
+function Thumb({ id, asset, onOpen }: { id: string; asset?: AssetDTO; onOpen: () => void }) {
+  const [lost, setLost] = useState(false)
+  const src = pictureUrl(asset)
+  const label = asset?.title || id
   return (
-    <button
-      type="button"
-      title={label}
-      onClick={onClick}
-      className="relative h-11 w-14 shrink-0 overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] transition-opacity hover:opacity-85 cursor-pointer"
-    >
-      {thumbUrl && !failed ? (
-        <img
-          src={thumbUrl}
-          alt={label}
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 text-[var(--ink-3)]">
-          <FileText className="h-3 w-3" />
-          <span className="max-w-full truncate text-[9px] text-[var(--ink-2)]">{label}</span>
-        </div>
-      )}
+    <button type="button" className="weft-module-thumb" title={label} aria-label={label} data-testid={`module-asset-${id}`} onClick={onOpen}>
+      {src && !lost ? <img src={src} alt="" loading="lazy" onError={() => setLost(true)} /> : <><FileText size={14} aria-hidden="true" /><span>{label}</span></>}
     </button>
   )
 }
 
-export function TopicModuleCard({
-  mod,
-  tasks,
-  assetsById,
-  linkedProject,
-  highlighted,
-  readOnly,
-  onEditModule,
-  onToggleTask,
-  onQuickAddTask,
-  onOpenAsset,
-  onOpenProject,
-  onOpenTask,
-}: TopicModuleCardProps) {
-  const { t } = useI18n()
-  const [addingTask, setAddingTask] = useState(false)
-  const [draftTitle, setDraftTitle] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-
-  const assetIds = mod.asset_ids ?? []
-  const visibleTags = (mod.tags ?? []).slice(0, 3)
-
-  const submitQuickTask = async () => {
-    const clean = draftTitle.trim()
-    if (!clean || submitting) return
-    setSubmitting(true)
+/** One module of a topic: how far it is, what belongs to it and what is still to do. */
+export function TopicModuleCard({ module, tasks, assetsById, project, highlighted, readOnly, onEdit, onStatus, onQuickAddTask, onOpenAsset, onOpenProject, onOpenTask }: {
+  module: TopicModuleDTO
+  tasks: readonly TaskDTO[]
+  assetsById: Map<string, AssetDTO>
+  project?: CreatorProjectDTO
+  highlighted: boolean
+  readOnly: boolean
+  onEdit: () => void
+  onStatus: (status: ModuleStatus) => void
+  onQuickAddTask: (title: string) => Promise<boolean | void>
+  onOpenAsset: (assetId: string) => void
+  onOpenProject: (projectId: string) => void
+  onOpenTask: (taskId: string) => void
+}) {
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
+  const { change } = useTaskChange()
+  const menu = useContextMenu()
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ids = module.asset_ids ?? []
+  const add = async () => {
+    const title = draft.trim()
+    if (!title || busy) return
+    setBusy(true)
     try {
-      const created = await onQuickAddTask(clean)
-      if (created !== false) {
-        setDraftTitle('')
-        setAddingTask(false)
-      }
+      if ((await onQuickAddTask(title)) !== false) setDraft('')
     } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
+  }
+  const toggle = (task: TaskDTO) => {
+    const status = task.status === 'done' ? 'todo' : 'done'
+    void change(task, { status }, zh ? `「${task.title}」${status === 'done' ? '完成' : '改回待办'}` : `“${task.title}” is ${status === 'done' ? 'done' : 'open again'}`)
   }
 
   return (
-    <article
-      data-testid={`module-card-${mod.id}`}
-      className={`at-card flex flex-col justify-between gap-3.5 p-4 ${
-        highlighted ? 'ring-2 ring-[var(--signal)]' : ''
-      }`}
-    >
-      <div className="space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={moduleKindTone(mod.kind)} className="text-[10px]">
-                {t(moduleKindLabelKey(mod.kind))}
-              </Badge>
-              <Badge tone={moduleStatusTone(mod.status)} className="text-[10px]">
-                {t(moduleStatusLabelKey(mod.status))}
-              </Badge>
-            </div>
-            <h3 className="at-title mt-1.5 truncate text-[15px]">
-              {mod.name}
-            </h3>
-            {mod.summary && (
-              <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[var(--ink-2)]">
-                {mod.summary}
-              </p>
-            )}
-          </div>
-
-          {!readOnly && (
-            <Button size="xs" variant="ghost" data-testid={`module-edit-btn-${mod.id}`} onClick={onEditModule}>
-              <Pencil className="h-3 w-3" />
-              <span>{t('topics.editModule')}</span>
-            </Button>
-          )}
-        </div>
-
-        {assetIds.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="text-[10.5px] font-medium text-[var(--ink-3)]">
-              {t('topics.attachedAssets')} ({assetIds.length})
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {assetIds.slice(0, 6).map((aid) => (
-                <AssetMiniThumb key={aid} assetId={aid} asset={assetsById.get(aid)} onClick={() => onOpenAsset(aid)} />
-              ))}
-            </div>
-          </div>
+    <article className="weft-block weft-module" data-big="" data-testid={`module-card-${module.id}`} data-chosen={highlighted || undefined} onContextMenu={(e) => { if (!readOnly) menu.openMenu(e) }}>
+      <header>
+        <span className="weft-module-state" data-status={module.status} title={t(moduleStatusLabelKey(module.status))}>{module.status === 'done' ? <DoneIcon size={18} /> : module.status === 'active' ? <DoingIcon size={18} /> : <i />}</span>
+        <h2>{module.name}</h2>
+        <small>{t(moduleKindLabelKey(module.kind))} · {t(moduleStatusLabelKey(module.status))}</small>
+        {!readOnly && (
+          <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`module-more-${module.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${module.name}`}
+            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.right - 208, box.bottom + 5) }}><Ellipsis size={16} /></button>
         )}
+      </header>
+      {module.summary && <p className="weft-module-about">{module.summary}</p>}
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-medium text-[var(--ink-3)]">
-              {t('topics.moduleTasks')} ({tasks.filter((x) => x.status === 'done').length}/{tasks.length})
-            </span>
-            {!readOnly && (
-              <button
-                type="button"
-                data-testid={`module-add-task-btn-${mod.id}`}
-                onClick={() => {
-                  setAddingTask((v) => !v)
-                  setDraftTitle('')
-                }}
-                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--signal)] hover:underline cursor-pointer"
-              >
-                <Plus className="h-3 w-3" />
-                <span>{t('topics.addModuleTask')}</span>
-              </button>
-            )}
+      {ids.length > 0 && (
+        <div className="weft-module-thumbs">
+          {ids.slice(0, MOST).map((id) => <Thumb key={id} id={id} asset={assetsById.get(id)} onOpen={() => onOpenAsset(id)} />)}
+          {ids.length > MOST && <button type="button" className="weft-module-rest" onClick={onEdit}>+{ids.length - MOST}</button>}
+        </div>
+      )}
+
+      <div className="weft-module-tasks">
+        {tasks.map((task) => (
+          <div key={task.id} className="weft-line" data-testid={`module-task-${task.id}`}>
+            <TaskTick task={task} readOnly={readOnly} onToggle={() => toggle(task)} />
+            <button type="button" className="weft-line-name" data-done={task.status === 'done' || undefined} onClick={() => onOpenTask(task.id)}>{task.title}</button>
+            <div className="weft-line-facts"><TaskFacts task={task} show={task.status === 'done' ? [] : ['priority', 'due']} topicLookup={NO_TOPICS} /></div>
           </div>
-
-          {addingTask && !readOnly && (
-            <div className="flex items-center gap-1.5">
-              <input
-                autoFocus
-                data-testid={`module-quick-task-input-${mod.id}`}
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); void submitQuickTask() }
-                  else if (e.key === 'Escape') setAddingTask(false)
-                }}
-                placeholder={t('topics.quickTaskPlaceholder')}
-                className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
-              />
-              <Button
-                size="xs"
-                variant="primary"
-                disabled={submitting || !draftTitle.trim()}
-                data-testid={`module-quick-task-submit-${mod.id}`}
-                onClick={() => void submitQuickTask()}
-              >
-                {t('common.add')}
-              </Button>
-            </div>
-          )}
-
-          {tasks.length === 0 ? (
-            <EmptyState variant="inline" title={t('topics.noModuleTasks')} className="px-0 py-0" />
-          ) : (
-            <div className="space-y-1">
-              {tasks.map((task) => {
-                const isDone = task.status === 'done'
-                return (
-                  <div
-                    key={task.id}
-                    data-testid={`module-task-${task.id}`}
-                    className="flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-2.5 py-1.5"
-                  >
-                    <button
-                      type="button"
-                      disabled={readOnly}
-                      data-testid={`module-task-toggle-${task.id}`}
-                      onClick={() => void onToggleTask(task)}
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border cursor-pointer disabled:opacity-45 ${
-                        isDone
-                          ? 'border-[var(--ok)] bg-[var(--ok)] text-white'
-                          : 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-transparent hover:border-[var(--ink)]'
-                      }`}
-                    >
-                      {isDone ? <Check className="h-2.5 w-2.5 stroke-[2.5]" /> : <Circle className="h-2.5 w-2.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenTask(task.id)}
-                      className={`min-w-0 flex-1 truncate text-left text-xs cursor-pointer hover:underline ${
-                        isDone ? 'text-[var(--ink-3)] line-through' : 'text-[var(--ink)]'
-                      }`}
-                    >
-                      {task.title}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {visibleTags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
-        {mod.project_id && (
-          <Button
-            size="xs"
-            variant="secondary"
-            data-testid={`module-open-project-${mod.id}`}
-            onClick={() => onOpenProject(mod.project_id!)}
-          >
-            <span className="max-w-[140px] truncate">{linkedProject?.title || t('topics.openProject')}</span>
-            <ArrowUpRight className="h-3 w-3" />
-          </Button>
+        ))}
+        {!readOnly && (
+          <form className="weft-module-write" onSubmit={(e) => { e.preventDefault(); void add() }}>
+            <Plus size={16} aria-hidden="true" />
+            <input className="weft-bare-input" data-testid={`module-quick-task-input-${module.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={`${t('topics.addModuleTask')} · ${module.name}`} placeholder={zh ? '添加任务' : 'Add a task'} />
+          </form>
         )}
       </div>
+
+      {(module.project_id || Boolean(module.tags?.length)) && (
+        <footer>
+          <span className="truncate">{module.tags?.map((tag) => `#${tag}`).join('  ')}</span>
+          {module.project_id && <button type="button" className="weft-chip" data-size="sm" data-testid={`module-open-project-${module.id}`} onClick={() => onOpenProject(module.project_id!)}><DocsIcon size={14} /><span className="truncate">{project?.title || t('topics.openProject')}</span><ArrowUpRight size={12} /></button>}
+        </footer>
+      )}
+      <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={module.name} testId="module-menu"
+        items={[
+          { id: 'edit', label: t('topics.editModule'), icon: <Pencil className="h-4 w-4" />, onSelect: onEdit },
+          { id: 'line', divider: true },
+          ...MODULE_STATUSES.map((status) => ({ id: `status-${status}`, label: t(moduleStatusLabelKey(status)), checked: module.status === status, onSelect: () => { if (module.status !== status) onStatus(status) } })),
+        ]} />
     </article>
   )
 }

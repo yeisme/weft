@@ -152,3 +152,43 @@ export const AgentsIcon = (props: PlaceIconProps) => (
     <path d="M10 5.4c.3 0 .6.2.7.5l.7 2c.2.4.4.6.8.8l2 .7c.6.2.6 1.1 0 1.3l-2 .7c-.4.2-.6.4-.8.8l-.7 2c-.2.6-1.1.6-1.3 0l-.7-2c-.2-.4-.4-.6-.8-.8l-2-.7c-.6-.2-.6-1.1 0-1.3l2-.7c.4-.2.6-.4.8-.8l.7-2c.1-.3.3-.5.6-.5z" />
   </Glyph>
 )
+
+/** The date of today on a leaf of a calendar. */
+export const TodayIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <rect x="2.8" y="3.4" width="14.4" height="13.8" rx="3.4" opacity={BACK} />
+    <path d="M2.8 6.6c0-1.8 1.4-3.2 3.2-3.2h8c1.8 0 3.2 1.4 3.2 3.2v.5H2.8z" />
+    <text x="10" y="14.9" textAnchor="middle" fontSize="7.6" fontWeight="750" letterSpacing="-.4">{new Date().getDate()}</text>
+  </Glyph>
+)
+
+/** Under way: half of it is filled. */
+export const DoingIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <circle cx="10" cy="10" r="7.3" opacity={BACK} />
+    <path d="M10 5.2a4.8 4.8 0 0 1 0 9.6z" />
+  </Glyph>
+)
+
+export const ReviewIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <path d="M1.9 10.8c-.3-.5-.3-1.1 0-1.6C3.5 6.4 6.5 4.4 10 4.4s6.5 2 8.1 4.8c.3.5.3 1.1 0 1.6-1.6 2.8-4.6 4.8-8.1 4.8s-6.5-2-8.1-4.8z" opacity={BACK} />
+    <circle cx="10" cy="10" r="3" />
+  </Glyph>
+)
+
+export const DoneIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <circle cx="10" cy="10" r="7.3" opacity={BACK} />
+    <path d="M6.9 10.3l2.2 2.2 4.2-4.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+  </Glyph>
+)
+
+/** Cards on a large sheet, tied together. */
+export const BoardIcon = (props: PlaceIconProps) => (
+  <Glyph {...props}>
+    <path d="M7.4 6.3h2.8c1.4 0 2.5 1.1 2.5 2.5v2.8" fill="none" stroke="currentColor" strokeWidth="1.5" opacity={MID} />
+    <rect x="2.4" y="3" width="6.8" height="6.6" rx="2" />
+    <rect x="9.4" y="10.6" width="8.2" height="6.4" rx="2" opacity={BACK} />
+  </Glyph>
+)

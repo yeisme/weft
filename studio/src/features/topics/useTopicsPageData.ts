@@ -7,7 +7,7 @@ import { listTopics, topicsQueryKeys, type TopicDTO } from '../../api/endpoints/
 import { listAssets } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { queryKeys } from '../../state/queryClient'
-import type { TopicWatchStatus } from './TopicMoodboardCover'
+import type { TopicNews } from './topicHelpers'
 import { pictureUrl } from '../vault/media/mediaKind'
 
 const THUMB_SLOTS = 4
@@ -22,7 +22,7 @@ export interface TopicsPageData {
   taskStatsByTopic: Map<string, { open: number; total: number }>
   activeTopic: TopicDTO | null
   topicTasks: TaskDTO[]
-  watchStatusByTopic: Map<string, TopicWatchStatus>
+  newsByTopic: Map<string, TopicNews>
   thumbnailsByTopic: Map<string, string[]>
   isLoadingTopics: boolean
   isError: boolean
@@ -31,10 +31,7 @@ export interface TopicsPageData {
   refetch: () => void
 }
 
-/**
- * #35 Single data source for TopicsPage: topic/task/project/asset queries, derived maps and the
- * extra `listResearchWatches` call that powers the moodboard research-watch status dot.
- */
+/** Everything the topics page shows, from one place. */
 export function useTopicsPageData(searchParams: URLSearchParams) {
   const topicsQuery = useQuery({
     queryKey: topicsQueryKeys.all,
@@ -105,33 +102,15 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
     return map
   }, [allTasks])
 
-  const watchStatusByTopic = useMemo(() => {
-    const map = new Map<string, TopicWatchStatus>()
-    // A topic can own several watches; show the most action-needing signal. Rank high→low.
-    const RANK: Record<TopicWatchStatus, number> = {
-      running: 4,
-      failed: 3,
-      needsAttention: 2,
-      paused: 1,
-    }
-    const consider = (topicId: string, status: TopicWatchStatus) => {
-      const current = map.get(topicId)
-      if (!current || RANK[status] > RANK[current]) map.set(topicId, status)
-    }
+  const newsByTopic = useMemo(() => {
+    const map = new Map<string, TopicNews>()
+    // A topic can have several watches. What needs somebody most is said.
+    const weight: Record<TopicNews, number> = { failed: 4, needsAttention: 3, running: 2, paused: 1 }
     for (const watch of watchesQuery.data?.watches ?? []) {
       if (watch.target_kind !== 'topic' || !watch.target_id) continue
-      const topicId = watch.target_id
-      if (!watch.enabled) {
-        consider(topicId, 'paused')
-      } else if (watch.last_status === 'running') {
-        consider(topicId, 'running')
-      } else if (watch.last_status === 'failed') {
-        consider(topicId, 'failed')
-      } else if (watch.unread_count > 0) {
-        consider(topicId, 'needsAttention')
-      } else {
-        consider(topicId, 'running')
-      }
+      const news: TopicNews | undefined = !watch.enabled ? 'paused' : watch.last_status === 'running' ? 'running' : watch.last_status === 'failed' ? 'failed' : watch.unread_count > 0 ? 'needsAttention' : undefined
+      const now = map.get(watch.target_id)
+      if (news && (!now || weight[news] > weight[now])) map.set(watch.target_id, news)
     }
     return map
   }, [watchesQuery.data?.watches])
@@ -169,7 +148,7 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
     taskStatsByTopic,
     activeTopic,
     topicTasks,
-    watchStatusByTopic,
+    newsByTopic,
     thumbnailsByTopic,
     isLoadingTopics: [topicsQuery, tasksQuery, projectsQuery, assetsQuery, watchesQuery].some(
       (query) => query.isPending,

@@ -13,7 +13,6 @@ import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
-import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
@@ -21,7 +20,6 @@ import { ProjectEditor } from './ProjectEditor'
 
 export function BuildPage() {
   const { locale, t } = useI18n()
-  const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { id: routeProjectId } = useParams()
@@ -124,7 +122,6 @@ export function BuildPage() {
         scrollBody={false}
         bottomClearance={false}
         title={t('build.title')}
-        subtitle={ct('build.subtitle')}
       >
         <EmptyState
           variant="error"
@@ -144,8 +141,7 @@ export function BuildPage() {
       scrollBody={false}
       bottomClearance={false}
       title={t('build.title')}
-      subtitle={ct('build.subtitle')}
-      leading={
+      toolbar={
         <BuildProjectSwitcher
           projects={projects}
           activeId={activeId}
@@ -161,19 +157,7 @@ export function BuildPage() {
           onCreateProject={handleCreateProject}
         />
       }
-      actions={
-        !daemonReadonly ? (
-          <Button
-            size="sm"
-            variant="primary"
-            data-testid="build-header-new-project"
-            onClick={openQuickCreate}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t('build.newProject')}</span>
-          </Button>
-        ) : undefined
-      }
+      main={daemonReadonly ? undefined : { label: t('build.newProject'), onClick: openQuickCreate, testId: 'build-header-new-project' }}
     >
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 pb-24 text-center">
         <div className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] bg-[var(--bg-well)] text-[var(--ink-3)]">

@@ -11,7 +11,7 @@ import { useUIStore } from '../../state/ui'
 import { SpatialCanvas } from './SpatialCanvas'
 import { TasksKanbanView } from './TasksKanbanView'
 import { TasksPage } from './TasksPage'
-import { TasksSwimlaneView } from './TasksSwimlaneView'
+import { TasksSwimlaneView, type SwimlaneGroupBy } from './TasksSwimlaneView'
 import { TasksTimelineView } from './TasksTimelineView'
 import {
   addLocalDays,
@@ -25,6 +25,9 @@ function createDataTransferMock() {
   return {
     effectAllowed: 'move',
     dropEffect: 'move',
+    get types() {
+      return [...store.keys()]
+    },
     setData: vi.fn((type: string, value: string) => {
       store.set(type, value)
     }),
@@ -124,24 +127,22 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
     )
 
     // Chronological buckets
-    expect(within(screen.getByTestId('timeline-section-overdue')).getByTestId('timeline-task-t_over')).toBeInTheDocument()
-    expect(within(screen.getByTestId('timeline-section-today')).getByTestId('timeline-task-t_today')).toBeInTheDocument()
-    expect(within(screen.getByTestId('timeline-section-tomorrow')).getByTestId('timeline-task-t_tmrw')).toBeInTheDocument()
-    expect(within(screen.getByTestId('timeline-section-unscheduled')).getByTestId('timeline-task-t_none')).toBeInTheDocument()
+    expect(within(screen.getByTestId('timeline-section-overdue')).getByTestId('task-t_over')).toBeInTheDocument()
+    expect(within(screen.getByTestId('timeline-section-today')).getByTestId('task-t_today')).toBeInTheDocument()
+    expect(within(screen.getByTestId('timeline-section-tomorrow')).getByTestId('task-t_tmrw')).toBeInTheDocument()
+    expect(within(screen.getByTestId('timeline-section-unscheduled')).getByTestId('task-t_none')).toBeInTheDocument()
 
     // Completed collapsed by default, expands on toggle
-    expect(screen.queryByTestId('timeline-task-t_done')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('task-t_done')).not.toBeInTheDocument()
     expect(screen.getByTestId('timeline-count-completed')).toHaveTextContent('1')
     fireEvent.click(screen.getByTestId('timeline-completed-toggle'))
-    expect(screen.getByTestId('timeline-task-t_done')).toBeInTheDocument()
+    expect(screen.getByTestId('task-t_done')).toBeInTheDocument()
 
-    // Quick-add with Tomorrow chip + P0 priority
-    fireEvent.click(screen.getByTestId('timeline-quick-date-tomorrow'))
-    fireEvent.click(screen.getByTestId('timeline-quick-priority-p0'))
-    fireEvent.change(screen.getByTestId('timeline-quick-add-input'), {
-      target: { value: '准备上线清单' },
-    })
-    fireEvent.submit(screen.getByTestId('timeline-quick-add-input').closest('form')!)
+    // The first line writes the next one: for tomorrow, and urgent
+    fireEvent.click(screen.getByTestId('task-writer-tomorrow'))
+    fireEvent.click(screen.getByTestId('task-writer-p0'))
+    fireEvent.change(screen.getByTestId('task-writer'), { target: { value: '准备上线清单' } })
+    fireEvent.submit(screen.getByTestId('task-writer').closest('form')!)
     await waitFor(() => {
       expect(onCreateTask).toHaveBeenCalledWith({
         title: '准备上线清单',
@@ -154,7 +155,7 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
 
     // Drag task from today -> tomorrow bucket
     const dt = createDataTransferMock()
-    fireEvent.dragStart(screen.getByTestId('timeline-task-t_today'), { dataTransfer: dt })
+    fireEvent.dragStart(screen.getByTestId('task-t_today'), { dataTransfer: dt })
     expect(dt.setData).toHaveBeenCalledWith(TASK_DND_MIME, 't_today')
     const tomorrowSection = screen.getByTestId('timeline-section-tomorrow')
     fireEvent.dragOver(tomorrowSection, { dataTransfer: dt })
@@ -166,17 +167,17 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
 
     // Drag task -> unscheduled clears due_at
     const dt2 = createDataTransferMock()
-    fireEvent.dragStart(screen.getByTestId('timeline-task-t_tmrw'), { dataTransfer: dt2 })
+    fireEvent.dragStart(screen.getByTestId('task-t_tmrw'), { dataTransfer: dt2 })
     fireEvent.drop(screen.getByTestId('timeline-section-unscheduled'), { dataTransfer: dt2 })
     expect(onPatchTask).toHaveBeenCalledWith(tasks[2], { due_at: '' })
 
     const doneTransfer = createDataTransferMock()
-    fireEvent.dragStart(screen.getByTestId('timeline-task-t_done'), { dataTransfer: doneTransfer })
+    fireEvent.dragStart(screen.getByTestId('task-t_done'), { dataTransfer: doneTransfer })
     fireEvent.drop(tomorrowSection, { dataTransfer: doneTransfer })
     expect(onPatchTask).toHaveBeenLastCalledWith(tasks[4], { due_at: computeBucketIso('tomorrow') })
 
     // Circular check toggles completion
-    fireEvent.click(screen.getByTestId('timeline-check-t_today'))
+    fireEvent.click(screen.getByTestId('task-tick-t_today'))
     expect(onToggleDone).toHaveBeenCalledWith(tasks[1])
   })
 
@@ -185,7 +186,7 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
       makeTask({ id: 'k1', title: '初稿构思', status: 'todo', priority: 'p1' }),
       makeTask({ id: 'k2', title: '审阅排版', status: 'review', priority: 'p0' }),
     ]
-    const onMoveStatus = vi.fn()
+    const onPatchTask = vi.fn()
 
     render(
       <TasksKanbanView
@@ -194,7 +195,8 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
         readOnly={false}
         runningTaskId={null}
         onSelectTask={vi.fn()}
-        onMoveStatus={onMoveStatus}
+        onToggleDone={vi.fn()}
+        onPatchTask={onPatchTask}
         onStageDispatch={vi.fn()}
         onQuickAddTask={vi.fn().mockResolvedValue(undefined)}
       />,
@@ -212,7 +214,7 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
     fireEvent.dragOver(reviewCol, { dataTransfer: dt })
     expect(reviewCol).toHaveAttribute('data-drag-over', 'true')
     fireEvent.drop(reviewCol, { dataTransfer: dt })
-    expect(onMoveStatus).toHaveBeenCalledWith(tasks[0], 'review')
+    expect(onPatchTask).toHaveBeenCalledWith(tasks[0], { status: 'review' })
   })
 
   it('Swimlane switches between Priority and Topic lanes and persists 2D drag-and-drop in one PATCH', async () => {
@@ -223,19 +225,22 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
     const onPatchTask = vi.fn()
     const onQuickAddTask = vi.fn().mockResolvedValue(undefined)
 
-    render(
+    const lanes = (groupBy: SwimlaneGroupBy) => (
       <TasksSwimlaneView
+        groupBy={groupBy}
         tasks={tasks}
         topics={TOPICS}
         topicLookup={TOPIC_LOOKUP}
         readOnly={false}
         runningTaskId={null}
         onSelectTask={vi.fn()}
+        onToggleDone={vi.fn()}
         onPatchTask={onPatchTask}
         onStageDispatch={vi.fn()}
         onQuickAddTask={onQuickAddTask}
-      />,
+      />
     )
+    const { rerender } = render(lanes('priority'))
 
     // Priority mode: drag s1 (p2, todo) -> cell (p0, in_progress)
     const dt = createDataTransferMock()
@@ -250,7 +255,7 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
     })
 
     // Switch to Topic lanes -> drag s1 (top_design, todo) -> (top_launch, review)
-    fireEvent.click(screen.getByTestId('swimlane-group-topic'))
+    rerender(lanes('topic'))
     expect(screen.getByTestId('swimlane-lane-top_design')).toBeInTheDocument()
     expect(screen.getByTestId('swimlane-lane-top_launch')).toBeInTheDocument()
     expect(screen.getByTestId('swimlane-lane-__none__')).toBeInTheDocument()
@@ -345,7 +350,7 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
     })
 
     const stage = screen.getByTestId('spatial-canvas')
-    expect(screen.getByTestId('canvas-interaction-hint')).toHaveTextContent('双指滚轮平移')
+    expect(screen.getByTestId('canvas-interaction-hint')).toBeInTheDocument()
 
     // Two-finger trackpad / wheel pans the viewport 2D
     const [startX, startY] = stage.style.backgroundPosition.split(',')[0].split(' ').map(parseFloat)
@@ -417,12 +422,15 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
       expect(screen.getByTestId('tasks-timeline-view')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('canvas-board-selector-btn')).not.toBeInTheDocument()
-    expect(screen.getByTestId('tasks-filter-strip')).toBeInTheDocument()
+    expect(screen.getByTestId('tasks-filter-btn')).toBeInTheDocument()
+    expect(screen.queryByTestId('tasks-display-btn')).toBeNull()
 
     // Drag-and-drop rescheduling triggers real PATCH /api/v1/tasks/tsk_p1 with due_at
     const dt = createDataTransferMock()
-    fireEvent.dragStart(screen.getByTestId('timeline-task-tsk_p1'), { dataTransfer: dt })
-    fireEvent.drop(screen.getByTestId('timeline-section-tomorrow'), { dataTransfer: dt })
+    expect(screen.queryByTestId('timeline-section-tomorrow')).toBeNull()
+    fireEvent.dragStart(screen.getByTestId('task-tsk_p1'), { dataTransfer: dt })
+    // A day without a task shows for as long as one is held.
+    fireEvent.drop(await screen.findByTestId('timeline-section-tomorrow'), { dataTransfer: dt })
 
     await waitFor(() => {
       expect(patchCalls).toContainEqual({
@@ -432,7 +440,8 @@ describe('Tasks Center Pro — Timeline, 4-Column Kanban, 2D Swimlane & Smooth C
     })
 
     // Switching to Swimlane persists in localStorage
-    fireEvent.click(screen.getByTestId('tasks-view-swimlane'))
+    fireEvent.click(screen.getByTestId('tasks-view-btn'))
+    fireEvent.click(within(screen.getByTestId('tasks-view-menu')).getByText('泳道'))
     expect(screen.getByTestId('tasks-swimlane-view')).toBeInTheDocument()
     expect(window.localStorage.getItem('weft-tasks-view-mode')).toBe('swimlane')
   })

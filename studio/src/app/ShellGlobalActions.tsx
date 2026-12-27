@@ -1,5 +1,7 @@
-import { PanelRightOpen, Plus } from 'lucide-react'
+import { PanelRightOpen } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
+import { NewButton } from '../components/page/NewButton'
+import { SlotHost } from '../components/page/Slots'
 import { Tooltip } from '../components/ui/Tooltip'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { useI18n } from '../i18n'
@@ -39,13 +41,12 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
 
       {/* On a phone both of these are in the bar at the bottom. */}
       {!isMobile && !daemonReadonly && (
-        <Tooltip label={t('query.capture')} keys={formatShortcutKeys(['mod', 'N'], platform.platform)} side="bottom">
-          <button type="button" data-testid="top-capture-btn" aria-label={t('query.capture')} onClick={() => openCaptureModal('local')}
-            className="at-ink mx-1 inline-flex h-8 cursor-pointer items-center gap-1 rounded-full pr-3.5 pl-2.5 text-[13px] font-medium">
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            <span>{t('query.capture')}</span>
-          </button>
-        </Tooltip>
+        <>
+          <SlotHost name="main" />
+          <div className="weft-slot-rest">
+            <NewButton label={t('query.capture')} keys={['mod', 'N']} testId="top-capture-btn" onClick={() => openCaptureModal('local')} />
+          </div>
+        </>
       )}
 
       {!isMobile && !isRightPinned && (

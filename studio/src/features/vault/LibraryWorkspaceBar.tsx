@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { ListFilter } from 'lucide-react'
 import type { AssetDTO, AssetSortMode } from '../../api/types.gen'
+import { Kinds, PageBar } from '../../components/page/PageBar'
 import { useI18n } from '../../i18n'
 import { useUIStore, type LibraryViewMode } from '../../state/ui'
 import { LibraryDisplayMenu } from './LibraryDisplayMenu'
 import { clearLibraryFilterPredicates, countActiveLibraryFilters, LibraryFilterPopover } from './LibraryFilterPopover'
 import { LibraryViewMenu } from './LibraryViewMenu'
 import { parseQueryTokens, toggleQueryPredicate } from './querySyntax'
-import './libraryWorkspace.css'
 
 const TYPES = [
   ['', '全部', 'All'], ['image', '图片', 'Images'], ['video', '视频', 'Video'], ['audio', '音频', 'Audio'], ['document', '文档', 'Docs'], ['interactive', '交互', 'Interactive'],
@@ -59,28 +59,21 @@ export function LibraryWorkspaceBar({
   }
 
   return (
-    <div className="weft-library-bar" data-testid="library-workspace-bar">
-      <div role="group" className="library-types" aria-label={zh ? '按媒体类型筛选' : 'Filter by media type'}>
-        {TYPES.map(([id, cn, en]) => (
-          <button key={id} type="button" data-testid={`library-type-${id || 'all'}`} aria-pressed={id === active} className="weft-chip"
-            onClick={() => {
-              if (id === active) return
-              onChangeQuery(id ? toggleQueryPredicate(query, 'type', id) : tokens.filter((token) => !isType(token)).map((token) => token.raw).join(' '))
-            }}>
-            {zh ? cn : en}
+    <>
+      <PageBar testId="library-workspace-bar"
+        left={<Kinds label={zh ? '按媒体类型筛选' : 'Filter by media type'} value={active}
+          options={TYPES.map(([id, cn, en]) => ({ value: id as string, label: zh ? cn : en, testId: `library-type-${id || 'all'}` }))}
+          onChange={(id) => onChangeQuery(id ? toggleQueryPredicate(query, 'type', id) : tokens.filter((token) => !isType(token)).map((token) => token.raw).join(' '))} />}
+        right={<>
+          <button ref={filterButton} type="button" data-testid="toggle-filter-strip" aria-label={t('query.filter')} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className="weft-tool">
+            <ListFilter className="h-4 w-4" /><span>{t('query.filter')}</span>
+            {count > 0 && <b data-testid="filter-active-count">{count}</b>}
           </button>
-        ))}
-      </div>
-      <div className="library-tools">
-        <button ref={filterButton} type="button" data-testid="toggle-filter-strip" aria-label={t('query.filter')} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className="weft-tool">
-          <ListFilter className="h-4 w-4" /><span>{t('query.filter')}</span>
-          {count > 0 && <b data-testid="filter-active-count">{count}</b>}
-        </button>
-        <LibraryViewMenu value={viewMode} onChange={onChangeViewMode} onCompare={readonly ? undefined : compare} />
-        <LibraryDisplayMenu viewMode={viewMode} sort={sort} onChangeSort={onChangeSort} reverse={reverse} onReverse={onReverse} deep={deep} onDeep={onDeep} names={names} onToggleNames={onToggleNames} kbdHintOpen={kbdHintOpen} onToggleKbdHint={onToggleKbdHint} />
-      </div>
+          <LibraryViewMenu value={viewMode} onChange={onChangeViewMode} onCompare={readonly ? undefined : compare} />
+          <LibraryDisplayMenu viewMode={viewMode} sort={sort} onChangeSort={onChangeSort} reverse={reverse} onReverse={onReverse} deep={deep} onDeep={onDeep} names={names} onToggleNames={onToggleNames} kbdHintOpen={kbdHintOpen} onToggleKbdHint={onToggleKbdHint} />
+        </>} />
       <LibraryFilterPopover open={open} anchorRef={filterButton} query={query} activeCount={count} onChangeQuery={onChangeQuery}
         onReset={() => onChangeQuery(clearLibraryFilterPredicates(query))} onClose={close} />
-    </div>
+    </>
   )
 }

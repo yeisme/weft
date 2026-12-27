@@ -1,9 +1,8 @@
 import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom'
 import { useContext, useMemo, useState } from 'react'
-import { Cpu, KeyRound, Puzzle, Sparkles } from 'lucide-react'
 import { AcpNodeIcon, EngineBoltIcon } from '../../components/icons/WeftIcons'
 import { PageFrame } from '../../components/ui/PageFrame'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Kinds } from '../../components/page/PageBar'
 import { useI18n } from '../../i18n'
 import { AgentManagerPanel } from './AgentManagerPanel'
 import { AutomationRulesPanel } from './AutomationRulesPanel'
@@ -43,7 +42,6 @@ export function AiHubPage() {
         {
           value: 'skills' as AiHubTab,
           label: t('ai.tabSkills'),
-          icon: <Sparkles className="h-3.5 w-3.5" />,
           testId: 'ai-tab-skills',
         },
         {
@@ -61,19 +59,16 @@ export function AiHubPage() {
         {
           value: 'providers' as AiHubTab,
           label: t('ai.tabProviders'),
-          icon: <KeyRound className="h-3.5 w-3.5" />,
           testId: 'ai-tab-providers',
         },
         {
           value: 'mcp' as AiHubTab,
           label: t('ai.tabMcp'),
-          icon: <Cpu className="h-3.5 w-3.5" />,
           testId: 'ai-tab-mcp',
         },
         {
           value: 'extensions' as AiHubTab,
           label: t('ai.tabExtensions'),
-          icon: <Puzzle className="h-3.5 w-3.5" />,
           testId: 'ai-tab-extensions',
         },
       ] as const,
@@ -83,17 +78,9 @@ export function AiHubPage() {
   return (
     <PageFrame
       testId="ai-hub-page"
-      kicker={t('nav.creator')}
       title={t('ai.title')}
-      subtitle={t('ai.subtitle')}
       toolbar={
-        <SegmentedPill
-          value={tab}
-          onChange={setTab}
-          options={tabOptions}
-          size="sm"
-          ariaLabel={t('ai.title')}
-        />
+        <Kinds value={tab} onChange={setTab} options={tabOptions} label={t('ai.title')} />
       }
     >
       {/* pb-28: the floating Agent dock sits over the last ~100px of the stage, so the end of every hub

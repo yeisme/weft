@@ -2,32 +2,23 @@ import { useCallback } from 'react'
 import { useI18nStore, type StudioLocale } from '../../i18n'
 
 /**
- * Self-contained bilingual copy for the research-watch status label shown on topic cards.
- * Kept local to `features/topics` on purpose (mirrors `features/music/musicMetaCopy.ts`): the
- * shared `src/i18n/**` dictionaries are owned by another lane. `topicWatchCopy.test.ts` re-checks
- * zh-CN / en parity at runtime.
- *
- * The four states are the product vocabulary for a scheduled watch:
- *   running        — enabled and healthy (visible label "研究监控运行中")
- *   paused         — the watch was switched off
- *   failed         — the last run errored
- *   needsAttention — a fresh digest is waiting to be read
- * Every state always renders a visible text label next to the dot, never colour alone.
+ * What the scheduled research of a topic has to say. A watch that is on and did what it should says nothing, because that is
+ * how it is meant to be.
  */
 export const topicWatchCopy = {
   'zh-CN': {
-    'topicWatch.running': '研究监控运行中',
-    'topicWatch.paused': '研究监控已暂停',
-    'topicWatch.failed': '研究监控出错',
-    'topicWatch.needsAttention': '有新简报待查看',
-    'topicWatch.aria': '研究监控状态：{label}',
+    'topicWatch.running': '正在调研',
+    'topicWatch.paused': '调研暂停了',
+    'topicWatch.failed': '调研没成功',
+    'topicWatch.needsAttention': '有新简报',
+    'topicWatch.aria': '定期调研：{label}',
   },
   en: {
-    'topicWatch.running': 'Research watch active',
-    'topicWatch.paused': 'Research watch paused',
-    'topicWatch.failed': 'Research watch error',
-    'topicWatch.needsAttention': 'New digests to review',
-    'topicWatch.aria': 'Research watch status: {label}',
+    'topicWatch.running': 'Looking things up',
+    'topicWatch.paused': 'Research is paused',
+    'topicWatch.failed': 'Research failed',
+    'topicWatch.needsAttention': 'New digest',
+    'topicWatch.aria': 'Scheduled research: {label}',
   },
 } as const
 

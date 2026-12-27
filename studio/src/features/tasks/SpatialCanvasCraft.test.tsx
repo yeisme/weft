@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
@@ -413,7 +413,7 @@ describe('Phase 3A canvas craft regressions', () => {
     expect(screen.queryByTestId('canvas-smart-guides')).not.toBeInTheDocument()
   })
 
-  it('#8 the toolbar surfaces exactly one filled next-step action and it exports to Build', async () => {
+  it('#8 the toolbar turns the board into a document, and none of its tools is a filled button', async () => {
     const calls: RecordedCall[] = []
     setupFetch(calls)
     const onExportedProject = vi.fn()
@@ -444,16 +444,9 @@ describe('Phase 3A canvas craft regressions', () => {
     })
     const cta = await screen.findByTestId('canvas-next-step-btn')
     expect(cta).not.toBeDisabled()
-    expect(cta.className).toContain('bg-[var(--accent)]')
-    expect(cta.getAttribute('aria-label')).toContain('下一步')
-    // Exactly one filled accent control across the canvas chrome: the CTA. The add-menu trigger
-    // is demoted to a quiet pill (its raw class list is overridden by the wrapper).
-    const accentButtons = [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-testid="canvas-toolbar"] button'),
-    ].filter((btn) => btn.className.includes('bg-[var(--accent)]'))
-    const loud = accentButtons.filter((btn) => !btn.closest('[data-canvas-quiet-accent]'))
-    expect(loud).toHaveLength(1)
-    expect(loud[0]).toBe(cta)
+    expect(cta).toHaveTextContent('写成文档')
+    // The one filled button of the window makes something new. It is not on the board.
+    expect(screen.getByTestId('canvas-toolbar').querySelectorAll('.at-ink')).toHaveLength(0)
 
     fireEvent.click(cta)
     await waitFor(() => {
@@ -704,7 +697,7 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
     expect(calls.filter((c) => c.url.startsWith('/api/v1/agent/'))).toHaveLength(0)
   })
 
-  it('renders project:<id> boards in CanvasBoardSelector and quick-jump pill in TasksPage', async () => {
+  it('names the board of a document, lists it among the boards, and leads from its tasks to the document', async () => {
     const projects: CreatorProjectDTO[] = [
       {
         id: 'prj_24',
@@ -787,8 +780,11 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
       </QueryClientProvider>,
     )
 
-    await waitFor(() => {
-      expect(screen.getByTestId('canvas-board-jump-btn')).toHaveTextContent('进入创作文档')
-    })
+    await waitFor(() => expect(screen.getByTestId('canvas-board-current-name')).toHaveTextContent('M24 Spatial Craft'))
+    // The same place as a list has the way to the document behind its name.
+    fireEvent.click(screen.getByTestId('tasks-view-btn'))
+    fireEvent.click(within(screen.getByTestId('tasks-view-menu')).getByText('时间线'))
+    fireEvent.click(await screen.findByTestId('page-title-menu'))
+    expect(within(screen.getByTestId('page-title-menu-items')).getByText('打开文档')).toBeInTheDocument()
   })
 })

@@ -1,138 +1,54 @@
-import { Calendar, CheckCircle2, Compass, Layers, Plus, Sparkles } from 'lucide-react'
-import type { TopicDTO } from '../../api/endpoints/topics'
-import { Badge } from '../../components/ui/Badge'
 import { useI18nStore } from '../../i18n'
+import type { TopicDTO } from '../../api/endpoints/topics'
+import { TopicFacts, type TopicCardProps } from './TopicCard'
+import { TopicCover } from './TopicCover'
+import type { TopicNews } from './topicHelpers'
 
-interface TopicTaskStat {
-  total: number
-  done: number
+type Stage = 'idea' | 'doing' | 'done'
+
+/** How far a topic is follows from its tasks, so nobody has to keep it up to date. */
+function stageOf(topic: TopicDTO, tasks?: { open: number; total: number }): Stage {
+  if (tasks?.total) return tasks.open === 0 ? 'done' : 'doing'
+  return (topic.modules?.length ?? 0) > 1 ? 'doing' : 'idea'
 }
 
-interface TopicsKanbanViewProps {
-  topics: TopicDTO[]
-  taskStatsByTopic: Map<string, TopicTaskStat>
-  readOnly: boolean
-  onOpenTopic: (topicId: string) => void
-  onCreateTopic: () => void
-}
-
-type LaneKey = 'ideate' | 'active' | 'ready'
-
-function laneForTopic(topic: TopicDTO, stat?: TopicTaskStat): LaneKey {
-  const total = stat?.total ?? 0
-  const done = stat?.done ?? 0
-  if (total > 0 && done >= total) return 'ready'
-  if (total > 0 || (topic.modules?.length ?? 0) > 1) return 'active'
-  return 'ideate'
-}
-
-export function TopicsKanbanView({
-  topics,
-  taskStatsByTopic,
-  readOnly,
-  onOpenTopic,
-  onCreateTopic,
-}: TopicsKanbanViewProps) {
+/** The topics by how far they are. */
+export function TopicsKanbanView({ topics, tasks, thumbnails, news, onOpen, onMenu }: {
+  topics: readonly TopicDTO[]
+  tasks: ReadonlyMap<string, { open: number; total: number }>
+  thumbnails: ReadonlyMap<string, string[]>
+  news: ReadonlyMap<string, TopicNews>
+  onOpen: (topic: TopicDTO) => void
+  onMenu: (topic: TopicDTO, at: Parameters<TopicCardProps['onMenu']>[0]) => void
+}) {
   const zh = useI18nStore((s) => s.locale) === 'zh-CN'
-
-  const lanes: { key: LaneKey; title: string; icon: typeof Compass; tone: 'neutral' | 'star' | 'ok' }[] = [
-    { key: 'ideate', title: zh ? '构思与调研' : 'Ideation & Research', icon: Compass, tone: 'neutral' },
-    { key: 'active', title: zh ? '模块推进中' : 'In Production', icon: Sparkles, tone: 'star' },
-    { key: 'ready', title: zh ? '成熟可交付' : 'Ready to Ship', icon: CheckCircle2, tone: 'ok' },
+  const stages: readonly { id: Stage; name: string; none: string }[] = [
+    { id: 'idea', name: zh ? '还在想' : 'Ideas', none: zh ? '还没有任务的话题会在这里' : 'Topics without tasks show here' },
+    { id: 'doing', name: zh ? '在做' : 'Under way', none: zh ? '有任务没做完的话题会在这里' : 'Topics with open tasks show here' },
+    { id: 'done', name: zh ? '做完了' : 'Done', none: zh ? '任务都做完的话题会在这里' : 'Topics with every task done show here' },
   ]
-
   return (
-    <div className="@container">
-      <div data-testid="topics-kanban-view" className="grid gap-4 @min-[690px]:grid-cols-3">
-        {lanes.map(({ key, title, icon: Icon, tone }) => {
-          const laneTopics = topics.filter((tp) => laneForTopic(tp, taskStatsByTopic.get(tp.id)) === key)
-          return (
-            <section
-              key={key}
-              data-testid={`topics-lane-${key}`}
-              className="at-tray flex min-h-[260px] flex-col p-3"
-            >
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
-                  <Icon className="h-3.5 w-3.5 text-[var(--signal)]" />
-                  <span>{title}</span>
-                </div>
-                <Badge tone={tone}>{laneTopics.length}</Badge>
-              </div>
-
-              <div className="flex-1 space-y-2.5">
-                {laneTopics.map((topic) => {
-                  const stat = taskStatsByTopic.get(topic.id) ?? { total: 0, done: 0 }
-                  const pct = stat.total > 0 ? Math.round((stat.done / stat.total) * 100) : 0
-                  return (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      data-testid={`topics-kanban-card-${topic.id}`}
-                      onClick={() => onOpenTopic(topic.id)}
-                      className="at-card at-stack at-press weft-card-interactive group w-full p-3 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: topic.color || 'var(--signal)' }}
-                        />
-                        <span className="truncate font-serif text-[13px] font-semibold text-[var(--ink)]">{topic.name}</span>
-                      </div>
-                      {topic.description && (
-                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
-                          {topic.description}
-                        </p>
-                      )}
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
-                        <span className="inline-flex items-center gap-1">
-                          <Layers className="h-3 w-3" />
-                          {topic.modules?.length ?? 0} {zh ? '模块' : 'modules'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                          <Calendar className="h-3 w-3" />
-                          {(topic.updated_at || topic.created_at || '').slice(0, 10)}
-                        </span>
-                      </div>
-                      {stat.total > 0 && (
-                        <div className="mt-2 space-y-1">
-                          <div className="flex justify-between font-mono text-[10px] text-[var(--ink-3)]">
-                            <span>{zh ? '排期进度' : 'Schedule'}</span>
-                            <span>{stat.done}/{stat.total} ({pct}%)</span>
-                          </div>
-                          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-well)]">
-                            <div
-                              className="h-full rounded-full bg-[var(--signal)]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                  )
-                })}
-                {laneTopics.length === 0 && (
-                  <div className="p-4 text-center text-[11px] text-[var(--ink-3)]">
-                    {zh ? '当前泳道暂无话题' : 'No topics in this lane'}
-                  </div>
-                )}
-              </div>
-
-              {!readOnly && key === 'ideate' && (
-                <button
-                  type="button"
-                  onClick={onCreateTopic}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-[var(--radius-control)] py-1.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>{zh ? '新建话题' : 'New Topic'}</span>
-                </button>
-              )}
-            </section>
-          )
-        })}
-      </div>
+    <div data-testid="topics-kanban-view" className="weft-board weft-stages">
+      {stages.map((stage) => {
+        const list = topics.filter((topic) => stageOf(topic, tasks.get(topic.id)) === stage.id)
+        return (
+          <section key={stage.id} className="weft-column" data-testid={`topics-stage-${stage.id}`}>
+            <header className="weft-column-head"><h2>{stage.name}</h2><small>{list.length}</small></header>
+            {list.map((topic) => {
+              const mine = tasks.get(topic.id) ?? { open: 0, total: 0 }
+              return (
+                <article key={topic.id} className="weft-block weft-topic-row" data-link="" data-testid={`topics-stage-card-${topic.id}`} onContextMenu={(e) => { e.preventDefault(); onMenu(topic, { x: e.clientX, y: e.clientY }) }}>
+                  <TopicCover topic={topic} thumbnails={thumbnails.get(topic.id)?.slice(0, 1)} shape="square" />
+                  <button type="button" className="weft-block-name" data-stop="" onClick={() => onOpen(topic)}>{topic.name}</button>
+                  <div className="weft-block-facts"><TopicFacts topic={topic} open={mine.open} news={news.get(topic.id)} /></div>
+                  {mine.total > 0 && <div className="weft-meter" data-full={mine.open === 0 || undefined} title={zh ? `${mine.total - mine.open}/${mine.total} 完成` : `${mine.total - mine.open}/${mine.total} done`}><i style={{ transform: `scaleX(${(mine.total - mine.open) / mine.total})` }} /></div>}
+                </article>
+              )
+            })}
+            {!list.length && <p className="weft-part-none">{stage.none}</p>}
+          </section>
+        )
+      })}
     </div>
   )
 }

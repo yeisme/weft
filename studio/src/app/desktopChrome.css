@@ -117,7 +117,7 @@ html[data-host="desktop"] body {
   }
 }
 @container query-bar (max-width: 520px) {
-  .weft-global-actions [data-testid="top-capture-btn"] > span,
+  .weft-global-actions .weft-new > button:first-child > span,
   .weft-global-actions [data-testid="top-undo-btn"],
   .weft-global-actions [data-testid="top-redo-btn"] { display: none; }
 }

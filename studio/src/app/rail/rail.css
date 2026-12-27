@@ -56,6 +56,9 @@
   .weft-rail-row[aria-current="page"] { --ground: var(--seg-on); color: var(--ink); font-weight: 550; }
   .weft-rail-row[aria-current="page"] .weft-rail-count { color: var(--ink-2); }
   .weft-rail-row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+  /* A colour in the place of a picture. */
+  .weft-rail-dot { flex: none; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; color: var(--ink-3); background: currentcolor; }
+  form.weft-rail-row { cursor: default; }
   .weft-rail-extra, .weft-rail-empty { color: var(--ink-3); font-size: 12px; }
   .weft-rail-empty { width: 100%; padding: 6px 10px 6px 36px; border-radius: 9px; text-align: left; cursor: pointer; }
   .weft-rail-empty:hover { color: var(--ink); background: var(--bg-hover); }
@@ -155,6 +158,7 @@
 .weft-place-here > svg:last-child { flex: none; color: var(--ink-3); }
 .weft-place-here[data-still] { min-width: 0; padding-right: 0; cursor: default; }
 .weft-place-here:is(:hover:enabled, [aria-expanded="true"]) { background: var(--bg-hover); }
+.weft-phone-place:has(> .weft-slot:empty) { display: none; }
 .weft-phone-place { display: flex; flex: none; align-items: center; min-height: 40px; padding: 0 14px 0 10px; }
 .weft-phone-place .weft-place { font-size: 17px; }
 .weft-phone-place :is(.weft-place-step > button, .weft-place-here) { min-height: 40px; font-size: 15px; }

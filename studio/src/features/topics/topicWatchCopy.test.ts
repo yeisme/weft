@@ -28,15 +28,15 @@ describe('topicWatchCopy', () => {
   })
 
   it('interpolates the aria label parameter', () => {
-    expect(translateTopicWatch('zh-CN', 'topicWatch.aria', { label: '研究监控运行中' })).toBe(
-      '研究监控状态：研究监控运行中',
+    expect(translateTopicWatch('zh-CN', 'topicWatch.aria', { label: '正在调研' })).toBe(
+      '定期调研：正在调研',
     )
     expect(translateTopicWatch('en', 'topicWatch.aria', { label: 'Paused' })).toBe(
-      'Research watch status: Paused',
+      'Scheduled research: Paused',
     )
   })
 
   it('falls back to the en dictionary for unknown locales', () => {
-    expect(translateTopicWatch('de' as never, 'topicWatch.paused')).toBe('Research watch paused')
+    expect(translateTopicWatch('de' as never, 'topicWatch.paused')).toBe('Research is paused')
   })
 })

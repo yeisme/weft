@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { PanelLeftOpen } from 'lucide-react'
 import { Tooltip } from '../components/ui/Tooltip'
+import { SlotHost } from '../components/page/Slots'
 import { TopBarSlotHost } from '../components/ui/TopBarSlot'
 import '../components/ui/progressiveBlur.css'
 import { useI18n } from '../i18n'
@@ -133,14 +134,13 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           isBuild ? 'flex-1 gap-1' : 'shrink gap-2 overflow-hidden'
         } items-center`}
       >
-        {isLibrary ? <PlaceTitle url={urlParams} fallback={title} /> : location.pathname === '/trash' ? <TrashTitle /> : <span
-          key={location.pathname}
-          className={`truncate text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink)] ${
-            isBuild ? 'hidden 2xl:inline' : ''
-          }`}
-        >
-          {title}
-        </span>}
+        {/* On a phone the name of a place has a line of its own, see PhonePlace. */}
+        {!isMobile && <SlotHost name="name" />}
+        <div className="weft-slot-rest">
+          {isLibrary ? <PlaceTitle url={urlParams} fallback={title} /> : location.pathname === '/trash' ? <TrashTitle /> : (
+            <h1 className={`weft-place ${isBuild ? 'max-2xl:hidden' : ''}`}><span className="weft-place-name">{title}</span></h1>
+          )}
+        </div>
         {daemonReadonly && (
           <span
             data-testid="top-readonly-pill"
@@ -152,11 +152,14 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         {!isMobile && <TopBarSlotHost />}
       </div>
 
-      {isSearch ? (
-        <div className="min-w-0 flex-1" aria-hidden="true" />
-      ) : (
-        <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} compact={isBuild} />
-      )}
+      <SlotHost name="search" />
+      <div className="weft-slot-rest">
+        {isSearch ? (
+          <div className="min-w-0 flex-1" aria-hidden="true" />
+        ) : (
+          <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} compact={isBuild} />
+        )}
+      </div>
 
       <div className="weft-global-actions flex shrink-0 items-center gap-1">
         <ShellGlobalActions isMobile={isMobile} />

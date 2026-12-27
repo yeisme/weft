@@ -149,7 +149,8 @@ export function useGlobalUndoRedo({
       } else if (!meta && !event.altKey && !typing) {
         if (event.key === '/') {
           event.preventDefault()
-          searchInputRef.current?.focus()
+          // A page that searches itself has the field for as long as it is open.
+          ;(document.querySelector<HTMLInputElement>('[data-page-search]') ?? searchInputRef.current)?.focus()
         } else if (key === 'i') {
           event.preventDefault()
           toggleInspector()

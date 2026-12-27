@@ -17,6 +17,7 @@ import { TagPicker } from './place/TagPicker'
 import { useChange } from './place/useChange'
 import { useTrash } from './trash/useTrash'
 import { useSendAssetsToCanvas } from './useSendAssetsToCanvas'
+import '../../components/page/page.css'
 import './place/place.css'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']

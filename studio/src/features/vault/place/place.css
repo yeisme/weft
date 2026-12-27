@@ -146,11 +146,6 @@
 .weft-fold-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; color: var(--ink-2); }
 
 /* Something is picked: what can be done with it, in one bar. On a phone the signs speak alone. */
-.weft-pick-bar { --ground: var(--bg-elevated); pointer-events: auto; display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 44px; padding: 0 6px 0 14px; border-radius: 14px; background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
-.weft-pick-count { margin-right: 8px; color: var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.weft-pick-bar > hr { flex: none; width: 1px; height: 20px; margin: 0 6px; border: 0; background: var(--line-strong); }
-.weft-pick-bar .weft-tool { padding-inline: 10px; }
-.weft-pick-bar .weft-tool[data-danger]:hover { color: var(--danger); background: var(--danger-bg); }
 
 @media (prefers-reduced-motion: no-preference) {
   :is(.weft-dots > button, .weft-tagchip-off, .weft-fold > button svg, .weft-similar > button > span):not([data-reduced-motion="true"] *) { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
@@ -164,7 +159,4 @@
   /* As high as the chips beside it. What a finger can hit is larger. */
   .weft-panel .weft-tagchip-add { position: relative; width: 44px; height: 34px; min-block-size: 0; }
   .weft-tagchip-add::after { content: ""; position: absolute; inset: -5px 0; }
-  .weft-pick-bar { width: 100%; height: 52px; padding: 0 4px 0 12px; overflow-x: auto; scrollbar-width: none; }
-  .weft-pick-bar .weft-tool { justify-content: center; width: 44px; padding: 0; }
-  .weft-pick-bar .weft-tool > span { display: none; }
 }

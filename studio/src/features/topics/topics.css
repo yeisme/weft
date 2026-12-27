@@ -1,0 +1,90 @@
+/* What is only about topics: the wall of covers, and the modules of one topic. */
+@layer components {
+  .weft-wall { container: wall / inline-size; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 26px 20px; padding-bottom: 24px; }
+  .weft-wall[data-cols="2"] { --cols: 2; }
+  .weft-wall[data-cols="4"] { --cols: 4; }
+
+  /* The picture is the card. The name under it opens the whole of it. */
+  .weft-plate { position: relative; min-width: 0; }
+  .weft-plate-face { display: grid; grid-template: 1fr / 1fr; gap: 2px; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-card); color: color-mix(in oklab, var(--dot, var(--ink-3)) 62%, var(--bg-tile)); background: color-mix(in oklab, var(--dot, var(--ink-3)) 9%, var(--bg-tile)); place-items: center; }
+  .weft-plate-face[data-shape="wide"] { aspect-ratio: 16 / 9; }
+  .weft-plate-face[data-shape="square"] { aspect-ratio: 1; }
+  .weft-plate-face[data-count="2"] { grid-template: 1fr / 1fr 1fr; }
+  .weft-plate-face[data-count="3"] { grid-template: 1fr 1fr / 2fr 1fr; }
+  .weft-plate-face[data-count="3"] > :first-child { grid-row: 1 / 3; }
+  .weft-plate-face[data-count="4"] { grid-template: 1fr 1fr / 1fr 1fr; }
+  .weft-plate-face > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+  .weft-plate-name { display: flex; align-items: center; gap: 7px; width: 100%; margin-top: 10px; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 600; text-align: left; cursor: pointer; outline: none; }
+  .weft-plate-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-plate-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-card); }
+  .weft-plate-name:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  .weft-plate-facts { display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 18px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-plate > .weft-plate-more { position: absolute; z-index: 1; top: 8px; right: 8px; color: var(--ink); background: var(--bg-elevated); box-shadow: var(--raised); opacity: 0; }
+  .weft-plate:is(:hover, :focus-within) > .weft-plate-more, .weft-plate-more[aria-expanded="true"] { opacity: 1; }
+  @media (hover: none) { .weft-plate-more { opacity: 1; } }
+
+  .weft-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1180px; }
+  .weft-topic-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 10px 14px 10px 10px; }
+  .weft-topic-row > .weft-plate-face { grid-row: 1 / 3; width: 52px; border-radius: 9px; }
+  .weft-topic-row > .weft-block-name { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-topic-row > .weft-block-facts { align-self: start; margin-top: 1px; gap: 0 10px; }
+  .weft-topic-row > .weft-meter { grid-column: 1 / 3; margin-top: 10px; }
+
+  /* ---- One topic ---- */
+  .weft-topic { container: topic / inline-size; max-width: 1180px; padding-bottom: 24px; }
+  .weft-topic-lead { max-width: 680px; margin-bottom: 22px; }
+  .weft-topic-lead > p { color: var(--ink); font-size: 15px; line-height: 25px; text-wrap: pretty; }
+  .weft-topic-lead > small { display: block; margin-top: 4px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .weft-modules { columns: 2; column-gap: 16px; }
+  .weft-modules > .weft-module { break-inside: avoid; margin-bottom: 16px; }
+
+  .weft-module > header { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+  .weft-module > header > h2 { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 15px; line-height: 24px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-module > header > small { flex: 1 0 auto; color: var(--ink-3); font-size: 12px; line-height: 24px; }
+  .weft-module > header > .weft-icon-btn { margin-right: -6px; }
+  .weft-module-state { display: inline-flex; flex: none; color: var(--ink-2); }
+  .weft-module-state[data-status="done"] { color: var(--ok); }
+  .weft-module-state > i { width: 15px; height: 15px; margin: 1.5px; border: 1.5px solid var(--line-control); border-radius: 50%; }
+  .weft-module-about { margin: 2px 0 0 26px; color: var(--ink-2); font-size: 13px; line-height: 21px; text-wrap: pretty; }
+  .weft-module-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0 26px; }
+  .weft-module-thumb { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 92px; height: 66px; overflow: hidden; border-radius: 9px; color: var(--ink-3); background: color-mix(in oklab, var(--ink) 5%, var(--bg-tile)); cursor: pointer; }
+  .weft-module-thumb > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-module-thumb > span { max-width: 100%; padding: 0 6px; overflow: hidden; font-size: 11px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-module-rest { width: 44px; height: 66px; border-radius: 9px; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+  .weft-module-rest:hover { background: var(--bg-hover); }
+  .weft-module-tasks { margin-top: 10px; }
+  .weft-module-tasks > .weft-line { min-height: 36px; }
+  .weft-module-tasks .weft-line-name { font-size: 13.5px; line-height: 36px; }
+  .weft-module-tasks > .weft-line::before { background: var(--line-strong); opacity: .6; }
+  .weft-module-write { display: flex; align-items: center; gap: 12px; height: 36px; margin-inline: -12px; padding-inline: 13px 12px; border-radius: 10px; color: var(--ink-3); }
+  .weft-module-write:focus-within { background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong); }
+  .weft-module-write > input { flex: 1; min-width: 0; color: var(--ink); background: transparent; font-size: 13.5px; outline: none; }
+  .weft-module-write > input::placeholder { color: var(--ink-3); opacity: 1; }
+  .weft-module > footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; margin: 8px 0 0 26px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-module > footer > .weft-chip { max-width: 60%; background: color-mix(in oklab, var(--ink) 6%, var(--bg-tile)); }
+
+  .weft-research { margin-top: 34px; }
+  .weft-research > .weft-part-head { min-height: 36px; font-size: 15px; }
+  .weft-digest > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .weft-digest > header > h3 { min-width: 0; overflow: hidden; font-size: 15px; line-height: 24px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-digest > header > small { color: var(--ink-3); font-size: 12px; }
+  .weft-digest > header > span { display: flex; gap: 4px; margin-left: auto; }
+  .weft-digest .weft-chip { background: color-mix(in oklab, var(--ink) 6%, var(--bg-tile)); }
+  .weft-digest-new { margin-top: 8px; font-size: 13px; line-height: 21px; }
+  .weft-digest-new > p { color: var(--ink-3); font-size: 12px; line-height: 20px; }
+  .weft-digest-new li { position: relative; padding-left: 14px; }
+  .weft-digest-new li::before { content: ""; position: absolute; top: 9px; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--signal); }
+  .weft-digest > footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+
+  @container wall (max-width: 780px) { .weft-plate { min-width: 0; } }
+  @container topic (max-width: 760px) { .weft-modules { columns: 1; } }
+  @media (max-width: 1023px) { .weft-wall:not([data-cols="2"]) { --cols: 2; } }
+  @media (max-width: 767px) {
+    .weft-wall { gap: 20px 12px; }
+    .weft-plate-name { font-size: 15px; line-height: 22px; }
+    .weft-stages { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .weft-topic-lead > p { font-size: 16px; line-height: 26px; }
+    .weft-module-tasks > .weft-line, .weft-module-tasks .weft-line-name, .weft-module-write { min-height: 44px; line-height: 44px; }
+    .weft-module-write > input { font-size: 16px; }
+  }
+}

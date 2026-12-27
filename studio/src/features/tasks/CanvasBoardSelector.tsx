@@ -1,16 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronDown, FolderKanban, LayoutDashboard, Loader2, Plus } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Loader2, Plus } from 'lucide-react'
 import type { CanvasBoardSummaryDTO } from '../../api/endpoints/canvas'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import type { CreatorProjectDTO } from '../../api/types.gen'
-import { getStageColor } from '../../design/stageColors'
+import { BoardIcon, DocsIcon } from '../../components/icons/places'
+import { Popover } from '../../components/ui/Popover'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import {
-  normalizeCustomBoardId,
-  resolveCanvasBoardMeta,
-  type ResolvedBoardMeta,
-} from './canvasBoardMeta'
+import { normalizeCustomBoardId, resolveCanvasBoardMeta, type ResolvedBoardMeta } from './canvasBoardMeta'
 
 export { normalizeCustomBoardId, resolveCanvasBoardMeta, type ResolvedBoardMeta }
 
@@ -25,337 +22,62 @@ export interface CanvasBoardSelectorProps {
   onSelectBoard: (boardId: string) => void
 }
 
-export function CanvasBoardSelector({
-  activeBoardId,
-  activeNodeCount,
-  boards,
-  topics,
-  projects = [],
-  readOnly,
-  hydrating = false,
-  onSelectBoard,
-}: CanvasBoardSelectorProps) {
-  const { t } = useI18n()
+const dot = (color?: string) => <span className="flex w-[18px] justify-center"><i className="weft-dot" style={color ? { background: color } : undefined} /></span>
+
+/** The name of the board, and behind it every other board there is or could be: one for each topic, one for each document, and your own. */
+export function CanvasBoardSelector({ activeBoardId, activeNodeCount, boards, topics, projects = [], readOnly, hydrating = false, onSelectBoard }: CanvasBoardSelectorProps) {
+  const zh = useI18n().locale === 'zh-CN'
   const { st } = useM13SpatialT()
+  const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const [newName, setNewName] = useState('')
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const countsByBoard = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const b of boards) {
-      map.set(b.board_id, b.node_count)
-    }
-    if (typeof activeNodeCount === 'number') {
-      map.set(activeBoardId, activeNodeCount)
-    }
+  const [name, setName] = useState('')
+  const close = useCallback(() => setOpen(false), [])
+  const counts = useMemo(() => {
+    const map = new Map(boards.map((board) => [board.board_id, board.node_count]))
+    if (typeof activeNodeCount === 'number') map.set(activeBoardId, activeNodeCount)
     return map
   }, [activeBoardId, activeNodeCount, boards])
+  const meta = resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault'), projects)
+  const own = boards.map((board) => board.board_id).filter((id) => id !== 'default' && !/^(topic|project):/.test(id))
+  if (meta.kind === 'custom' && !own.includes(activeBoardId)) own.unshift(activeBoardId)
 
-  const activeMeta = useMemo(
-    () => resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault'), projects),
-    [activeBoardId, projects, st, topics],
+  const pick = (id: string) => { close(); onSelectBoard(id) }
+  const row = (id: string, label: string, icon: ReactNode) => (
+    <button key={id} type="button" role="menuitem" className="weft-menu-row" data-testid={`canvas-board-option-${id}`} aria-current={id === activeBoardId || undefined} onClick={() => pick(id)}>
+      {icon}<span className="min-w-0 flex-1 truncate">{label}</span>
+      {Boolean(counts.get(id)) && <span className="weft-rail-count">{counts.get(id)}</span>}
+      {id === activeBoardId && <Check size={15} className="!text-[var(--signal)]" aria-hidden="true" />}
+    </button>
   )
-
-  const customBoards = useMemo(() => {
-    const list = boards.filter(
-      (b) =>
-        b.board_id !== 'default' &&
-        !b.board_id.startsWith('topic:') &&
-        !b.board_id.startsWith('project:'),
-    )
-    if (activeMeta.kind === 'custom' && !list.some((b) => b.board_id === activeBoardId)) {
-      return [
-        {
-          board_id: activeBoardId,
-          node_count: activeNodeCount ?? 0,
-          edge_count: 0,
-          updated_at: '',
-        },
-        ...list,
-      ]
-    }
-    return list
-  }, [activeBoardId, activeMeta.kind, activeNodeCount, boards])
-
-  const currentCount = countsByBoard.get(activeBoardId) ?? 0
-  const defaultCount = countsByBoard.get('default') ?? 0
-
-  const handleSelect = (boardId: string) => {
-    setOpen(false)
-    onSelectBoard(boardId)
-  }
-
-  const handleCreateCustom = (e: FormEvent) => {
-    e.preventDefault()
-    if (readOnly) return
-    const nextId = normalizeCustomBoardId(newName)
-    if (!nextId) return
-    setNewName('')
-    setOpen(false)
-    onSelectBoard(nextId)
-  }
+  const part = (label: string, rows: ReactNode[]) => rows.length > 0 && <div className="mt-1 border-t border-[var(--line)] pt-1"><p className="px-2 pt-1 text-[12px] leading-[22px] text-[var(--ink-3)]">{label}</p>{rows}</div>
 
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        data-testid="canvas-board-selector-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={st('canvas.boardSelectorAria')}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 max-w-[240px] items-center gap-1.5 rounded-[9px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink)] shadow-2xs transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
-      >
-        {hydrating ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[var(--signal)]" />
-        ) : (
-          <span
-            className="h-2 w-2 shrink-0 rounded-full"
-            style={{ backgroundColor: activeMeta.color }}
-          />
-        )}
-        <span data-testid="canvas-board-current-name" className="truncate">
-          {activeMeta.label}
-        </span>
-        <span
-          data-testid="canvas-board-current-count"
-          className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums text-[var(--ink-2)]"
-        >
-          {currentCount}
-        </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
+    <>
+      <button ref={button} type="button" className="weft-place-here" data-testid="canvas-board-selector-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`${st('canvas.boardSelectorAria')} · ${meta.label}`} onClick={() => setOpen((was) => !was)}>
+        {hydrating ? <Loader2 size={16} className="animate-spin text-[var(--ink-3)]" /> : meta.kind === 'topic' ? <i className="weft-dot mx-1" style={{ background: meta.color }} /> : meta.kind === 'project' ? <DocsIcon size={18} /> : <BoardIcon size={18} />}
+        <span className="weft-place-name" data-testid="canvas-board-current-name">{meta.label}</span>
+        <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
       </button>
-
-      {open && (
-        <div
-          data-testid="canvas-board-selector-popover"
-          role="menu"
-          style={{ zIndex: 'var(--z-canvas-popover)' }}
-          className="absolute right-0 top-full z-[82] mt-1.5 max-h-[70vh] w-72 overflow-y-auto weft-popover rounded-[var(--radius-card)] p-1.5"
-        >
-          {/* Main default board */}
-          <div className="px-2 pb-1 pt-1 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-            {st('canvas.boardSectionMain')}
-          </div>
-          <button
-            type="button"
-            role="menuitem"
-            data-testid="canvas-board-option-default"
-            onClick={() => handleSelect('default')}
-            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-              activeBoardId === 'default'
-                ? 'bg-[var(--signal-bg)] font-semibold text-[var(--signal)]'
-                : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
-            }`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{st('canvas.boardDefault')}</span>
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-              <span>{st('canvas.boardNodeCount', { count: defaultCount })}</span>
-              {activeBoardId === 'default' && <Check className="h-3 w-3 text-[var(--signal)]" />}
-            </span>
-          </button>
-
-          {/* Topic boards */}
-          <div className="mt-2 border-t border-[var(--line)] px-2 pb-1 pt-2 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-            {st('canvas.boardSectionTopics')}
-          </div>
-          {topics.length === 0 ? (
-            <div className="px-2.5 py-1.5 text-[11px] text-[var(--ink-3)]">
-              {st('canvas.boardEmptyTopics')}
-            </div>
-          ) : (
-            <div className="space-y-0.5">
-              {topics.map((topic) => {
-                const targetId = `topic:${topic.id}`
-                const isActive = activeBoardId === targetId
-                const modCount = topic.modules?.length ?? 0
-                const nodeCount = countsByBoard.get(targetId)
-                return (
-                  <button
-                    key={topic.id}
-                    type="button"
-                    role="menuitem"
-                    data-testid={`canvas-board-option-${targetId}`}
-                    onClick={() => handleSelect(targetId)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-[var(--signal-bg)] font-semibold text-[var(--signal)]'
-                        : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: topic.color || 'var(--signal)' }}
-                      />
-                      <span className="truncate">{topic.name}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                      <span>
-                        {typeof nodeCount === 'number' && nodeCount > 0
-                          ? st('canvas.boardNodeCount', { count: nodeCount })
-                          : st('canvas.boardModuleCount', { count: modCount })}
-                      </span>
-                      {isActive && <Check className="h-3 w-3 text-[var(--signal)]" />}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Build Project boards */}
-          <div className="mt-2 border-t border-[var(--line)] px-2 pb-1 pt-2 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-            {st('canvas.boardSectionProjects')}
-          </div>
-          {projects.length === 0 ? (
-            <div className="px-2.5 py-1.5 text-[11px] text-[var(--ink-3)]">
-              {st('canvas.boardEmptyProjects')}
-            </div>
-          ) : (
-            <div className="space-y-0.5">
-              {projects.map((project) => {
-                const targetId = `project:${project.id}`
-                const isActive = activeBoardId === targetId
-                const nodeCount = countsByBoard.get(targetId)
-                const accent = getStageColor(project.stage)
-                return (
-                  <button
-                    key={project.id}
-                    type="button"
-                    role="menuitem"
-                    data-testid={`canvas-board-option-${targetId}`}
-                    onClick={() => handleSelect(targetId)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-[var(--signal-bg)] font-semibold text-[var(--signal)]'
-                        : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: accent }}
-                      />
-                      <span className="truncate">{project.title}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                      <span>
-                        {typeof nodeCount === 'number' && nodeCount > 0
-                          ? st('canvas.boardNodeCount', { count: nodeCount })
-                          : t(`stage.${project.stage}` as const)}
-                      </span>
-                      {isActive && <Check className="h-3 w-3 text-[var(--signal)]" />}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Extra custom boards */}
-          {customBoards.length > 0 && (
-            <>
-              <div className="mt-2 border-t border-[var(--line)] px-2 pb-1 pt-2 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-                {st('canvas.boardSectionCustom')}
-              </div>
-              <div className="space-y-0.5">
-                {customBoards.map((board) => {
-                  const isActive = activeBoardId === board.board_id
-                  const label = board.board_id.startsWith('custom:')
-                    ? board.board_id.slice('custom:'.length)
-                    : board.board_id
-                  const count = countsByBoard.get(board.board_id) ?? board.node_count
-                  return (
-                    <button
-                      key={board.board_id}
-                      type="button"
-                      role="menuitem"
-                      data-testid={`canvas-board-option-${board.board_id}`}
-                      onClick={() => handleSelect(board.board_id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[var(--signal-bg)] font-semibold text-[var(--signal)]'
-                          : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-                        <span className="truncate">{label}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                        <span>{st('canvas.boardNodeCount', { count })}</span>
-                        {isActive && <Check className="h-3 w-3 text-[var(--signal)]" />}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </>
-          )}
-
-          {/* Inline create standalone board */}
-          {!readOnly && (
-            <form
-              data-testid="canvas-board-new-form"
-              onSubmit={handleCreateCustom}
-              className="mt-2 border-t border-[var(--line)] px-1.5 pb-1 pt-2"
-            >
-              <label
-                htmlFor="canvas-board-new-input"
-                className="mb-1 block px-1 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase"
-              >
-                {st('canvas.boardNewLabel')}
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  id="canvas-board-new-input"
-                  data-testid="canvas-board-new-input"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder={st('canvas.boardNewPlaceholder')}
-                  className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs placeholder:text-[var(--ink-3)]"
-                />
-                <button
-                  type="submit"
-                  data-testid="canvas-board-new-submit"
-                  disabled={!normalizeCustomBoardId(newName)}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] bg-[var(--accent)] px-2 text-[11px] font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-40 cursor-pointer"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>{st('canvas.boardNewCreate')}</span>
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
-    </div>
+      <small data-testid="canvas-board-current-count" title={zh ? '画布上的卡片' : 'Cards on the board'}>{counts.get(activeBoardId) ?? 0}</small>
+      <Popover open={open} anchorRef={button} onClose={close} name="boards" role="menu" label={st('canvas.boardSelectorAria')} align="start" width={280} testId="canvas-board-selector-popover" className="max-h-[70vh] p-1.5">
+        {row('default', st('canvas.boardDefault'), <BoardIcon size={18} />)}
+        {own.map((id) => row(id, id.replace(/^custom:/, ''), <BoardIcon size={18} />))}
+        {part(zh ? '话题的画布' : 'Boards of topics', topics.map((topic) => row(`topic:${topic.id}`, topic.name, dot(topic.color))))}
+        {part(zh ? '文档的画布' : 'Boards of documents', projects.map((project) => row(`project:${project.id}`, project.title, <DocsIcon size={18} />)))}
+        {!readOnly && (
+          <form className="mt-1 flex items-center gap-2 border-t border-[var(--line)] px-2 pt-1.5" data-testid="canvas-board-new-form" onSubmit={(e) => {
+            e.preventDefault()
+            const id = normalizeCustomBoardId(name)
+            if (!id) return
+            setName('')
+            pick(id)
+          }}>
+            <Plus size={16} className="shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
+            <input data-testid="canvas-board-new-input" value={name} onChange={(e) => setName(e.target.value)} aria-label={st('canvas.boardNewLabel')} placeholder={zh ? '新画布的名称' : 'Name of a new board'} className="weft-bare-input h-8 min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]" />
+            <button type="submit" className="weft-chip" data-size="sm" data-testid="canvas-board-new-submit" disabled={!normalizeCustomBoardId(name)}>{zh ? '新建' : 'Create'}</button>
+          </form>
+        )}
+      </Popover>
+    </>
   )
 }

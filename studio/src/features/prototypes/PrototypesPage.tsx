@@ -2,7 +2,7 @@ import { useState } from 'react'
 import './prototypesCraft.css'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Layers, Plus, Sparkles } from 'lucide-react'
+import { Layers, Sparkles } from 'lucide-react'
 import {
   createPrototype,
   deletePrototype,
@@ -16,7 +16,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { Modal } from '../../components/ui/Modal'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
-import { useI18n, useI18nStore } from '../../i18n'
+import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { DesignSystemStudio } from './DesignSystemStudio'
@@ -29,7 +29,6 @@ const FIELD_CLASS = 'weft-field w-full rounded-[var(--radius-control)] text-xs o
 
 export function PrototypesPage() {
   const t = useProtoPlaybookT()
-  const { t: appT } = useI18n()
   const locale = useI18nStore((s) => s.locale)
   const navigate = useNavigate()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -87,20 +86,8 @@ export function PrototypesPage() {
   return (
     <PageFrame
       testId="prototypes-page"
-      kicker={appT('nav.workspace')}
       title={t('proto.title')}
-      subtitle={t('proto.subtitle')}
-      actions={
-        <Button
-          variant="primary"
-          size="sm"
-          data-testid="proto-new-btn"
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>{t('proto.newBtn')}</span>
-        </Button>
-      }
+      main={{ label: t('proto.newBtn'), onClick: () => setCreateOpen(true), testId: 'proto-new-btn' }}
       toolbar={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <SegmentedPill

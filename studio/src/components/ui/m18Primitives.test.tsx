@@ -18,7 +18,6 @@ beforeEach(() => {
     selectedAssetIds: [],
     inspectorOpen: false,
     rightDrawerMode: 'collapsed',
-    topBarSlotMounted: false,
   })
   useAudioPlayerStore.setState({
     queue: [],

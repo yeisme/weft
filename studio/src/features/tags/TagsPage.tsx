@@ -168,9 +168,7 @@ export function TagsPage() {
     <div className="relative h-full min-h-0">
       <PageFrame
         testId="tags-page"
-        kicker={t('nav.workspace')}
         title={t('tags.title')}
-        subtitle={t('tags.subtitle')}
         bottomClearance
         actions={
           <TagsPageActions

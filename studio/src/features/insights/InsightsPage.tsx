@@ -183,9 +183,7 @@ export function InsightsPage() {
   return (
     <PageFrame
       testId="insights-page"
-      kicker={t('nav.creator')}
       title={t('insights.title')}
-      subtitle={t('insights.subtitle')}
       bottomClearance
       actions={
         <>

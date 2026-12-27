@@ -5,8 +5,6 @@ import type { SwimlaneGroupBy } from './TasksSwimlaneView'
 
 export interface TaskBoardPreferences {
   priority: TaskPriority | 'all'
-  topic: string
-  project: string
   assignee: 'user' | 'agent' | 'all'
   group: SwimlaneGroupBy
   compact: boolean
@@ -17,7 +15,7 @@ export interface TaskBoardPreferences {
 }
 
 export const defaultPreferences: TaskBoardPreferences = {
-  priority: 'all', topic: 'all', project: 'all', assignee: 'all', group: 'priority',
+  priority: 'all', assignee: 'all', group: 'priority',
   compact: true, manual: false, expanded: [], limits: {}, collapsed: [],
 }
 
@@ -32,8 +30,6 @@ export function readPreferences(key: string): TaskBoardPreferences {
     }
     return {
       priority: TASK_PRIORITIES.includes(saved.priority) ? saved.priority : 'all',
-      topic: typeof saved.topic === 'string' ? saved.topic : 'all',
-      project: typeof saved.project === 'string' ? saved.project : 'all',
       assignee: ['user', 'agent'].includes(saved.assignee) ? saved.assignee : 'all',
       group: ['topic', 'project', 'assignee'].includes(saved.group) ? saved.group : 'priority',
       compact: saved.compact !== false, manual: saved.manual === true, limits,
@@ -62,9 +58,7 @@ export function useTaskBoardPreferences(scope: string) {
 }
 
 export function matchesTaskFilters(item: TaskDTO, prefs: TaskBoardPreferences, search: string) {
-  if (prefs.project !== 'all' && item.project_id !== prefs.project) return false
   if (prefs.priority !== 'all' && item.priority !== prefs.priority) return false
-  if (prefs.topic !== 'all' && item.topic_id !== prefs.topic) return false
   if (prefs.assignee !== 'all' && item.assignee_kind !== prefs.assignee) return false
   const q = search.trim().toLowerCase()
   return !q || [item.title, item.description_md, ...(item.tags ?? [])].join(' ').toLowerCase().includes(q)

@@ -332,7 +332,6 @@ export function SpatialCanvas({
           canUndo: ctrl.canUndo,
           canRedo: ctrl.canRedo,
           readOnly,
-          compact: inter.stageSize.w < 940,
           selectedCount: inter.selectedIds.size,
           onAddTask: () => creators.addTaskAtCenter(inter.getCenterWorld),
           onAddNote: () => {

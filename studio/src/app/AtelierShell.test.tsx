@@ -179,37 +179,26 @@ describe('Atelier shell layout contract', () => {
     expect(sheetOpen.batchDock.visible).toBe(false)
   })
 
-  it('supports compact 42px single-row and hideHeader modes in PageFrame for canvas-first views', () => {
-    const { rerender } = render(
-      <PageFrame
-        testId="canvas-page"
-        title="任务中心"
-        subtitle="被紧凑模式隐藏的副标题"
-        toolbar={<span data-testid="inline-filter">筛选</span>}
-        actions={<button type="button">新建</button>}
-        compact
-        noPadding
-        scrollBody={false}
-        bottomClearance={false}
-      >
-        <div>画布本体</div>
-      </PageFrame>,
+  it('gives the page its name, its search and its main button in the line at the top, and takes them back after it', () => {
+    const page = (path: string) => (
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter key={path} initialEntries={[path]}>
+          <TopQueryBar searchInputRef={{ current: null }} />
+          {path === '/topics' && (
+            <PageFrame testId="demo" title="夏季海报" search={{ value: '', onChange: () => {}, label: '搜话题' }} main={{ label: '新建话题', onClick: () => {} }}><p>话题墙</p></PageFrame>
+          )}
+        </MemoryRouter>
+      </QueryClientProvider>
     )
+    const { rerender } = render(page('/topics'))
+    const bar = within(screen.getByTestId('top-query-bar'))
+    expect(bar.getByRole('heading', { name: '夏季海报' })).toBeInTheDocument()
+    expect(bar.getByRole('textbox', { name: '搜话题' })).toBeInTheDocument()
+    expect(bar.getByRole('button', { name: '新建话题' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('demo')).queryByRole('heading')).toBeNull()
 
-    const header = screen.getByTestId('canvas-page-header')
-    expect(header).toHaveClass('min-h-[42px]')
-    expect(within(header).getByRole('heading', { name: '任务中心' })).toBeInTheDocument()
-    expect(within(header).getByTestId('inline-filter')).toBeInTheDocument()
-    expect(within(header).getByRole('button', { name: '新建' })).toBeInTheDocument()
-    expect(screen.queryByText('被紧凑模式隐藏的副标题')).toBeNull()
-
-    rerender(
-      <PageFrame testId="canvas-page" title="任务中心" hideHeader noPadding scrollBody={false} bottomClearance={false}>
-        <div>全屏画布</div>
-      </PageFrame>,
-    )
-    expect(screen.queryByTestId('canvas-page-header')).toBeNull()
-    expect(screen.queryByRole('heading', { name: '任务中心' })).toBeNull()
-    expect(screen.getByTestId('canvas-page-body')).toHaveTextContent('全屏画布')
+    rerender(page('/library'))
+    expect(within(screen.getByTestId('top-query-bar')).getByTestId('sooty-query-input')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新建话题' })).toBeNull()
   })
 })

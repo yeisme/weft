@@ -29,24 +29,22 @@ export const TIMELINE_QUICK_BUCKETS: readonly TimelineDropBucket[] = [
   'unscheduled',
 ]
 
-export const TIMELINE_SECTION_META: Record<
-  TimelineSectionKey,
-  { zh: string; en: string; dot: string; droppable: boolean }
-> = {
-  overdue: { zh: '已逾期', en: 'Overdue', dot: 'var(--danger)', droppable: false },
-  today: { zh: '今天', en: 'Today', dot: 'var(--signal)', droppable: true },
-  tomorrow: { zh: '明天', en: 'Tomorrow', dot: 'var(--star)', droppable: true },
-  week: { zh: '本周', en: 'This Week', dot: 'var(--ink-2)', droppable: true },
-  upcoming: { zh: '后续排期', en: 'Upcoming', dot: 'var(--ink-3)', droppable: true },
-  unscheduled: { zh: '未排期', en: 'No Date', dot: 'var(--line-strong)', droppable: true },
+/** Dropping a task on one of these gives it that date. Nobody can put a thing into the past. */
+export const TIMELINE_SECTION_META: Record<TimelineSectionKey, { zh: string; en: string; droppable: boolean }> = {
+  overdue: { zh: '过期了', en: 'Overdue', droppable: false },
+  today: { zh: '今天', en: 'Today', droppable: true },
+  tomorrow: { zh: '明天', en: 'Tomorrow', droppable: true },
+  week: { zh: '7 天内', en: 'Next 7 days', droppable: true },
+  upcoming: { zh: '以后', en: 'Later', droppable: true },
+  unscheduled: { zh: '没定日期', en: 'No date', droppable: true },
 }
 
 export const TIMELINE_QUICK_CHIP_LABELS: Record<TimelineDropBucket, { zh: string; en: string }> = {
   today: { zh: '今天', en: 'Today' },
   tomorrow: { zh: '明天', en: 'Tomorrow' },
-  week: { zh: '本周', en: 'This Week' },
-  upcoming: { zh: '下周', en: 'Next Week' },
-  unscheduled: { zh: '无日期', en: 'No Date' },
+  week: { zh: '3 天后', en: 'In 3 days' },
+  upcoming: { zh: '7 天后', en: 'In 7 days' },
+  unscheduled: { zh: '不定日期', en: 'No date' },
 }
 
 export function formatLocalYmd(date: Date): string {
@@ -135,10 +133,23 @@ const MONTHS_EN = [
 ] as const
 
 export function formatTodayBadge(locale: 'zh-CN' | 'en', now: Date = new Date()): string {
-  if (locale === 'zh-CN') {
-    return `${now.getMonth() + 1}月${now.getDate()}日 · ${WEEKDAYS_ZH[now.getDay()]}`
-  }
+  if (locale === 'zh-CN') return `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS_ZH[now.getDay()]}`
   return `${WEEKDAYS_EN[now.getDay()]}, ${MONTHS_EN[now.getMonth()]} ${now.getDate()}`
+}
+
+/** A date as people say it: the day of the week while it is near, and the year only when it is another one. */
+export function dueWords(dueAt: string | undefined, locale: 'zh-CN' | 'en', now: Date = new Date()): string {
+  const ymd = normalizeDateInput(dueAt)
+  const away = ymd ? diffLocalDays(ymd, now) : null
+  if (away === null) return ''
+  const zh = locale === 'zh-CN'
+  if (away === 0) return zh ? '今天' : 'Today'
+  if (away === 1) return zh ? '明天' : 'Tomorrow'
+  if (away === -1) return zh ? '昨天' : 'Yesterday'
+  const [y, m, d] = ymd.split('-').map(Number)
+  if (away > 1 && away < 7) return (zh ? WEEKDAYS_ZH : WEEKDAYS_EN)[new Date(y, m - 1, d).getDay()]
+  const day = zh ? `${m}月${d}日` : `${MONTHS_EN[m - 1]} ${d}`
+  return y === now.getFullYear() ? day : zh ? `${y}年${day}` : `${day}, ${y}`
 }
 
 export function writeDraggedTaskId(dt: DataTransfer | null | undefined, taskId: string): void {
@@ -151,6 +162,9 @@ export function writeDraggedTaskId(dt: DataTransfer | null | undefined, taskId: 
     // Synthetic test environments may pass partial DataTransfer stubs.
   }
 }
+
+/** While a thing is still held, a browser only says what kind it is. */
+export const hasDraggedTask = (dt: DataTransfer | null | undefined) => Boolean(dt?.types && [...dt.types].includes(TASK_DND_MIME))
 
 export function readDraggedTaskId(
   dt: DataTransfer | null | undefined,

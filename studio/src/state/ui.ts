@@ -386,7 +386,6 @@ export interface UIState {
   daemonReadonly: boolean
   authLocked: boolean
   zenMode: boolean
-  topBarSlotMounted: boolean
   toasts: ToastItem[]
   toastHistory: ToastItem[]
   unreadToastCount: number
@@ -456,7 +455,6 @@ export interface UIState {
   setAuthLocked: (locked: boolean) => void
   setZenMode: (zen: boolean) => void
   toggleZenMode: () => void
-  setTopBarSlotMounted: (mounted: boolean) => void
   setActiveBuildDocument: (doc: ActiveBuildDocument | null) => void
   setActivePrototypeContext: (ctx: ActivePrototypeContext | null) => void
   setActiveCanvasBoardId: (boardId: string | null) => void
@@ -531,7 +529,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   daemonReadonly: false,
   authLocked: false,
   zenMode: false,
-  topBarSlotMounted: false,
   toasts: [],
   toastHistory: [],
   unreadToastCount: 0,
@@ -771,7 +768,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   setAuthLocked: (locked) => set({ authLocked: locked }),
   setZenMode: (zen) => set({ zenMode: zen }),
   toggleZenMode: () => set((s) => ({ zenMode: !s.zenMode })),
-  setTopBarSlotMounted: (mounted) => set({ topBarSlotMounted: mounted }),
   // Value-compared so per-keystroke republishing is a no-op until a published field really changes.
   setActiveBuildDocument: (doc) =>
     set((s) => (sameBuildDocument(s.activeBuildDocument, doc) ? s : { activeBuildDocument: doc })),

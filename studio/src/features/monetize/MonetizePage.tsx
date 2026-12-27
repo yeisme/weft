@@ -185,8 +185,7 @@ export function MonetizePage() {
     <PageFrame
       testId="monetize-page"
       title={canonicalShare ? t('share.title') : t('monetize.title')}
-      subtitle={canonicalShare ? t('share.subtitle') : t('monetize.subtitle')}
-      bottomClearance
+      main={!daemonReadonly && activeTab === 'packs' ? { label: t('monetize.newPack'), onClick: () => setNewOpen(true) } : undefined}
       actions={
         <>
           {!canonicalShare ? <SegmentedPill<MonetizeTab>
@@ -233,10 +232,6 @@ export function MonetizePage() {
               <Button size="sm" variant="secondary" onClick={() => importRef.current?.click()}>
                 <Upload className="h-3.5 w-3.5" />
                 <span>{t('monetize.importPack')}</span>
-              </Button>
-              <Button size="sm" variant="primary" onClick={() => setNewOpen(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                <span>{t('monetize.newPack')}</span>
               </Button>
             </>
           )}

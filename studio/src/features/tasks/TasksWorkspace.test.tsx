@@ -331,14 +331,15 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       expect(screen.getByTestId('canvas-edge-ce_1')).toBeInTheDocument()
     })
 
-    // Zero native <select>, minimap & toolbar visible, top segmented pill shows 4 primary views
+    // Zero native <select>, minimap & toolbar visible, and one menu with every view
     expect(document.querySelectorAll('select').length).toBe(0)
     expect(screen.getByTestId('canvas-minimap')).toBeInTheDocument()
-    expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument()
-    expect(screen.getByTestId('tasks-view-canvas')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('tasks-view-timeline')).toHaveTextContent('时间线')
-    expect(screen.getByTestId('tasks-view-kanban')).toHaveTextContent('看板')
-    expect(screen.getByTestId('tasks-view-swimlane')).toHaveTextContent('泳道')
+    expect(within(screen.getByTestId('tasks-page-toolbar')).getByTestId('canvas-toolbar')).toBeInTheDocument()
+    expect(screen.getByTestId('tasks-view-btn')).toHaveAccessibleName('视图 · 画布')
+    const show = (view: string) => {
+      fireEvent.click(screen.getByTestId('tasks-view-btn'))
+      fireEvent.click(within(screen.getByTestId('tasks-view-menu')).getByText(view))
+    }
 
     // Inline sticky note save on blur (click view mode to enter inline edit mode)
     fireEvent.click(screen.getByTestId('canvas-note-view-cn_note_1'))
@@ -391,24 +392,23 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/canvas/edges/ce_1')).toBe(true)
     })
 
-    // Switch to Timeline (hides board selector) then 1-click Compact Checklist + quick-add + Today filter
-    fireEvent.click(screen.getByTestId('tasks-view-timeline'))
+    // The timeline has no board to choose; the list hands a task to an agent, writes one and is narrowed by the side bar
+    show('时间线')
     expect(screen.getByTestId('tasks-timeline-view')).toBeInTheDocument()
     expect(screen.queryByTestId('canvas-board-selector-btn')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('tasks-view-checklist'))
-    expect(screen.getByTestId('tasks-compact-checklist')).toBeInTheDocument()
-    expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()
+    show('清单')
+    const list = within(screen.getByTestId('tasks-compact-checklist'))
+    expect(list.getByTestId('task-tsk_1')).toBeInTheDocument()
+    expect(list.getByTestId('task-tsk_3')).toBeInTheDocument()
     expect(screen.getByTestId('tasks-page-body').className).toContain('pb-24')
-    fireEvent.click(screen.getByTestId('task-row-run-agent-tsk_1'))
+    fireEvent.click(screen.getByTestId('task-run-tsk_1'))
     const checklistDraft = await screen.findByTestId('dispatch-prompt')
     expect(checklistDraft).toHaveValue('请完成「完成双语展示页验收」。')
     fireEvent.keyDown(checklistDraft, { key: 'Escape' })
     expect(calls.filter((c) => c.url.endsWith(':run-agent'))).toHaveLength(1)
 
-    fireEvent.change(screen.getByTestId('checklist-quick-add-input'), {
-      target: { value: '检查四套主题网格点阵' },
-    })
-    fireEvent.click(screen.getByTestId('checklist-quick-add-btn'))
+    fireEvent.change(screen.getByTestId('task-writer'), { target: { value: '检查四套主题网格点阵' } })
+    fireEvent.submit(screen.getByTestId('task-writer').closest('form')!)
     await waitFor(() => {
       expect(
         calls.some(
@@ -420,9 +420,14 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       ).toBe(true)
     })
 
-    fireEvent.click(screen.getByTestId('checklist-filter-today'))
-    expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()
-    expect(screen.queryByTestId('task-row-tsk_3')).not.toBeInTheDocument()
+    const rail = within(screen.getByTestId('left-rail'))
+    fireEvent.click(rail.getByTestId('tasks-rail-list-done'))
+    expect(screen.getByTestId('tasks-rail-list-done')).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByTestId('tasks-page')).getByTestId('task-tsk_3')).toBeInTheDocument()
+    expect(within(screen.getByTestId('tasks-page')).queryByTestId('task-tsk_1')).not.toBeInTheDocument()
+    fireEvent.click(rail.getByTestId('tasks-rail-topic-top_swiss'))
+    expect(within(screen.getByTestId('tasks-page')).getByTestId('task-tsk_1')).toBeInTheDocument()
+    expect(within(screen.getByTestId('tasks-page')).queryByTestId('task-tsk_3')).not.toBeInTheDocument()
   })
 
   it('shows a task from its address in the side panel, with its blueprint and @ names, and Run with Agent only asks first', async () => {

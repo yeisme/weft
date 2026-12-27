@@ -108,7 +108,6 @@ export function SearchPage() {
     <PageFrame
       testId="search-page"
       title={t('search.title')}
-      subtitle={t('search.subtitle')}
       bottomClearance
       actions={
         !daemonReadonly && (activeQuery || activeFilterCount > 0) ? (

@@ -11,7 +11,7 @@ import {
 import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
-import { useI18n, useI18nStore } from '../../i18n'
+import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { DistillInboxPanel } from './DistillInboxPanel'
@@ -34,7 +34,6 @@ const NAMESPACE_TABS: ReadonlyArray<{ prefix: string; zh: string; en: string }> 
 
 export function PlaybookPage() {
   const t = useProtoPlaybookT()
-  const { t: appT } = useI18n()
   const locale = useI18nStore((s) => s.locale)
   const zh = locale === 'zh-CN'
   const pushToast = useUIStore((s) => s.pushToast)
@@ -80,7 +79,6 @@ export function PlaybookPage() {
   return (
     <PageFrame
       testId="playbook-page"
-      kicker={appT('nav.creator')}
       title={t('pb.title')}
       actions={
         !editing && (
@@ -109,7 +107,6 @@ export function PlaybookPage() {
           </div>
         )
       }
-      rule={tab !== 'patterns' && tab !== 'prompts'}
       toolbar={
         !editing && (
           <div className={'flex w-full min-w-0 flex-col gap-2.5' + beforeCard}>

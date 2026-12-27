@@ -1,4 +1,5 @@
 import { useLocation } from 'react-router-dom'
+import { SlotHost } from '../components/page/Slots'
 import { TrashTitle } from '../features/vault/trash/TrashTitle'
 import { useI18n } from '../i18n'
 import { PlaceTitle } from './PlaceTitle'
@@ -13,7 +14,7 @@ export function PhonePlace() {
   const { pathname, search } = useLocation()
   if (!phone) return null
   if (pathname === '/trash') return <div className="weft-phone-place"><TrashTitle /></div>
-  if (pathname !== '/' && pathname !== '/library') return null
+  if (pathname !== '/' && pathname !== '/library') return <div className="weft-phone-place"><SlotHost name="name" /></div>
   const url = parseLibraryUrlParams(new URLSearchParams(search))
   const name = url.view === 'unsorted' ? (zh ? '未整理' : 'Unsorted') : url.q ? (zh ? '搜索结果' : 'Search') : url.sort === 'recent' ? t('nav.recent') : ''
   // The library itself is named by the tab bar.

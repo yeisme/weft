@@ -95,7 +95,7 @@ it('opens, fills and sends by keyboard, counts one use and reopens the address',
   const user = userEvent.setup()
   const page = mount('/playbook')
   await screen.findByTestId('pb-new-pattern-btn')
-  for (let i = 0; i < 4; i++) await user.tab()
+  for (let i = 0; i < 2; i++) await user.tab()
   expect(screen.getByTestId('pb-tab-prompts')).toHaveFocus()
   await user.keyboard('{Enter}')
   const link = await screen.findByTestId('pb-render-open-card-0')
