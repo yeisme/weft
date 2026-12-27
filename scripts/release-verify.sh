@@ -579,52 +579,51 @@ assert isinstance(canvas_board.get("edges"), list) and len(canvas_board["edges"]
 )
 print(f"PASS GET /api/v1/canvas/boards/default ({len(canvas_board['nodes'])} nodes, {len(canvas_board['edges'])} edges)")
 
-# 4n. M13 autonomous Research Watches & Digests (list + forced :run + digests check).
+# 4n. M13 autonomous Research Watches & Digests (list + forced :run + digests check). Neither run needs the internet:
+#     one watch has no page to read, the other reads an address of the reserved .invalid domain, which never resolves.
 watch_status, watches_payload, _ = request_json("research/watches")
 assert watch_status == 200 and isinstance(watches_payload.get("watches"), list), (
     f"expected 200 and 'watches' list from GET /api/v1/research/watches, got status={watch_status} payload={watches_payload}"
 )
 watches = watches_payload["watches"]
-created_watch_id = None
-if watches and watches[0].get("id"):
-    run_watch_id = watches[0]["id"]
-else:
-    w_status, created_w, _ = request_json(
+assert len(watches) == 1 and watches[0]["enabled"] and watches[0]["urls"], f"expected the sample watch, on and with a page to read, got {watches}"
+made = []
+
+def make_watch(name, urls):
+    status, watch, _ = request_json(
         "research/watches",
         json.dumps({
-            "target_kind": "topic",
-            "target_id": topics[0]["id"],
-            "name": "M13 发布核验调研",
-            "urls": [],
-            "keywords": ["瑞士", "版式"],
-            "prompt": "汇总离线核验摘要",
-            "schedule": "manual",
-            "enabled": True,
+            "target_kind": "topic", "target_id": topics[0]["id"], "name": name, "urls": urls, "keywords": ["瑞士", "版式"],
+            "prompt": "汇总离线核验摘要", "schedule": "manual", "enabled": True,
         }).encode("utf-8"),
     )
-    assert w_status in (200, 201), f"expected 200/201 creating fallback research watch, got {w_status}: {created_w}"
-    w_obj = created_w.get("watch") if isinstance(created_w.get("watch"), dict) else created_w
-    run_watch_id = w_obj["id"]
-    created_watch_id = run_watch_id
+    assert status in (200, 201), f"expected 200/201 creating the research watch {name!r}, got {status}: {watch}"
+    watch = watch.get("watch") if isinstance(watch.get("watch"), dict) else watch
+    made.append(watch["id"])
+    return watch["id"]
+
 try:
-    run_status, run_res, _ = request_json(
-        f"research/watches/{run_watch_id}:run",
-        b'{"force":true}',
-        timeout=45,
-    )
+    run_watch_id = make_watch("M13 发布核验调研", [])
+    run_status, run_res, _ = request_json(f"research/watches/{run_watch_id}:run", b'{"force":true}', timeout=45)
     assert run_status == 200, f"expected 200 on POST /api/v1/research/watches/{run_watch_id}:run, got {run_status}: {run_res}"
     assert isinstance(run_res.get("digest"), dict) and run_res["digest"].get("id"), (
         f"expected digest object from research watch :run, got {run_res}"
     )
-    dig_status, digests_payload, _ = request_json("research/digests")
-    assert dig_status == 200, f"expected 200 on GET /api/v1/research/digests, got {dig_status}"
-    digests = extract_list(digests_payload, "digests", "items")
-    assert len(digests) >= 1, f"expected >= 1 research digest, got {digests_payload}"
+    digests = extract_list(get_json(f"research/digests?watch_id={run_watch_id}"), "digests", "items")
+    assert [d["id"] for d in digests] == [run_res["digest"]["id"]], f"expected the digest of this run, got {digests}"
+
+    # A run that could read nothing says so. It makes no digest and nothing is unread.
+    lost_id = make_watch("M13 打不开的网页", ["https://weft-release-check.invalid/"])
+    lost_status, lost_res, _ = request_json_allow_error(f"research/watches/{lost_id}:run", b'{"force":true}', timeout=45)
+    assert lost_status == 422, f"expected 422 from a run that could read nothing, got {lost_status}: {lost_res}"
+    lost = next(w for w in get_json("research/watches")["watches"] if w["id"] == lost_id)
+    assert lost["last_status"] == "failed" and lost["last_error"] and not lost["unread_count"], f"expected a failed watch with its reason, got {lost}"
+    assert not extract_list(get_json(f"research/digests?watch_id={lost_id}"), "digests", "items"), "a run that read nothing made a digest"
 finally:
-    if created_watch_id:
-        with request(f"research/watches/{created_watch_id}", method="DELETE"):
+    for watch_id in made:
+        with request(f"research/watches/{watch_id}", method="DELETE"):
             pass
-print(f"PASS GET /api/v1/research/watches ({len(watches)} seeded) + :run + GET /api/v1/research/digests ({len(digests)} digests)")
+print("PASS GET /api/v1/research/watches (1 seeded) + :run with its digest + :run that could read nothing, told as failed")
 
 # 4o. M13 Remote ACP (acp.remote.v1): 6-engine registry, AGY R4 hard-block & one-time enr_ enrollment.
 eng_status, eng_payload, eng_raw = request_json("acp/remote/engines")
@@ -891,7 +890,10 @@ assert all(c["id"] != conflict["id"] for c in (remaining["conflicts"] or []))
 assert remaining["open_count"] == conflicts["open_count"] - 1
 sync_status, _ = run_cli_json("sync", "status", "--no-daemon", "--json")
 assert isinstance(sync_status, dict) and sync_status, "expected local sync diagnostics"
-assert cli_doctor["schema_version"] == 20, "expected schema 20 from weft doctor --json"
+newest_migration = max(int(p.name[:3]) for p in Path("internal/vault/migrate/migrations").glob("*.up.sql"))
+assert cli_doctor["schema_version"] == newest_migration, (
+    f"expected schema {newest_migration} from weft doctor --json, got {cli_doctor['schema_version']}"
+)
 assert isinstance(cli_doctor.get("audio_tracks"), int), (
     f"expected integer audio_tracks from weft doctor --json, got {cli_doctor}"
 )
@@ -900,7 +902,7 @@ assert isinstance(cli_doctor.get("trash_count"), int), (
 )
 assert projects and projects[0].get("id"), f"expected at least one project for later checks, got {projects}"
 project_id = projects[0]["id"]
-print("PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema 20, audio and trash diagnostics")
+print(f"PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema {newest_migration}, audio and trash diagnostics")
 
 # 4u. Link an actual HTML specimen, dispatch asynchronously and inspect the durable reply.
 first_task = tasks[0]
@@ -1175,9 +1177,15 @@ m17_trash, m17_trash_rows = m17_trash_items()
 m17_trashed = next((row for row in m17_trash_rows if row.get("id") == m17_thought_id), None)
 assert m17_trashed is not None, f"expected {m17_thought_id} in GET /api/v1/vault/trash, got {m17_trash_rows}"
 assert isinstance(m17_trash.get("total"), int) and m17_trash["total"] >= 1, m17_trash
-assert isinstance(m17_trashed.get("retention_days_left"), (int, float)) and 0 < m17_trashed["retention_days_left"] <= 30, (
-    f"expected a 30-day retention window, got {m17_trashed}"
+assert m17_trash.get("auto_clear_days") == 0 and "retention_days_left" not in m17_trashed, (
+    f"nothing may be cleared on its own before somebody switches it on, got {m17_trash}"
 )
+# Switched on, every entry says how long it stays. Switched off again, nothing counts down.
+for m17_days, m17_left in ((30, 30), (0, None)):
+    m17_set = get_json("vault/trash/settings", json.dumps({"auto_clear_days": m17_days}).encode("utf-8"), method="PUT")
+    assert m17_set.get("auto_clear_days") == m17_days, f"expected automatic clearing after {m17_days} days, got {m17_set}"
+    m17_trashed = next(row for row in m17_trash_items()[1] if row.get("id") == m17_thought_id)
+    assert m17_trashed.get("retention_days_left") == m17_left, f"expected {m17_left} days left, got {m17_trashed}"
 m17_cli_trash, m17_cli_trash_raw = run_cli_json("trash", "ls", "--no-daemon", "--json")
 assert isinstance(m17_cli_trash, (dict, list)), f"expected JSON from `weft trash ls --no-daemon --json`, got {m17_cli_trash!r}"
 assert m17_thought_id in m17_cli_trash_raw, f"expected trashed asset {m17_thought_id} in `weft trash ls`: {m17_cli_trash_raw[:300]}"
