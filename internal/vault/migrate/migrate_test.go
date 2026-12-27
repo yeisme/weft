@@ -31,7 +31,7 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 22 {
+	if err != nil || ver != 23 {
 		t.Fatalf("Version = (%d, %v), want (22, nil)", ver, err)
 	}
 
@@ -450,83 +450,9 @@ func TestMigrations019And020KeepExistingRows(t *testing.T) {
 	}
 }
 
-// 021 widens agent_runs in place: old runs keep everything, count as read, and know their conversation. A watch that was cut
+// 022 widens agent_runs in place: old runs keep everything, count as read, and know their conversation. A watch that was cut
 // off is no longer stuck.
-func TestMigration021KeepsRunsAndFreesStuckWatches(t *testing.T) {
-	ctx := context.Background()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade021.db")+"?_pragma=foreign_keys(ON)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatal(err)
-	}
-	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return err }
-	must := func(q string, args ...any) {
-		t.Helper()
-		if err := exec(q, args...); err != nil {
-			t.Fatalf("%v\n%s", err, q)
-		}
-	}
-	apply := func(name string) {
-		t.Helper()
-		raw, err := os.ReadFile(filepath.Join("migrations", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		must(string(raw))
-	}
-	apply("021_runs_and_research.down.sql")
-
-	now := "2026-12-24T00:00:00Z"
-	run := `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,duration_ms,created_at,completed_at) VALUES(?,'weft-byok',?,?,'Hello','live_llm','ok','Hi','[]','[]',5,?,?)`
-	must(run, "r1", "agent_session", "s1", now, now)
-	must(run, "r2", "assets", "a1", now, now)
-	watch := `INSERT INTO research_watches(id,target_kind,target_id,name,last_status,created_at,updated_at) VALUES(?,'topic','t1','W',?,?,?)`
-	must(watch, "w1", "running", now, now)
-	must(watch, "w2", "succeeded", now, now)
-
-	apply("021_runs_and_research.up.sql")
-
-	var sess, read, reply string
-	if err := db.QueryRowContext(ctx, `SELECT session_id, read_at, response_markdown FROM agent_runs WHERE id='r1'`).Scan(&sess, &read, &reply); err != nil || sess != "s1" || read != now || reply != "Hi" {
-		t.Fatalf("run of a conversation = (%q, %q, %q, %v)", sess, read, reply, err)
-	}
-	if err := db.QueryRowContext(ctx, `SELECT session_id FROM agent_runs WHERE id='r2'`).Scan(&sess); err != nil || sess != "" {
-		t.Fatalf("run without a conversation = (%q, %v)", sess, err)
-	}
-	var stuck, others int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE last_status='running'), COUNT(*) FILTER (WHERE last_status='succeeded') FROM research_watches`).Scan(&stuck, &others); err != nil || stuck != 0 || others != 1 {
-		t.Fatalf("watches after 021 = (%d running, %d succeeded, %v)", stuck, others, err)
-	}
-	var auto, pages int
-	if err := db.QueryRowContext(ctx, `SELECT auto, max_pages FROM research_settings WHERE id=1`).Scan(&auto, &pages); err != nil || auto != 1 || pages != 12 {
-		t.Fatalf("research settings = (%d, %d, %v)", auto, pages, err)
-	}
-
-	// The links of a run go with it.
-	must(`INSERT INTO research_runs(id,origin,status,created_at,updated_at) VALUES('rr1','library','queued',?,?)`, now, now)
-	must(`INSERT INTO research_run_links(run_id,position,url) VALUES('rr1',0,'https://example.com/')`)
-	if exec(`INSERT INTO research_runs(id,origin,status,created_at,updated_at) VALUES('rr2','elsewhere','queued',?,?)`, now, now) == nil {
-		t.Fatal("an unknown origin was accepted")
-	}
-	must(`DELETE FROM research_runs WHERE id='rr1'`)
-	var left int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM research_run_links`).Scan(&left); err != nil || left != 0 {
-		t.Fatalf("links left behind = (%d, %v)", left, err)
-	}
-
-	apply("021_runs_and_research.down.sql")
-	if err := db.QueryRowContext(ctx, `SELECT response_markdown FROM agent_runs WHERE id='r1'`).Scan(&reply); err != nil || reply != "Hi" {
-		t.Fatalf("run after going back = (%q, %v)", reply, err)
-	}
-}
-
-// 022 gives folders an order, a pin and a note, and lets them lie in the trash as they are. Coming up from 21, the
-// order people saw is kept: smart folders first, then folders, each by the time they were made. Going down, the
-// folders in the trash come back into use rather than being lost.
-func TestMigration022KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
+func TestMigration022KeepsRunsAndFreesStuckWatches(t *testing.T) {
 	ctx := context.Background()
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade022.db")+"?_pragma=foreign_keys(ON)")
 	if err != nil {
@@ -551,7 +477,81 @@ func TestMigration022KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
 		}
 		must(string(raw))
 	}
-	apply("022_trash_and_folders.down.sql")
+	apply("022_runs_and_research.down.sql")
+
+	now := "2026-12-24T00:00:00Z"
+	run := `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,duration_ms,created_at,completed_at) VALUES(?,'weft-byok',?,?,'Hello','live_llm','ok','Hi','[]','[]',5,?,?)`
+	must(run, "r1", "agent_session", "s1", now, now)
+	must(run, "r2", "assets", "a1", now, now)
+	watch := `INSERT INTO research_watches(id,target_kind,target_id,name,last_status,created_at,updated_at) VALUES(?,'topic','t1','W',?,?,?)`
+	must(watch, "w1", "running", now, now)
+	must(watch, "w2", "succeeded", now, now)
+
+	apply("022_runs_and_research.up.sql")
+
+	var sess, read, reply string
+	if err := db.QueryRowContext(ctx, `SELECT session_id, read_at, response_markdown FROM agent_runs WHERE id='r1'`).Scan(&sess, &read, &reply); err != nil || sess != "s1" || read != now || reply != "Hi" {
+		t.Fatalf("run of a conversation = (%q, %q, %q, %v)", sess, read, reply, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT session_id FROM agent_runs WHERE id='r2'`).Scan(&sess); err != nil || sess != "" {
+		t.Fatalf("run without a conversation = (%q, %v)", sess, err)
+	}
+	var stuck, others int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE last_status='running'), COUNT(*) FILTER (WHERE last_status='succeeded') FROM research_watches`).Scan(&stuck, &others); err != nil || stuck != 0 || others != 1 {
+		t.Fatalf("watches after 022 = (%d running, %d succeeded, %v)", stuck, others, err)
+	}
+	var auto, pages int
+	if err := db.QueryRowContext(ctx, `SELECT auto, max_pages FROM research_settings WHERE id=1`).Scan(&auto, &pages); err != nil || auto != 1 || pages != 12 {
+		t.Fatalf("research settings = (%d, %d, %v)", auto, pages, err)
+	}
+
+	// The links of a run go with it.
+	must(`INSERT INTO research_runs(id,origin,status,created_at,updated_at) VALUES('rr1','library','queued',?,?)`, now, now)
+	must(`INSERT INTO research_run_links(run_id,position,url) VALUES('rr1',0,'https://example.com/')`)
+	if exec(`INSERT INTO research_runs(id,origin,status,created_at,updated_at) VALUES('rr2','elsewhere','queued',?,?)`, now, now) == nil {
+		t.Fatal("an unknown origin was accepted")
+	}
+	must(`DELETE FROM research_runs WHERE id='rr1'`)
+	var left int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM research_run_links`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("links left behind = (%d, %v)", left, err)
+	}
+
+	apply("022_runs_and_research.down.sql")
+	if err := db.QueryRowContext(ctx, `SELECT response_markdown FROM agent_runs WHERE id='r1'`).Scan(&reply); err != nil || reply != "Hi" {
+		t.Fatalf("run after going back = (%q, %v)", reply, err)
+	}
+}
+
+// 023 gives folders an order, a pin and a note, and lets them lie in the trash as they are. Coming up from 22, the
+// order people saw is kept: smart folders first, then folders, each by the time they were made. Going down, the
+// folders in the trash come back into use rather than being lost.
+func TestMigration023KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade023.db")+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return err }
+	must := func(q string, args ...any) {
+		t.Helper()
+		if err := exec(q, args...); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+	apply := func(name string) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		must(string(raw))
+	}
+	apply("023_trash_and_folders.down.sql")
 
 	col := func(id, kind, createdAt string) {
 		must(`INSERT INTO collections(id,kind,name,parent_id,query_expr,icon,color,revision,created_at,updated_at) VALUES(?,?,?,'','','','',1,?,?)`, id, kind, id, createdAt, createdAt)
@@ -561,7 +561,7 @@ func TestMigration022KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
 	col("c_smart_late", "smart", "2026-03-01T00:00:00.000Z")
 	col("c_smart_early", "smart", "2026-01-01T00:00:00.000Z")
 
-	apply("022_trash_and_folders.up.sql")
+	apply("023_trash_and_folders.up.sql")
 	var n int
 
 	rows, err := db.QueryContext(ctx, `SELECT id,position FROM collections ORDER BY CASE WHEN kind='smart' THEN 0 ELSE 1 END,position,created_at,id`)
@@ -585,7 +585,7 @@ func TestMigration022KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
 	rows.Close()
 	// Among the four of this test, the order people saw: smart folders first, each by the time it was made.
 	if want := []string{"c_smart_early", "c_smart_late", "c_early", "c_late"}; strings.Join(order, ",") != strings.Join(want, ",") {
-		t.Fatalf("order after 022 = %v, want the order people saw %v", order, want)
+		t.Fatalf("order after 023 = %v, want the order people saw %v", order, want)
 	}
 	var settings int
 	if err := db.QueryRowContext(ctx, `SELECT auto_clear_days FROM trash_settings WHERE id=1`).Scan(&settings); err != nil || settings != 0 {
@@ -594,12 +594,12 @@ func TestMigration022KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
 
 	// A folder in the trash survives going down: it comes back into use.
 	must(`UPDATE collections SET deleted_at='2026-06-01T00:00:00.000Z', trash_root=id, note='keep me', pin_position=2048 WHERE id='c_late'`)
-	apply("022_trash_and_folders.down.sql")
+	apply("023_trash_and_folders.down.sql")
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM collections WHERE id='c_late'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the folder that was in the trash after down = (%d, %v), want it kept", n, err)
 	}
 	// The old columns know nothing of the trash, so every folder is in use again after the round trip.
-	apply("022_trash_and_folders.up.sql")
+	apply("023_trash_and_folders.up.sql")
 	var deleted string
 	if err := db.QueryRowContext(ctx, `SELECT deleted_at FROM collections WHERE id='c_late'`).Scan(&deleted); err != nil || deleted != "" {
 		t.Fatalf("c_late after down and up = (deleted_at %q, %v), want in use", deleted, err)

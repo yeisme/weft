@@ -58,7 +58,7 @@ func TestDeletingForGoodLeavesFilesThatAPrototypeShows(t *testing.T) {
 	}
 	stands("after deleting for good")
 
-	h.putIn(apitypes.TrashRequest{AssetIDs: []string{save("home again").ID}})
+	// No asset has this content any more. Only the prototype still shows it.
 	time.Sleep(3 * time.Millisecond)
 	if _, err := h.vault.SweepUnreferencedBlobs(t.Context(), time.Millisecond); err != nil {
 		t.Fatal(err)

@@ -2,7 +2,7 @@
 
 ### Requirement: Trash Restore and Project Revisions
 
-Deleting assets, folders and smart folders SHALL be soft. `GET /api/v1/vault/trash` SHALL list what lies in the trash and where it goes back to, `POST /api/v1/vault/trash:restore` SHALL put it back, and `DELETE /api/v1/vault/trash/{id}` and `POST /api/v1/vault/trash:empty` SHALL delete for good only what already lies there. Deleting for good SHALL free the file at once unless another asset has the same content. An asset recorded as the output of a render MUST stay and be named in the answer. Nothing SHALL be cleared on its own unless the person has chosen 7, 30 or 90 days. Before a patch replaces a different `markdown_doc`, Weft SHALL save the previous document as a project revision, keeping the newest 30. Restoring a revision SHALL return `200` with the earlier Markdown and SHALL first save the current draft.
+Deleting assets, folders and smart folders SHALL be soft. `GET /api/v1/vault/trash` SHALL list what lies in the trash and where it goes back to, `POST /api/v1/vault/trash:restore` SHALL put it back, and `DELETE /api/v1/vault/trash/{id}` and `POST /api/v1/vault/trash:empty` SHALL delete for good only what already lies there. Deleting for good SHALL free the file at once unless another asset has the same content. An asset recorded as the output of a render MUST stay and be named in the answer. Nothing SHALL be cleared on its own unless the person has chosen 7, 30 or 90 days, and cleaning up storage (`weft vault gc`) MUST leave alone what lies there. Before a patch replaces a different `markdown_doc`, Weft SHALL save the previous document as a project revision, keeping the newest 30. Restoring a revision SHALL return `200` with the earlier Markdown and SHALL first save the current draft.
 
 #### Scenario: Recover a deleted thought and an earlier draft
 
@@ -22,5 +22,5 @@ Deleting assets, folders and smart folders SHALL be soft. `GET /api/v1/vault/tra
 
 #### Scenario: Left alone for months
 
-- **WHEN** an entry has been in the trash for 100 days and automatic clearing has never been switched on
-- **THEN** it can still be put back
+- **WHEN** an entry has been in the trash for 100 days, automatic clearing has never been switched on and storage was cleaned up in between
+- **THEN** it can still be put back, with its file

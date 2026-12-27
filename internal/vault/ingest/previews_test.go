@@ -93,8 +93,15 @@ func TestPreviewLifecycle(t *testing.T) {
 	if err = svc.DeleteAsset(ctx, a.ID, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.SweepUnreferencedBlobs(ctx, time.Nanosecond); err != nil {
+	// A clean-up leaves what lies in the trash, with its text and its previews. Deleting it for good takes all of it.
+	if swept, err := svc.SweepUnreferencedBlobs(ctx, time.Nanosecond); err != nil || len(swept) != 0 {
+		t.Fatalf("clean-up with the asset in the trash: %v, %v", swept, err)
+	}
+	if _, err = os.Stat(dir); err != nil {
 		t.Fatal(err)
+	}
+	if out, err := svc.PurgeTrash(ctx, store.PurgeSpec{AssetIDs: []string{a.ID}}); err != nil {
+		t.Fatalf("delete for good: %+v, %v", out, err)
 	}
 	for _, table := range []string{"blob_text", "blob_facts"} {
 		var n int

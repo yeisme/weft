@@ -3,7 +3,7 @@
 ## 1. Contract
 
 - [x] 1.1 Map what exists; reproduce what is broken
-- [x] 1.2 Migration 021 with a test for libraries that already have runs and watches, domain and API types, the reader's interface
+- [x] 1.2 Migration 022 with a test for libraries that already have runs and watches, domain and API types, the reader's interface
 
 ## 2. Lane `web`: reading a page
 

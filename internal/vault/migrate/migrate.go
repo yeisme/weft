@@ -31,8 +31,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations(
   applied_at TEXT NOT NULL
 );`
 
-func loadMigrations() ([]migration, error) {
-	entries, err := fs.ReadDir(migrationsFS, "migrations")
+func loadMigrations(files fs.FS) ([]migration, error) {
+	entries, err := fs.ReadDir(files, "migrations")
 	if err != nil {
 		return nil, domain.WrapError(domain.ErrInternal, "failed to read embedded vault migrations", err)
 	}
@@ -64,7 +64,7 @@ func loadMigrations() ([]migration, error) {
 		if err != nil || ver <= 0 {
 			return nil, domain.WrapError(domain.ErrInternal, fmt.Sprintf("invalid migration version in %q", name), err)
 		}
-		raw, err := fs.ReadFile(migrationsFS, "migrations/"+name)
+		raw, err := fs.ReadFile(files, "migrations/"+name)
 		if err != nil {
 			return nil, domain.WrapError(domain.ErrInternal, "failed to read migration script", err)
 		}
@@ -73,6 +73,11 @@ func loadMigrations() ([]migration, error) {
 		if m == nil {
 			m = &migration{version: ver}
 			byVersion[ver] = m
+		}
+		// Two branches can each bring a migration of the same number. Taking one of them would leave out the other,
+		// here and in every library that has already gone through one of the two.
+		if (isUp && m.upSQL != "") || (isDown && m.downSQL != "") {
+			return nil, domain.NewError(domain.ErrInternal, fmt.Sprintf("two migrations have the number %d; %q needs a new one", ver, name))
 		}
 		if isUp {
 			m.upSQL = string(raw)
@@ -106,7 +111,7 @@ func Up(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	migrations, err := loadMigrations()
+	migrations, err := loadMigrations(migrationsFS)
 	if err != nil {
 		return err
 	}
@@ -150,7 +155,7 @@ func Down(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	migrations, err := loadMigrations()
+	migrations, err := loadMigrations(migrationsFS)
 	if err != nil {
 		return err
 	}

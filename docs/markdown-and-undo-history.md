@@ -119,26 +119,39 @@ GET /api/v1/changes?limit=40
 
 ## 回收站
 
-删除素材是软删除：素材设置 `deleted_at`，从素材库、搜索和音乐库里消失，但仍保存在 vault 里。顶栏「操作历史」面板的第二个标签「回收站 (N)」列出这些素材，显示删除时间和「剩余 N 天」，保留期为 30 天。每一项可以「还原」，也可以「永久删除」，永久删除需要再点一次「确认删除」。
+删除是软删除。素材、文件夹和智能文件夹都会先进左侧栏底部的「回收站」，随时可以放回原处。
+
+- **放进去：** 把素材或文件夹拖到「回收站」上，或者用右键菜单、`⌫`、多选后的操作栏。素材直接进去，右上角的提示里可以撤销，`⌘Z` 也行。文件夹里还有素材时会问一次：只删文件夹，还是连素材一起。同时放在别的文件夹里的素材会留下。
+- **打开看：** 点「回收站」打开一个页面。每一项写着它会回到哪里，按空格可以预览，不用先放回。文件夹按原来的层级一层层打开。
+- **放回：** 点「放回」，或者把它拖到左侧的某个文件夹上，放到那里。文件夹回来时，里面的子文件夹、素材、顺序、颜色和说明都在。
+- **彻底删除：** 需要再确认一次，不能撤销。和别的素材共用同一个文件时，要等最后一个也彻底删除，才会腾出磁盘空间。
+
+回收站默认不会自己清空。想让它定期清理，在回收站页面右上角的「自动清除」里选 7、30 或 90 天。
 
 | 请求 | 说明 |
 | --- | --- |
-| `GET /api/v1/vault/trash` | 返回 `{items, total}`，每项含 `deleted_at` 和 `retention_days_left` |
-| `POST /api/v1/vault/trash:restore` | 请求 `{"asset_ids": [...]}`，返回 `{restored_ids, restored_count}` |
-| `DELETE /api/v1/vault/trash/{id}` | 永久删除一个已在回收站的素材，返回 `{"deleted": "<id>"}` |
+| `GET /api/v1/vault/trash` | 返回 `{items, folders, total, next_cursor}` 和整个回收站的数量、可腾出的空间。每一项的 `from` 是它会回到的位置。`?in=<folder id>` 列出一个已删除文件夹里面的内容 |
+| `POST /api/v1/vault/trash` | 放进回收站：`{"asset_ids": [...], "folder_ids": [...], "with_assets": true, "keep_subfolders": false}`。整个请求是一步，返回 `change_id` |
+| `POST /api/v1/vault/trash:restore` | 放回：`{"asset_ids": [...], "folder_ids": [...]}`，或 `{"all": true}`。`into` 指定放到哪个文件夹 |
+| `DELETE /api/v1/vault/trash/{id}` | 彻底删除一项 |
+| `POST /api/v1/vault/trash:empty` | 清空：`{"all": true, "before": "<你看到的最新一项的 deleted_at>"}`。之后才进来的留着不动 |
+| `GET/PUT /api/v1/vault/trash/settings` | `auto_clear_days`：`0`（从不）、`7`、`30` 或 `90` |
 
-永久删除会同时把素材从所在的文件夹里移除。被渲染证据记录为输出的素材不能永久删除，接口返回 409 `EVIDENCE_IMMUTABLE`，什么也不改。
+被渲染证据记录为输出的素材不能彻底删除。删除单项时接口返回 409 `EVIDENCE_IMMUTABLE`，清空时它留在回收站里，并列在 `kept` 中。
 
 命令行：
 
 ```sh
 weft trash ls --no-daemon --json
-weft trash restore <asset_id>... --json
+weft trash ls --in <folder_id>
+weft trash restore <id>... --into <folder_id>
+weft trash rm <id>...
+weft trash empty --all --before <newest deleted_at>
 ```
 
-`weft trash ls` 是只读视图，输出 `items` 和 `total`。`restore` 会写入 vault，请在需要时再用。永久删除只能通过 Studio 或 API 完成。
+`rm` 和 `empty` 不能撤销。
 
-回收站里的内容不会自动过期删除。清理由 vault GC 完成，它会回收超过保留期且没有其他资产引用的 blob。`POST /api/v1/admin/vault/gc` 不传 `retention_seconds` 时使用 30 天，与回收站窗口一致。命令行 `weft vault gc` 的默认保留期是 24 小时，会清掉超过一天的回收站内容。想与 30 天窗口一致，请显式传 `--retention 720h`。
+`weft vault gc` 和 `POST /api/v1/admin/vault/gc` 只清理没有任何素材在用的文件，例如导入中断留下的。回收站里的东西仍算在用，不会被清掉。
 
 ## 项目历史版本
 
@@ -157,13 +170,13 @@ weft trash restore <asset_id>... --json
 
 Migration `011` 新增 `audio_tracks`、`audio_playlists`、`audio_playlist_items` 和 `project_revisions` 四张表，并给 `change_log` 增加 `entity_kind`、`redo_payload_json` 和 `undone_at` 三列。它是增量迁移，现有素材、项目和 ID 不变，并带有对应的 down 脚本。
 
-升级前先停止 daemon，备份 vault、媒体目录和 owner-only 凭据文件。升级后运行 `weft doctor --json`，确认 `schema_version` 为 `14`，并且 `audio_tracks` 和 `trash_count` 是整数。`trash_count` 是回收站里的素材数量。以只读方式打开的 vault（不是 leader daemon 的进程）会用 `DAEMON_REQUIRED` 错误拒绝所有会修改音频、歌单、回收站、重做和历史版本的请求，请改连正在运行的 daemon。
+升级前先停止 daemon，备份 vault、媒体目录和 owner-only 凭据文件。升级后运行 `weft doctor --json`，确认 `schema_version` 为 `23`，并且 `audio_tracks` 和 `trash_count` 是整数。`trash_count` 是回收站里的素材数量。以只读方式打开的 vault（不是 leader daemon 的进程）会用 `DAEMON_REQUIRED` 错误拒绝所有会修改音频、歌单、回收站、重做和历史版本的请求，请改连正在运行的 daemon。
 
 ## 排障
 
 1. 撤销没有反应：先看「操作历史」里是否有记录。会话栈只在当前页面有效，刷新后只剩服务端 `change_log`。
 2. 重做按钮是灰的：重做记录在撤销之后做了新操作时会被清空。服务端记录仍可用 `POST /api/v1/changes:redo` 并显式传 `change_id`。
-3. 找不到删除的素材：先查回收站，再查 `weft trash ls --no-daemon --json`。已永久删除或被 GC 回收的内容无法恢复。
+3. 找不到删除的素材：先打开左侧栏底部的「回收站」。它也可能在一个已删除的文件夹里，那就先打开那个文件夹。已彻底删除的内容无法恢复。
 4. 反向链接为空：确认引用写的是 `weft://project/<id>` 或完整的 `[[项目标题]]`，保存之后再刷新面板。
 5. 历史版本为空：只有在 Markdown 发生变化的保存之后才会产生新的版本。
 

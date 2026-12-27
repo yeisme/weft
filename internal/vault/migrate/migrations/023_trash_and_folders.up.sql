@@ -1,4 +1,4 @@
--- 022: folders keep an order, a pin and a note, and lie in the trash as they are: row, members and subfolders.
+-- 023: folders keep an order, a pin and a note, and lie in the trash as they are: row, members and subfolders.
 -- Until now a deleted folder lived only in the last 100 entries of the change log.
 ALTER TABLE collections ADD COLUMN position     REAL NOT NULL DEFAULT 0;  -- among its siblings
 ALTER TABLE collections ADD COLUMN pin_position REAL NOT NULL DEFAULT 0;  -- among the pinned ones, 0 when it is not pinned

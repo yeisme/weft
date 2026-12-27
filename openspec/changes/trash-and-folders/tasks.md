@@ -2,7 +2,7 @@
 
 ## 1. Contract
 
-- [x] 1.1 Migration 022, wire types, design
+- [x] 1.1 Migration 023, wire types, design
 
 ## 2. Trash
 
