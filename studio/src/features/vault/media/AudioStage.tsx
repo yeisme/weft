@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pause, Play, Repeat, Volume2 } from 'lucide-react'
+import { FastForward, Pause, Play, Rewind, X } from 'lucide-react'
 import { useI18n } from '../../../i18n'
+import { SpeedPicker } from '../look/SpeedPicker'
 import { formatTimeSeconds } from './mediaKind'
+import '../look/look.css'
 
-const SPEEDS = [0.5, 1, 1.5, 2] as const
 const BAR_COUNT = 96
 
 function generateFallbackPeaks(seed: string): number[] {
@@ -23,14 +24,14 @@ interface AudioStageProps {
   src: string
   onError?: () => void
   title: string
-  mime?: string
   durationMs?: number
 }
 
-export function AudioStage({ onError, src, title, mime, durationMs }: AudioStageProps) {
-  const { t } = useI18n()
+/** Sound as its waveform: a press on it goes there, and a part of it can be played over and over. */
+export function AudioStage({ onError, src, title, durationMs }: AudioStageProps) {
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
   const audioRef = useRef<HTMLAudioElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
 
   const [peaks, setPeaks] = useState<number[]>(() => generateFallbackPeaks(src))
   const [channels, setChannels] = useState<number | null>(null)
@@ -86,34 +87,6 @@ export function AudioStage({ onError, src, title, mime, durationMs }: AudioStage
     }
   }, [src])
 
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const { width, height } = canvas
-    ctx.clearRect(0, 0, width, height)
-
-    const progress = duration > 0 ? currentTime / duration : 0
-    const aPct = loopA !== null && duration > 0 ? loopA / duration : null
-    const bPct = loopB !== null && duration > 0 ? loopB / duration : null
-
-    if (aPct !== null && bPct !== null && bPct > aPct) {
-      ctx.fillStyle = 'rgba(194, 120, 3, 0.14)'
-      ctx.fillRect(aPct * width, 0, (bPct - aPct) * width, height)
-    }
-
-    const barWidth = width / peaks.length
-    peaks.forEach((amp, idx) => {
-      const pct = idx / peaks.length
-      const barH = Math.max(6, amp * (height - 16))
-      const x = idx * barWidth + 1
-      const y = (height - barH) / 2
-      ctx.fillStyle = pct <= progress ? '#d97706' : 'rgba(130, 130, 124, 0.35)'
-      ctx.fillRect(x, y, Math.max(2, barWidth - 2.5), barH)
-    })
-  }, [currentTime, duration, loopA, loopB, peaks])
-
   const handleTogglePlay = () => {
     const el = audioRef.current
     if (!el) return
@@ -121,141 +94,55 @@ export function AudioStage({ onError, src, title, mime, durationMs }: AudioStage
     else el.pause()
   }
 
-  const handleSeekClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current
+  const seek = (to: number) => {
     const el = audioRef.current
-    if (!canvas || !el || duration <= 0) return
-    const rect = canvas.getBoundingClientRect()
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    el.currentTime = pct * duration
+    if (!el || duration <= 0) return
+    el.currentTime = Math.max(0, Math.min(duration, to))
     setCurrentTime(el.currentTime)
   }
+  const at = (seconds: number | null) => (seconds !== null && duration > 0 ? (seconds / duration) * 100 : 0)
+  const heard = at(currentTime) / 100
 
   return (
-    <div
-      data-testid="media-stage-audio"
-      className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-8 pb-[max(3rem,var(--lightbox-bottom-clear,0px))] pt-12"
-    >
-      <div className="w-full max-w-2xl space-y-4 at-card p-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Volume2 className="h-4 w-4 shrink-0 text-[var(--ink-2)]" />
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-[var(--ink)]">{title}</div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
-                <span>{mime || 'audio/*'}</span>
-                {channels && <span>· {channels}ch</span>}
-                <span>
-                  · {formatTimeSeconds(currentTime)} / {formatTimeSeconds(duration)}
-                </span>
-              </div>
-            </div>
+    <div data-testid="media-stage-audio" className="weft-look-player">
+      <div className="weft-look-player-body">
+        <div className="weft-look-sound">
+          <div className="weft-look-wave" data-testid="audio-waveform" onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); seek(((e.clientX - box.left) / box.width) * duration) }}>
+            {loopA !== null && <i style={{ left: `${at(loopA)}%`, right: `${100 - (loopB !== null && loopB > loopA ? at(loopB) : 100)}%` }} />}
+            <svg viewBox={`0 0 ${BAR_COUNT * 4 - 1.6} 100`} preserveAspectRatio="none" aria-hidden="true">
+              {peaks.map((peak, i) => <rect key={i} data-heard={(i + 0.5) / BAR_COUNT <= heard || undefined} x={i * 4} y={50 - peak * 48} width="2.4" height={Math.max(2, peak * 96)} rx="1.2" />)}
+            </svg>
           </div>
-
-          <button
-            type="button"
-            data-testid="audio-play-toggle"
-            onClick={handleTogglePlay}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
-          >
-            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-0.5" />}
-          </button>
-        </div>
-
-        <canvas
-          ref={canvasRef}
-          width={640}
-          height={112}
-          data-testid="audio-waveform-canvas"
-          onClick={handleSeekClick}
-          className="h-28 w-full cursor-pointer rounded-[var(--radius-control)] bg-[var(--bg-well)]"
-        />
-
-        <audio
-          ref={audioRef}
-          src={src}
-          onError={onError}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration
-            if (Number.isFinite(d) && d > 0) setDuration(d)
-          }}
-          onTimeUpdate={(e) => {
-            const ct = e.currentTarget.currentTime
-            if (loopA !== null && loopB !== null && loopB > loopA && ct >= loopB) {
-              e.currentTarget.currentTime = loopA
-              setCurrentTime(loopA)
-              return
-            }
-            setCurrentTime(ct)
-          }}
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-0.5 rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5">
-            {SPEEDS.map((sp) => (
-              <button
-                key={sp}
-                type="button"
-                onClick={() => {
-                  setSpeed(sp)
-                  if (audioRef.current) audioRef.current.playbackRate = sp
-                }}
-                className={`rounded-[4px] px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
-                  speed === sp
-                    ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {sp}x
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="audio-ab-set-a"
-              onClick={() => setLoopA(currentTime)}
-              className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
-                loopA !== null
-                  ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]'
-                  : 'border-[var(--line)] bg-[var(--bg-rail)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {t('lightbox.abLoopSetA')}
-              {loopA !== null ? ` (${formatTimeSeconds(loopA)})` : ''}
-            </button>
-            <button
-              type="button"
-              data-testid="audio-ab-set-b"
-              onClick={() => setLoopB(currentTime)}
-              className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
-                loopB !== null
-                  ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]'
-                  : 'border-[var(--line)] bg-[var(--bg-rail)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {t('lightbox.abLoopSetB')}
-              {loopB !== null ? ` (${formatTimeSeconds(loopB)})` : ''}
-            </button>
-            {(loopA !== null || loopB !== null) && (
-              <button
-                type="button"
-                data-testid="audio-ab-clear"
-                onClick={() => {
-                  setLoopA(null)
-                  setLoopB(null)
-                }}
-                className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-rail)] px-2 py-0.5 text-[10px] text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <Repeat className="h-3 w-3" />
-                {t('lightbox.abLoopClear')}
-              </button>
-            )}
+          <div className="weft-look-times"><span>{formatTimeSeconds(currentTime)}</span><span>{[channels === 1 ? (zh ? '单声道' : 'Mono') : channels === 2 ? (zh ? '立体声' : 'Stereo') : '', formatTimeSeconds(duration)].filter(Boolean).join(' · ')}</span></div>
+          <div className="weft-look-transport">
+            <button type="button" className="weft-icon-btn" aria-label={zh ? '后退 5 秒' : 'Back 5 seconds'} title={zh ? '后退 5 秒' : 'Back 5 seconds'} onClick={() => seek(currentTime - 5)}><Rewind size={18} strokeWidth={1.7} /></button>
+            <button type="button" className="weft-look-play" data-testid="audio-play-toggle" aria-pressed={playing} aria-label={playing ? (zh ? '暂停' : 'Pause') : zh ? '播放' : 'Play'} onClick={handleTogglePlay}>{playing ? <Pause size={22} className="fill-current" /> : <Play size={22} className="translate-x-0.5 fill-current" />}</button>
+            <button type="button" className="weft-icon-btn" aria-label={zh ? '前进 5 秒' : 'Forward 5 seconds'} title={zh ? '前进 5 秒' : 'Forward 5 seconds'} onClick={() => seek(currentTime + 5)}><FastForward size={18} strokeWidth={1.7} /></button>
           </div>
         </div>
+      </div>
+      <audio
+        ref={audioRef}
+        src={src}
+        aria-label={title}
+        onError={onError}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration
+          if (Number.isFinite(d) && d > 0) setDuration(d)
+        }}
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget
+          if (loopA !== null && loopB !== null && loopB > loopA && el.currentTime >= loopB) el.currentTime = loopA
+          setCurrentTime(el.currentTime)
+        }}
+      />
+      <div className="weft-look-tools" role="group" aria-label={zh ? '播放' : 'Playback'}>
+        <SpeedPicker value={speed} testId="audio-speed" onChange={(next) => { setSpeed(next); if (audioRef.current) audioRef.current.playbackRate = next }} />
+        <button type="button" className="weft-tool" data-testid="audio-ab-set-a" aria-pressed={loopA !== null} onClick={() => { setLoopA(currentTime); if (loopB !== null && loopB <= currentTime) setLoopB(null) }}><span>{zh ? '循环起点' : 'Loop from'}{loopA !== null ? ` ${formatTimeSeconds(loopA)}` : ''}</span></button>
+        <button type="button" className="weft-tool" data-testid="audio-ab-set-b" aria-pressed={loopB !== null} onClick={() => setLoopB(currentTime)}><span>{zh ? '循环终点' : 'to'}{loopB !== null ? ` ${formatTimeSeconds(loopB)}` : ''}</span></button>
+        {(loopA !== null || loopB !== null) && <button type="button" className="weft-icon-btn" data-testid="audio-ab-clear" aria-label={t('lightbox.abLoopClear')} title={t('lightbox.abLoopClear')} onClick={() => { setLoopA(null); setLoopB(null) }}><X size={15} /></button>}
       </div>
     </div>
   )

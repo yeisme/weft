@@ -130,6 +130,12 @@ type ChangeLogEntry struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+// FolderPlace is where an asset sits in a folder.
+type FolderPlace struct {
+	CollectionID string  `json:"collection_id"`
+	Position     float64 `json:"position"`
+}
+
 // AssetUndoSnapshot captures the exact pre-mutation state of one asset for atomic undo.
 type AssetUndoSnapshot struct {
 	AssetID string     `json:"asset_id"`
@@ -138,6 +144,11 @@ type AssetUndoSnapshot struct {
 	QA      QAStatus   `json:"qa_status"`
 	Tags    []AssetTag `json:"tags"`
 	Deleted bool       `json:"deleted,omitempty"`
+	// Join and Leave are what applying the snapshot does to folders. Only what a change really did is listed.
+	Join  []FolderPlace `json:"join,omitempty"`
+	Leave []string      `json:"leave,omitempty"`
+	// FoldersOnly leaves the asset's own fields alone, because the change did not touch them.
+	FoldersOnly bool `json:"folders_only,omitempty"`
 }
 
 const (

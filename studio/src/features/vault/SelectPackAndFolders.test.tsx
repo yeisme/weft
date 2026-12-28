@@ -1,34 +1,26 @@
-import { readFileSync } from 'node:fs'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import JSZip from 'jszip'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssetDTO } from '../../api/types.gen'
+import type { AssetDTO, CollectionDTO } from '../../api/types.gen'
 import { setSessionToken } from '../../api/client'
-import { PinnedSpacesGrid } from '../../app/PinnedSpacesGrid'
 import { setStudioLocale } from '../../i18n'
 import { galleryCraftCopy, translateGalleryCraft } from '../../i18n/galleryCraftCopy'
-import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
+import { createStudioQueryClient } from '../../state/queryClient'
 import { useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
-import {
-  extractFolderPreviewIds,
-  FanningFolderCard,
-  type CollectionWithPreviews,
-} from './FanningFolderCard'
-import { buildFolderTree } from './folderTree'
+import { daemon, folder, renderAt } from '../../test/library'
+import { useDragSession } from './dragSession'
+import { SubfolderPockets } from './folders/SubfolderPockets'
 import { LibraryBatchDock } from './LibraryBatchDock'
-import { LibrarySubfolderGrid } from './LibrarySubfolderGrid'
+import { ObjectWall } from './objects/ObjectWall'
 import { packSelectedAssets } from './packSelectedAssets'
 import {
   computeMarqueeSelection,
   normalizeMarqueeRect,
   rectsIntersect,
 } from './useMarqueeSelection'
-import { VirtualAssetGrid } from './VirtualAssetGrid'
 
-const fanningCss = readFileSync('src/features/vault/fanningFolder.css', 'utf8') as string
 const NOW = '2026-12-18T00:00:00Z'
 
 function makeAsset(id: string, title: string, mime = 'image/png'): AssetDTO {
@@ -89,12 +81,14 @@ beforeEach(() => {
     daemonReadonly: false,
   })
   useUIStore.getState().clearToasts()
+  useDragSession.setState({ now: null })
 })
 
 afterEach(() => {
   cleanup()
   setSessionToken(null)
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('Gallery Craft i18n parity', () => {
@@ -126,101 +120,54 @@ describe('Select & Pack Marquee Selection', () => {
     expect(computeMarqueeSelection(['a1', 'a2', 'a3'], ['a2'], order, 'subtract')).toEqual(['a1', 'a3'])
   })
 
-  it('draws marquee on empty space (>6px), shows cursor pill, supports Shift/Alt, and ignores tile drags', () => {
-    const items = [
-      makeAsset('a1', 'Swiss Poster 1'),
-      makeAsset('a2', 'Swiss Poster 2'),
-      makeAsset('a3', 'Swiss Poster 3'),
-    ]
-    let currentSelection: string[] = []
-    const onMarqueeChange = vi.fn((ids: string[]) => {
-      currentSelection = ids
-    })
-
-    const { rerender } = render(
-      <VirtualAssetGrid
-        items={items}
-        viewMode="grid"
-        selectedAssetId={null}
-        selectedAssetIds={currentSelection}
-        onSelectAsset={vi.fn()}
-        onOpenAsset={vi.fn()}
-        onToggleCheck={vi.fn()}
-        onMarqueeSelectionChange={onMarqueeChange}
-      />,
-    )
+  it('draws a frame from empty space only, counts at the pointer, and adds with ⇧ or takes away with ⌥', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+    const items = [makeAsset('a1', 'Swiss Poster 1'), makeAsset('a2', 'Swiss Poster 2'), makeAsset('a3', 'Swiss Poster 3')]
+    function Wall() {
+      const picked = useUIStore((state) => state.selectedAssetIds)
+      return <ObjectWall items={items} selectedAssetId={null} selectedAssetIds={picked} onSelectAsset={vi.fn()} onOpenAsset={vi.fn()} onToggleCheck={vi.fn()} onContextMenuAsset={vi.fn()} onColumnsChange={vi.fn()} />
+    }
+    render(<Wall />)
+    const picked = () => useUIStore.getState().selectedAssetIds
 
     const canvas = screen.getByTestId('library-virtual-canvas')
-    expect(screen.getByTestId('gallery-scroll-blur-scrim')).toHaveAttribute('data-progressive-blur-edge', 'top')
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 900, 600))
-    const tile1 = screen.getByTestId('asset-tile-a1')
-    const tile2 = screen.getByTestId('asset-tile-a2')
-    const tile3 = screen.getByTestId('asset-tile-a3')
+    const [tile1, tile2, tile3] = ['a1', 'a2', 'a3'].map((id) => screen.getByTestId(`asset-tile-${id}`))
     vi.spyOn(tile1, 'getBoundingClientRect').mockReturnValue(makeRect(20, 20, 180, 180))
     vi.spyOn(tile2, 'getBoundingClientRect').mockReturnValue(makeRect(220, 20, 180, 180))
     vi.spyOn(tile3, 'getBoundingClientRect').mockReturnValue(makeRect(420, 20, 180, 180))
+    const drag = (from: [number, number], to: [number, number], keys: { shiftKey?: boolean; altKey?: boolean } = {}, start: Element = canvas) => {
+      fireEvent.pointerDown(start, { button: 0, clientX: from[0], clientY: from[1], ...keys })
+      fireEvent.pointerMove(window, { clientX: to[0], clientY: to[1] })
+    }
+    const release = (at: [number, number]) => fireEvent.pointerUp(window, { clientX: at[0], clientY: at[1] })
 
-    // 1. Dragging from an AssetTile NEVER triggers marquee (protects asset drag-start).
-    fireEvent.pointerDown(tile1, { button: 0, clientX: 50, clientY: 50 })
-    fireEvent.pointerMove(window, { clientX: 250, clientY: 160 })
+    // Dragging from a tile carries the asset, it does not draw a frame.
+    drag([50, 50], [250, 160], {}, tile1)
     expect(screen.queryByTestId('marquee-selection-rect')).toBeNull()
-    fireEvent.pointerUp(window, { clientX: 250, clientY: 160 })
+    release([250, 160])
 
-    // 2. Small drag (<=6px) on empty canvas does NOT activate marquee.
-    fireEvent.pointerDown(canvas, { button: 0, clientX: 5, clientY: 5 })
-    fireEvent.pointerMove(window, { clientX: 9, clientY: 8 })
+    // A small slip of the hand is not a frame either.
+    drag([5, 5], [9, 8])
     expect(screen.queryByTestId('marquee-selection-rect')).toBeNull()
-    fireEvent.pointerUp(window, { clientX: 9, clientY: 8 })
+    release([9, 8])
 
-    // 3. Dragging >6px on empty space selects tile1 & tile2 with floating cursor pill.
-    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10 })
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 180 })
+    drag([10, 10], [300, 180])
     expect(screen.getByTestId('marquee-selection-rect')).toBeInTheDocument()
-    const pill = screen.getByTestId('marquee-cursor-pill')
-    expect(pill).toHaveAttribute('data-phase', 'dragging')
-    expect(pill).toHaveTextContent('2 items')
-    expect(currentSelection).toEqual(['a1', 'a2'])
-
-    fireEvent.pointerUp(window, { clientX: 300, clientY: 180 })
+    expect(screen.getByTestId('marquee-cursor-pill')).toHaveTextContent('2 items')
+    expect(picked()).toEqual(['a1', 'a2'])
+    release([300, 180])
     expect(screen.queryByTestId('marquee-selection-rect')).toBeNull()
-    expect(screen.getByTestId('marquee-cursor-pill')).toHaveAttribute('data-phase', 'settling')
 
-    // 4. Shift-add adds tile3 to existing [a1, a2].
-    rerender(
-      <VirtualAssetGrid
-        items={items}
-        viewMode="grid"
-        selectedAssetId={null}
-        selectedAssetIds={currentSelection}
-        onSelectAsset={vi.fn()}
-        onOpenAsset={vi.fn()}
-        onToggleCheck={vi.fn()}
-        onMarqueeSelectionChange={onMarqueeChange}
-      />,
-    )
-    fireEvent.pointerDown(canvas, { button: 0, shiftKey: true, clientX: 410, clientY: 10 })
-    fireEvent.pointerMove(window, { clientX: 520, clientY: 150 })
+    drag([410, 10], [520, 150], { shiftKey: true })
     expect(screen.getByTestId('marquee-cursor-pill')).toHaveTextContent('3 items')
-    expect(currentSelection).toEqual(['a1', 'a2', 'a3'])
-    fireEvent.pointerUp(window, { clientX: 520, clientY: 150 })
+    expect(picked()).toEqual(['a1', 'a2', 'a3'])
+    release([520, 150])
 
-    // 5. Alt-subtract removes tile2 from [a1, a2, a3].
-    rerender(
-      <VirtualAssetGrid
-        items={items}
-        viewMode="grid"
-        selectedAssetId={null}
-        selectedAssetIds={currentSelection}
-        onSelectAsset={vi.fn()}
-        onOpenAsset={vi.fn()}
-        onToggleCheck={vi.fn()}
-        onMarqueeSelectionChange={onMarqueeChange}
-      />,
-    )
-    fireEvent.pointerDown(canvas, { button: 0, altKey: true, clientX: 215, clientY: 10 })
-    fireEvent.pointerMove(window, { clientX: 310, clientY: 120 })
-    expect(currentSelection).toEqual(['a1', 'a3'])
-    fireEvent.pointerUp(window, { clientX: 310, clientY: 120 })
+    drag([215, 10], [310, 120], { altKey: true })
+    expect(picked()).toEqual(['a1', 'a3'])
+    release([310, 120])
   })
 })
 
@@ -278,11 +225,7 @@ describe('Pack .zip & LibraryBatchDock', () => {
     const assets = [makeAsset('ast_e1', 'Locked One'), makeAsset('ast_e2', 'Locked Two')]
     render(
       <QueryClientProvider client={qc}>
-        <LibraryBatchDock
-          selectedAssets={assets}
-          onRunBatch={vi.fn().mockResolvedValue(undefined)}
-          onClearSelection={vi.fn()}
-        />
+        <LibraryBatchDock selectedAssets={assets} onClearSelection={vi.fn()} />
       </QueryClientProvider>,
     )
 
@@ -306,13 +249,13 @@ describe('Pack .zip & LibraryBatchDock', () => {
     expect(clickSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('renders Pack .zip with progress ring and @Agent action inside LibraryBatchDock', async () => {
+  it('hands the picked ones to the Agent, and shows how far packing them has got', async () => {
     const resolvers: Array<(r: Response) => void> = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolvers.push(resolve)
-        }),
+    // Only the files themselves are held back, the lists the bar reads are answered at once.
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) =>
+      String(input).includes('/content')
+        ? new Promise<Response>((resolve) => { resolvers.push(resolve) })
+        : Promise.resolve(Response.json({ items: [] })),
     )
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:weft-test')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
@@ -322,27 +265,20 @@ describe('Pack .zip & LibraryBatchDock', () => {
     const assets = [makeAsset('ast_1', 'Poster One'), makeAsset('ast_2', 'Poster Two')]
     render(
       <QueryClientProvider client={qc}>
-        <LibraryBatchDock
-          selectedAssets={assets}
-          onRunBatch={vi.fn().mockResolvedValue(undefined)}
-          onClearSelection={vi.fn()}
-        />
+        <LibraryBatchDock selectedAssets={assets} onClearSelection={vi.fn()} />
       </QueryClientProvider>,
     )
 
-    // @Agent action hands off selected asset references to FloatingAgentBar.
-    const agentBtn = screen.getByTestId('batch-dock-agent-btn')
-    expect(agentBtn).toHaveTextContent('@Agent')
-    fireEvent.click(agentBtn)
+    // The sign for the Agent hands every picked one over to it.
+    fireEvent.click(screen.getByRole('button', { name: 'Send 2 selected items to Agent' }))
     expect(useUIStore.getState().floatingComposerOpen).toBe(true)
     expect(useUIStore.getState().agentContextPrompt).toContain('weft://asset/ast_1')
     expect(useUIStore.getState().agentContextPrompt).toContain('weft://asset/ast_2')
 
     // Pack .zip displays radial progress ring while bundling.
-    const zipBtn = screen.getByTestId('batch-dock-zip-btn')
-    expect(zipBtn).toHaveTextContent('Pack .zip')
-    fireEvent.click(zipBtn)
+    fireEvent.click(screen.getByRole('button', { name: 'Pack .zip' }))
     expect(screen.getByTestId('pack-progress-ring')).toBeInTheDocument()
+    expect(screen.getByTestId('batch-dock-zip-btn')).toBeDisabled()
 
     await waitFor(() => expect(resolvers.length).toBeGreaterThanOrEqual(1))
     await act(async () => {
@@ -358,161 +294,55 @@ describe('Pack .zip & LibraryBatchDock', () => {
   })
 })
 
-describe('Interactive Fanning Folders', () => {
-  it('extracts up to 3 preview_asset_ids safely and falls back gracefully when absent', () => {
-    expect(
-      extractFolderPreviewIds({
-        id: 'c1',
-        kind: 'folder',
-        name: 'Posters',
-        item_count: 4,
-        preview_asset_ids: ['a1', 'a2', 'a3', 'a4'],
-        revision: 1,
-        created_at: NOW,
-        updated_at: NOW,
-      }),
-    ).toEqual(['a1', 'a2', 'a3'])
+describe('the folders inside a folder', () => {
+  const folders: CollectionDTO[] = [
+    folder('col_root', 'Archive'),
+    folder('col_sub', 'Lookbook', { parent_id: 'col_root', item_count: 3, preview_asset_ids: ['ast_1', 'ast_2', 'ast_3', 'ast_4'] }),
+    folder('col_bare', 'Loose', { parent_id: 'col_root' }),
+  ]
+  const show = () => {
+    daemon({ folders })
+    renderAt('/library?folder=col_root', <SubfolderPockets parentId="col_root" folders={folders} readOnly={false} />)
+    return screen.getByTestId('folder-card-col_sub')
+  }
+  const address = () => screen.getByTestId('address').textContent
 
-    expect(
-      extractFolderPreviewIds({
-        id: 'c2',
-        kind: 'folder',
-        name: 'Empty',
-        item_count: 0,
-        revision: 1,
-        created_at: NOW,
-        updated_at: NOW,
-      }),
-    ).toEqual([])
+  it('show three prints at the most, and leave out one that will not load', () => {
+    const pocket = show()
+    expect(pocket.querySelectorAll('img')).toHaveLength(3)
+    fireEvent.error(pocket.querySelectorAll('img')[0])
+    // The fourth moves up in its place.
+    expect([...pocket.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual([expect.stringContaining('ast_2'), expect.stringContaining('ast_3'), expect.stringContaining('ast_4')])
+    expect(screen.getByTestId('folder-card-col_bare').querySelectorAll('img')).toHaveLength(0)
   })
 
-  it('renders 3 preview thumbnails, graceful empty-sheet fallback, drag-over hint, and obeys L1 anti-box-in-box', () => {
-    const { rerender } = render(
-      <FanningFolderCard
-        testId="fan-card-full"
-        name="Editorial Stills"
-        subtitle="3 items"
-        previewAssetIds={['ast_p1', 'ast_p2', 'ast_p3']}
-      />,
-    )
-
-    const card = screen.getByTestId('fan-card-full')
-    expect(screen.getByTestId('fanning-sheet-0')).toHaveAttribute('data-sheet-count', '3')
-    expect(screen.getByTestId('fanning-sheet-1')).toHaveAttribute('data-sheet-count', '3')
-    expect(screen.getByTestId('fanning-sheet-2')).toHaveAttribute('data-sheet-count', '3')
-
-    // L1 Anti-Box-in-Box: descendants inside card MUST NOT carry border classes.
-    const innerWithBorder = Array.from(card.querySelectorAll('*')).filter((el) =>
-      /\bborder\b/.test(el.className || ''),
-    )
-    expect(innerWithBorder).toEqual([])
-
-    // Broken image falls back gracefully when all fail -> empty sheets.
-    const imgs = card.querySelectorAll('img')
-    expect(imgs).toHaveLength(3)
-    fireEvent.error(imgs[0])
-    expect(card.querySelectorAll('img')).toHaveLength(2)
-
-    // Drag-over widens flap and renders signal drop hint.
-    rerender(
-      <FanningFolderCard
-        testId="fan-card-full"
-        name="Editorial Stills"
-        subtitle="0 items"
-        previewAssetIds={[]}
-        dropActive
-      />,
-    )
-    expect(screen.getByTestId('fan-card-full')).toHaveAttribute('data-drop-active', 'true')
-    expect(screen.getByTestId('fanning-blank-sheet-0')).toBeInTheDocument()
-    expect(screen.getByTestId('fanning-folder-drop-hint')).toHaveTextContent('Drop to file in Editorial Stills')
+  it.each([
+    ['a press', (pocket: HTMLElement) => fireEvent.click(pocket)],
+    ['Enter', (pocket: HTMLElement) => fireEvent.keyDown(pocket, { key: 'Enter' })],
+    ['Space', (pocket: HTMLElement) => fireEvent.keyDown(pocket, { key: ' ' })],
+  ] as const)('open with %s', (_how, open) => {
+    const pocket = show()
+    expect(pocket).toHaveAttribute('tabindex', '0')
+    expect(within(pocket).queryAllByRole('button')).toHaveLength(0)
+    open(pocket)
+    expect(address()).toBe('/library?folder=col_sub')
   })
 
-  it('enforces -8deg/0/+8deg fan geometry, drag-over flap widen, and prefers-reduced-motion 3D disable in CSS', () => {
-    expect(fanningCss).toContain('--sheet-fan-rot: -8deg;')
-    expect(fanningCss).toContain('--sheet-fan-rot: 0deg;')
-    expect(fanningCss).toContain('--sheet-fan-rot: 8deg;')
-    expect(fanningCss).toContain('rotateX(-12deg)')
-    expect(fanningCss).toContain('rotateX(-22deg)')
-    expect(fanningCss).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(fanningCss).toContain("data-reduced-motion='true'")
-    expect(fanningCss).toContain('perspective: none;')
+  it('show that they would take assets that are dragged over them', async () => {
+    const pocket = show()
+    act(() => useDragSession.setState({ now: { kind: 'assets', assetIds: ['ast_9'], folderIds: [] } }))
+    // A drag over that is taken is one the browser is told to allow.
+    expect(fireEvent.dragOver(pocket, { dataTransfer: {} })).toBe(false)
+    expect(pocket).toHaveAttribute('data-over', 'true')
+    fireEvent.dragLeave(pocket)
+    expect(pocket).not.toHaveAttribute('data-over')
   })
 
-  it('upgrades LibrarySubfolderGrid and PinnedSpacesGrid with FanningFolderCard', () => {
-    const folders: CollectionWithPreviews[] = [
-      {
-        id: 'col_root',
-        kind: 'folder',
-        name: 'Archive',
-        item_count: 5,
-        preview_asset_ids: ['ast_1', 'ast_2'],
-        revision: 1,
-        created_at: NOW,
-        updated_at: NOW,
-      },
-      {
-        id: 'col_sub',
-        kind: 'folder',
-        name: 'Lookbook',
-        parent_id: 'col_root',
-        item_count: 3,
-        preview_asset_ids: ['ast_1', 'ast_2', 'ast_3'],
-        revision: 1,
-        created_at: NOW,
-        updated_at: NOW,
-      },
-    ]
-    const forest = buildFolderTree(folders)
-    const onOpen = vi.fn()
-    render(
-      <LibrarySubfolderGrid
-        subfolders={[folders[1]]}
-        forest={forest}
-        readOnly={false}
-        dropTarget="col_sub"
-        onOpenFolder={onOpen}
-        onEditFolder={vi.fn()}
-        onDragStartFolder={vi.fn()}
-        onDragEndFolder={vi.fn()}
-        onDragOverFolder={vi.fn()}
-        onDragLeaveFolder={vi.fn()}
-        onDropFolder={vi.fn()}
-      />,
-    )
-    const subCard = screen.getByTestId('folder-card-col_sub')
-    expect(subCard).toHaveClass('weft-fan-card')
-    expect(subCard).toHaveAttribute('data-drop-active', 'true')
-    // No nested buttons: primary card button and rename action button must be siblings.
-    expect(subCard.querySelectorAll('button button, [role="button"] button')).toHaveLength(0)
-    expect(subCard.querySelectorAll('button')).toHaveLength(2)
-    expect(screen.getByTestId('fanning-folder-drop-hint')).toHaveTextContent('Drop to file in Lookbook')
-    fireEvent.click(subCard)
-    expect(onOpen).toHaveBeenCalledWith('col_sub')
-
-    cleanup()
-
-    const qc = createStudioQueryClient()
-    qc.setQueryData(queryKeys.vaultCollectionsAll, { items: folders })
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <PinnedSpacesGrid
-            totalAssets={12}
-            projectsCount={2}
-            openTasksCount={4}
-            monetizedCount={1}
-            isAllActive
-            isBuildActive={false}
-            isTasksActive={false}
-            isMonetizeActive={false}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-    const allCard = screen.getByTestId('pinned-space-card-all')
-    expect(allCard).toHaveClass('weft-rail-tile', 'weft-fan-card', 'weft-fan-compact')
-    expect(allCard).toHaveAttribute('aria-current', 'page')
-    expect(allCard.querySelectorAll('img')).toHaveLength(3)
+  it('have a menu of their own, about the folder under the pointer', () => {
+    const pocket = show()
+    fireEvent.contextMenu(pocket)
+    const menu = within(screen.getByTestId('folder-card-menu'))
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Open' }))
+    expect(address()).toBe('/library?folder=col_sub')
   })
 })

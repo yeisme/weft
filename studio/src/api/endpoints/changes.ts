@@ -1,4 +1,3 @@
-import { queryOptions } from '@tanstack/react-query'
 import { encodePathSegment, request } from '../client'
 import type {
   ChangesApplyResponse,
@@ -10,27 +9,6 @@ import type {
 
 export interface ChangesRedoResponse {
   change_id: string
-  restored_count: number
-}
-
-export interface TrashAssetDTO {
-  id: string
-  title: string
-  media_kind: string
-  stage: string
-  thumb_url?: string
-  tags: string[]
-  deleted_at: string
-  retention_days_left: number
-}
-
-export interface ListTrashResponse {
-  items: TrashAssetDTO[]
-  total: number
-}
-
-export interface RestoreTrashResponse {
-  restored_ids: string[]
   restored_count: number
 }
 
@@ -68,7 +46,6 @@ export interface ProjectBacklinksResponse {
 
 export const historyQueryKeys = {
   changes: ['changes'] as const,
-  trash: ['vault', 'trash'] as const,
   revisions: (projectId: string) => ['projectRevisions', projectId] as const,
   backlinks: (projectId: string) => ['projectBacklinks', projectId] as const,
 }
@@ -102,29 +79,6 @@ export function redoChange(changeId?: string): Promise<ChangesRedoResponse> {
   return request<ChangesRedoResponse>('/api/v1/changes:redo', {
     method: 'POST',
     body: changeId ? { change_id: changeId } : {},
-  })
-}
-
-export const trashQuery = queryOptions({
-  queryKey: historyQueryKeys.trash,
-  queryFn: ({ signal }) => request<ListTrashResponse>('/api/v1/vault/trash', { signal }),
-  staleTime: 10_000,
-})
-
-export function listTrash(signal?: AbortSignal): Promise<ListTrashResponse> {
-  return request<ListTrashResponse>('/api/v1/vault/trash', { signal })
-}
-
-export function restoreTrash(assetIds: string[]): Promise<RestoreTrashResponse> {
-  return request<RestoreTrashResponse>('/api/v1/vault/trash:restore', {
-    method: 'POST',
-    body: { asset_ids: assetIds },
-  })
-}
-
-export function purgeTrashItem(assetId: string): Promise<{ deleted: string }> {
-  return request<{ deleted: string }>(`/api/v1/vault/trash/${encodePathSegment(assetId)}`, {
-    method: 'DELETE',
   })
 }
 

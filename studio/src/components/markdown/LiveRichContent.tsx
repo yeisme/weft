@@ -34,6 +34,11 @@ export interface RichContentProps {
 }
 
 const TASK_RE = /\[([ xX])\][ \t]+$/
+/** An item set in under another stays set in while its list is edited. */
+const indentOf = (prefix: string) => {
+  const spaces = (/^\s*/.exec(prefix)?.[0] ?? '').replace(/\t/g, '    ').length
+  return spaces > 0 ? { marginInlineStart: `${spaces / 2}em` } : undefined
+}
 
 function RichContentView({ model, handlers, onToggleTask }: RichContentProps) {
   const inline = (text: string, key: string): ReactNode =>
@@ -63,7 +68,7 @@ function RichContentView({ model, handlers, onToggleTask }: RichContentProps) {
           const task = TASK_RE.exec(line.prefix)
           const checked = task ? task[1].toLowerCase() === 'x' : false
           return (
-            <li key={i} data-md-prefix={line.prefix} className={task ? 'task-list-item flex items-center gap-2' : undefined}>
+            <li key={i} data-md-prefix={line.prefix} className={task ? 'task-list-item flex items-center gap-2' : undefined} style={indentOf(line.prefix)}>
               {task && (
                 <span ref={setNonEditable} className="inline-flex shrink-0 items-center">
                   <input

@@ -83,10 +83,15 @@ export function MobileBottomSheet({
       >
         <div
           data-testid="sheet-grabber"
-          className="flex min-h-[44px] touch-none cursor-grab items-center justify-center py-3"
+          className="relative flex min-h-[44px] touch-none cursor-grab items-center justify-center py-3"
           {...handlers}
         >
           <div className="h-1 w-9 rounded-full bg-[var(--line-strong)]" />
+          {!title && (
+            <button type="button" aria-label={closeLabel} onClick={onClose} className="absolute -right-2 top-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[var(--ink-2)]">
+              <X size={18} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+          )}
         </div>
         {title && (
           <div className="mb-2 flex items-center justify-between gap-3">

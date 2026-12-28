@@ -44,7 +44,7 @@
   align-items: center;
 }
 .ui-result-title {
-  font: 600 var(--text-emph)/1.45 var(--font-serif);
+  font: 600 var(--text-emph)/1.45 var(--font-sans);
   margin-bottom: 7px;
   color: var(--ink);
   text-wrap: pretty;

@@ -163,6 +163,11 @@ export function Tooltip({
           hideNow()
           childProps.onPointerLeave?.(e)
         },
+        // Whoever presses the button knows what it is.
+        onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+          hideNow()
+          childProps.onPointerDown?.(e)
+        },
         onFocus: (e: React.FocusEvent<HTMLElement>) => {
           showNow(e.currentTarget)
           childProps.onFocus?.(e)
@@ -184,7 +189,7 @@ export function Tooltip({
   return (
     <>
       {trigger}
-      {open && typeof document !== 'undefined'
+      {open && !disabled && typeof document !== 'undefined'
         ? createPortal(
             <div
               ref={tooltipRef}

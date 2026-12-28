@@ -58,8 +58,6 @@ const en = {
   'lightbox.zoomResetAria': 'Reset zoom (⌘0)',
   'lightbox.backdropAria': 'Backdrop',
   'lightbox.backdropAmbient': 'Ambient',
-  'lightbox.compareBefore': 'Before',
-  'lightbox.compareAfter': 'After',
   'lightbox.rate': 'Rate {rating} stars',
   'lightbox.rateShortcutHint':
     '←/→ to step · 0–5 to rate (0 clears) · ⌘0 resets zoom · I toggles the inspector · Space closes',
@@ -134,26 +132,24 @@ const zhCN: Record<M18GalleryKey, string> = {
   'lightbox.filmstrip': '胶片条',
   'lightbox.filmstripItem': '显示 {title}',
   'lightbox.zoomPill': '缩放 {percent}%，按 ⌘0 复位',
-  'lightbox.zoomFit': '适配',
+  'lightbox.zoomFit': '适合',
   'lightbox.zoomIn': '放大',
   'lightbox.zoomOut': '缩小',
   'lightbox.zoomResetAria': '复位缩放（⌘0）',
   'lightbox.backdropAria': '背景',
   'lightbox.backdropAmbient': '环境光',
-  'lightbox.compareBefore': '对比图',
-  'lightbox.compareAfter': '成品图',
   'lightbox.rate': '评为 {rating} 星',
   'lightbox.rateShortcutHint': '←/→ 切换 · 0–5 评分（0 清除）· ⌘0 复位缩放 · I 检视栏 · Space 关闭',
-  'lightbox.inspectorSheet': '资产详情',
+  'lightbox.inspectorSheet': '素材详情',
 
   // 封面取色音频卡
   'audio.fullscreen': '全屏播放',
   'audio.seekAria': '播放进度',
   'audio.durationAria': '时长 {duration}',
 
-  // 手机资产详情 Sheet
-  'sheet.title': '资产详情',
-  'sheet.close': '关闭资产详情',
+  // 手机素材详情 Sheet
+  'sheet.title': '素材详情',
+  'sheet.close': '关闭素材详情',
   'sheet.openQuickLook': '打开快速查看',
   'sheet.playInMiniPlayer': '在迷你播放器中播放',
   'sheet.addTag': '添加标签',

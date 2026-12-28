@@ -53,6 +53,7 @@ type Options struct {
 	ACP                  *acp.Manager
 	RemoteACP            *remote.Hub
 	Research             *research.Runner
+	LinkResearch         *research.LinkRunner
 	Translate            *translate.Service
 	Engine               *engine.Engine
 	Deploy               *deploy.Engine

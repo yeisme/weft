@@ -12,8 +12,7 @@ export const PROPERTY_TYPE_ICON: Record<PropertyType, LucideIcon> = {
   url: Link2,
 }
 
-const FIELD =
-  'h-7 w-full min-w-0 rounded-[7px] border border-transparent bg-transparent px-1.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:outline-none disabled:cursor-default disabled:hover:bg-transparent'
+const FIELD = 'weft-doc-prop-field'
 
 interface EditorProps {
   propKey: string
@@ -44,12 +43,12 @@ function TagsEditor({ propKey, value, readOnly, onChange }: Omit<EditorProps, 't
   }
 
   return (
-    <div className="flex min-h-7 flex-wrap items-center gap-1 px-1 py-0.5">
+    <div className="flex min-h-[30px] flex-wrap items-center gap-1 px-1 py-0.5">
       {tags.map((tag) => (
         <span
           key={tag}
           data-testid={`doc-property-tag-${propKey}-${tag}`}
-          className="inline-flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--bg-well)] py-px pr-1 pl-2 text-[12px] text-[var(--ink)]"
+          className="inline-flex h-[24px] items-center gap-0.5 rounded-full bg-[var(--bg-well)] pr-1 pl-2.5 text-[12px] text-[var(--ink)]"
         >
           {tag}
           {!readOnly && (
@@ -57,7 +56,7 @@ function TagsEditor({ propKey, value, readOnly, onChange }: Omit<EditorProps, 't
               type="button"
               aria-label={dt('propsTagRemove', { tag })}
               onClick={() => onChange(tags.filter((t) => t !== tag))}
-              className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className="flex h-[18px] w-[18px] items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
             >
               <X className="h-2.5 w-2.5" />
             </button>
@@ -73,7 +72,7 @@ function TagsEditor({ propKey, value, readOnly, onChange }: Omit<EditorProps, 't
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           onBlur={() => add(draft)}
-          className="h-6 min-w-[5rem] flex-1 bg-transparent px-1 text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+          className="weft-bare-input h-6 min-w-[5rem] flex-1 max-md:!min-h-[30px] max-md:min-w-[2rem] bg-transparent px-1 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
         />
       )}
     </div>

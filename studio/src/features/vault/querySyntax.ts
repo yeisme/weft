@@ -92,12 +92,15 @@ export function hasQueryPredicate(query: string, field: string, value: string): 
   )
 }
 
+/** What can be written into the search field besides words, by what it finds. One that ends in a colon still needs a word. */
 export const SYNTAX_EXAMPLES: ReadonlyArray<{ expr: string; descEn: string; descZh: string }> = [
-  { expr: 'tag:ai -tag:archive', descEn: 'Include & exclude tags', descZh: '包含与排除标签' },
-  { expr: 'stage:spark rating:>=4', descEn: 'High-rated Sparks', descZh: '高分待推进灵感' },
-  { expr: 'type:image,video', descEn: 'Filter by media kind', descZh: '按媒体类型筛选' },
-  { expr: 'source:web', descEn: 'Web clips only', descZh: '仅看网页剪藏' },
-  { expr: 'color:#6AA68D', descEn: 'Match palette color', descZh: '按主色相近匹配' },
-  { expr: '-has:tag', descEn: 'Untagged items', descZh: '筛选未打标资产' },
-  { expr: 'added:7d', descEn: 'Captured in last 7 days', descZh: '近 7 天采集' },
+  { expr: 'tag:', descEn: 'With this tag', descZh: '带这个标签的' },
+  { expr: '-has:tag', descEn: 'Without any tag', descZh: '还没有标签的' },
+  { expr: 'stage:spark', descEn: 'Not looked through yet', descZh: '还在收集箱里的' },
+  { expr: 'rating:>=4', descEn: 'Four stars or more', descZh: '四星以上的' },
+  { expr: 'type:image,video', descEn: 'Pictures and films', descZh: '图片和视频' },
+  { expr: 'source:web', descEn: 'Saved from the web', descZh: '从网页存下来的' },
+  { expr: 'source:ai_chat', descEn: 'Saved from a talk with an Agent', descZh: '从和 Agent 的对话里存下来的' },
+  { expr: 'color:#6AA68D', descEn: 'Close to this colour', descZh: '接近这个颜色的' },
+  { expr: 'added:7d', descEn: 'Taken in during the last seven days', descZh: '最近七天收进来的' },
 ]

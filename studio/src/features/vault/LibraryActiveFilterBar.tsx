@@ -1,6 +1,6 @@
-import { BookmarkPlus, Star, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { X } from 'lucide-react'
 import type { AssetSortMode } from '../../api/types.gen'
-import { Tooltip } from '../../components/ui/Tooltip'
 import { getSwatchLabel } from '../../design/swatches'
 import { familyName } from '../../i18n/formatCopy'
 import { useI18n } from '../../i18n'
@@ -120,10 +120,18 @@ export function formatSortLabel(sort: AssetSortMode, t: (key: string) => string)
   }
 }
 
-/**
- * Single source of truth for active library filters: full, unclipped, wrapping human-readable
- * removable chips, live match count, Save as Smart Folder, and Clear All.
- */
+/** One condition in words, and the cross that takes it away. */
+function Token({ id, raw, dot, remove, onRemove, children }: { id: string; raw?: string; dot?: string | null; remove: string; onRemove: () => void; children: ReactNode }) {
+  return (
+    <span data-testid={`query-token-${id}`} className="weft-token" title={raw}>
+      {dot && <i aria-hidden="true" style={{ background: dot }} />}
+      <span>{children}</span>
+      <button type="button" aria-label={remove} onClick={onRemove}><X size={12} strokeWidth={2.2} /></button>
+    </span>
+  )
+}
+
+/** What the library is narrowed down to, in words that can be taken away one by one, how much is left, and a way to keep it. */
 export function LibraryActiveFilterBar({
   query,
   sort,
@@ -154,125 +162,27 @@ export function LibraryActiveFilterBar({
     onChangeQuery(predicates.map((p) => p.raw).join(' ').trim())
   }
 
-  const countText =
-    vaultTotal !== undefined && vaultTotal > total
-      ? zh
-        ? `${total.toLocaleString()} / ${vaultTotal.toLocaleString()} 项`
-        : `${total.toLocaleString()} / ${vaultTotal.toLocaleString()} items`
-      : t('common.itemsCount', { count: total })
+  const count = vaultTotal !== undefined && vaultTotal > total
+    ? (zh ? `${total.toLocaleString()} / ${vaultTotal.toLocaleString()} 项` : `${total.toLocaleString()} / ${vaultTotal.toLocaleString()} items`)
+    : t('common.itemsCount', { count: total })
 
   return (
-    <div
-      data-testid="library-active-filter-bar"
-      className="mx-5 mt-1 mb-0.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2 text-xs"
-    >
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        {predicates.map((tok, idx) => {
-          const label = formatPredicateLabel(tok, locale, translate)
-          const colorDot = tok.field === 'color' ? resolveColorDot(tok.value) : null
-          const isRating = tok.field === 'rating' && !tok.negated
-          const chipTone = tok.negated
-            ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
-            : isRating
-              ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]'
-              : 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)]'
-
+    <div data-testid="library-active-filter-bar" className="weft-narrowed">
+      <div className="weft-tokens">
+        {predicates.map((token, i) => {
+          const label = formatPredicateLabel(token, locale, translate)
           return (
-            <Tooltip key={`${tok.raw}-${idx}`} label={tok.raw} side="bottom">
-              <span
-                data-testid={`query-token-${tok.field}`}
-                className={`inline-flex max-w-full items-center gap-1.5 rounded-[var(--radius-chip,6px)] border px-2 py-0.5 text-[11.5px] font-medium leading-tight ${chipTone}`}
-              >
-                {colorDot && (
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15"
-                    style={{ backgroundColor: colorDot }}
-                  />
-                )}
-                {isRating && <Star aria-hidden="true" className="h-3 w-3 shrink-0 fill-current" />}
-                <span className="whitespace-nowrap">{label}</span>
-                <button
-                  type="button"
-                  aria-label={zh ? `移除筛选：${label}` : `Remove filter: ${label}`}
-                  onClick={() => onChangeQuery(removeQueryToken(query, tok.raw))}
-                  className="ml-0.5 inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-current/70 transition-colors hover:bg-[var(--bg-hover)] hover:text-current"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            </Tooltip>
+            <Token key={`${token.raw}-${i}`} id={token.field} raw={token.raw} dot={token.field === 'color' ? resolveColorDot(token.value) : null}
+              remove={zh ? `移除筛选：${label}` : `Remove filter: ${label}`} onRemove={() => onChangeQuery(removeQueryToken(query, token.raw))}>{label}</Token>
           )
         })}
-
-        {freeText && (
-          <span
-            data-testid="query-token-text"
-            className="inline-flex max-w-full items-center gap-1.5 rounded-[var(--radius-chip,6px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium leading-tight text-[var(--ink)]"
-          >
-            <span className="truncate">
-              {zh ? `关键词：“${freeText}”` : `Search: "${freeText}"`}
-            </span>
-            <button
-              type="button"
-              aria-label={zh ? '移除搜索关键词' : 'Remove search keyword'}
-              onClick={removeFreeText}
-              className="ml-0.5 inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
-
-        {hasCustomSort && (
-          <span
-            data-testid="query-token-sort"
-            className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip,6px)] border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 text-[11.5px] font-medium leading-tight text-[var(--ink-2)]"
-          >
-            <span className="whitespace-nowrap">
-              {zh ? '排序：' : 'Sort: '}
-              {formatSortLabel(sort, translate)}
-            </span>
-            <button
-              type="button"
-              aria-label={zh ? '恢复默认排序' : 'Reset sort'}
-              onClick={() => onChangeSort('newest')}
-              className="ml-0.5 inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        )}
+        {freeText && <Token id="text" remove={zh ? '移除搜索关键词' : 'Remove search keyword'} onRemove={removeFreeText}>{zh ? `关键词：“${freeText}”` : `Search: "${freeText}"`}</Token>}
+        {hasCustomSort && <Token id="sort" remove={zh ? '恢复默认排序' : 'Reset sort'} onRemove={() => onChangeSort('newest')}>{zh ? '排序：' : 'Sort: '}{formatSortLabel(sort, translate)}</Token>}
       </div>
-
-      <div className="flex shrink-0 items-center gap-2">
-        <span
-          data-testid="active-filter-count"
-          className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]"
-        >
-          {countText}
-        </span>
-
-        {!readOnly && query && (
-          <button
-            type="button"
-            data-testid="active-filter-save-smart"
-            onClick={onSaveSmartFolder}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)]"
-          >
-            <BookmarkPlus className="h-3 w-3" />
-            <span>{t('query.saveAsSmartFolder')}</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          data-testid="active-filter-clear-all"
-          onClick={onClearAll}
-          className="cursor-pointer rounded-[var(--radius-chip,6px)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-        >
-          {t('query.clearAll')}
-        </button>
+      <div className="weft-narrowed-acts">
+        <span data-testid="active-filter-count">{count}</span>
+        {!readOnly && query && <button type="button" data-testid="active-filter-save-smart" onClick={onSaveSmartFolder}>{t('query.saveAsSmartFolder')}</button>}
+        <button type="button" data-testid="active-filter-clear-all" onClick={onClearAll}>{t('query.clearAll')}</button>
       </div>
     </div>
   )

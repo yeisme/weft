@@ -32,7 +32,7 @@ describe('useTagActions failure feedback', () => {
     })
 
     await act(async () => {
-      await result.current.handleDeleteGroup('grp_missing')
+      await result.current.deleteGroup('grp_missing')
     })
 
     expect(useUIStore.getState().toasts.at(-1)).toMatchObject({

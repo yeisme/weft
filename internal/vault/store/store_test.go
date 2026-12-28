@@ -155,9 +155,25 @@ func TestReadOnlyAndBlobGC(t *testing.T) {
 	if err := rw.DeleteAsset(ctx, a.ID, a.Revision); err != nil {
 		t.Fatal(err)
 	}
-	swept, err := rw.SweepUnreferencedBlobs(ctx, time.Now().UTC().Add(31*24*time.Hour), store.DefaultBlobGCRetention, nil)
-	if err != nil || len(swept) != 1 {
-		t.Fatalf("SweepUnreferencedBlobs = (%v, %v)", swept, err)
+	// What lies in the trash can be put back, however long it has been there.
+	later := time.Now().UTC().Add(100 * 24 * time.Hour)
+	if swept, err := rw.SweepUnreferencedBlobs(ctx, later, store.DefaultBlobGCRetention, nil); err != nil || len(swept) != 0 {
+		t.Fatalf("with the asset in the trash: SweepUnreferencedBlobs = (%v, %v)", swept, err)
+	}
+	if back, err := rw.RestoreTrash(ctx, store.RestoreSpec{AssetIDs: []string{a.ID}}); err != nil || len(back.RestoredIDs) != 1 {
+		t.Fatalf("put back after the clean-up: %+v, %v", back, err)
+	}
+	// Content without any asset, as after an import that broke off, goes once it is old enough.
+	left := sampleBlob("7")
+	if _, err := rw.DB().ExecContext(ctx, `INSERT INTO blobs(sha256,size,mime,media_kind,created_at) VALUES(?,?,?,?,?)`,
+		left.SHA256, left.Size, left.MIME, "image", time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if swept, err := rw.SweepUnreferencedBlobs(ctx, time.Now().UTC(), store.DefaultBlobGCRetention, nil); err != nil || len(swept) != 0 {
+		t.Fatalf("just stored: SweepUnreferencedBlobs = (%v, %v)", swept, err)
+	}
+	if swept, err := rw.SweepUnreferencedBlobs(ctx, later, store.DefaultBlobGCRetention, nil); err != nil || len(swept) != 1 || swept[0] != left.SHA256 {
+		t.Fatalf("SweepUnreferencedBlobs = (%v, %v), want %s", swept, err, left.SHA256)
 	}
 	_ = rw.Close()
 

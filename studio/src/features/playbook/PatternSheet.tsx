@@ -1,141 +1,48 @@
 import { useState } from 'react'
+import { ArrowUpRight, Code2, Copy, Eye, SendHorizontal } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { PatternCardDTO } from '../../api/endpoints/playbook'
 import { HtmlPreviewFrame } from '../../components/markdown/HtmlPreviewFrame'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { Button } from '../../components/ui/Button'
-import { useI18nStore } from '../../i18n'
+import { Part } from '../../components/page/Part'
 import { useDeskCopy } from '../../i18n/playbookDeskCopy'
-import { ordered, patternText, states } from './patternText'
+import { CardPage, type OpenCard } from './CardPage'
+import { ordered, patternText, useStateNames } from './patternText'
 import { IntoDocument, References, sendToAgent, useCopyText } from './SheetActions'
+import './readingDesk.css'
 
-function PatternStates({ matrix }: { matrix: Record<string, string> }) {
-  const keys = ordered(matrix)
-  const [state, setState] = useState(keys[0])
-  const zh = useI18nStore((s) => s.locale === 'zh-CN')
-  const t = useDeskCopy()
-  return (
-    <section className="space-y-2">
-      <h3 className="at-title">{t('states')}</h3>
-      <div className="at-well rounded-[var(--radius-card)] p-1.5">
-        <div role="tablist" aria-label={t('states')} className="flex flex-wrap gap-1">
-          {keys.map((key, i) => (
-            <button
-              key={key}
-              role="tab"
-              tabIndex={state === key ? 0 : -1}
-              aria-selected={state === key}
-              className="h-7 rounded-[8px] px-2.5 text-xs text-[var(--ink-2)] hover:text-[var(--ink)] aria-selected:bg-[var(--bg-surface)] aria-selected:font-medium aria-selected:text-[var(--ink)] max-md:h-11"
-              onKeyDown={(e) => {
-                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                e.preventDefault()
-                const next = (i + keys.length + (e.key === 'ArrowRight' ? 1 : -1)) % keys.length
-                setState(keys[next])
-                e.currentTarget.parentElement?.querySelectorAll('button')[next].focus()
-              }}
-              onClick={() => setState(key)}
-            >
-              {zh ? (['默认', '空白', '加载中', '出错'][states.indexOf(key)] ?? key) : key}
-            </button>
-          ))}
-        </div>
-        <p role="tabpanel" className="whitespace-pre-wrap px-2.5 pt-2.5 pb-2">
-          {matrix[state]}
-        </p>
-      </div>
-    </section>
-  )
-}
-
-export function PatternSheet({ card: c }: { card: PatternCardDTO }) {
+/** How something is done: its steps, what it looks like in every state, and how to tell that it works. */
+export function PatternSheet({ card, ...page }: OpenCard<PatternCardDTO>) {
   const [code, setCode] = useState(false)
   const copy = useCopyText()
   const t = useDeskCopy()
-  const matrix = c.states_matrix ?? {}
+  const nameOf = useStateNames()
+  const matrix = card.states_matrix ?? {}
   const keys = ordered(matrix)
-  const requirement = patternText(c, t)
+  const requirement = patternText(card, t)
   return (
-    <div className="max-w-[44rem] space-y-6 text-[15px]">
-      {!!c.user_flow?.length && (
-        <section className="space-y-2">
-          <h3 className="at-title">{t('steps')}</h3>
-          <ol className="space-y-2">
-            {c.user_flow.map((v, i) => (
-              <li key={i} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2">
-                <span aria-hidden="true" className="at-folio text-right">
-                  {i + 1}
-                </span>
-                <span className="whitespace-pre-wrap">{v}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {!!keys.length && <PatternStates key={JSON.stringify(keys)} matrix={matrix} />}
-      {c.layout_notes_md && (
-        <section className="space-y-2">
-          <h3 className="at-title">{t('layout')}</h3>
-          <WeftMarkdown content={c.layout_notes_md} uiMode="readonly" showToolbar={false} hideMeta />
-        </section>
-      )}
-      {c.snippet_html && (
-        <section className="space-y-2">
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="max-md:h-11" onClick={() => setCode(!code)}>
-              {t(code ? 'preview' : 'code')}
-            </Button>
-            <Button size="sm" className="max-md:h-11" onClick={() => copy(c.snippet_html!)}>
-              {t('copy')} HTML
-            </Button>
+    <CardPage card={card} {...page} main={{ label: t('send'), icon: <SendHorizontal size={15} />, onClick: () => sendToAgent(requirement), testId: 'pb-send-btn' }}
+      tools={(
+        <>
+          <button type="button" className="weft-tool" aria-label={t('prd')} onClick={() => void copy(requirement)}><Copy size={16} strokeWidth={1.8} /><span>{t('prd')}</span></button>
+          <IntoDocument text={async () => requirement} />
+        </>
+      )}>
+      {card.user_flow?.length > 0 && <Part name={t('steps')}><ol className="weft-steps">{card.user_flow.map((step, i) => <li key={i}><b>{i + 1}</b><span className="whitespace-pre-wrap">{step}</span></li>)}</ol></Part>}
+      {keys.length > 0 && <Part name={t('states')}><dl className="weft-pairs" aria-label={t('states')}>{keys.map((key) => <div key={key}><dt>{nameOf(key)}</dt><dd className="whitespace-pre-wrap">{matrix[key]}</dd></div>)}</dl></Part>}
+      {card.layout_notes_md && <Part name={t('layout')}><div className="pb-notes"><WeftMarkdown content={card.layout_notes_md} uiMode="readonly" showToolbar={false} hideMeta /></div></Part>}
+      {card.snippet_html && (
+        <Part name={t('example')}>
+          <div className="pb-snippet">{code ? <pre>{card.snippet_html}</pre> : <HtmlPreviewFrame html={card.snippet_html} expanded={false} />}</div>
+          <div className="weft-under">
+            <button type="button" className="weft-tool" onClick={() => setCode(!code)}>{code ? <Eye size={16} strokeWidth={1.8} /> : <Code2 size={16} strokeWidth={1.8} />}<span>{t(code ? 'preview' : 'code')}</span></button>
+            <button type="button" className="weft-tool" onClick={() => void copy(card.snippet_html!)}><Copy size={16} strokeWidth={1.8} /><span>{t('copyHtml')}</span></button>
           </div>
-          {code ? (
-            <pre className="at-well overflow-auto rounded-[var(--radius-card)] p-3 font-mono text-xs whitespace-pre-wrap">
-              {c.snippet_html}
-            </pre>
-          ) : (
-            <HtmlPreviewFrame html={c.snippet_html} expanded={false} />
-          )}
-        </section>
+        </Part>
       )}
-      {!!c.acceptance?.length && (
-        <section className="space-y-2">
-          <h3 className="at-title">{t('checks')}</h3>
-          <ul className="space-y-2">
-            {c.acceptance.map((v, i) => (
-              <li key={i} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-baseline gap-x-2">
-                <span
-                  aria-hidden="true"
-                  className="relative top-[2px] ml-auto h-3.5 w-3.5 rounded-[4px] border border-[var(--line-control)]"
-                />
-                <span className="whitespace-pre-wrap">{v}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {!!c.source_asset_ids?.length && (
-        <section className="space-y-2">
-          <h3 className="at-title">{t('sources')}</h3>
-          <References ids={c.source_asset_ids} />
-        </section>
-      )}
-      {c.source_prototype_id && (
-        <Link
-          className="inline-flex items-center underline underline-offset-2 max-md:min-h-11"
-          to={'/prototypes/' + encodeURIComponent(c.source_prototype_id)}
-        >
-          {t('screen')}
-        </Link>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="md" className="max-md:h-11" onClick={() => sendToAgent(requirement)}>
-          {t('send')}
-        </Button>
-        <Button size="md" className="max-md:h-11" onClick={() => copy(requirement)}>
-          {t('prd')}
-        </Button>
-        <IntoDocument text={async () => requirement} />
-      </div>
-    </div>
+      {card.acceptance?.length > 0 && <Part name={t('checks')}><ul className="weft-steps">{card.acceptance.map((check, i) => <li key={i}><i aria-hidden="true" /><span className="whitespace-pre-wrap">{check}</span></li>)}</ul></Part>}
+      {card.source_asset_ids?.length > 0 && <Part name={t('sources')}><References ids={card.source_asset_ids} /></Part>}
+      {card.source_prototype_id && <Part name={t('madeFrom')}><Link className="weft-more" to={`/prototypes/${encodeURIComponent(card.source_prototype_id)}`}>{t('screen')}<ArrowUpRight size={14} aria-hidden="true" /></Link></Part>}
+    </CardPage>
   )
 }

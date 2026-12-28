@@ -1,95 +1,113 @@
-import { useI18nStore } from '../../../i18n'
+import { useEffect, useState } from 'react'
+import { Play } from 'lucide-react'
 import { labelFor } from '../../../formats/registry'
+import { useI18nStore } from '../../../i18n'
 import { formatTimeSeconds } from '../media/mediaKind'
 import { cssUrl, objectPicture, useHoverPosition, useTouched, vars, viewUrl, type ObjectProps } from './objectMedia'
-import { framesInView, pictureAspect } from './objectKind'
+import { objectText, pictureAspect } from './objectKind'
 
-/** A photograph is a print with a narrow white edge. */
-export function PrintObject({ asset, height }: ObjectProps) {
+function Picture({ asset, height, className = 'obj-fill' }: ObjectProps & { className?: string }) {
   return (
-    <div className="obj-print obj-face">
-      <div className="obj-print-window">
-        <img src={objectPicture(asset, height)} alt="" loading="lazy" decoding="async" draggable={false}
-          style={pictureAspect(asset) <= 0.43 ? { objectPosition: 'top' } : undefined} />
-      </div>
-    </div>
+    <img className={className} src={objectPicture(asset, height)} alt="" loading="lazy" decoding="async" draggable={false}
+      style={pictureAspect(asset) <= 0.43 ? { objectPosition: 'top' } : undefined} />
   )
 }
 
-/** Vector art lies on squared paper. */
-export function DrawingObject({ asset, height }: ObjectProps) {
-  return (
-    <div className="obj-drawing obj-face">
-      <img src={objectPicture(asset, height)} alt="" loading="lazy" decoding="async" draggable={false} />
-    </div>
-  )
+/** A photograph is the tile. Nothing around it. */
+export function PhotoObject(props: ObjectProps) {
+  return <div className="obj-face obj-picture"><Picture {...props} /></div>
 }
 
-const INKS = ['y', 'm', 'c'] as const
+/** Vector art keeps its own edges, so it stands on a plain ground with room around it. */
+export function VectorObject(props: ObjectProps) {
+  return <div className="obj-face obj-ground obj-vector"><Picture {...props} className="obj-fit" /></div>
+}
 
-/** A design file is artwork on clear film. Hovering slides its cyan, magenta and yellow plates out from behind. */
-export function AcetateObject({ asset, height }: ObjectProps) {
+/** A design file is its picture, with the number of layers it still has. */
+export function DesignObject(props: ObjectProps) {
   const zh = useI18nStore((s) => s.locale) === 'zh-CN'
-  const { touched, onPointerEnter } = useTouched()
-  const art = objectPicture(asset, height)
-  const layers = asset.blob?.facts?.layers?.length ?? 0
+  const layers = props.asset.blob?.facts?.layers?.length ?? 0
   return (
-    <div className="obj-pile" style={vars({ '--art': cssUrl(art) })} onPointerEnter={onPointerEnter}>
-      <i className="obj-film-sheet" data-back="2" />
-      <i className="obj-film-sheet" data-back="1" />
-      {touched && INKS.map((ink) => <i key={ink} className="obj-plate" data-ink={ink} />)}
-      <div className="obj-film-top obj-face">
-        <div className="obj-art-window">
-          <img className="obj-art" src={art} alt="" loading="lazy" decoding="async" draggable={false} />
-        </div>
-        <div className="obj-film-label">
-          <span className="obj-stamp">{labelFor(asset.blob?.format)}{layers > 0 && ` · ${layers}${zh ? ' 层' : layers > 1 ? ' LAYERS' : ' LAYER'}`}</span>
-          <i className="obj-mark" />
-        </div>
-      </div>
+    <div className="obj-face obj-picture">
+      <Picture {...props} />
+      <span className="obj-tag">{[labelFor(props.asset.blob?.format), layers > 0 && (zh ? `${layers} 层` : `${layers} layers`)].filter(Boolean).join(' · ')}</span>
     </div>
   )
 }
 
-const FRAMES = Array.from({ length: 10 }, (_, i) => i)
-/** At rest the window shows the film a third of the way in, where it has usually begun. */
-const REST = 0.3
+const FRAMES = 10
 
-/** A film is a strip of itself. Moving the pointer along pulls it through the gate. */
-export function FilmObject({ asset, height }: ObjectProps) {
-  const b = asset.blob
+/** A film plays under the pointer: moving along the tile runs through it from the first to the last frame. */
+export function VideoObject({ asset, height }: ObjectProps) {
   const strip = viewUrl(asset, 'strip')
-  const seconds = (b?.duration_ms ?? 0) / 1000
-  const frame = pictureAspect(asset, 16 / 9)
-  const view = framesInView(frame) / FRAMES.length
-  // The ends of the film stop at the edges of the window.
-  const place = (x: number) => view / 2 + x * (1 - view)
-  const show = (el: HTMLElement, x: number) => {
-    el.style.setProperty('--at', String(place(x)))
+  const seconds = (asset.blob?.duration_ms ?? 0) / 1000
+  const { touched, onPointerEnter } = useTouched()
+  const hover = useHoverPosition((el, x) => {
+    el.dataset.scrub = 'true'
+    el.style.setProperty('--at', String(x))
+    el.style.setProperty('--frame', `${(Math.min(FRAMES - 1, Math.floor(x * FRAMES)) / (FRAMES - 1)) * 100}%`)
     const time = el.querySelector<HTMLElement>('[data-film-time]')
-    if (time) time.textContent = formatTimeSeconds(seconds * place(x))
-  }
-  const hover = useHoverPosition((el, x) => show(el, x), (el) => show(el, REST))
+    if (time) time.textContent = formatTimeSeconds(seconds * x)
+  }, (el) => {
+    delete el.dataset.scrub
+    const time = el.querySelector<HTMLElement>('[data-film-time]')
+    if (time) time.textContent = formatTimeSeconds(seconds)
+  })
   return (
-    <div className="obj-film obj-face" {...(strip && seconds > 0 ? hover : {})}
-      style={vars({ '--frame': frame, '--strip': cssUrl(strip || objectPicture(asset, height)), '--at': strip ? place(REST) : 0.5 })}>
-      <i className="obj-holes" data-side="top" />
-      <i className="obj-holes" data-side="bottom" />
-      <div className="obj-gate">
-        <div className="obj-roll">
-          {strip
-            ? FRAMES.map((i) => <i key={i} className="obj-frame" style={{ backgroundPosition: `${(i / 9) * 100}% 0` }} />)
-            : [0, 1, 2].map((i) => <i key={i} className="obj-frame" style={i === 1 ? { backgroundSize: 'cover', backgroundPosition: 'center' } : { backgroundImage: 'none' }} />)}
-        </div>
-      </div>
-      <div className="obj-edge" data-side="top">
-        <span>{asset.title}</span>
-        <span data-film-time="">{seconds > 0 ? formatTimeSeconds(seconds * place(REST)) : ''}</span>
-      </div>
-      <div className="obj-edge" data-side="bottom">
-        <span>{[b?.facts?.video_codec, b?.facts?.fps ? `${Math.round(b.facts.fps)}P` : ''].filter(Boolean).join('  ')}</span>
-        <span>{seconds > 0 ? formatTimeSeconds(seconds) : ''}</span>
-      </div>
+    <div className="obj-face obj-picture obj-video" onPointerEnter={onPointerEnter} {...(strip && seconds > 0 ? hover : {})}>
+      <Picture asset={asset} height={height} />
+      {touched && strip && <i className="obj-frames" style={vars({ '--strip': cssUrl(strip) })} />}
+      {seconds > 0 && <span className="obj-tag"><Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" /><span data-film-time="">{formatTimeSeconds(seconds)}</span></span>}
+      <i className="obj-line" />
+    </div>
+  )
+}
+
+const VIEWS = 24
+
+/** A model turns with the pointer. */
+export function ModelObject({ asset, height }: ObjectProps) {
+  const turn = viewUrl(asset, 'turntable')
+  const { touched, onPointerEnter } = useTouched()
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!touched || !turn) return
+    const image = new Image()
+    image.onload = () => setReady(true)
+    image.src = turn
+    return () => { image.onload = null }
+  }, [touched, turn])
+  const hover = useHoverPosition((el, x) => {
+    const view = (Math.round(x * VIEWS) + VIEWS) % VIEWS
+    el.style.setProperty('--view', `${((view % 6) / 5) * 100}% ${(Math.floor(view / 6) / 3) * 100}%`)
+    el.dataset.turning = 'true'
+  }, (el) => { delete el.dataset.turning })
+  return (
+    <div className="obj-face obj-ground obj-model" onPointerEnter={onPointerEnter} {...(ready ? hover : {})} style={vars({ '--sheet-turn': cssUrl(turn) })}>
+      <Picture asset={asset} height={height} className="obj-fit" />
+      {ready && <i className="obj-turn" />}
+    </div>
+  )
+}
+
+/** A document is its first page. Hovering pulls the next one out from behind it. */
+export function BookObject({ asset, height }: ObjectProps) {
+  const text = objectText(asset)
+  return (
+    <div className="obj-face obj-ground obj-book" style={vars({ '--page': pictureAspect(asset, 0.72) })}>
+      <div className="obj-page" data-back="" aria-hidden="true">{text}</div>
+      <div className="obj-page"><Picture asset={asset} height={height} /></div>
+    </div>
+  )
+}
+
+/** A deck is its first slide, with the next ones looking out above it. */
+export function SlidesObject({ asset, height }: ObjectProps) {
+  return (
+    <div className="obj-face obj-ground obj-slides" style={vars({ '--page': pictureAspect(asset, 16 / 9) })}>
+      <i className="obj-page" data-back="2" />
+      <i className="obj-page" data-back="1" />
+      <div className="obj-page"><Picture asset={asset} height={height} /></div>
     </div>
   )
 }

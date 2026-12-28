@@ -6,7 +6,8 @@ import type { TaskDTO } from '../../api/endpoints/tasks'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { columnLayout } from './TaskBoardControls'
+import { useUndoStore } from '../../state/undoStore'
+import { columnLayout } from './boardLayout'
 import { TasksPage } from './TasksPage'
 import { manualOrder, readPreferences } from './taskBoardPreferences'
 
@@ -19,9 +20,20 @@ const calls: { url: string; body: Record<string, unknown> }[] = []
 let workspace = 'home'
 let fail = false
 
-function choose(trigger: HTMLElement, label: string) {
-  fireEvent.click(trigger)
-  fireEvent.click(screen.getByRole('option', { name: label }))
+/** The sheet with how a board looks. It stays open until something else is pressed. */
+async function display() {
+  fireEvent.click(await screen.findByTestId('tasks-display-btn'))
+  return within(screen.getByTestId('tasks-display-sheet'))
+}
+async function orderMyself() {
+  const sheet = await display()
+  fireEvent.click(sheet.getByLabelText('排序'))
+  fireEvent.click(screen.getByRole('option', { name: '自己排' }))
+}
+/** Everything that can be done with a card, from its right-click menu. */
+function menuOf(id: string, item: string) {
+  fireEvent.contextMenu(screen.getByTestId(id))
+  fireEvent.click(within(screen.getByTestId('task-menu')).getByText(item))
 }
 
 function page(mode = 'kanban') {
@@ -40,6 +52,7 @@ beforeEach(() => {
   fail = false
   calls.length = 0
   useUIStore.setState({ daemonReadonly: false, toasts: [] })
+  useUndoStore.getState().clear()
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
     if (init?.body) {
@@ -70,78 +83,85 @@ afterEach(() => {
 
 it('moves with the current revision and undoes against the original successor', async () => {
   page()
-  choose(await screen.findByLabelText('排序'), '手动排序')
+  await orderMyself()
   fireEvent.click(screen.getByLabelText('下移 卡片甲'))
-  const undo = await screen.findByText('撤销移动')
-  await waitFor(() => expect(undo).toBeEnabled())
+  await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
   expect(calls).toEqual([{ url: '/api/v1/tasks/a:move', body: { status: 'todo', expected_updated_at: task.updated_at } }])
-  fireEvent.click(undo)
-  await waitFor(() => expect(calls[1]?.body).toEqual({ status: 'todo', before_id: 'b', expected_updated_at: '2026-12-02T00:00:00Z' }))
+  await useUndoStore.getState().undo()
+  expect(calls[1]?.body).toEqual({ status: 'todo', before_id: 'b', expected_updated_at: '2026-12-02T00:00:00Z' })
 })
 
 it('keeps a rejected drag out of undo history and targets the hovered card', async () => {
   fail = true
   page()
-  choose(await screen.findByLabelText('排序'), '手动排序')
+  await orderMyself()
   const dataTransfer = { setData: vi.fn(), getData: () => 'b' }
   fireEvent.dragStart(screen.getByTestId('kanban-card-b'), { dataTransfer })
   fireEvent.drop(screen.getByTestId('kanban-card-a'), { dataTransfer })
   await waitFor(() => expect(useUIStore.getState().toasts.length).toBeGreaterThan(0))
   expect(calls[0]?.body.before_id).toBe('a')
-  expect(screen.queryByText('撤销移动')).toBeNull()
+  expect(useUndoStore.getState().past).toHaveLength(0)
 })
 
-it('scopes density, WIP, and expansion to the workspace and preserves empty drop targets', async () => {
+it('scopes density, limits and widened columns to the workspace and preserves empty drop targets', async () => {
   const first = page()
-  fireEvent.click(await screen.findByText('紧凑'))
-  const col = screen.getByTestId('kanban-col-review')
-  fireEvent.click(within(col).getByRole('button', { name: /展开/ }))
-  fireEvent.change(screen.getAllByRole('spinbutton', { hidden: true })[0], { target: { value: '1' } })
-  expect(screen.getByText('WIP 2/1')).toBeVisible()
+  const sheet = await display()
+  fireEvent.click(sheet.getByTestId('tasks-compact'))
+  fireEvent.change(sheet.getByLabelText('最多 · 待办'), { target: { value: '1' } })
+  fireEvent.click(within(screen.getByTestId('kanban-col-review')).getByRole('button', { name: '展开 待审阅' }))
+  expect(screen.getByTestId('kanban-count-todo')).toHaveTextContent('2/1')
+  expect(screen.getByTestId('kanban-card-a')).not.toHaveAttribute('data-compact')
   first.unmount()
+
   const second = page()
-  expect(await screen.findByText('舒展')).toBeVisible()
-  expect(screen.getByText('WIP 2/1')).toBeVisible()
-  expect(within(screen.getByTestId('kanban-col-review')).getByRole('button', { name: /收窄/ })).toBeInTheDocument()
+  expect(await screen.findByTestId('kanban-count-todo')).toHaveTextContent('2/1')
+  expect(screen.getByTestId('kanban-card-a')).not.toHaveAttribute('data-compact')
+  expect(within(screen.getByTestId('kanban-col-review')).getByRole('button', { name: '收窄 待审阅' })).toBeInTheDocument()
   expect(screen.getByTestId('kanban-quick-add-review')).toBeInTheDocument()
   second.unmount()
+
   workspace = 'second'
   page()
-  expect(await screen.findByText('紧凑')).toBeVisible()
-  expect(screen.queryByText('WIP 2/1')).toBeNull()
+  expect(await screen.findByTestId('kanban-count-todo')).toHaveTextContent(/^2$/)
+  expect(screen.getByTestId('kanban-card-a')).toHaveAttribute('data-compact')
 })
 
-it('clears old module links and moves between project and assignee lanes without dragging', async () => {
+it('clears old module links and moves between lanes without dragging', async () => {
   page('swimlane')
-  fireEvent.click(await screen.findByTestId('swimlane-group-topic'))
-  const move = (value: string) => choose(screen.getByLabelText('移动 卡片甲'), value)
-  move('发布')
+  const sheet = await display()
+  fireEvent.click(sheet.getByTestId('swimlane-group-topic'))
+  menuOf('swimlane-card-a', '换到「发布」')
   await waitFor(() => expect(calls[0]?.body).toEqual({ topic_id: 'beta', module_id: '' }))
-  fireEvent.click(screen.getByTestId('swimlane-group-assignee'))
-  move('Agent')
+  fireEvent.click(sheet.getByTestId('swimlane-group-assignee'))
+  menuOf('swimlane-card-a', '换到「Agent」')
   await waitFor(() => expect(calls[1]?.body).toEqual({ assignee_kind: 'agent', assignee_agent_id: 'weft-byok' }))
-  fireEvent.click(screen.getByTestId('swimlane-group-project'))
-  move('短片')
+  fireEvent.click(sheet.getByTestId('swimlane-group-project'))
+  menuOf('swimlane-card-a', '换到「短片」')
   await waitFor(() => expect(calls[2]?.body).toEqual({ project_id: 'film' }))
 })
 
-it('applies a batch only to selected tasks still visible under the search filter', async () => {
+it('changes only the chosen tasks that still show under the search', async () => {
   page()
-  fireEvent.click(await screen.findByText('批量编辑'))
-  fireEvent.click(screen.getByText(/全选 ·/))
+  await screen.findByTestId('kanban-card-a')
+  fireEvent.keyDown(document.body, { key: 'a', metaKey: true })
+  expect(screen.getByTestId('task-pick-bar')).toHaveAccessibleName('已选 2 个')
   fireEvent.change(screen.getByTestId('tasks-search-input'), { target: { value: '卡片甲' } })
-  choose(screen.getByLabelText('批量修改'), 'P0')
-  await screen.findByText('批量编辑')
+  fireEvent.click(screen.getByTestId('task-pick-priority'))
+  fireEvent.click(screen.getByTestId('task-pick-p0'))
+  await waitFor(() => expect(screen.queryByTestId('task-pick-bar')).toBeNull())
   expect(calls).toEqual([{ url: '/api/v1/tasks/a', body: { priority: 'p0' } }])
 })
 
-it('keeps read-only boards viewable without move and batch actions', async () => {
+it('leaves a read-only board to be looked at: nothing moves, nothing is chosen', async () => {
   useUIStore.setState({ daemonReadonly: true })
   page()
-  choose(await screen.findByLabelText('排序'), '手动排序')
-  expect(screen.queryByText('批量编辑')).toBeNull()
+  await orderMyself()
   expect(screen.queryByLabelText('下移 卡片甲')).toBeNull()
   expect(screen.getByTestId('kanban-card-a')).toHaveAttribute('draggable', 'false')
+  fireEvent.contextMenu(screen.getByTestId('kanban-card-a'))
+  expect(screen.queryByTestId('task-menu')).toBeNull()
+  fireEvent.keyDown(document.body, { key: 'a', metaKey: true })
+  expect(screen.queryByTestId('task-pick-bar')).toBeNull()
 })
 
 it('keeps server order for tied ranks and tolerates corrupt preferences', () => {
@@ -150,21 +170,17 @@ it('keeps server order for tied ranks and tolerates corrupt preferences', () => 
   expect(readPreferences('broken').manual).toBe(false)
 })
 
-it('assigns selected tasks to an enabled agent or back to a person, clearing the agent id', async () => {
+it('hands chosen tasks to an enabled agent or back to a person, clearing the agent id', async () => {
   page()
-  for (const target of ['agent:editor', 'user']) {
-    fireEvent.click(await screen.findByText('批量编辑'))
-    const select = screen.getByLabelText('批量指派')
-    expect(select).toBeDisabled()
-    expect(within(select).queryByText('已停用')).toBeNull()
-    fireEvent.click(screen.getByLabelText('选择 卡片甲'))
-    expect(select).toBeEnabled()
-    fireEvent.click(select)
-    expect(screen.queryByRole('option', { name: '已停用' })).toBeNull()
-    fireEvent.click(screen.getByRole('option', { name: target === 'user' ? '我的' : '剪辑' }))
+  await screen.findByTestId('kanban-card-a')
+  for (const who of ['agent-editor', 'user']) {
+    fireEvent.click(screen.getByRole('button', { name: '卡片甲' }), { metaKey: true })
+    fireEvent.click(screen.getByTestId('task-pick-who'))
+    expect(screen.queryByTestId('task-pick-agent-disabled')).toBeNull()
+    fireEvent.click(screen.getByTestId(`task-pick-${who}`))
+    await waitFor(() => expect(screen.queryByTestId('task-pick-bar')).toBeNull())
   }
-  await screen.findByText('批量编辑')
-  expect(calls.map(call => call.body)).toEqual([
+  expect(calls.map((call) => call.body)).toEqual([
     { assignee_kind: 'agent', assignee_agent_id: 'cut' },
     { assignee_kind: 'user', assignee_agent_id: '' },
   ])
@@ -178,12 +194,14 @@ it('keeps occupied columns readable and accounts for manually expanded empty lan
   expect(full + 3 * 12 + 2 * 16 + 216 + 340).toBeLessThanOrEqual(1440)
 })
 
-it('offers non-drag moves across status columns in both layouts', async () => {
+it('offers the states in the menu of a card, in both layouts', async () => {
   page()
-  fireEvent.click(await screen.findByTestId('kanban-move-a-in_progress'))
+  await screen.findByTestId('kanban-card-a')
+  menuOf('kanban-card-a', '进行中')
   await waitFor(() => expect(calls[0]?.body).toEqual({ status: 'in_progress' }))
-  fireEvent.click(screen.getByTestId('tasks-view-swimlane'))
-  choose(screen.getByLabelText('移动 卡片甲'), '待审阅')
+  fireEvent.click(screen.getByTestId('tasks-view-btn'))
+  fireEvent.click(within(screen.getByTestId('tasks-view-menu')).getByText('泳道'))
+  menuOf('swimlane-card-a', '待审阅')
   await waitFor(() => expect(calls[1]?.body).toEqual({ status: 'review' }))
 })
 

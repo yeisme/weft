@@ -152,7 +152,7 @@ export function PrototypeBlockKit({
 
       <div data-testid="proto-block-kit" className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px] font-medium text-[var(--ink-3)]">
-          <span>{isZh ? '一键插入交互组件块' : 'Visual Block Kit'}</span>
+          <span>{isZh ? '插入现成的组件' : 'Visual Block Kit'}</span>
           <span>{isZh ? '即时生效' : 'Instant'}</span>
         </div>
         <div className="grid grid-cols-2 gap-1.5">

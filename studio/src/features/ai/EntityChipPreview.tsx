@@ -17,44 +17,19 @@ function escapeAttrValue(raw: string): string {
   return raw.replace(/["\\]/g, '\\$&')
 }
 
+/** Under which names a thing can lie on the page that is open. */
+const NAMES: Partial<Record<AttachedEntity['kind'], string[]>> = {
+  asset: ['asset-tile', 'asset-row'],
+  task: ['task', 'kanban-card', 'swimlane-card'],
+  topic: ['topic-card', 'topics-stage-card'],
+  project: ['docs-rail'],
+  tag: ['tag-gallery-card', 'tag-row'],
+  module: ['module-card'],
+}
+
 function buildSelectorsForEntity(entity: AttachedEntity): string[] {
   const id = escapeAttrValue(entity.id)
-  switch (entity.kind) {
-    case 'asset':
-      return [
-        `[data-testid="asset-tile-${id}"]`,
-        `[data-testid="timeline-row-${id}"]`,
-        `[data-testid="asset-list-row-${id}"]`,
-      ]
-    case 'task':
-      return [
-        `[data-testid="task-card-${id}"]`,
-        `[data-testid="task-row-${id}"]`,
-        `[data-task-id="${id}"]`,
-      ]
-    case 'topic':
-      return [
-        `[data-testid="topic-card-${id}"]`,
-        `[data-testid="topic-bento-${id}"]`,
-        `[data-topic-id="${id}"]`,
-      ]
-    case 'project':
-      return [
-        `[data-testid="project-card-${id}"]`,
-        `[data-testid="build-project-${id}"]`,
-        `[data-project-id="${id}"]`,
-      ]
-    case 'tag':
-      return [
-        `[data-testid="tag-chip-${id}"]`,
-        `[data-testid="tag-card-${id}"]`,
-        `[data-tag-value="${id}"]`,
-      ]
-    case 'module':
-      return [`[data-testid="module-card-${id}"]`, `[data-module-id="${id}"]`]
-    default:
-      return []
-  }
+  return (NAMES[entity.kind] ?? []).map((name) => `[data-testid="${name}-${id}"]`)
 }
 
 function findEntityElement(entity: AttachedEntity): HTMLElement | null {
@@ -140,11 +115,11 @@ export function jumpToEntity(
 export function formatEntityKindBadge(entity: AttachedEntity, locale: StudioLocale): string {
   const isZh = locale === 'zh-CN'
   if (entity.kind === 'asset') {
-    if (entity.mediaKind === 'image') return isZh ? '图像资产' : 'Image'
-    if (entity.mediaKind === 'audio') return isZh ? '音频资产' : 'Audio'
-    if (entity.mediaKind === 'video') return isZh ? '视频资产' : 'Video'
-    if (entity.mediaKind === 'document') return isZh ? '文档资产' : 'Document'
-    return isZh ? '资产' : 'Asset'
+    if (entity.mediaKind === 'image') return isZh ? '图像素材' : 'Image'
+    if (entity.mediaKind === 'audio') return isZh ? '音频素材' : 'Audio'
+    if (entity.mediaKind === 'video') return isZh ? '视频素材' : 'Video'
+    if (entity.mediaKind === 'document') return isZh ? '文档素材' : 'Document'
+    return isZh ? '素材' : 'Asset'
   }
   switch (entity.kind) {
     case 'task':
@@ -170,29 +145,13 @@ export interface EntityChipPreviewPos {
 const PREVIEW_WIDTH = 236
 const PREVIEW_GAP = 8
 
-/** Rows that can already lie between a chip and the page above it: quick intents and the live run strip. */
-const ROWS_ABOVE_CHIP = '[data-testid="floating-quick-intents"], [data-testid="floating-live-run-strip"]'
-
-/**
- * Anchors the preview above its chip. When one of the rows above the composer crosses the same columns the
- * preview is held above that row instead, so it never covers (or is cut by) the quick intents.
- */
+/** Above its chip, inside the window. */
 export function computeChipPreviewPos(anchor: HTMLElement): EntityChipPreviewPos {
   const rect = anchor.getBoundingClientRect()
-  const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280
-  const vh = typeof window !== 'undefined' ? window.innerHeight || 800 : 800
-  const left = Math.max(PREVIEW_GAP, Math.min(rect.left, vw - PREVIEW_WIDTH - PREVIEW_GAP))
-  const right = left + PREVIEW_WIDTH
-
-  let ceiling = rect.top
-  if (typeof document !== 'undefined') {
-    for (const row of document.querySelectorAll(ROWS_ABOVE_CHIP)) {
-      const r = row.getBoundingClientRect()
-      const crosses = r.width > 0 && r.left < right + PREVIEW_GAP && r.right > left - PREVIEW_GAP
-      if (crosses && r.top < rect.top) ceiling = Math.min(ceiling, r.top)
-    }
+  return {
+    left: Math.max(PREVIEW_GAP, Math.min(rect.left, (window.innerWidth || 1280) - PREVIEW_WIDTH - PREVIEW_GAP)),
+    bottom: Math.max(PREVIEW_GAP, (window.innerHeight || 800) - rect.top + PREVIEW_GAP),
   }
-  return { left, bottom: Math.max(PREVIEW_GAP, vh - ceiling + PREVIEW_GAP) }
 }
 
 export function EntityChipPreviewCard({

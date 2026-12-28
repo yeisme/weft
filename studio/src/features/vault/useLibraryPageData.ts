@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getAsset, listCollections } from '../../api/endpoints/vault'
 import type { AssetSortMode } from '../../api/types.gen'
+import { UNSORTED } from '../../app/rail/RailThumbs'
 import { buildLibraryUrl, parseLibraryUrlParams } from '../../app/router'
 import { useAssetPages } from '../../state/assetLists'
 import { queryKeys } from '../../state/queryClient'
@@ -22,11 +23,13 @@ export function useLibraryPageData() {
   const sort: AssetSortMode = urlParams.sort ?? 'newest'
   const listParams = useMemo(
     () => ({
-      q: query || undefined,
+      q: [urlParams.view === 'unsorted' && UNSORTED, query].filter(Boolean).join(' ') || undefined,
       collection_id: urlParams.folder || undefined,
+      deep: (urlParams.folder && urlParams.deep) || undefined,
       sort,
+      reverse: urlParams.reverse,
     }),
-    [query, sort, urlParams.folder],
+    [query, sort, urlParams.deep, urlParams.folder, urlParams.reverse, urlParams.view],
   )
 
   const { query: assetsQuery, items, total, hasMore, loadMore, loadAhead } = useAssetPages(listParams)

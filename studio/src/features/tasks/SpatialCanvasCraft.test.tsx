@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
@@ -10,6 +10,7 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore, type UndoEntryInput } from '../../state/undoStore'
+import { mount, resetAgent, Sheet } from '../ai/layer/agentTestKit'
 import { CanvasBoardSelector, resolveCanvasBoardMeta } from './CanvasBoardSelector'
 import { CanvasJsonPreview } from './CanvasJsonPreview'
 import { CANVAS_ENTITY_MIME } from './canvasEntityPayload'
@@ -158,6 +159,9 @@ function setupFetch(calls: RecordedCall[], board: BoardState = { nodes: [...BOAR
       )
     }
     if (url.startsWith('/api/v1/topics')) return json({ items: [] })
+    if (url === '/api/v1/research/settings') {
+      return json({ auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] })
+    }
     return json({ items: [], digests: [] })
   })
 }
@@ -409,7 +413,7 @@ describe('Phase 3A canvas craft regressions', () => {
     expect(screen.queryByTestId('canvas-smart-guides')).not.toBeInTheDocument()
   })
 
-  it('#8 the toolbar surfaces exactly one filled next-step action and it exports to Build', async () => {
+  it('#8 the toolbar turns the board into a document, and none of its tools is a filled button', async () => {
     const calls: RecordedCall[] = []
     setupFetch(calls)
     const onExportedProject = vi.fn()
@@ -440,16 +444,9 @@ describe('Phase 3A canvas craft regressions', () => {
     })
     const cta = await screen.findByTestId('canvas-next-step-btn')
     expect(cta).not.toBeDisabled()
-    expect(cta.className).toContain('bg-[var(--accent)]')
-    expect(cta.getAttribute('aria-label')).toContain('下一步')
-    // Exactly one filled accent control across the canvas chrome: the CTA. The add-menu trigger
-    // is demoted to a quiet pill (its raw class list is overridden by the wrapper).
-    const accentButtons = [
-      ...document.querySelectorAll<HTMLButtonElement>('[data-testid="canvas-toolbar"] button'),
-    ].filter((btn) => btn.className.includes('bg-[var(--accent)]'))
-    const loud = accentButtons.filter((btn) => !btn.closest('[data-canvas-quiet-accent]'))
-    expect(loud).toHaveLength(1)
-    expect(loud[0]).toBe(cta)
+    expect(cta).toHaveTextContent('写成文档')
+    // The one filled button of the window makes something new. It is not on the board.
+    expect(screen.getByTestId('canvas-toolbar').querySelectorAll('.at-ink')).toHaveLength(0)
 
     fireEvent.click(cta)
     await waitFor(() => {
@@ -646,10 +643,33 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
     })
   })
 
-  it('supports dragging entity payload (application/x-weft-entity) and sending card to Right Drawer Agent', async () => {
+  it('lets a card be dragged out, or sent to the Agent, which opens holding what it says and sends nothing', async () => {
     const calls: RecordedCall[] = []
     setupFetch(calls)
-    renderCanvas()
+    resetAgent()
+    setStudioLocale('zh-CN')
+    mount(
+      <>
+        <SpatialCanvas
+          boardId="default"
+          boardTitle="Main Spatial Canvas"
+          tasks={[]}
+          topics={[]}
+          assets={[]}
+          digests={[]}
+          readOnly={false}
+          runningTaskId={null}
+          onToggleTaskDone={vi.fn()}
+          onRunAgent={vi.fn()}
+          onOpenTask={vi.fn()}
+          onOpenAsset={vi.fn()}
+          onOpenTopic={vi.fn()}
+          onExportedProject={vi.fn()}
+        />
+        <Sheet />
+      </>,
+      { route: '/tasks' },
+    )
 
     await waitFor(() => {
       expect(screen.getByTestId('canvas-node-n_child')).toBeInTheDocument()
@@ -667,13 +687,17 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
       expect.stringContaining('"sectionMarkdown":"## Child note\\n\\ninside the frame"'),
     )
 
+    expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'box')
     fireEvent.click(screen.getByTestId('canvas-node-send-agent-n_child'))
-    expect(useUIStore.getState().inspectorTab).toBe('ai')
-    expect(useUIStore.getState().rightDrawerPeeking || useUIStore.getState().inspectorOpen).toBe(true)
-    expect(useUIStore.getState().agentContextPrompt).toContain('inside the frame')
+    await waitFor(() => expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'thread'))
+    await waitFor(() =>
+      expect((screen.getByTestId('floating-agent-input') as HTMLTextAreaElement).value).toContain('inside the frame'),
+    )
+    // Waiting in the box for the person to send it.
+    expect(calls.filter((c) => c.url.startsWith('/api/v1/agent/'))).toHaveLength(0)
   })
 
-  it('renders project:<id> boards in CanvasBoardSelector and quick-jump pill in TasksPage', async () => {
+  it('names the board of a document, lists it among the boards, and leads from its tasks to the document', async () => {
     const projects: CreatorProjectDTO[] = [
       {
         id: 'prj_24',
@@ -756,8 +780,11 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
       </QueryClientProvider>,
     )
 
-    await waitFor(() => {
-      expect(screen.getByTestId('canvas-board-jump-btn')).toHaveTextContent('进入创作文档')
-    })
+    await waitFor(() => expect(screen.getByTestId('canvas-board-current-name')).toHaveTextContent('M24 Spatial Craft'))
+    // The same place as a list has the way to the document behind its name.
+    fireEvent.click(screen.getByTestId('tasks-view-btn'))
+    fireEvent.click(within(screen.getByTestId('tasks-view-menu')).getByText('时间线'))
+    fireEvent.click(await screen.findByTestId('page-title-menu'))
+    expect(within(screen.getByTestId('page-title-menu-items')).getByText('打开文档')).toBeInTheDocument()
   })
 })

@@ -9,10 +9,16 @@ interface UseLibraryKeyboardOptions {
   selectedAssetId: string | null
   lightboxOpen: boolean
   readOnly: boolean
+  /** Where the keyboard is. What is ticked stays ticked. */
   onSelectAsset: (assetId: string) => void
   onOpenQuickLook: (assetId: string) => void
-  onRateAsset: (asset: AssetDTO, rating: number) => void
+  /** For everything that is ticked, or else for the one the keyboard is on. */
+  onRate: (assetIds: string[], rating: number) => void
   onToggleCheck?: (assetId: string) => void
+  /** ⌘⌫, as in the Finder. */
+  onTrash?: (assetIds: string[]) => void
+  /** ⌘C on what is picked. Marked text on the page is copied as text, as everywhere. */
+  onCopy?: (assetIds: string[]) => void
   onFocusSearch?: () => void
   onToggleHint?: () => void
 }
@@ -39,9 +45,16 @@ function isInteractiveControl(target: EventTarget | null): boolean {
 export function focusAssetTile(id: string, tries = 8) {
   const now = document.activeElement
   if (now && now !== document.body && !now.closest('[data-asset-tile]')) return
-  const hit = document.querySelector<HTMLElement>(`[data-testid="asset-tile-${id}"] [role="button"][tabindex]`)
+  const hit = document.querySelector<HTMLElement>(`:is([data-testid="asset-tile-${id}"], [data-testid="asset-row-${id}"]) [role="button"][tabindex]`)
   if (hit) hit.focus({ preventScroll: true })
   else if (tries > 0) requestAnimationFrame(() => focusAssetTile(id, tries - 1))
+}
+
+/** Into the things on the page: to the one the keyboard was on last, else the first. Says whether there is one. */
+export function enterWall(): boolean {
+  const hit = document.querySelector<HTMLElement>('main [data-asset-tile] [role="button"][tabindex="0"]')
+  hit?.focus()
+  return Boolean(hit)
 }
 
 export function useLibraryKeyboard({
@@ -52,8 +65,10 @@ export function useLibraryKeyboard({
   readOnly,
   onSelectAsset,
   onOpenQuickLook,
-  onRateAsset,
+  onRate,
   onToggleCheck,
+  onTrash,
+  onCopy,
   onFocusSearch,
   onToggleHint,
 }: UseLibraryKeyboardOptions) {
@@ -80,7 +95,28 @@ export function useLibraryKeyboard({
       focusAssetTile(asset.id)
     }
 
+    const meant = () => {
+      const checked = useUIStore.getState().selectedAssetIds
+      return checked.length ? checked : selectedAssetId ? [selectedAssetId] : []
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (onTrash && !readOnly && !e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'Backspace' && !isEditableElement(e.target)) {
+        const ids = meant()
+        if (!ids.length) return
+        e.preventDefault()
+        return onTrash(ids)
+      }
+      if (onCopy && !e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c' && !isEditableElement(e.target) && window.getSelection()?.isCollapsed !== false) {
+        const ids = meant()
+        if (!ids.length) return
+        e.preventDefault()
+        return onCopy(ids)
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && !isEditableElement(e.target) && !(e.target instanceof Element && e.target.closest('aside, [role="dialog"]'))) {
+        e.preventDefault()
+        return useUIStore.getState().setSelectedAssetIds(items.map((item) => item.id))
+      }
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
       // Splitters, the inspector and portal menus own their keyboard events.
       // An arrow used to resize a rail must never replace a conversation.
@@ -95,17 +131,22 @@ export function useLibraryKeyboard({
       const current = (tile && extractTileAssetId(tile)) || selectedAssetId
       const currentIdx = current ? items.findIndex((item) => item.id === current) : -1
       const step = Math.max(1, columns)
+      // With ⇧ everything on the way there is ticked too.
+      const goTo = (at: number) => {
+        e.preventDefault()
+        if (e.shiftKey && currentIdx >= 0) {
+          const { selectedAssetIds, setSelectedAssetIds } = useUIStore.getState()
+          setSelectedAssetIds([...new Set([...selectedAssetIds, ...items.slice(Math.min(currentIdx, at), Math.max(currentIdx, at) + 1).map((item) => item.id)])])
+        }
+        pick(items[at])
+      }
 
       if (e.key === 'ArrowRight' || e.key === 'j') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + 1)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + 1))
       }
 
       if (e.key === 'ArrowLeft' || e.key === 'k') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1))
       }
 
       if (e.key === 'x' && onToggleCheck) {
@@ -130,15 +171,11 @@ export function useLibraryKeyboard({
       }
 
       if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + step)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + step))
       }
 
       if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.max(0, currentIdx - step)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.max(0, currentIdx - step))
       }
 
       if (e.key === ' ' || e.key === 'Enter') {
@@ -151,11 +188,10 @@ export function useLibraryKeyboard({
       }
 
       if (!readOnly && /^[0-5]$/.test(e.key)) {
-        if (currentIdx < 0) return
-        const targetAsset = items[currentIdx]
-        if (!targetAsset) return
+        const ids = useUIStore.getState().selectedAssetIds.length ? meant() : currentIdx >= 0 ? [items[currentIdx].id] : []
+        if (!ids.length) return
         e.preventDefault()
-        onRateAsset(targetAsset, Number(e.key))
+        onRate(ids, Number(e.key))
       }
     }
 
@@ -165,10 +201,12 @@ export function useLibraryKeyboard({
     columns,
     items,
     modalBlocking,
+    onCopy,
     onOpenQuickLook,
-    onRateAsset,
+    onRate,
     onSelectAsset,
     onToggleCheck,
+    onTrash,
     onFocusSearch,
     onToggleHint,
     readOnly,

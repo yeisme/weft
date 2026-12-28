@@ -41,7 +41,7 @@ export PATH="$PWD/bin:$PATH"
 weft up
 ```
 
-In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a 30-day Trash and project revisions), or type directly into the bottom Floating Agent bar with `@` and `/`.
+In the empty Library, choose **Start with examples** (**先放一套示例** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Choose one of the five themes under **Settings → Appearance** (`⌘,`), find anything with `⌘K`, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a Trash that keeps things until you empty it and project revisions), or type directly into the bottom Floating Agent bar with `@` and `/`.
 
 Leave Studio running and try these commands in a second shell with `bin` on its path:
 
@@ -95,7 +95,7 @@ flowchart LR
   HTTP --> Playbook["Designer Playbook (Patterns, Prompt Recipes, 6-dim Tags, TASTE.md, Distill Inbox)"]
   HTTP --> Sync["Paired LAN devices / headless sync hub"]
   HTTP --> Agents["Unified Agent runtime (BYOK / ACP stdio / Headless / acp.remote.v1)"]
-  HTTP --> Research["Autonomous Research Daemon (SSRF-safe, 60s scheduler)"]
+  HTTP --> Research["Research: pasted links and scheduled watches, one safe page reader"]
   HTTP --> Translate["Lossless translation & glossary"]
   HTTP --> Audio["Pure-Go audio library (HI-RES, 48-point waveform, LRC, byte ranges)"]
   HTTP --> Share["Portable static shares (public / unlisted / sealed)"]
@@ -105,7 +105,7 @@ flowchart LR
   Research --> Agents
   Audio --> Vault
   Vault --> CAS["SHA-256 media & prototype HTML objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–020)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–023)"]
   Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
@@ -117,7 +117,7 @@ flowchart LR
   Pack --> Deploy
 ```
 
-By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
+By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Clipping, link research and scheduled watches open only public HTTP and HTTPS addresses, checked again after every redirect; loopback, private, link-local and cloud-metadata addresses are refused. Thought capture redacts recognized credentials and host paths before storage. LLM and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
 
 ## Measured performance baseline
 
@@ -141,11 +141,11 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Reference workspace objects, switch models, review history sharing and follow Agent runs | [Streaming and dispatch](docs/agent-streaming-and-dispatch.md) |
 | Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
-| Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
-| Read the Editorial Atelier token system, the Tactile Atelier material, light and type layer, the five-theme WCAG gates, the frosted shell, pointer feedback and reduced-motion contracts, and the canvas/search/tags closure rules | [Visual design system](docs/visual-design-system.md) · [Studio Atelier closure (archive)](docs/archive/m21-studio-atelier-closure.md) |
-| Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
+| Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), tags & insights | [Creator workflow and Studio craft](docs/creator-workflow.md) |
+| Look up the colours of the five themes and their contrast, type sizes, layers, motion, the Agent layer and the shared controls | [Visual design system](docs/visual-design-system.md) |
+| Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
 | Build interactive multi-screen prototypes, decks & launch kits with `DESIGN.md` and compound assets into Pattern Cards, parameterized Prompt Recipes, six-dim tags & `TASTE.md` | [Prototype Studio and Designer Playbook](docs/prototype-studio-and-playbook.md) |
-| Configure Kanban and swimlanes, review task runs, sync checklists and inspect tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
+| Work with the timeline, the board and the lanes, review task runs, sync checklists and inspect tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
 | Export and publish public, unlisted, or sealed static shares | [Sharing and export](docs/sharing-and-export.md) |
 | Package creator work, configure storefront metadata and export `.weftpack` archives | [Monetization and `.weftpack`](docs/monetization-and-weftpack.md) |

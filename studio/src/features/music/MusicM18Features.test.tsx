@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../../i18n'
@@ -35,12 +35,11 @@ afterEach(() => {
 })
 
 describe('M18 Lane 3 Music features', () => {
-  it('#17 & #18: renders Listen Now bento stage and artwork track rows', async () => {
+  it('#18: a song shows its cover and its format', async () => {
     renderWithProviders(<MusicPage />)
-    const listenNow = await screen.findByTestId('music-listen-now')
-    expect(listenNow).toBeInTheDocument()
-    const row = screen.getByTestId(`track-row-${TRACKS[0].asset_id}`)
+    const row = await screen.findByTestId(`track-row-${TRACKS[0].asset_id}`)
     expect(row).toHaveTextContent('24-bit / 96 kHz')
+    expect(within(row).getByTestId('music-cover-art')).toBeInTheDocument()
   })
 
   it('#19: never creates AudioContext on mobile viewports', async () => {

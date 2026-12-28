@@ -1,12 +1,18 @@
 import type { AssetDTO } from '../../../api/types.gen'
 import { labelFor } from '../../../formats/registry'
-import { extractDomain } from '../cardHelpers'
-import { formatDurationMs } from '../media/mediaKind'
+import { extractDomain } from '../domain'
+import { formatDurationMs, isLottieJsonAsset } from '../media/mediaKind'
+import { isLink, speaksForItself, type ObjectKind } from './objectKind'
 
 export type Fact = [value: string, label: string]
 
 const extension = (asset: AssetDTO) => /\.([a-z0-9]{1,6})$/i.exec(asset.original_name ?? '')?.[1]?.toUpperCase()
-export const formatName = (asset: AssetDTO) => (asset.blob?.format === 'other' && extension(asset)) || labelFor(asset.blob?.format)
+/** Some formats stand for many kinds of file. There the name of the file says more. */
+const BROAD = new Set(['other', 'code'])
+export const formatName = (asset: AssetDTO) => (isLottieJsonAsset(asset) && 'Lottie') || (BROAD.has(asset.blob?.format ?? '') && extension(asset)) || labelFor(asset.blob?.format)
+
+/** What it is, in the words people use: a saved page is a page, whatever file holds it. */
+export const kindName = (asset: AssetDTO, zh: boolean) => (isLink(asset) ? (zh ? '网页' : 'Web page') : formatName(asset))
 
 /** Up to four numbers that say most about this kind of file: exposure for a photograph, length and codec for a film. */
 export function headFacts(asset: AssetDTO, zh: boolean): Fact[] {
@@ -30,8 +36,17 @@ export function headFacts(asset: AssetDTO, zh: boolean): Fact[] {
   return (all[family] ?? []).flatMap(([value, cn, en]) => (value ? [[value, zh ? cn : en] as Fact] : []))
 }
 
-/** One line under the thing: the camera or the format, then the same numbers. */
-export function labelFacts(asset: AssetDTO, zh: boolean): string {
+/** The day it was added. The year only when it is not this one. */
+export function addedOn(asset: AssetDTO, zh: boolean): string {
+  const day = new Date(asset.created_at)
+  if (Number.isNaN(day.getTime())) return ''
+  const year = day.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return day.toLocaleDateString(zh ? 'zh-CN' : 'en-US', { year, month: zh ? 'long' : 'short', day: 'numeric' })
+}
+
+/** One line under a tile: the camera or the format, then the same numbers. A page says where it is from, writing the day it was added. */
+export function labelFacts(asset: AssetDTO, zh: boolean, kind?: ObjectKind): string {
+  if (kind && kind !== 'link' && speaksForItself(kind)) return addedOn(asset, zh)
   if (asset.source_url) return extractDomain(asset.source_url, asset.source_label)
   const b = asset.blob
   const head = headFacts(asset, zh)

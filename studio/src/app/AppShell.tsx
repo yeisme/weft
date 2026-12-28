@@ -1,24 +1,27 @@
 import { usePreviewPainter } from '../formats/previewPainter'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { RotateCcw, X } from 'lucide-react'
 import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
-import { ProgressiveBlurScrim } from '../components/ui/ProgressiveBlurScrim'
 import { useDockStack } from '../components/ui/useDockStack'
 import { AgentDraftProvider } from '../features/ai/AgentDraftProvider'
-import { AuthModal } from '../features/auth/AuthModal'
 import { host } from '../host'
-import { useLookRoute } from '../look/nextLook'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
+import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
+import { AgentLost } from './AgentLost'
 import { AuthUnlockModal } from './AuthUnlockModal'
+import { ErrorBoundary } from './ErrorBoundary'
 import { InspectorProvider } from './InspectorSelection'
 import { LeftDrawerHost } from './LeftDrawerHost'
+import { TrashQuestions } from '../features/vault/trash/TrashQuestions'
 import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
+import { PhonePlace } from './PhonePlace'
+import { SkipLink } from './SkipLink'
 import { TopQueryBar } from './TopQueryBar'
 import {
   formatShortcutCombo,
@@ -51,10 +54,9 @@ const CommandPalette = lazy(() =>
 const ShortcutsModal = lazy(() =>
   import('../components/ui/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })),
 )
-const FloatingAgentBar = lazy(() =>
-  import('../features/ai/FloatingAgentBar').then((m) => ({ default: m.FloatingAgentBar })),
+const AgentLayer = lazy(() =>
+  import('../features/ai/layer/AgentLayer').then((m) => ({ default: m.AgentLayer })),
 )
-const LookSwitch = lazy(() => import('../look/LookSwitch').then((m) => ({ default: m.LookSwitch })))
 const CompanionPairingListener = lazy(() =>
   import('../features/sync/CompanionPairingModal').then((m) => ({
     default: m.CompanionPairingListener,
@@ -67,7 +69,6 @@ export function AppShell() {
 
 function StudioShell() {
   usePreviewPainter()
-  const nextLook = useLookRoute()
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
@@ -76,6 +77,8 @@ function StudioShell() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const isLibraryRoute = location.pathname === '/' || location.pathname === '/library'
+  // The player lies over the whole window, and its keys are where the Agent's field floats.
+  const playerOpen = useAudioPlayerStore((s) => s.sheetOpen && s.queue.length > 0)
 
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
@@ -112,12 +115,13 @@ function StudioShell() {
   const isMobile = useIsMobile()
   const dockStack = useDockStack({
     stageRef,
-    floatingAgentVisible: !isMobile && !rightAgentDrawerVisible && !zenMode,
+    floatingAgentVisible: !isMobile && !rightAgentDrawerVisible && !zenMode && !playerOpen,
   })
   const { handleUndo, undoing } = useGlobalUndoRedo({
     daemonReadonly,
     searchInputRef,
     openQuickCreate,
+    openSettings: useCallback(() => navigate('/settings'), [navigate]),
   })
 
   useEffect(() => {
@@ -140,12 +144,13 @@ function StudioShell() {
   }, [navigate])
 
   const shellClass = isMobile
-    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-shell)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
+    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-canvas)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
     : 'flex h-screen w-screen gap-0 overflow-hidden bg-[var(--bg-shell)] p-0 text-[var(--ink)]'
   const rightDrawer = <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
 
   return (
     <div data-testid="weft-shell" data-weft-shell="" className={shellClass}>
+      {!isMobile && !zenMode && <SkipLink />}
       {platform.isDesktop && !isMobile && !zenMode && (
         <div
           aria-hidden="true"
@@ -158,9 +163,10 @@ function StudioShell() {
       <div
         ref={stageRef}
         data-testid="weft-center-stage"
-        className="weft-stage at-sheet relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]"
       >
         {!zenMode && <TopQueryBar searchInputRef={searchInputRef} />}
+        {!zenMode && <PhonePlace />}
 
         {undoBanner && (
           <div
@@ -192,36 +198,13 @@ function StudioShell() {
           </div>
         )}
 
-        <main className="relative min-h-0 flex-1 overflow-hidden">
-          {!zenMode && (
-            <ProgressiveBlurScrim
-              edge="top"
-              size={8}
-              tone="canvas"
-              intensity="subtle"
-              testId="top-bar-blur-scrim"
-              className="inset-x-0 top-0 z-[5]"
-            />
-          )}
-          <Outlet />
-          {nextLook && <Suspense fallback={null}><LookSwitch /></Suspense>}
+        <main id="content" tabIndex={-1} className="relative min-h-0 flex-1 overflow-hidden outline-none">
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
 
-        {dockStack.agentBar.visible && (
-          <>
-            <ProgressiveBlurScrim
-              edge="bottom"
-              size={76}
-              tone="canvas"
-              intensity="normal"
-              testId="bottom-agent-blur-scrim"
-              className="inset-x-0 bottom-0 z-[35]"
-            />
-            <Suspense fallback={null}>
-              <FloatingAgentBar activeQuery={urlParams.q} />
-            </Suspense>
-          </>
-        )}
+        {dockStack.agentBar.visible && <div aria-hidden="true" data-testid="stage-foot" className="weft-stage-foot" />}
         <Suspense fallback={null}>
           <AudioRuntime
             liftForAgentBar={dockStack.miniPlayer.liftForAgentBar}
@@ -239,13 +222,21 @@ function StudioShell() {
           }}
           className="fixed inset-0 z-[70] flex justify-end bg-black/35 backdrop-blur-[6px] pb-[env(safe-area-inset-bottom)] pl-3 pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]"
         >
-          <div className="h-full w-full max-w-[94vw] overflow-hidden rounded-l-2xl shadow-[var(--shadow-float)]">
+          <div className="h-full w-full max-w-[94vw] overflow-hidden rounded-l-2xl bg-[var(--bg-canvas)] shadow-[var(--shadow-float)]">
             {rightDrawer}
           </div>
         </div>
       )}
 
       {isMobile && <MobileShellChrome />}
+
+      {!zenMode && !rightAgentDrawerVisible && !playerOpen && (
+        <ErrorBoundary fallback={(again) => <AgentLost onAgain={again} />}>
+          <Suspense fallback={null}>
+            <AgentLayer activeQuery={urlParams.q} stageRef={stageRef} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       {comparisonChoices && <Suspense fallback={null}>
         <AssetComparisonDialog initial={comparisonChoices} />
@@ -276,7 +267,7 @@ function StudioShell() {
         </Suspense>
       )}
 
-      <AuthModal />
+      <TrashQuestions />
       <AuthUnlockModal />
       <Suspense fallback={null}>
         <CompanionPairingListener />

@@ -14,17 +14,15 @@ import {
 import { searchQueryKeys } from '../api/endpoints/search'
 import { createTask, deleteTask, tasksQueryKeys } from '../api/endpoints/tasks'
 import { createTopic, deleteTopic, topicsQueryKeys } from '../api/endpoints/topics'
-import { createCollection, deleteCollection } from '../api/endpoints/vault'
 import type { TranslatorFn } from '../i18n'
 import { queryKeys } from '../state/queryClient'
-import type { QuickCreateActionId } from '../state/ui'
+import type { QuickCreateActionId, ToastItem } from '../state/ui'
 import { dispatchRegisterUndo } from '../state/undoStore'
-import { buildLibraryUrl } from './router'
 
 export type { ResearchSchedule }
 
 export interface QuickCreatePayload {
-  step: Exclude<QuickCreateActionId, 'menu' | 'local'>
+  step: Exclude<QuickCreateActionId, 'menu'>
   urlInput: string
   titleInput: string
   notesInput: string
@@ -33,7 +31,12 @@ export interface QuickCreatePayload {
   watchPrompt: string
   taskPriority: 'p0' | 'p1' | 'p2' | 'p3'
   topicColor: string
-  smartQuery: string
+}
+
+/** Where to go to see it. What cannot be seen from there is said. */
+export interface QuickCreated {
+  navigateTo?: string
+  say?: Pick<ToastItem, 'tone' | 'title'>
 }
 
 async function createResearchWatchBestEffort(body: {
@@ -56,7 +59,7 @@ export async function executeQuickCreate(
   payload: QuickCreatePayload,
   qc: QueryClient,
   t: TranslatorFn,
-): Promise<{ toast: string; navigateTo?: string } | null> {
+): Promise<QuickCreated | null> {
   if (payload.step === 'url') {
     const cleanUrl = payload.urlInput.trim()
     if (!cleanUrl) return null
@@ -83,9 +86,8 @@ export async function executeQuickCreate(
       void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
       void qc.invalidateQueries({ queryKey: researchQueryKeys.digestsAll })
     }
-    return {
-      toast: watched ? t('quickCreate.createdUrlWatchToast') : t('quickCreate.createdUrlToast'),
-    }
+    if (payload.enableWatch && !watched) return { say: { tone: 'warning', title: t('quickCreate.createdUrlNoWatch') } }
+    return { say: { tone: 'success', title: t(watched ? 'quickCreate.createdUrlWatchToast' : 'quickCreate.createdUrlToast') } }
   }
 
   if (payload.step === 'task') {
@@ -151,7 +153,7 @@ export async function executeQuickCreate(
       },
     })
     invalidateTaskAndCanvas()
-    return { toast: t('quickCreate.createdTaskToast'), navigateTo: '/tasks' }
+    return { navigateTo: '/tasks' }
   }
 
   if (payload.step === 'topic') {
@@ -202,75 +204,36 @@ export async function executeQuickCreate(
       },
     })
     invalidateTopics()
-    return {
-      toast: watched ? t('quickCreate.createdTopicWatchToast') : t('quickCreate.createdTopicToast'),
-      navigateTo: '/topics',
-    }
-  }
-
-  if (payload.step === 'project') {
-    const cleanName = payload.titleInput.trim()
-    if (!cleanName) return null
-    const created = await createProject({
-      title: cleanName,
-      summary: payload.notesInput.trim() || undefined,
-      stage: 'building',
-    })
-    let activeProjectId = created.id
-    dispatchRegisterUndo({
-      label: `${t('quickCreate.actionProject')}: ${created.title}`,
-      undo: async () => {
-        await deleteProject(activeProjectId)
-        void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-        void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
-      },
-      redo: async () => {
-        const recreated = await createProject({
-          title: created.title,
-          summary: created.summary,
-          stage: 'building',
-        })
-        activeProjectId = recreated.id
-        void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-        void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
-      },
-    })
-    void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-    void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
-    return { toast: t('quickCreate.createdProjectToast'), navigateTo: `/build/${created.id}` }
+    return { navigateTo: '/topics', ...(watchUrl && !watched && { say: { tone: 'warning' as const, title: t('quickCreate.createdTopicNoWatch') } }) }
   }
 
   const cleanName = payload.titleInput.trim()
-  const cleanQuery = payload.smartQuery.trim()
-  if (!cleanName || !cleanQuery) return null
-  const created = await createCollection({
-    name: cleanName,
-    kind: 'smart',
-    query_expr: cleanQuery,
+  if (!cleanName) return null
+  const created = await createProject({
+    title: cleanName,
+    summary: payload.notesInput.trim() || undefined,
+    stage: 'building',
   })
-  let activeCollectionId = created.id
+  let activeProjectId = created.id
   dispatchRegisterUndo({
-    label: `${t('nav.newSmartFolder')}: ${created.name}`,
+    label: `${t('build.newProject')}: ${created.title}`,
     undo: async () => {
-      await deleteCollection(activeCollectionId)
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+      await deleteProject(activeProjectId)
+      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
     },
     redo: async () => {
-      const recreated = await createCollection({
-        name: created.name,
-        kind: 'smart',
-        query_expr: cleanQuery,
+      const recreated = await createProject({
+        title: created.title,
+        summary: created.summary,
+        stage: 'building',
       })
-      activeCollectionId = recreated.id
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+      activeProjectId = recreated.id
+      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
     },
   })
-  void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-  void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-  return {
-    toast: t('quickCreate.createdSmartFolderToast'),
-    navigateTo: buildLibraryUrl({ q: cleanQuery }),
-  }
+  void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+  void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+  return { navigateTo: `/build/${created.id}` }
 }

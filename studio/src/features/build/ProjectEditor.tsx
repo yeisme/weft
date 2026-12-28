@@ -44,13 +44,8 @@ export interface ProjectEditorProps {
   project: CreatorProjectDTO
   projects: CreatorProjectDTO[]
   readOnly: boolean
-  switcherOpen: boolean
-  onSwitcherOpenChange: (next: boolean) => void
-  creating: boolean
-  onCreatingChange: (next: boolean) => void
   onSelectProject: (projectId: string) => void
-  onCreateProject: (title: string, summary: string) => Promise<void>
-  onOpenQuickCreate: () => void
+  onNew?: () => void
   onUpdated: () => void
   onDelete: () => void
 }
@@ -313,7 +308,6 @@ export function ProjectEditor(props: ProjectEditorProps) {
             summary={draft.summary}
             readOnly={readOnly}
             summaryOpen={summaryOpen}
-            onSummaryOpenChange={setSummaryOpen}
             onTitleChange={draft.setTitle}
             onSummaryChange={draft.setSummary}
             onDocFrontmatter={setDocFrontmatter}

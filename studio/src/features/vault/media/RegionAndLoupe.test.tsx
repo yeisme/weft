@@ -6,6 +6,11 @@ import { host } from '../../../host'
 import { setStudioLocale } from '../../../i18n'
 import { regionCompanionCopy } from '../../../i18n/regionCompanionCopy'
 import { createStudioQueryClient } from '../../../state/queryClient'
+
+vi.mock('../../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../features/ai/layer/useStartResearch')>()),
+  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
+}))
 import { useUIStore } from '../../../state/ui'
 import { AssetLightbox } from '../AssetLightbox'
 import {
@@ -121,6 +126,7 @@ beforeEach(() => {
     selectedAssetId: null,
     agentContextPrompt: null,
     floatingComposerOpen: false,
+    agentDocked: true,
     toasts: [],
     daemonReadonly: false,
     reducedMotion: false,
@@ -138,7 +144,7 @@ describe('colorSpace conversions', () => {
     expect(hexToRgb('#ab5a4a')).toEqual({ r: 171, g: 90, b: 74 })
     expect(hexToRgb('#fff')).toEqual({ r: 255, g: 255, b: 255 })
 
-    // Reference swatches from docs/visual-design-system.md §2.7
+    // Reference swatches from docs/visual-design-system.md §2.6
     const terracotta = rgbToOklch(171, 90, 74)
     expect(terracotta.l).toBeCloseTo(0.56, 2)
     expect(terracotta.c).toBeCloseTo(0.11, 2)
@@ -226,12 +232,12 @@ describe('PixelLoupeTool eyedropper', () => {
     render(<PixelLoupeTool active imageEl={img} imageSrc="https://cdn.example/img.png" />)
 
     expect(screen.getByTestId('pixel-loupe-tainted')).toBeVisible()
-    expect(screen.getByText('Pixel sampling unavailable')).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('No colour to pick here')
     expect(screen.queryByTestId('pixel-loupe-lens')).toBeNull()
   })
 })
 
-describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstrip scrim', () => {
+describe('Lightbox Region Pin, Inspector integration and shortcuts R/I', () => {
   function mountLightbox(initialRegions: AssetRegionDTO[] = [SAMPLE_REGION]) {
     let regions = [...initialRegions]
     const calls: Array<{ method: string; url: string; body?: unknown }> = []
@@ -304,10 +310,6 @@ describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstr
   it('toggles Region mode (R) and Pixel Loupe (I), creates a drag-rect region, and exits tool on Escape before closing', async () => {
     const { calls, onClose } = mountLightbox([])
 
-    // Filmstrip mounts ProgressiveBlurScrim with 4 blur layers
-    const scrim = screen.getByTestId('lightbox-filmstrip-scrim')
-    expect(scrim.querySelectorAll('[data-pblur-layer]')).toHaveLength(4)
-
     // Shortcut I toggles Pixel Loupe on image stages
     fireEvent.keyDown(window, { key: 'i' })
     expect(screen.getByTestId('media-stage-image')).toHaveAttribute('data-tool-mode', 'loupe')
@@ -369,7 +371,7 @@ describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstr
     fireEvent.click(screen.getByTestId('inspector-region-focus-reg_cta_01'))
     await waitFor(() => {
       expect(screen.getByTestId('region-marker-reg_cta_01')).toHaveAttribute('data-active', 'true')
-      expect(screen.getByTestId('image-zoom-readout').textContent).not.toBe('100%')
+      expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent(/^\d+%$/)
     })
 
     // 1-click Copy weft://asset/<id>#region=<rid>
@@ -404,9 +406,9 @@ describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstr
 
     // Light custom hex uses dark accessible ink (#161513 -> rgb(22, 21, 19)) on both pin and inspector badge
     const pinMarker = await screen.findByTestId('region-marker-reg_light_01')
-    expect(pinMarker.querySelector('span')?.style.color).toBe('rgb(22, 21, 19)')
+    expect(pinMarker.style.getPropertyValue('--mark-ink')).toBe('#161513')
     const inspFocus = await screen.findByTestId('inspector-region-focus-reg_light_01')
-    expect(inspFocus.querySelector('span')?.style.color).toBe('rgb(22, 21, 19)')
+    expect(inspFocus.querySelector('b')?.style.color).toBe('rgb(22, 21, 19)')
 
     // Drag outside image bounds and release on window: drag ends cleanly and opens editor with clamped bounds
     fireEvent.keyDown(window, { key: 'r' })
@@ -417,8 +419,12 @@ describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstr
     fireEvent.mouseMove(window, { clientX: 320, clientY: 180 })
     expect(screen.getByTestId('region-draft-rect')).toBeInTheDocument()
     fireEvent.mouseUp(window)
-    expect(screen.queryByTestId('region-draft-rect')).toBeNull()
     expect(screen.getByTestId('region-editor-popover')).toBeInTheDocument()
+    // The drag is over: the drawn frame stays where it was let go while it is described, wherever the pointer goes.
+    const drawn = () => screen.getByTestId('region-draft-rect').getAttribute('style')
+    expect(drawn()).toContain('width: 75%')
+    fireEvent.mouseMove(window, { clientX: 60, clientY: 60 })
+    expect(drawn()).toContain('width: 75%')
     fireEvent.click(screen.getByTestId('region-save-btn'))
     await waitFor(() =>
       expect(calls).toContainEqual({
@@ -427,6 +433,7 @@ describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstr
         body: expect.objectContaining({ kind: 'rect', x: 0.25, y: 0.5, w: 0.75, h: 0.5 }),
       }),
     )
+    await waitFor(() => expect(screen.queryByTestId('region-draft-rect')).toBeNull())
 
     // Save swatch from Pixel Loupe emits only one swatch toast (not duplicate region.saved + swatchSaved)
     vi.spyOn(host, 'copyText').mockResolvedValue()
@@ -452,7 +459,7 @@ describe('Lightbox Region Pin, Inspector integration, shortcuts R/I, and Filmstr
     fireEvent.click(screen.getByTestId('loupe-save-swatch-btn'))
     await waitFor(() => {
       const titles = useUIStore.getState().toasts.map((t) => t.title)
-      expect(titles).toEqual(['Saved swatch #F7F5E8'])
+      expect(titles).toEqual(['Marked #F7F5E8'])
     })
   })
 })

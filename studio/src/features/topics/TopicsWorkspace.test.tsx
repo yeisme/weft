@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
@@ -7,6 +7,12 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchPanel } from './ResearchWatchPanel'
+
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [], digests: [] }
 
 const MOCK_TOPICS = [
   {
@@ -146,7 +152,7 @@ afterEach(() => {
 })
 
 describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
-  it('renders Bento Topic cards, enters TopicModuleWorkspace, toggles inline module tasks, and quick-adds a task', async () => {
+  it('shows the wall of topics, opens one, ticks a task of a module and writes the next one', async () => {
     const mutations: Array<{ method: string; url: string; body: unknown }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -212,7 +218,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -232,40 +238,33 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument()
     })
 
-    expect(screen.getByTestId('top-query-bar')).toHaveTextContent('话题与模块')
+    expect(screen.getByTestId('top-query-bar')).toHaveTextContent('话题')
 
     expect(screen.getByTestId('topics-page-body').className).toContain('pb-24')
-    expect(screen.getByTestId('topic-card-top_1')).toHaveTextContent('1/2 模块已完成')
+    const card = screen.getByTestId('topic-card-top_1')
+    expect(card).toHaveTextContent('1/2 个模块')
+    // The cover is made of its own pictures, and research speaks up only when there is something to say.
+    expect(screen.getByTestId('topic-cover-top_1').querySelectorAll('img')).toHaveLength(1)
+    expect(await screen.findByTestId('topic-news-top_1')).toHaveTextContent('正在调研')
+    // The side bar lists the topics as well.
+    expect(screen.getByTestId('topics-rail-top_1')).toHaveTextContent('瑞士纸感界面体系')
 
-    // #35 Moodboard collage cover: role=img wrapper, 2x2 grid, module thumbnails
-    const moodboard = screen.getByTestId('topic-moodboard-top_1')
-    expect(moodboard).toHaveAttribute('role', 'img')
-    expect(moodboard).toHaveAttribute('aria-label', '瑞士纸感界面体系 情绪板')
-    expect(moodboard.className).toContain('grid-cols-2')
-    expect(moodboard.querySelectorAll('img')).toHaveLength(1)
-    expect(moodboard.querySelectorAll('div').length).toBeGreaterThanOrEqual(4)
-
-    // #35 Research watch status dot reflects last_status=running
-    const watchDot = await screen.findByTestId('topic-research-dot-top_1')
-    expect(watchDot).toHaveAttribute('data-status', 'running')
-    expect(watchDot).toHaveAttribute('aria-label', '研究监控运行中')
-
-    // Click into TopicModuleWorkspace
-    fireEvent.click(screen.getByTestId('topic-open-btn-top_1'))
+    fireEvent.click(screen.getByTestId('topic-open-top_1'))
 
     await waitFor(() => {
       expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument()
       expect(screen.getByTestId('module-card-mod_design')).toBeInTheDocument()
       expect(screen.getByTestId('module-card-mod_code')).toBeInTheDocument()
     })
+    expect(screen.getByTestId('topics-rail-top_1')).toHaveAttribute('aria-current', 'page')
 
     // Localized kind labels & linked project button
     expect(screen.getByTestId('module-card-mod_design')).toHaveTextContent('设计')
     expect(screen.getByTestId('module-card-mod_code')).toHaveTextContent('代码')
     expect(screen.getByTestId('module-open-project-mod_design')).toHaveTextContent('瑞士界面蓝图')
 
-    // Toggle inline module task checkbox
-    fireEvent.click(screen.getByTestId('module-task-toggle-tsk_m1'))
+    // Tick a task of a module
+    fireEvent.click(screen.getByTestId('task-tick-tsk_m1'))
     await waitFor(() => {
       expect(
         mutations.some(
@@ -274,12 +273,11 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       ).toBe(true)
     })
 
-    // Inline quick-add module task
-    fireEvent.click(screen.getByTestId('module-add-task-btn-mod_code'))
+    // Write the next one
     fireEvent.change(screen.getByTestId('module-quick-task-input-mod_code'), {
       target: { value: '补充深色主题回归验证' },
     })
-    fireEvent.click(screen.getByTestId('module-quick-task-submit-mod_code'))
+    fireEvent.submit(screen.getByTestId('module-quick-task-input-mod_code').closest('form')!)
 
     await waitFor(() => {
       expect(
@@ -299,7 +297,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
     expect(screen.getByTestId('module-card-mod_code')).toBeInTheDocument()
   })
 
-  it('surfaces Assets, Tasks, and Topics & Modules inside TagPreviewDrawer via /api/v1/tags/{key}/entities', async () => {
+  it('shows the assets, tasks, topics and modules that carry a tag, all at once', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.startsWith('/api/v1/auth/status')) {
@@ -336,7 +334,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -355,32 +353,21 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument()
     })
 
-    // Right-click TagGalleryCard opens native macOS ContextMenu
+    // The menu of a tag is under the right button as well.
     fireEvent.contextMenu(screen.getByTestId('tag-gallery-card-design'), { clientX: 220, clientY: 160 })
-    expect(screen.getByTestId('tag-context-menu-design')).toBeInTheDocument()
-    expect(screen.getByTestId('context-menu-item-filter')).toBeInTheDocument()
+    expect(within(screen.getByTestId('tag-menu')).getByTestId('context-menu-item-find')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByTestId('tag-context-menu-design')).toBeNull()
+    expect(screen.queryByTestId('tag-menu')).toBeNull()
 
-    const tagButtons = screen.getAllByText('#design')
-    fireEvent.click(tagButtons[tagButtons.length - 1]!)
+    fireEvent.click(screen.getByTestId('tag-open-design'))
     await waitFor(() => {
       expect(screen.getByTestId('tag-preview-drawer')).toBeInTheDocument()
       expect(screen.getByTestId('tag-drawer-asset-ast_1')).toBeInTheDocument()
     })
 
-    // Switch to Tasks tab
-    fireEvent.click(screen.getByTestId('tag-drawer-tab-tasks'))
-    await waitFor(() => {
-      expect(screen.getByTestId('tag-drawer-task-tsk_m1')).toBeInTheDocument()
-    })
-
-    // Switch to Topics & Modules tab
-    fireEvent.click(screen.getByTestId('tag-drawer-tab-topics'))
-    await waitFor(() => {
-      expect(screen.getByTestId('tag-drawer-topic-top_1')).toBeInTheDocument()
-      expect(screen.getByTestId('tag-drawer-module-mod_design')).toBeInTheDocument()
-    })
+    expect(await screen.findByTestId('tag-drawer-task-tsk_m1')).toBeInTheDocument()
+    expect(screen.getByTestId('tag-drawer-topic-top_1')).toBeInTheDocument()
+    expect(screen.getByTestId('tag-drawer-module-mod_design')).toBeInTheDocument()
   })
 
   it('deep-links /topics?module=mod_code directly into parent Topic workspace and highlights the module', async () => {
@@ -404,7 +391,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -421,7 +408,8 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument()
-      expect(screen.getByTestId('module-card-mod_code').className).toContain('ring-2')
+      expect(screen.getByTestId('module-card-mod_code')).toHaveAttribute('data-chosen')
+      expect(screen.getByTestId('module-card-mod_design')).not.toHaveAttribute('data-chosen')
     })
   })
 
@@ -530,7 +518,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -597,11 +585,11 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
 
     // Open New Watch modal and confirm zero native <select>
     fireEvent.click(screen.getByTestId('research-new-watch-btn'))
-    expect(screen.getByTestId('research-watch-modal')).toBeInTheDocument()
+    expect(screen.getByTestId('research-watch-form')).toBeInTheDocument()
     expect(document.querySelectorAll('select').length).toBe(0)
   })
 
-  it('opens a Topic directly in its dedicated Spatial Canvas board from TopicBentoCard context menu and TopicModuleWorkspace button', async () => {
+  it('opens the board of a topic from the menu of its card and from its page', async () => {
     const calls: Array<{ method: string; url: string }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -659,13 +647,13 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [], digests: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
     })
 
-    // 1. From TopicBentoCard context menu ("在空间画布中打开") -> /tasks?board=topic:top_1
+    // 1. From the menu of the card ("在空间画布中打开") -> /tasks?board=topic:top_1
     const qc1 = createStudioQueryClient()
     const first = render(
       <QueryClientProvider client={qc1}>
@@ -695,7 +683,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
     ).toBe(true)
     first.unmount()
 
-    // 2. From TopicModuleWorkspace header action button ("在空间画布中打开") -> /tasks?board=topic:top_1
+    // 2. From the line of controls on its page ("在空间画布中打开") -> /tasks?board=topic:top_1
     const qc2 = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc2}>
@@ -707,7 +695,7 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument()
-      expect(screen.getByTestId('topic-open-canvas-btn')).toHaveTextContent('在空间画布中打开')
+      expect(screen.getByTestId('topic-open-canvas-btn')).toHaveAccessibleName('在画布里打开')
     })
 
     fireEvent.click(screen.getByTestId('topic-open-canvas-btn'))
@@ -752,7 +740,7 @@ describe('ResearchWatchPanel recovery states', () => {
       expect(screen.getByTestId('research-digests-error')).toBeInTheDocument()
     })
 
-    const retryButtons = screen.getAllByText('重试')
+    const retryButtons = screen.getAllByText('再试一次')
     expect(retryButtons).toHaveLength(2)
     fireEvent.click(retryButtons[0])
     fireEvent.click(retryButtons[1])
@@ -760,8 +748,52 @@ describe('ResearchWatchPanel recovery states', () => {
   })
 })
 
-describe('Topic card bento interactions (M21 §3B)', () => {
-  it('routes into the topic workspace when the card body is clicked and shows a labelled paused research status', async () => {
+describe('a research run that brings nothing back', () => {
+  const watch = {
+    id: 'rw_wiki', target_kind: 'topic', target_id: 'top_1', name: '栅格监测', urls: ['https://zh.wiki.test/wiki/%E6%A0%85%E6%A0%BC'], keywords: [], prompt: '',
+    schedule: 'daily', agent_id: '', enabled: true, last_status: 'succeeded', last_error: '', unread_count: 0,
+    created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z',
+  }
+  const why = '监测的页面一个都没读到：这个网页要登录后才能看到内容'
+
+  function show(now: typeof watch) {
+    let current = now
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes(':run')) {
+        current = { ...current, last_status: 'failed', last_error: why }
+        return new Response(JSON.stringify({ error: { code: 'VALIDATION_FAILED', message: why } }), { status: 422 })
+      }
+      return new Response(JSON.stringify(url.includes('/research/watches') ? { watches: [current] } : { digests: [], unread_total: 0 }), { status: 200 })
+    })
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <ResearchWatchPanel targetKind="topic" targetId="top_1" defaultName="x" assetsById={new Map()} readOnly={false} onOpenAsset={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('says why at once and on the watch itself, which no longer looks fine', async () => {
+    show(watch)
+    const card = await screen.findByTestId('research-watch-card-rw_wiki')
+    expect(card).toHaveTextContent('每天 · 还没看过 · zh.wiki.test/wiki/栅格')
+    expect(screen.queryByTestId('research-why-rw_wiki')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('research-run-watch-rw_wiki'))
+    expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent(why)
+    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: '这次没有看成', description: why })
+  })
+
+  it('says in words that the last run was cut off', async () => {
+    show({ ...watch, last_status: 'failed', last_error: 'interrupted' })
+    expect(await screen.findByTestId('research-why-rw_wiki')).toHaveTextContent('上次还没看完，Weft 就退出了')
+  })
+})
+
+describe('a topic whose research is paused', () => {
+  it('says so in words on its card, and a click on the name opens it', async () => {
     const pausedWatch = {
       id: 'wch_paused',
       target_kind: 'topic',
@@ -810,7 +842,7 @@ describe('Topic card bento interactions (M21 §3B)', () => {
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -826,14 +858,12 @@ describe('Topic card bento interactions (M21 §3B)', () => {
     )
 
     await waitFor(() => expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument())
-    const status = await screen.findByTestId('topic-research-dot-top_1')
-    // Never colour alone: the dot always carries a visible text label and an accessible name.
-    expect(status).toHaveAttribute('data-status', 'paused')
-    expect(status).toHaveAccessibleName('研究监控已暂停')
-    expect(status).toHaveTextContent('研究监控已暂停')
+    const news = await screen.findByTestId('topic-news-top_1')
+    // Never colour alone.
+    expect(news).toHaveAttribute('data-status', 'paused')
+    expect(news).toHaveTextContent('调研暂停了')
 
-    // Click the card body (a non-button region) to enter the existing topic destination.
-    fireEvent.click(screen.getByText('从色彩、版面到导出产品包的完整模块协作'))
+    fireEvent.click(screen.getByTestId('topic-open-top_1'))
     await waitFor(() => expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument())
   })
 })

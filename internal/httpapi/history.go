@@ -37,69 +37,6 @@ func (s *Server) handleRedoChanges(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleListTrash(w http.ResponseWriter, r *http.Request) {
-	st, ok := s.storeOrErr(w)
-	if !ok {
-		return
-	}
-	resp, err := st.ListTrash(r.Context())
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	WriteJSON(w, http.StatusOK, resp)
-}
-
-func (s *Server) handleRestoreTrash(w http.ResponseWriter, r *http.Request) {
-	if !s.requireWritable(w) {
-		return
-	}
-	st, ok := s.storeOrErr(w)
-	if !ok {
-		return
-	}
-	var req apitypes.RestoreTrashRequest
-	if !decodeOrErr(w, r, &req) {
-		return
-	}
-	restoredIDs, err := st.RestoreTrash(r.Context(), req.AssetIDs)
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	s.syncIndexAssets(r.Context(), st, restoredIDs)
-	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"op": "trash_restored", "count": len(restoredIDs)})
-	s.invalidateCacheDomains(assetMutationDomains...)
-	WriteJSON(w, http.StatusOK, apitypes.RestoreTrashResponse{
-		RestoredIDs:   restoredIDs,
-		RestoredCount: len(restoredIDs),
-	})
-}
-
-func (s *Server) handlePurgeTrashItem(w http.ResponseWriter, r *http.Request) {
-	if !s.requireWritable(w) {
-		return
-	}
-	st, ok := s.storeOrErr(w)
-	if !ok {
-		return
-	}
-	id := r.PathValue("id")
-	folderIDs, err := st.PurgeTrashItem(r.Context(), id)
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	if len(folderIDs) > 0 && s.index != nil {
-		s.index.SyncCollections(r.Context(), st)
-	}
-	s.invalidateCacheDomains(assetMutationDomains...)
-	for _, folderID := range folderIDs {
-		s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "item_removed", "id": folderID})
-	}
-	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
-}
-
 func (s *Server) handleListProjectRevisions(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.storeOrErr(w)
 	if !ok {

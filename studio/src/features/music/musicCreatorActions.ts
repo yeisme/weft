@@ -106,45 +106,11 @@ export async function insertOrCopyAudioCue(
   }
 }
 
-/**
- * Stages the selected audio track in the Agent composer (`stageTaskDispatch`) and opens the Agent
- * thread drawer so the creator can immediately refine video pacing / script beats around it.
- */
+/** Puts a first sentence about the track into the Agent's box. Sending it, or changing it first, is up to the person. */
 export function sendTrackToAgent(track: AudioTrackDTO, t: M18MusicT): void {
-  const ui = useUIStore.getState()
-  const roleLabel = t(roleBadgeKey(classifyTrackRole(track)))
-  const duration = formatTrackLength(track.duration_ms)
-  const prompt = t('agentScorePrompt', {
-    title: track.title,
-    role: roleLabel,
-    duration,
-  })
-  ui.stageTaskDispatch({
-    taskId: `audio-cue:${track.asset_id}`,
-    taskTitle: track.title,
-    priority: roleLabel,
-    prompt,
-    attachedAssets: [
-      {
-        id: track.asset_id,
-        title: track.title,
-        thumbUrl: track.cover_url,
-      },
-    ],
-    entities: [
-      {
-        kind: 'asset',
-        id: track.asset_id,
-        title: track.title,
-        thumbUrl: track.cover_url,
-      },
-    ],
-  })
-  ui.setSelectedAssetId(track.asset_id)
-  ui.setAgentContextPrompt(prompt)
-  ui.revealAiDrawer('thread')
-  ui.pushToast({
-    tone: 'info',
-    title: t('sentToAgentToast', { title: track.title }),
-  })
+  useUIStore.getState().sendAssetToAgent(track.asset_id, t('agentScorePrompt', {
+    track: formatAudioCueMarkdown(track),
+    role: t(roleBadgeKey(classifyTrackRole(track))),
+    duration: formatTrackLength(track.duration_ms),
+  }))
 }

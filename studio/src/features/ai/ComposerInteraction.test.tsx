@@ -2,13 +2,18 @@ import { useRef, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { acpQueryKeys } from '../../api/endpoints/acp'
+import { MemoryRouter, useInRouterContext } from 'react-router-dom'
 import { setStudioLocale } from '../../i18n'
-import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
+import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AgentDraftProvider } from './AgentDraftProvider'
 import { AgentThreadView } from './AgentThreadView'
-import { FloatingAgentBar } from './FloatingAgentBar'
+import { AgentLayer } from './layer/AgentLayer'
+
+vi.mock('./layer/useStartResearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./layer/useStartResearch')>()
+  return { ...actual, useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } }, isError: false, isLoading: false }) }
+})
 import { RichMentionComposer } from './RichMentionComposer'
 import { AGENT_MENTION_QUERY_KEY } from './agentMentionData'
 import {
@@ -22,6 +27,12 @@ const folder = { kind: 'topic', title: 'High Rated', id: 'col_smart_high_rated',
 const byId = screen.getByTestId
 const submit = vi.fn()
 const initial = useUIStore.getState()
+
+function FloatingAgentBar() {
+  const inRouter = useInRouterContext()
+  const layer = <AgentLayer stageRef={{ current: null }} />
+  return inRouter ? layer : <MemoryRouter>{layer}</MemoryRouter>
+}
 
 function Harness() {
   const [value, onChange] = useState('')
@@ -57,7 +68,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Agent composer editing', () => {
+describe('Legacy floating and drawer composer cases ported to AgentComposer', () => {
   it.each(['@', '＠', '/', '／'])('does not send a dismissed standalone %s trigger', (trigger) => {
     const { el, edit } = mount()
     edit(trigger)
@@ -170,37 +181,13 @@ describe('Agent composer editing', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
-  it('keeps a detached asset out of the floating draft, and requires attachment while locked', () => {
-    useUIStore.setState({ selectedAssetId: 'a', activeSessionId: null, agentLocked: false, agentContextPrompt: null,
-      inspectorTab: 'details', rightDrawerMode: 'collapsed', rightDrawerPeeking: false, stagedDispatch: null, daemonReadonly: false })
-    const qc = createStudioQueryClient()
-    qc.setQueryData(queryKeys.vaultAsset('a'), { ...asset, sensitivity: 'normal' })
-    const view = (drawer: boolean) => <QueryClientProvider client={qc}><AgentDraftProvider>
-      {drawer ? <AgentThreadView selectedAssetId="a" /> : <FloatingAgentBar />}
-    </AgentDraftProvider></QueryClientProvider>
-    const { rerender } = render(view(true))
-    const action = () => within(byId('drawer-asset-context')).getByRole('button')
-    expect(action()).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(action())
-    rerender(view(false))
-    expect(screen.queryByTestId('floating-context-pill')).toBeNull()
-    rerender(view(true))
-    act(() => useUIStore.setState({ agentLocked: true, activeSessionId: 'another' }))
-    expect(action()).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(action())
-    expect(screen.queryByTestId('drawer-asset-context')).toBeNull()
-    fireEvent.click(byId('agent-starter-compare'))
-    expect(useUIStore.getState().comparisonChoices).toEqual([{ id: 'a', title: '版面' }])
-    qc.clear()
-  })
-
   it('shares the same draft between surfaces and isolates session undo', () => {
     useUIStore.setState({ activeSessionId: null, selectedAssetId: null, agentContextPrompt: null, daemonReadonly: false,
       inspectorTab: 'details', rightDrawerMode: 'collapsed', rightDrawerPeeking: false, stagedDispatch: null })
     const qc = createStudioQueryClient()
     qc.setQueryData(AGENT_MENTION_QUERY_KEY, [asset])
     const view = (drawer: boolean) => <QueryClientProvider client={qc}><AgentDraftProvider>
-      {drawer ? <AgentThreadView selectedAssetId={null} /> : <FloatingAgentBar />}
+      {drawer ? <MemoryRouter><AgentThreadView selectedAssetId={null} /></MemoryRouter> : <FloatingAgentBar />}
     </AgentDraftProvider></QueryClientProvider>
     const { rerender } = render(view(false))
     fireEvent.change(byId('floating-agent-input'), { target: { value: '检查@' } })
@@ -213,27 +200,6 @@ describe('Agent composer editing', () => {
     expect(byId('drawer-thread-input')).toHaveValue('')
     act(() => useUIStore.getState().setActiveSessionId(null))
     expect(byId('drawer-thread-input')).toHaveValue('检查@版面 ')
-  })
-
-  it('displays the actual executor of an existing session and keeps the new-session preference', () => {
-    const qc = createStudioQueryClient()
-    useUIStore.setState({ activeSessionId: 'history', activeAgentId: 'primary', stagedDispatch: null })
-    qc.setQueryData(acpQueryKeys.agents, { items: [
-      { id: 'primary', slug: 'primary', name: 'Default', enabled: true, kind: 'byok' },
-      { id: 'editor', slug: 'editor', name: '交付审校', enabled: true, kind: 'headless_cli' },
-    ] })
-    qc.setQueryData(acpQueryKeys.session('history'), { id: 'history', agent_id: 'editor', agent_slug: 'editor', messages: [
-      { id: 'late', role: 'assistant', status: 'failed', content_markdown: 'Agent execution failed: context deadline exceeded' },
-      { id: 'partial', role: 'assistant', status: 'cancelled', content_markdown: '保留部分结果' },
-    ] })
-    render(<QueryClientProvider client={qc}><AgentThreadView selectedAssetId={null} /></QueryClientProvider>)
-    expect(byId('bound-session-agent')).toHaveTextContent('交付审校')
-    expect(byId('agent-turn-receipt')).toHaveTextContent('等待回复超时')
-    expect(screen.queryByTestId('thread-save-canvas-late')).toBeNull()
-    expect(screen.getByText('保留部分结果')).toBeVisible()
-    fireEvent.click(byId('agent-session-new'))
-    expect(screen.queryByTestId('bound-session-agent')).toBeNull()
-    expect(useUIStore.getState().activeAgentId).toBe('primary')
   })
 
   it('finds assets beyond the initial page, waits for settled input and ignores stale results', async () => {

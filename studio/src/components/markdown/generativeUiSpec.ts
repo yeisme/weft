@@ -22,7 +22,8 @@ export function uiFlag(v: unknown) {
 }
 
 const TONES = new Set<string>(Object.keys(UI_TONE_VAR))
-const CHART_CYCLE: readonly UiTone[] = ['signal', 'ok', 'star', 'ink', 'danger']
+/** One series, one colour. A bar differs only when its author says why it should. */
+const CHART_TONE: UiTone = 'signal'
 
 export interface UiMetric {
   label: string
@@ -182,7 +183,7 @@ function bars(o: Rec): UiSpec {
     const label = text(pick(entry, 'label', 'name', 'x', 'category'), 40) || text(labels[i], 40) || String(i + 1)
     // The model's own formatting ("$3.4M", "87%") wins over a re-formatted number.
     const display = text(pick(entry, 'display', 'text'), 24) || (typeof rawValue === 'string' ? text(rawValue, 24) : formatNumber(value))
-    return [{ label, value, display, tone: toneOf(pick(entry, 'tone', 'color'), CHART_CYCLE[i % CHART_CYCLE.length]) }]
+    return [{ label, value, display, tone: toneOf(pick(entry, 'tone', 'color'), CHART_TONE) }]
   })
   const orientation = text(o.orientation, 12).toLowerCase()
   const horizontal = orientation ? orientation.startsWith('h') : typeof o.horizontal === 'boolean'

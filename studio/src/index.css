@@ -71,17 +71,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.weft-card {
-  background-image: var(--paper-face), var(--grain-url);
-  box-shadow: var(--shadow-card);
-}
-
-.weft-stage {
-  background-color: var(--bg-canvas);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-stage);
-}
-
 @layer components {
   .weft-card-interactive {
     border: 1px solid var(--line);
@@ -101,40 +90,18 @@
   }
 }
 
-.weft-fade-bottom {
-  -webkit-mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
+/* Everything held above the page (menus, popovers, modals, toasts) is one sheet: solid, one hairline, one shadow. */
+.weft-popover {
+  font-size: 13px;
+  line-height: 20px;
 }
 
-/* Everything held above the page (menus, popovers, modals, toasts) is one sheet: solid, one hairline, one shadow. */
 .weft-popover,
 .weft-glass-float {
   background-color: var(--bg-elevated);
   background-image: var(--paper-face), var(--grain-url);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-float);
-}
-
-.weft-glass {
-  background-color: var(--bg-glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  backdrop-filter: blur(18px) saturate(1.35);
-  border: 1px solid var(--line);
-  box-shadow: var(--specular-top);
-}
-
-.weft-glass-idle {
-  background-color: var(--glass-idle);
-}
-
-.weft-glass-hover:hover {
-  background-color: var(--glass-hover);
-}
-
-.weft-glass-solid {
-  background-color: var(--glass-solid);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 .weft-checkerboard {
@@ -231,8 +198,6 @@
   line-height: 1.15;
   margin-top: 1.25em;
   margin-bottom: 0.55em;
-  padding-bottom: 0.38em;
-  border-bottom: 1px solid var(--line);
 }
 
 .weft-prose h2 {
@@ -247,49 +212,85 @@
 .weft-prose > :first-child { margin-top: 0; }
 .weft-prose h1 + p,
 .weft-prose [data-standfirst] { font-size: 1.08em; line-height: 1.65; color: var(--ink-2); }
-.weft-prose [data-dropcap]::first-letter { float: left; margin: 0.08em 0.12em 0 0; color: var(--signal); font-family: var(--font-serif); font-size: 3.6em; line-height: 0.78; }
+.weft-prose [data-dropcap]::first-letter { float: left; margin: 0.08em 0.12em 0 0; color: var(--ink); font-family: var(--font-serif); font-size: 3.6em; line-height: 0.78; }
 .weft-prose p { margin: 0.82em 0; }
 .weft-prose ul,
 .weft-prose ol { margin: 0.72em 0; padding-left: 1.55em; }
-.weft-prose ul { list-style: square; }
+.weft-prose ul { list-style: disc; }
 .weft-prose ol { list-style: decimal; }
 .weft-prose li { margin: 0.3em 0; padding-left: 0.12em; }
-.weft-prose li::marker { color: var(--signal); font-family: var(--font-mono); font-size: 0.82em; }
+.weft-prose li::marker { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .weft-prose li.task-list-item { list-style: none; margin-left: -1.28em; }
 .weft-prose mark { color: var(--ink); background: color-mix(in oklab, var(--signal) 26%, transparent); box-decoration-break: clone; padding: 0 0.16em; }
 .weft-prose a { color: var(--signal); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, var(--signal) 52%, transparent); text-underline-offset: 0.2em; border-radius: var(--radius-micro); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .weft-prose a:hover { color: var(--ink); background-color: var(--signal-bg); text-decoration-color: currentColor; }
 .weft-prose a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; background-color: var(--signal-bg); text-decoration-color: currentColor; }
 .weft-prose code:not(pre code) { background: var(--bg-well); border: 1px solid var(--line); border-radius: var(--radius-micro); padding: 0.12em 0.38em; font-family: var(--font-mono); font-size: 0.86em; color: var(--ink); }
-.weft-prose blockquote { position: relative; margin: 1.2em 0; padding: 0.75em 1em 0.75em 2.25em; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: transparent; color: var(--ink-2); font-family: var(--font-serif); font-size: 1.08em; line-height: 1.6; }
-.weft-prose blockquote::before { content: '“'; position: absolute; left: 0.18em; top: 0.05em; color: var(--signal); font-family: var(--font-serif); font-size: 3.25em; line-height: 1; }
-.weft-prose hr { width: 5rem; margin: 2em auto; border: 0; border-top: 1px solid var(--line-strong); }
-.weft-prose hr::after { content: '✦'; display: block; position: relative; top: -0.68em; width: 1.4em; margin: 0 auto; background: var(--bg-canvas); color: var(--signal); font-family: var(--font-serif); font-size: 0.72em; text-align: center; }
-.weft-prose table { width: 100%; margin: 1.2em 0; border-collapse: collapse; border-top: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); font-size: 0.92em; }
+.weft-prose blockquote { margin: 1.5em 0; padding: 0.08em 0 0.08em 1.1em; border: 0; border-left: 2px solid var(--ink); background: transparent; color: var(--ink); font-family: var(--font-serif); font-size: 1.14em; line-height: 1.62; }
+.weft-prose hr { margin: 2.4em 0; border: 0; border-top: 1px solid var(--line-strong); }
+.weft-prose table { width: 100%; margin: 1.2em 0; border-collapse: collapse; border-bottom: 1px solid var(--line-strong); font-size: 0.92em; }
 .weft-prose div > table { margin: 0; border: 0; }
 .weft-prose thead { background: transparent; }
 .weft-prose th,
 .weft-prose td { min-width: 5.5em; padding: 0.55em 0.72em; text-align: left; vertical-align: top; border: 0; border-bottom: 1px solid var(--line); }
-.weft-prose th { color: var(--ink); font-family: var(--font-sans); font-weight: 650; }
+.weft-prose th { border-bottom-color: var(--line-strong); color: var(--ink-2); font-family: var(--font-sans); font-size: 0.92em; font-weight: 600; }
 .weft-prose tbody tr:last-child td { border-bottom: 0; }
-.weft-prose tbody tr:nth-child(even) { background: color-mix(in oklab, var(--bg-well) 55%, transparent); }
-.weft-prose :where(th, td)[align='right'], .weft-prose :where(th, td)[style*='text-align: right'], .weft-prose .numeric { text-align: right; font-family: var(--font-serif); font-variant-numeric: tabular-nums; }
+.weft-prose :where(th, td)[align='right'], .weft-prose :where(th, td)[style*='text-align: right'], .weft-prose .numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .weft-prose :where(th, td)[align='center'], .weft-prose :where(th, td)[style*='text-align: center'] { text-align: center; }
 .weft-prose :where(th, td)[align='left'], .weft-prose :where(th, td)[style*='text-align: left'] { text-align: left; }
 .weft-prose del { color: var(--ink-3); }
-.weft-frontmatter-card, .weft-properties-card > div { position: relative; box-shadow: var(--specular-top), var(--shadow-card); }
-.weft-frontmatter-card::before, .weft-properties-card > div::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--edge-hi); pointer-events: none; }
-.weft-pull-quote { box-shadow: none !important; }
-.weft-code-stage { --code-foreground: var(--code-ink, var(--ink)); position: relative; background: var(--code-stage, var(--bg-elevated)) !important; border-color: var(--line-strong) !important; color: var(--code-foreground); box-shadow: var(--edge-hi), var(--edge-lo), var(--shadow-stage) !important; }
-.weft-code-stage::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--edge-hi); pointer-events: none; }
-.weft-code-stage pre { color: var(--code-foreground); }
-.weft-code-toolbar { background: color-mix(in oklab, var(--code-stage, var(--bg-elevated)) 78%, var(--bg-rail)); }
-.weft-code-toolbar > span, .weft-code-toolbar .at-kicker, .weft-code-toolbar .at-folio { color: var(--code-ink, var(--ink)) !important; }
+.weft-code-stage { position: relative; margin: 1.2em 0; border-radius: 12px; overflow: hidden; color: var(--code-ink); background: var(--code-stage); }
+.weft-code-stage pre { margin: 0; padding: 4px 18px 18px; font-family: var(--font-mono); font-size: 13px; line-height: 21px; }
+.weft-code-toolbar { display: flex; align-items: center; justify-content: space-between; height: 38px; padding-inline: 18px 8px; color: color-mix(in srgb, var(--code-ink) 66%, var(--code-stage)); font-family: var(--font-sans); font-size: 12px; }
+.weft-code-tools { display: flex; gap: 2px; }
+.weft-code-tools button, .weft-code-more { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding-inline: 8px; border-radius: 8px; cursor: pointer; }
+.weft-code-tools button:hover, .weft-code-tools button[aria-pressed="true"], .weft-code-more:hover { color: var(--code-ink); background: color-mix(in srgb, var(--code-ink) 13%, transparent); }
+.weft-code-more { justify-content: center; width: calc(100% - 16px); margin: -6px 8px 8px; height: 32px; color: color-mix(in srgb, var(--code-ink) 80%, var(--code-stage)); font-family: var(--font-sans); font-size: 13px; }
+
+/* A table, a list of things to do, a remark: each lies on the page like the text does. */
+.weft-md-table { position: relative; display: flex; flex-direction: column; margin: 1.2em 0; }
+.weft-md-table table { margin: 0; }
+.weft-md-table-tools { position: absolute; right: 0; bottom: 100%; display: flex; gap: 2px; background: var(--bg-canvas); }
+.weft-md-table-tools button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding-inline: 8px; border-radius: 13px; color: var(--ink-2); font-family: var(--font-sans); font-size: 12px; cursor: pointer; }
+.weft-md-table-tools button:hover { color: var(--ink); background: var(--bg-hover); }
+.weft-prose .weft-task-list { padding-left: 0; list-style: none; }
+.weft-prose .weft-task-list li { display: flex; align-items: flex-start; gap: 10px; margin-left: 0; padding-left: 0; }
+.weft-prose .weft-task-list li > input { flex: none; margin: .4em 0 0; }
+.weft-callout { margin: 1.2em 0; padding: 14px 18px; border-radius: 12px; }
+.weft-callout-body { color: var(--ink); }
+.weft-prose .weft-callout .weft-callout-body > :first-child { margin-top: 6px; }
+.weft-prose .weft-callout .weft-callout-body > :last-child { margin-bottom: 0; }
+.weft-md-details { margin: 1em 0; }
+.weft-md-details > summary { border-radius: 6px; }
+.weft-md-details > summary > svg { color: var(--ink-3); }
+.weft-footnotes { margin-top: 2em; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; line-height: 26px; }
+
+.weft-doc-props { padding-block: 8px 18px; font-size: 13px; line-height: 20px; }
+.weft-doc-props > header { display: flex; align-items: center; gap: 4px; height: 30px; }
+.weft-doc-props > header > button { display: inline-flex; align-items: center; gap: 5px; height: 26px; margin-left: -6px; padding-inline: 6px; border-radius: 8px; color: var(--ink-3); cursor: pointer; }
+.weft-doc-props > header > button:hover { color: var(--ink); background: var(--bg-hover); }
+.weft-doc-props-tools { display: flex; }
+.weft-doc-prop { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 26px; column-gap: 6px; align-items: start; margin-left: -6px; }
+.weft-doc-prop > :first-child { height: 30px; }
+.weft-doc-prop-x { margin-top: 2px; }
+.weft-doc-prop-field { width: 100%; min-width: 0; height: 30px; padding-inline: 6px; border: 1px solid transparent; border-radius: 8px; color: var(--ink); background: transparent; }
+.weft-doc-prop-field:hover:not(:focus, :disabled, :read-only) { background: var(--bg-hover); }
+.weft-doc-prop-field:focus { border-color: var(--focus-ring); background: var(--bg-surface); outline: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .weft-footnote-tool, .weft-doc-props-tools, .weft-doc-prop-x { opacity: 0; }
+  .weft-footnotes:is(:hover, :focus-within) .weft-footnote-tool,
+  .weft-doc-props:is(:hover, :focus-within) .weft-doc-props-tools,
+  .weft-doc-prop:is(:hover, :focus-within) .weft-doc-prop-x { opacity: 1; }
+  .weft-md-table-tools { opacity: 0; }
+  .weft-md-table:is(:hover, :focus-within) .weft-md-table-tools { opacity: 1; }
+  .weft-md-details > summary:hover { background: var(--bg-hover); }
+}
+@media (hover: none) {
+  .weft-md-table { flex-direction: column-reverse; }
+  .weft-md-table-tools { position: static; justify-content: flex-end; padding-top: 4px; }
+}
 .weft-prose input[type='checkbox'] { width: 1rem; height: 1rem; margin: 0.12em 0.35em 0 0; accent-color: var(--signal); vertical-align: text-top; }
-.weft-properties-card > div { overflow: hidden; }
-.weft-properties-card [data-testid='doc-properties-rows'] { background: color-mix(in oklab, var(--bg-surface) 92%, var(--bg-well)); }
-.weft-properties-card [data-testid^='doc-property-'] { min-height: 2.25rem; align-items: center; border-bottom: 1px solid var(--line); border-radius: 0; }
-.weft-properties-card [data-testid^='doc-property-']:last-child { border-bottom: 0; }
 .weft-editor-float { border-color: var(--line-strong); box-shadow: var(--specular-top), var(--shadow-float); }
 
 @media (max-width: 767px) {
@@ -305,25 +306,71 @@
 
 /* ═══ M19 · reading-first document flow ═══════════════════════════════════════
    The Build document scrolls as ONE region: cover banner, title block and body live in the same
-   scroll container, so the cover leaves with the content and frees reading height. That region
-   writes `--cover-progress` (0..1 over the first ~140px of scroll, rAF-throttled, no React
-   re-render) which the cover frame and layer below consume. Unlayered on purpose: it must beat
-   the `overflow-y-auto` / `bg-*` utilities that LiveMarkdownEditor bakes into its root. */
-.weft-doc-page {
-  --binding-space: clamp(20px, 3%, 36px);
-  width: min(920px, calc(100% - 32px));
-  margin: 14px auto 28px;
+   scroll container, so the cover leaves with the content and frees reading height. Unlayered on
+   purpose: it must beat the `overflow-y-auto` / `bg-*` utilities that LiveMarkdownEditor bakes into its root. */
+/* The document lies on the page itself. Its title, its facts and its text share one left edge; the handles of the
+   blocks live in the margin beside it. */
+.weft-doc-page { width: 100%; }
+.weft-doc-column { width: 100%; max-width: var(--doc-measure, 820px); margin-inline: auto; padding-inline: 56px 24px; }
+.weft-doc .weft-doc-page { container: doc-page / inline-size; }
+/* 44px of handles, 10px inside each block: together the 56px of the column above. */
+.weft-doc-page .weft-doc-measure { padding: 4px 14px 160px 2px; }
+.weft-doc-page .weft-doc-measure[data-readonly] { padding-left: 46px; }
+.weft-doc-page .weft-doc-measure > div > :first-child .weft-prose > :first-child { margin-top: 0; }
+
+.weft-doc-cover { position: relative; width: min(1120px, 100% - 48px); height: clamp(150px, 26vh, 280px); margin: 12px auto 0; overflow: hidden; border-radius: var(--radius-plate); background: var(--bg-tile); }
+.weft-doc-cover[data-moving] { cursor: grab; touch-action: none; outline: 2px solid var(--signal); outline-offset: 2px; }
+.weft-doc-cover[data-moving]:active { cursor: grabbing; }
+.weft-doc-cover img { width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.weft-doc-cover-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.weft-doc-cover-tools > button, .weft-doc-cover-tools > div > button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 12px; border-radius: 15px; color: #fff; background: rgb(16 20 28 / .62); font-size: 12px; font-weight: 550; cursor: pointer; }
+.weft-doc-cover-tools button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.weft-doc-cover-tools > button:hover, .weft-doc-cover-tools > div > button:hover { background: rgb(16 20 28 / .82); }
+.weft-doc-cover-hint { position: absolute; top: 12px; left: 50%; padding: 5px 14px; border-radius: 15px; transform: translateX(-50%); color: #fff; background: rgb(16 20 28 / .62); font-size: 12px; pointer-events: none; }
+
+.weft-doc-head { padding-top: 28px; }
+.weft-doc-tools { display: flex; gap: 2px; min-height: 32px; margin-left: -10px; }
+.weft-doc-tools > .weft-tool, .weft-doc-tools > div > .weft-tool { height: 30px; padding-inline: 10px; color: var(--ink-3); }
+@media (max-width: 767px) { .weft-doc-tools > .weft-tool, .weft-doc-tools > div > .weft-tool { height: 44px; } }
+.weft-doc-icon { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 0 8px -6px; border-radius: 14px; font-size: 40px; line-height: 1; cursor: pointer; }
+.weft-doc-icon:hover:enabled { background: var(--bg-hover); }
+.weft-doc-icon:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.weft-doc-name, .weft-doc-summary { display: block; width: 100%; resize: none; overflow: hidden; background: transparent; outline: none; color: var(--ink); overflow-wrap: anywhere; }
+.weft-doc-name { font-family: var(--font-serif); font-size: 36px; line-height: 48px; font-weight: 640; letter-spacing: -.01em; }
+.weft-doc-summary { margin-top: 8px; color: var(--ink-2); font-size: 17px; line-height: 27px; }
+:is(.weft-doc-name, .weft-doc-summary)::placeholder { color: var(--ink-3); }
+
+.weft-doc-facts { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; margin: 10px 0 2px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.weft-doc-facts > * { position: relative; margin-inline: -6px; }
+.weft-doc-facts > * + *::before { content: '·'; position: absolute; top: 50%; left: -6px; translate: 0 -50%; color: var(--line-control); }
+.weft-doc-facts button, .weft-doc-facts > span:not(:has(> button)) { padding: 3px 6px; border-radius: 7px; }
+.weft-doc-facts button { cursor: pointer; }
+.weft-doc-facts button:hover, .weft-doc-facts button[aria-pressed="true"] { color: var(--ink); background: var(--bg-hover); }
+
+/* What could be added shows when the pointer or the keyboard is up there. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.weft-doc-cover-tools, .weft-doc-tools, [data-testid="doc-properties"][data-state="empty"]) { opacity: 0; }
+  .weft-doc-cover:is(:hover, :focus-within, [data-moving]) .weft-doc-cover-tools,
+  [data-testid="build-doc-header"]:is(:hover, :focus-within) .weft-doc-tools,
+  [data-testid="build-doc-header"]:is(:hover, :focus-within) + .weft-doc-page [data-testid="doc-properties"][data-state="empty"],
+  .weft-doc-page > :is(:hover, :focus-within) + [data-testid="doc-properties"][data-state="empty"],
+  [data-testid="doc-properties"][data-state="empty"]:is(:hover, :focus-within) { opacity: 1; }
 }
 
-.weft-doc-page .weft-doc-measure { padding-top: 1rem; }
-.weft-doc .weft-doc-page { container: doc-page / inline-size; }
 @container doc-page (width < 480px) {
-  .weft-doc-page .weft-doc-measure { padding-inline: 12px; }
-  .weft-doc-page .weft-doc-flow { margin-inline-start: -14px; }
-  .weft-doc-page .weft-doc-flow .weft-doc-measure { padding-inline-start: 0; }
-  .weft-doc-page [data-testid="doc-properties"] { padding-inline: 12px; }
   .weft-doc-page .weft-prose h1 { font-size: var(--text-section); }
   .weft-doc-page .weft-prose h2 { font-size: 18px; }
+}
+/* A phone has no margin to spare: the text begins under its title, and a block shows its handle only while it is edited. */
+@media (max-width: 767px) {
+  .weft-doc-column { padding-inline: 20px; }
+  .weft-doc-page .weft-doc-measure, .weft-doc-page .weft-doc-measure[data-readonly] { padding-inline: 10px; }
+  .weft-doc-cover { width: calc(100% - 24px); height: 168px; margin-top: 4px; }
+  .weft-doc-head { padding-top: 16px; }
+  .weft-doc-name { font-size: 27px; line-height: 36px; }
+  .weft-doc-summary { font-size: 16px; line-height: 25px; }
+  .weft-doc-prop { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 40px; align-items: center; }
+  .weft-doc-prop > :first-child, .weft-doc-prop-field { height: 44px; }
 }
 .weft-doc-page .ui-result.at-card {
   margin-block: 1em;
@@ -331,15 +378,7 @@
   border: 0;
   border-block: 1px solid var(--line);
   border-radius: 0;
-  box-shadow: none;
   background: transparent;
-}
-@media (max-width: 767px) {
-  .weft-doc-page {
-    --binding-space: 17px;
-    width: calc(100% - 16px);
-    margin-block-start: 8px;
-  }
 }
 
 .weft-doc-flow {
@@ -348,20 +387,6 @@
   overflow: visible;
   background-color: transparent;
   padding-bottom: 6.5rem;
-}
-
-/* Cover frame fades out; the image layer zooms a touch and drifts up. The layer is anchored at the
-   top edge and scales (6%) further than it drifts (4%), so the frame never exposes an empty edge. */
-.weft-cover-frame {
-  opacity: calc(1 - var(--cover-progress, 0));
-  will-change: opacity;
-}
-
-.weft-cover-layer {
-  transform-origin: 50% 0;
-  transform: translate3d(0, calc(var(--cover-progress, 0) * -4%), 0)
-    scale(calc(1 + var(--cover-progress, 0) * 0.06));
-  will-change: transform;
 }
 
 /* Header title swap: once the in-page title scrolls away the document icon + title slide in over the
@@ -469,18 +494,11 @@
     padding: 6px;
   }
 
-  .weft-glass-solid {
-    background-color: var(--glass-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  /* Unified Atelier form control surface (Input, Textarea, CustomSelect triggers) */
+  /* A field is a tone on the page, like the search field and the select. It gets a ring when somebody writes in it. */
   .weft-field {
-    border: 1px solid var(--line-control);
-    background-color: var(--bg-surface);
+    border: 1px solid transparent;
+    background-color: var(--bg-well);
     color: var(--ink);
-    box-shadow: var(--deboss);
   }
 
   .weft-field::placeholder {
@@ -489,7 +507,7 @@
   }
 
   .weft-field:hover:not(:disabled):not([aria-disabled="true"]):not(:focus):not(:focus-within):not([data-open="true"]) {
-    border-color: var(--line-control);
+    background-color: var(--bg-hover);
   }
 
   .weft-field:focus,
@@ -530,12 +548,6 @@
     cursor: not-allowed;
   }
 
-  .weft-elevated-surface {
-    background-color: var(--bg-elevated);
-    border: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-float);
-  }
-
   .weft-popover-enter {
     transform-origin: top center;
     animation: weft-popover-in-down var(--dur-popover) var(--ease-spring) both;
@@ -548,6 +560,23 @@
 
   .weft-modal-enter {
     animation: weft-modal-in var(--dur-popover) var(--ease-spring) both;
+  }
+
+  /* Its own transform follows the finger and the stack, so the way in uses `translate`. */
+  .weft-toast {
+    animation: weft-toast-in var(--dur-drawer) var(--ease-spring);
+  }
+
+  .weft-toast[data-from="top"] {
+    --toast-in: 28px 0;
+  }
+
+  .weft-toast > * {
+    transition: opacity var(--dur-micro);
+  }
+
+  .weft-toast[data-behind] > * {
+    opacity: 0;
   }
 
   .weft-backdrop-enter {
@@ -611,6 +640,13 @@
   }
 }
 
+@keyframes weft-toast-in {
+  from {
+    opacity: 0;
+    translate: var(--toast-in, 0 16px);
+  }
+}
+
 @keyframes weft-backdrop-in {
   from {
     opacity: 0;
@@ -658,36 +694,10 @@
     background-image: none !important;
   }
 
-  /* M19: no scroll-linked zoom / parallax / fade, and the header title swap becomes an instant toggle. */
-  .weft-cover-frame {
-    opacity: 1;
-    will-change: auto;
-  }
-
-  .weft-cover-layer {
-    transform: none;
-    will-change: auto;
-  }
-
   .weft-sticky-title,
   .weft-header-swap {
     transform: none !important;
     transition: none !important;
-  }
-
-  .weft-page-sheet[data-turn-dir="next"],
-  .weft-page-sheet[data-turn-dir="prev"],
-  .weft-pill-anim-image,
-  .weft-pill-anim-audio,
-  .weft-pill-anim-task,
-  .weft-pill-anim-topic,
-  .weft-pill-anim-project,
-  .weft-pill-anim-tag,
-  .weft-slash-demo-pop,
-  .weft-slash-demo-bar {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
   }
 
   .weft-popover-enter,
@@ -695,6 +705,10 @@
   .weft-backdrop-enter {
     animation: none !important;
     transform: none !important;
+  }
+
+  .weft-toast {
+    animation: none !important;
   }
 
   .weft-jump-flash {
@@ -737,12 +751,6 @@
   background-image: none !important;
 }
 
-[data-reduced-motion="true"] .weft-cover-frame {
-  opacity: 1;
-  will-change: auto;
-}
-
-[data-reduced-motion="true"] .weft-cover-layer,
 [data-reduced-motion="true"] .weft-sticky-title,
 [data-reduced-motion="true"] .weft-header-swap {
   transform: none !important;
@@ -754,6 +762,10 @@
 [data-reduced-motion="true"] .weft-backdrop-enter {
   animation: none !important;
   transform: none !important;
+}
+
+[data-reduced-motion="true"] .weft-toast {
+  animation: none !important;
 }
 
 [data-reduced-motion="true"] .weft-jump-flash {
@@ -813,14 +825,6 @@
 }
 
 @layer components {
-  /* Safe-area helpers (notch / dynamic island / home indicator). Needs viewport-fit=cover. */
-  .safe-area-top { padding-top: env(safe-area-inset-top); }
-  .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
-  .safe-area-x {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
-  .mobile-nav-clearance { padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom)); }
 
   /* Artwork. The placeholder tint follows --music-accent when a parent sets it. */
   .music-cover {
@@ -832,12 +836,6 @@
     color: rgb(255 255 255 / 0.88);
     font-size: 2.25rem;
   }
-  .music-cover-hero {
-    width: clamp(176px, 58vw, 280px);
-    aspect-ratio: 1;
-    border-radius: 24px;
-    box-shadow: var(--shadow-float);
-  }
   .music-artwork-disc {
     background-color: color-mix(in srgb, var(--music-accent, var(--accent)) 62%, var(--bg-surface));
   }
@@ -846,7 +844,6 @@
      same constants musicTint.test.ts proves against all four themes); the fallbacks mirror them.
        soft   12% — backdrops, sheet, mini-player: --ink and --ink-2 stay >= 4.5:1
        strong 28% — hero wash only: ONLY --ink is guaranteed, never --ink-2 / --ink-3 on it */
-  .music-tonal-backdrop,
   .music-tonal-sheet {
     background-color: color-mix(
       in srgb,
@@ -854,29 +851,11 @@
       var(--bg-canvas)
     );
   }
-  .music-tonal-hero {
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--music-accent, var(--accent)) var(--music-tint-strong, 28%), var(--bg-canvas)) 0%,
-      color-mix(in srgb, var(--music-accent, var(--accent)) var(--music-tint-soft, 12%), var(--bg-canvas)) 72%,
-      var(--bg-canvas) 100%
-    );
-  }
   .music-mini-player {
     background-color: color-mix(
       in srgb,
       var(--music-accent, var(--accent)) var(--music-tint-soft, 12%),
       var(--bg-glass-strong)
-    );
-  }
-  /* Bottom scrim under card titles: near-opaque dark tonal base, so white text clears 7:1 on any
-     cover. The neutral fallback keeps it dark even in themes whose --accent is near-white. */
-  .music-card-scrim {
-    background-image: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--music-accent, #3a3a38) 24%, #0a0a09) 0%,
-      color-mix(in srgb, var(--music-accent, #3a3a38) 24%, #0a0a09) 58%,
-      transparent 100%
     );
   }
 
@@ -915,20 +894,10 @@
      undiluted accent. In a browser without color-mix (pre-2023) that would break the contrast
      promise, so override it with plain theme surfaces: no tint beats an unreadable tint. */
   @supports not (color: color-mix(in srgb, red, red)) {
-    .music-tonal-backdrop,
     .music-tonal-sheet { background-color: var(--bg-canvas); }
-    .music-tonal-hero { background-image: none; background-color: var(--bg-canvas); }
     .music-mini-player { background-color: var(--bg-glass-strong); }
     .music-cover,
     .music-artwork-disc { background-color: var(--bg-active); }
-    .music-card-scrim {
-      background-image: linear-gradient(
-        to top,
-        rgb(10 10 9 / 0.92) 0%,
-        rgb(10 10 9 / 0.92) 58%,
-        transparent 100%
-      );
-    }
   }
 }
 
@@ -947,105 +916,6 @@
 @keyframes music-drawer-in {
   from { transform: translateX(-100%); }
   to { transform: translateX(0); }
-}
-
-/* Tactile 3D Flip & Page-Turn Card Motion (GPU-composited transform + opacity only) */
-.weft-flip-scene {
-  perspective: 1100px;
-}
-
-.weft-flip-card {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-}
-
-.weft-flip-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-/* WKWebView may flatten a 3D scene inside a size container. Never let the
-   inactive sheet paint over its sibling or stay reachable by the keyboard. */
-.weft-flip-card[data-flipped="false"] > .weft-flip-back,
-.weft-flip-card[data-flipped="true"] > .weft-flip-front {
-  visibility: hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .weft-flip-card[data-flipped="true"],
-  :root:not([data-reduced-motion="true"]) .weft-flip-back {
-    transform: rotateY(180deg);
-  }
-  /* Set the face immediately when the compositor clock is suspended. */
-  :root:not([data-reduced-motion="true"], [data-page-hidden]) .weft-flip-card {
-    transition: transform var(--dur-drawer) var(--ease-spring);
-  }
-  :root:not([data-reduced-motion="true"], [data-page-hidden]) .weft-flip-face {
-    transition: visibility 0s var(--ease-spring) calc(var(--dur-drawer) * .14);
-  }
-}
-
-@keyframes weft-page-turn-next {
-  from {
-    opacity: 0;
-    transform: translateX(10px) rotateY(-6deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) rotateY(0);
-  }
-}
-
-@keyframes weft-page-turn-prev {
-  from {
-    opacity: 0;
-    transform: translateX(-10px) rotateY(6deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) rotateY(0);
-  }
-}
-
-.weft-page-sheet[data-turn-dir="next"] {
-  animation: weft-page-turn-next var(--dur-popover) var(--ease-spring);
-}
-
-.weft-page-sheet[data-turn-dir="prev"] {
-  animation: weft-page-turn-prev var(--dur-popover) var(--ease-spring);
-}
-
-/* Steady @ mention pill micro-elevation & Slash preview motion */
-@keyframes weft-slash-pop {
-  from { opacity: 0; transform: translateY(5px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.weft-pill-anim-image,
-.weft-pill-anim-audio,
-.weft-pill-anim-task,
-.weft-pill-anim-topic,
-.weft-pill-anim-project,
-.weft-pill-anim-tag {
-  transition:
-    transform var(--dur-micro) var(--ease-spring),
-    border-color var(--dur-micro) var(--ease-spring),
-    box-shadow var(--dur-micro) var(--ease-spring);
-}
-
-.weft-pill-anim-image:hover,
-.weft-pill-anim-audio:hover,
-.weft-pill-anim-task:hover,
-.weft-pill-anim-topic:hover,
-.weft-pill-anim-project:hover,
-.weft-pill-anim-tag:hover {
-  transform: translateY(-1px);
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-card-hover);
 }
 
 /* Signal ring flash when jumping to a referenced entity card */
@@ -1088,13 +958,4 @@
   overflow: hidden;
   background-color: var(--bg-well);
   box-shadow: var(--deboss);
-}
-
-.weft-slash-demo-pop {
-  animation: weft-slash-pop var(--dur-drawer) var(--ease-spring) both;
-}
-
-.weft-slash-demo-bar {
-  transform-origin: bottom;
-  animation: weft-slash-pop var(--dur-drawer) var(--ease-spring) both;
 }

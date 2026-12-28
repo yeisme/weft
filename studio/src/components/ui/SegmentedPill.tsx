@@ -27,8 +27,8 @@ export interface SegmentedPillProps<T extends string> {
 }
 
 const SIZE_CLASSES: Record<'xs' | 'sm', string> = {
-  xs: 'h-11 md:h-6 px-2 text-[11px] gap-1',
-  sm: 'h-11 md:h-7 px-2.5 text-xs gap-1.5',
+  xs: 'h-11 md:h-6 px-2.5 text-[12px] gap-1',
+  sm: 'h-11 md:h-7 px-3 text-[13px] gap-1.5',
 }
 
 export function SegmentedPill<T extends string>({
@@ -117,7 +117,7 @@ export function SegmentedPill<T extends string>({
       role="group"
       aria-label={ariaLabel}
       data-ready={ready ? 'true' : undefined}
-      className={`at-well relative ${fullWidth ? 'flex w-full' : 'inline-flex max-w-full'} items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control,10px)] border border-transparent p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+      className={`at-well relative ${fullWidth ? 'flex w-full' : 'inline-flex max-w-full'} items-center gap-0.5 overflow-x-auto rounded-full p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
     >
       {indicator.width > 0 && (
         <span
@@ -126,7 +126,7 @@ export function SegmentedPill<T extends string>({
             transform: `translateX(${indicator.left}px)`,
             width: `${indicator.width}px`,
           }}
-          className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)] motion-reduce:transition-none ${
+          className={`pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-full bg-[var(--seg-on)] motion-reduce:transition-none ${
             ready
               ? 'transition-transform duration-[var(--dur-popover)] ease-[var(--ease-spring)]'
               : ''
@@ -147,7 +147,7 @@ export function SegmentedPill<T extends string>({
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => onKeyDown(e, index)}
-            className={`at-press relative z-[1] inline-flex ${fullWidth ? 'min-w-0 flex-1' : 'shrink-0'} items-center justify-center whitespace-nowrap rounded-[var(--radius-control-sm,8px)] border border-transparent font-medium transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus-visible:shadow-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${SIZE_CLASSES[size]} ${
+            className={`relative z-[1] inline-flex ${fullWidth ? 'min-w-0 flex-1' : 'shrink-0'} items-center justify-center whitespace-nowrap rounded-full font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus-visible:shadow-none disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${SIZE_CLASSES[size]} ${
               active
                 ? 'text-[var(--ink)]'
                 : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -156,15 +156,7 @@ export function SegmentedPill<T extends string>({
             {opt.icon && <span className="flex shrink-0 items-center">{opt.icon}</span>}
             <span>{opt.label}</span>
             {opt.count !== undefined && (
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-px font-mono text-[10px] leading-tight tabular-nums ${
-                  active
-                    ? 'bg-[var(--bg-well)] text-[var(--ink-2)]'
-                    : 'text-[var(--ink-3)]'
-                }`}
-              >
-                {opt.count}
-              </span>
+              <span className="text-[11px] leading-tight tabular-nums text-[var(--ink-3)]">{opt.count}</span>
             )}
           </button>
         )
@@ -172,7 +164,7 @@ export function SegmentedPill<T extends string>({
       {canScrollRight && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 z-[2] w-6 rounded-r-[var(--radius-control,10px)] bg-[var(--bg-well)]"
+          className="pointer-events-none absolute inset-y-0 right-0 z-[2] w-6 rounded-r-full bg-[var(--bg-well)]"
           style={{ maskImage: 'linear-gradient(to right, transparent, var(--ink))' }}
         />
       )}

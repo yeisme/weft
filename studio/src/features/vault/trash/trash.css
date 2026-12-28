@@ -1,0 +1,19 @@
+/* While something is dragged that can be thrown away, the trash covers the whole foot of the side bar. */
+.weft-trash-zone {
+  position: absolute; inset: 6px 8px 8px; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 12px;
+  border-radius: 12px; color: var(--ink-2); background: color-mix(in oklab, var(--bg-rail) 94%, var(--ink)); font-size: 13px; line-height: 18px; font-weight: 550;
+  --ground: color-mix(in oklab, var(--bg-rail) 94%, var(--ink)); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--line-control) 55%, transparent);
+  opacity: 0; transform: translateY(10px) scale(.98); pointer-events: none; visibility: hidden;
+}
+.weft-trash-zone[data-takes] { opacity: 1; transform: none; pointer-events: auto; visibility: visible; }
+.weft-trash-zone > * { pointer-events: none; }
+.weft-trash-zone[data-over] { --ground: color-mix(in oklab, var(--danger) 13%, var(--bg-rail)); color: var(--danger); background: var(--ground); box-shadow: inset 0 0 0 2px var(--danger); }
+
+.weft-swallow {
+  position: fixed; z-index: var(--z-toast); width: 84px; height: 64px; border-radius: 9px; pointer-events: none;
+  background: var(--bg-tile) center / cover; box-shadow: 0 0 0 1px rgb(255 255 255 / .7), var(--shadow-float);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .weft-trash-zone:not([data-reduced-motion="true"] *) { transition: opacity var(--dur-popover) var(--ease-spring), transform var(--dur-popover) var(--ease-spring), visibility var(--dur-popover); }
+}

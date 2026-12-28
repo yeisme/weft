@@ -171,7 +171,7 @@ describe('DesignLintPanel', () => {
     expect(ring).toHaveAttribute('aria-label', 'Lint score 72 out of 100')
     const arc = ring.querySelector('.v3-ring-arc') as SVGCircleElement
     expect(arc.getAttribute('pathLength')).toBe('100')
-    expect(arc.style.strokeDashoffset).toBe('28')
+    expect(parseFloat(arc.style.strokeDashoffset)).toBe(28)
 
     const gate = screen.getByTestId('lint-gate-pill')
     expect(gate).toHaveTextContent('Fail')
@@ -387,6 +387,7 @@ describe('DesignSystemStudio V3 additions', () => {
     fireEvent.click(screen.getByTestId('dtcg-submit'))
     await screen.findByTestId('dtcg-created')
     // The new system is selected straight away: its specimen renders before any refetch lands.
+    fireEvent.click(screen.getByTestId('ds-tab-look'))
     await waitFor(() => expect(screen.getByTestId('ds-specimen-preview')).toHaveTextContent('Atelier Paper'))
   })
 })

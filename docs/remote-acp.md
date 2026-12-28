@@ -58,7 +58,7 @@ Antigravity (`agy-acp`) profiles are strictly **local-only and non-routable**:
 1. `GET /api/v1/acp/remote/engines` marks `agy-acp` with `local_only_non_route: true` and compliance notes (`default_1x_without_agent_flag`, `agy_reverse_proxy_prohibited`).
 2. `POST /api/v1/acp/remote:classify-risk` with `{"engine_id":"agy-acp","remote":true,"tool_name":"shell"}` fails closed at tier **`R4`** (`hard_blocked: true`, `reason_code: "agy_reverse_proxy_prohibited"`).
 3. `acp.Manager` rejects creating or executing any `kind = "acp_remote"` agent referencing `engine_id = "agy-acp"`.
-4. In Studio's **AI & MCP → Agent Manager → Remote ACP** panel, `agy-acp` carries a permanent compliance badge (**Local Only · Never Reverse-Proxied / 仅限本机 · 禁止远程反代**) and is excluded from the remote agent engine picker. Run `agy` strictly as a local `acp_stdio` or `headless_cli` agent on the same host (default `1x` mode without `--agent`; note custom `--agent` triggers a `4x` quota multiplier warning).
+4. Under **Settings → Agents → Engines** in Studio, `agy-acp` is marked **This computer only / 只能在本机用** and is excluded from the remote agent engine picker. Run `agy` strictly as a local `acp_stdio` or `headless_cli` agent on the same host (default `1x` mode without `--agent`; note custom `--agent` triggers a `4x` quota multiplier warning).
 
 ---
 
@@ -132,7 +132,7 @@ Before any prompt, diff or event payload leaves Weft toward a remote node, `inte
 
 ### Option A: One-time `enr_...` enrollment (`lares-node connect`)
 
-1. Open **AI & MCP → Agent Manager → Remote ACP** in Studio and click **Pair Remote Node** (or call `POST /api/v1/acp/remote/nodes:enroll`).
+1. Open **Settings → Agents** (`/settings/agents`) in Studio and press `+` beside **Remote nodes** (or call `POST /api/v1/acp/remote/nodes:enroll`).
 2. Copy the returned one-time command:
 
 ```sh
@@ -150,13 +150,13 @@ In `RemoteNodeEnrollModal` (or `POST /api/v1/acp/remote/nodes`), supply a node n
 
 ### Bind a remote agent & verify health
 
-1. Click **Health Test** on the node card (`POST /api/v1/acp/remote/nodes/{id}:health`) to verify reachability and latency.
-2. In **Agent Manager**, create an agent with `kind: "acp_remote"`, choose the paired `remote_node_id`, and pick any non-AGY `engine_id` (for example `claude-acp`, `codex-acp`, `pi-acp`, `opencode-acp` or `mcp-native`).
-3. Select the remote agent in `FloatingAgentBar`, `AgentThreadView`, `/tasks` dispatch or a Research Watch. Prompts are scrubbed through the 14 RE2 rules and checked against the R0–R4 classifier before transmission; if the remote node is offline or revoked, Weft returns a clear non-crashing error.
+1. Press **Check** on the line of the node (`POST /api/v1/acp/remote/nodes/{id}:health`) to verify reachability and latency.
+2. Press **Add Agent** on that line, or create an agent with `kind: "acp_remote"` yourself, choose the paired `remote_node_id`, and pick any non-AGY `engine_id` (for example `claude-acp`, `codex-acp`, `pi-acp`, `opencode-acp` or `mcp-native`).
+3. Select the remote agent in the Agent box, when you dispatch a task, or in a research watch. Prompts are scrubbed through the 14 RE2 rules and checked against the R0–R4 classifier before transmission; if the remote node is offline or revoked, Weft returns a clear non-crashing error.
 
 ### Immediate revocation (`WSCloseRevoked = 4003`)
 
-Click **Revoke** on any node card (or call `POST /api/v1/acp/remote/nodes/{id}:revoke`):
+Choose **Revoke** in the `⋯` menu of a node (or call `POST /api/v1/acp/remote/nodes/{id}:revoke`):
 
 - Transitions `remote_acp_nodes.state` to `revoked`.
 - Terminates active reverse tunnels with close code **`4003`** (`WSCloseRevoked`).
@@ -165,12 +165,12 @@ Click **Revoke** on any node card (or call `POST /api/v1/acp/remote/nodes/{id}:r
 
 ### Interactive Studio Security Lab (`RemoteAcpSecurityLab`, `v1.4.0`)
 
-Inside Studio's **AI & MCP → Agent Manager → Remote ACP** panel (`RemoteAcpPanel`), expand the built-in **Security Lab** (`RemoteAcpSecurityLab`) to verify policy rules interactively with zero side effects:
+**Settings → Agents → Safety check** (`RemoteAcpSecurityLab`) tries the rules without side effects:
 
 - **Live R0–R4 Risk Classifier:** Pick any of the 6 engines (`claude-acp`, `codex-acp`, `agy-acp`, `pi-acp`, `opencode-acp`, `mcp-native`) via custom segmented controls, toggle **Remote** vs **Local**, enter a tool name or click the 1-click **Test AGY Remote Block** preset, and inspect the live `R0`–`R4` tier pill, decision and `agy_reverse_proxy_prohibited` hard-block badge (`POST /api/v1/acp/remote:classify-risk`).
 - **Live 14-Rule RE2 Outbound Scrubber:** Paste arbitrary text or load a 1-click synthetic sample (`sk-ant-...`, `ghp_...`, `enr_...`) to call `POST /api/v1/acp/remote:scrub-preview` and inspect the redacted output alongside zero-plaintext rule-hit pills.
 
-Live node counts and cumulative redaction tallies also surface in Insights' **Remote ACP Security Shield** card (`studio_pulse.remote_acp_nodes`, `remote_acp_online`, `remote_acp_redactions`).
+Insights also counts the nodes and the secrets that were blanked (`studio_pulse.remote_acp_nodes`, `remote_acp_online`, `remote_acp_redactions`).
 
 ---
 

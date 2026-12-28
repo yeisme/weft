@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
+import { givenName } from './trackWords'
 
 const SEEK_OFFSET_SEC = 10
 /** Lock-screen position is refreshed every N seconds of playback (and on any play/pause/track change). */
@@ -34,8 +35,8 @@ export function useMediaSession(track: AudioTrackDTO | null, playing: boolean): 
     }
     session.metadata = new MediaMetadata({
       title: track.title,
-      artist: track.artist,
-      album: track.album,
+      artist: givenName(track.artist),
+      album: givenName(track.album),
       artwork: track.cover_url ? [{ src: track.cover_url, sizes: '512x512' }] : [],
     })
   }, [track])

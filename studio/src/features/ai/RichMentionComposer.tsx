@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject, type TextareaHTMLAttributes } from 'react'
 import { UNSAFE_NavigationContext } from 'react-router-dom'
 import { Folder, Layers, X } from 'lucide-react'
+import { buildLibraryUrl } from '../../app/router'
 import { useI18n } from '../../i18n'
-import { useUIStore } from '../../state/ui'
 import { renderEntityFallbackIcon } from './AgentMentionResults'
 import type { AgentSlashItem } from './agentMentionData'
 import {
@@ -14,7 +14,6 @@ import {
   splitEntityText,
   type AttachedEntity,
 } from './agentEntities'
-import { COMPOSER_CHIP_CLASS } from './ComposerControls'
 import { ComposerInlineMirror, hasInlineHighlights } from './ComposerInlineMirror'
 import { ContextBudgetMeter } from './ContextBudgetMeter'
 import {
@@ -58,15 +57,8 @@ export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRem
   const handleJump = () => {
     clearPreview()
     const navigate = navCtx?.navigator ? (to: string) => navCtx.navigator.push(to) : undefined
-    if (entity.entityType === 'prototype' || entity.entityType === 'folder') {
-      navigate?.(
-        entity.entityType === 'prototype'
-          ? `/prototypes/${encodeURIComponent(entity.id)}`
-          : `/library?collection=${encodeURIComponent(entity.id)}`,
-      )
-      useUIStore.getState().pushToast({ tone: 'info', title: locale === 'zh-CN' ? `已定位：${entity.title}` : `Located: ${entity.title}` })
-      return
-    }
+    if (entity.entityType === 'prototype') return navigate?.(`/prototypes/${encodeURIComponent(entity.id)}`)
+    if (entity.entityType === 'folder') return navigate?.(buildLibraryUrl({ folder: entity.id }))
     jumpToEntity(entity, { locale, navigate })
   }
 
@@ -80,7 +72,7 @@ export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRem
       ref={pillRef}
       data-entity-kind={entity.entityType || entity.mediaKind || entity.kind}
       data-testid={`entity-pill-${entity.entityType ?? entity.kind}-${entity.id}`}
-      className={`${COMPOSER_CHIP_CLASS} max-w-[200px] pl-1.5 align-middle ${onRemove ? 'pr-1' : 'pr-2'}`}
+      className={`weft-context-chip inline-flex shrink-0 items-center gap-1 text-[13px] max-w-[240px] pl-1.5 align-middle ${onRemove ? 'pr-1' : 'pr-2'}`}
     >
       <button
         type="button"

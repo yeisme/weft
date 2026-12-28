@@ -125,10 +125,9 @@ const en = {
   outlineRailCopyHeading: 'Copy section heading',
   outlineRailCopied: 'Section heading copied',
   drawerDocumentTab: 'Document',
-  docInspectorLabel: 'Document panel',
   docInspectorEmpty: 'Open a document to see its backlinks, properties and linked assets here.',
   docInspectorProperties: 'Properties',
-  docInspectorPropertiesEmpty: 'No YAML properties yet. Add a --- block at the top of the document.',
+  docInspectorPropertiesEmpty: 'No properties yet. Point just below the title to add one.',
   docInspectorViewAssets: 'View in library',
 
   // M19 Wave 1 · Lane B: Notion-style document properties (bidirectional YAML frontmatter)
@@ -269,10 +268,9 @@ const zhCN: Record<M18DocsKey, string> = {
   outlineRailCopyHeading: '复制章节标题',
   outlineRailCopied: '已复制章节标题',
   drawerDocumentTab: '文档',
-  docInspectorLabel: '文档面板',
   docInspectorEmpty: '打开一篇文档后，这里会显示它的反向链接、属性与关联素材。',
-  docInspectorProperties: '文档属性',
-  docInspectorPropertiesEmpty: '还没有 YAML 属性。在文档顶部添加 --- 头即可。',
+  docInspectorProperties: '属性',
+  docInspectorPropertiesEmpty: '还没有属性。指向标题下方，就能加一条。',
   docInspectorViewAssets: '在素材库查看',
 
   propsTitle: '文档属性',

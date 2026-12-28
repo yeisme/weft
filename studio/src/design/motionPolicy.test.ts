@@ -20,8 +20,6 @@ const REQUIRED_REDUCED_SELECTORS = [
   '[data-reduced-motion="true"] *',
   '[data-reduced-motion="true"] .weft-card-interactive:hover',
   '[data-reduced-motion="true"] .weft-skeleton',
-  '[data-reduced-motion="true"] .weft-cover-frame',
-  '[data-reduced-motion="true"] .weft-cover-layer',
   '[data-reduced-motion="true"] .weft-sticky-title',
   '[data-reduced-motion="true"] .weft-header-swap',
   '[data-reduced-motion="true"] .weft-popover-enter',
@@ -61,7 +59,7 @@ describe('motion policy contract', () => {
 
   it('keeps the shell and rail motion on the shared curve and compositor properties', () => {
     expect(css).toContain('--ease-spring: cubic-bezier(0.16, 1, 0.3, 1)')
-    for (const file of ['src/app/studioMotion.css', 'src/app/railMotion.css']) {
+    for (const file of ['src/app/studioMotion.css', 'src/app/rail/rail.css']) {
       const source = readFileSync(file, 'utf8')
       expect(source).toContain('prefers-reduced-motion: no-preference')
       expect(source).toContain('data-reduced-motion="true"')

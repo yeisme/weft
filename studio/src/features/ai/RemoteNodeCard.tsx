@@ -1,134 +1,55 @@
-import { Ban, Link2, Trash2, Zap } from 'lucide-react'
+import { Ellipsis, Globe, Link2, Zap } from 'lucide-react'
 import type { RemoteAcpNodeDTO } from '../../api/endpoints/remoteAcp'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
-import { useI18n, type TranslatorFn } from '../../i18n'
+import { useI18n, type TranslationKey } from '../../i18n'
+import { riskName } from './remoteWords'
 
-function formatNodeState(state: string, t: TranslatorFn): { label: string; tone: BadgeTone } {
-  switch (state) {
-    case 'online':
-      return { label: t('remoteAcp.stateOnline'), tone: 'ok' }
-    case 'enrolling':
-      return { label: t('remoteAcp.stateEnrolling'), tone: 'signal' }
-    case 'degraded':
-    case 'draining':
-      return {
-        label: state === 'degraded' ? t('remoteAcp.stateDegraded') : t('remoteAcp.stateDraining'),
-        tone: 'star',
-      }
-    case 'revoked':
-      return { label: t('remoteAcp.stateRevoked'), tone: 'danger' }
-    default:
-      return { label: t('remoteAcp.stateOffline'), tone: 'neutral' }
-  }
+const STATES: Record<string, TranslationKey> = {
+  online: 'remoteAcp.stateOnline', enrolling: 'remoteAcp.stateEnrolling', degraded: 'remoteAcp.stateDegraded',
+  draining: 'remoteAcp.stateDraining', revoked: 'remoteAcp.stateRevoked',
 }
 
-interface RemoteNodeCardProps {
+/** One remote computer on a line. */
+export function RemoteNodeCard({ node, checking, canBind, onBind, onHealth, onMenu }: {
   node: RemoteAcpNodeDTO
-  daemonReadonly: boolean
   checking: boolean
-  revoking: boolean
-  confirmingDelete: boolean
-  bindDisabled?: boolean
-  onBind: (node: RemoteAcpNodeDTO) => void
-  onHealth: (node: RemoteAcpNodeDTO) => void
-  onRevoke: (node: RemoteAcpNodeDTO) => void
-  onDelete: (id: string) => void
-}
-
-export function RemoteNodeCard({
-  node,
-  daemonReadonly,
-  checking,
-  revoking,
-  confirmingDelete,
-  bindDisabled = false,
-  onBind,
-  onHealth,
-  onRevoke,
-  onDelete,
-}: RemoteNodeCardProps) {
-  const { t } = useI18n()
-  const st = formatNodeState(node.state, t)
-  const transportLabel =
-    node.transport === 'wss' ? t('remoteAcp.transportWss') : t('remoteAcp.transportHttpsSse')
-  const canBind = !daemonReadonly && !bindDisabled && node.state === 'online'
+  canBind: boolean
+  onBind: () => void
+  onHealth: () => void
+  /** Revoking and deleting, where writing is allowed. */
+  onMenu?: (at: { x: number; y: number }) => void
+}) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const tone = node.state === 'revoked' ? 'bad' : node.state === 'degraded' || node.state === 'draining' ? 'warn' : undefined
+  const blanked = node.redaction_count ?? 0
+  const bind = zh ? '建 Agent' : 'Add Agent'
+  const facts = [
+    node.transport === 'wss' ? t('remoteAcp.transportWss') : t('remoteAcp.transportHttpsSse'),
+    `${zh ? '风险上限：' : 'Risk limit: '}${riskName(node.allowed_risk_tier, zh)}`,
+    blanked > 0 && (zh ? `涂掉过 ${blanked} 处密钥` : `${blanked} secrets blanked`),
+  ].filter(Boolean)
 
   return (
-    <div
-      data-testid={`remote-node-card-${node.id}`}
-      className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-card-sm)] bg-[var(--bg-well)] p-3"
-    >
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate font-semibold text-[var(--ink)]">{node.name}</span>
-          <Badge tone={st.tone}>{st.label}</Badge>
-          <Badge tone="neutral">{transportLabel}</Badge>
-          <Badge tone="signal">
-            {t('remoteAcp.riskTierLabel', { tier: node.allowed_risk_tier })}
-          </Badge>
-          <Badge tone="neutral">
-            {t('remoteAcp.redactionsLabel', { count: node.redaction_count ?? 0 })}
-          </Badge>
-        </div>
-        {node.endpoint_url && (
-          <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
-            {node.endpoint_url}
-          </div>
-        )}
-        {node.last_error && (
-          <div className="truncate text-[11px] text-[var(--danger)]">{node.last_error}</div>
-        )}
+    <div className="weft-line" data-tall="" data-testid={`remote-node-card-${node.id}`} onContextMenu={(e) => { if (onMenu) { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }) } }}>
+      <span className="weft-line-sign"><Globe size={17} /></span>
+      <div className="weft-line-words">
+        <b>{node.name}<em data-tone={tone}>{t(STATES[node.state] ?? 'remoteAcp.stateOffline')}</em></b>
+        <small data-wrap="">{facts.join(' · ')}</small>
+        {node.endpoint_url && <small className="font-mono">{node.endpoint_url}</small>}
+        {node.last_error && node.state !== 'revoked' && <small data-tone="bad" data-wrap="">{node.last_error}</small>}
       </div>
-
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+      <div className="weft-line-acts" data-on={checking || undefined}>
         {canBind && (
-          <Button
-            size="xs"
-            variant="primary"
-            data-testid={`remote-node-bind-${node.id}`}
-            onClick={() => onBind(node)}
-          >
-            <Link2 className="h-3 w-3" />
-            <span>{t('remoteAcp.bindAgent')}</span>
-          </Button>
-        )}
-        <Button
-          size="xs"
-          variant="secondary"
-          data-testid={`remote-node-health-${node.id}`}
-          disabled={checking}
-          onClick={() => onHealth(node)}
-        >
-          <Zap className="h-3 w-3" />
-          <span>{t('remoteAcp.healthTest')}</span>
-        </Button>
-        {!daemonReadonly && node.state !== 'revoked' && (
-          <Button
-            size="xs"
-            variant="danger"
-            data-testid={`remote-node-revoke-${node.id}`}
-            disabled={revoking}
-            onClick={() => onRevoke(node)}
-          >
-            <Ban className="h-3 w-3" />
-            <span>{t('remoteAcp.revoke')}</span>
-          </Button>
-        )}
-        {!daemonReadonly && (
-          <button
-            type="button"
-            data-testid={`remote-node-delete-${node.id}`}
-            aria-label={confirmingDelete ? t('common.confirmDelete') : t('common.delete')}
-            onClick={() => onDelete(node.id)}
-            className={`rounded-[7px] p-1.5 cursor-pointer ${
-              confirmingDelete
-                ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
-                : 'text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]'
-            }`}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
+          <button type="button" className="weft-tool" data-testid={`remote-node-bind-${node.id}`} aria-label={`${bind} · ${node.name}`} title={bind} onClick={onBind}>
+            <Link2 size={14} /><span className="@max-[520px]:sr-only">{bind}</span>
           </button>
+        )}
+        <button type="button" className="weft-tool" data-testid={`remote-node-health-${node.id}`} disabled={checking} aria-label={`${zh ? '检查' : 'Check'} · ${node.name}`} title={zh ? '检查' : 'Check'} onClick={onHealth}>
+          <Zap size={14} /><span className="@max-[520px]:sr-only">{checking ? (zh ? '检查中…' : 'Checking…') : zh ? '检查' : 'Check'}</span>
+        </button>
+        {onMenu && (
+          <button type="button" className="weft-icon-btn" data-testid={`remote-node-more-${node.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${node.name}`}
+            onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); onMenu({ x: box.right - 208, y: box.bottom + 4 }) }}><Ellipsis size={16} /></button>
         )}
       </div>
     </div>

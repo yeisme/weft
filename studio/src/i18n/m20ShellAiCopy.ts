@@ -7,19 +7,19 @@ import { useI18nStore, type StudioLocale } from './index'
  */
 const en = {
   // #43 Audio Equalizer Presets
-  eqTitle: 'Equalizer',
-  eqFlat: 'Flat',
-  eqWarmPaper: 'Warm Paper',
-  eqVocal: 'Vocal',
-  eqLateNight: 'Late Night',
-  eqStudio: 'Studio',
+  eqTitle: 'Sound',
+  eqFlat: 'As it is',
+  eqWarmPaper: 'Warm',
+  eqVocal: 'Voice',
+  eqLateNight: 'Bass',
+  eqStudio: 'Clear',
   eqBandsSummary: '{preset} · WebAudio EQ',
 
   // #44 Audio A-B Loop
-  abLoopTitle: 'A-B Loop',
-  abSetA: 'Set A',
-  abSetB: 'Set B',
-  abClear: 'Clear',
+  abLoopTitle: 'Repeat a part',
+  abSetA: 'From here',
+  abSetB: 'To here',
+  abClear: 'Stop repeating',
   abRangeLabel: 'A {a} -> B {b}',
   abWaitingB: 'A {a} · Set B',
   abDisabledHint: 'Set A & B to loop segment',
@@ -113,16 +113,16 @@ const en = {
   copyFailed: 'Copy failed. Please try again.',
 
   // #55 Sync Center Local Cache & Diagnostics Panel
-  diagTitle: 'Local Cache & Diagnostics',
-  diagQueryCache: 'Query Cache',
-  diagMediaCache: 'Media Cache (weft-media-v1)',
+  diagTitle: 'Cache of this browser',
+  diagQueryCache: 'Page data',
+  diagMediaCache: 'Pictures and films',
   diagEntriesCount: '{count} entries',
   diagEstSize: '~{size}',
-  diagPingBtn: 'Ping Vault',
+  diagPingBtn: 'Test',
   diagPingResult: '{ms} ms · {status}',
-  diagClearMediaBtn: 'Clear Media Cache',
-  diagClearMediaDone: 'Media cache cleared',
-  diagRefreshBtn: 'Refresh',
+  diagClearMediaBtn: 'Clear',
+  diagClearMediaDone: 'Cleared',
+  diagRefreshBtn: 'Count again',
 
   // #56 Searchable & Route-Aware Shortcuts Modal
   shortcutsFilterPlaceholder: 'Filter shortcuts…',
@@ -134,19 +134,19 @@ export type M20ShellAiKey = keyof typeof en
 
 const zhCN: Record<M20ShellAiKey, string> = {
   // #43 Audio Equalizer Presets
-  eqTitle: '均衡器',
-  eqFlat: '原声 Flat',
-  eqWarmPaper: '暖纸温润',
-  eqVocal: '清晰人声',
-  eqLateNight: '深夜低频',
-  eqStudio: '监听 Studio',
+  eqTitle: '音色',
+  eqFlat: '原声',
+  eqWarmPaper: '温暖',
+  eqVocal: '人声',
+  eqLateNight: '低音',
+  eqStudio: '清晰',
   eqBandsSummary: '{preset} · WebAudio EQ',
 
   // #44 Audio A-B Loop
-  abLoopTitle: 'A-B 循环',
-  abSetA: '设起点 A',
-  abSetB: '设终点 B',
-  abClear: '清除',
+  abLoopTitle: '循环一段',
+  abSetA: '从这里',
+  abSetB: '到这里',
+  abClear: '不循环了',
   abRangeLabel: 'A {a} -> B {b}',
   abWaitingB: '起点 {a} · 待设 B',
   abDisabledHint: '设定 A/B 点循环片段',
@@ -240,15 +240,15 @@ const zhCN: Record<M20ShellAiKey, string> = {
   copyFailed: '复制失败，请重试。',
 
   // #55 Sync Center Local Cache & Diagnostics Panel
-  diagTitle: '本地缓存与诊断',
-  diagQueryCache: '查询缓存',
-  diagMediaCache: '媒体缓存 (weft-media-v1)',
+  diagTitle: '浏览器里的缓存',
+  diagQueryCache: '页面数据',
+  diagMediaCache: '图片和视频',
   diagEntriesCount: '{count} 条',
   diagEstSize: '约 {size}',
-  diagPingBtn: '检测延迟',
+  diagPingBtn: '测一下',
   diagPingResult: '{ms} ms · {status}',
-  diagClearMediaBtn: '清理本地媒体缓存',
-  diagClearMediaDone: '本地媒体缓存已清理',
+  diagClearMediaBtn: '清空',
+  diagClearMediaDone: '已清空',
   diagRefreshBtn: '刷新',
 
   // #56 Searchable & Route-Aware Shortcuts Modal

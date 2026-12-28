@@ -15,7 +15,9 @@ Every configured agent lives in SQLite table `acp_agents` (Migration `006_m10_ac
 
 All four kinds normalize incremental output into `StreamChunk{kind, content, metadata}` (`kind` such as `text`, `tool_start`, `tool`, `proposal` and `status`) and publish `agent.chunk` and `agent.status` events over `GET /api/v1/events`.
 
-In Studio (`v1.4.0`), `AgentThreadView` embeds `AgentSessionBar` (opaque popover session switcher, New Session and Delete Session) plus a 1-click **Save to Canvas** button on every assistant message bubble (creating an undoable sticky `note` on board `default`). `FloatingAgentBar` adds direct `/canvas` (instant sticky note + undo) and `/research` (opens `QuickCreateModal('url')` or prefills research prompt) slash commands.
+In Studio the Agent has a sheet of its own above the page. What it offers is described in [Work with the Agent](agent-streaming-and-dispatch.md).
+
+**Turns are kept.** A row is written when a turn starts and updated while it runs, with its steps, result, usage and error. When the daemon stops in between, the turn is marked `interrupted` and what it had written stays. Usage is what the provider reported; without numbers it says nothing. The built-in Agent works until it is done, for at most 40 rounds or 20 minutes, runs the reading tools of one round side by side, and at the limit sums up what was done and what is left.
 
 ### Local CLI discovery (opt-in)
 
@@ -104,7 +106,13 @@ Set provider credentials and endpoint in **AI & Connections**. Studio lists a pr
 | `POST /api/v1/agent/sessions` | Create a session bound to `agent_id` / `agent_slug` and optional `asset_ids`, `project_id`, `query`, `locale`, `headless`. |
 | `GET /api/v1/agent/sessions/{id}` | Fetch session details and ordered `agent_messages` (including `proposals_json`). |
 | `POST /api/v1/agent/sessions/{id}:prompt` | Send a prompt; pass `"headless": true` to run asynchronously in the background while streaming `agent.chunk` / `agent.status` over SSE. |
-| `POST /api/v1/agent/sessions/{id}:cancel` | Cancel an active session and terminate its subprocess group. |
+| `POST /api/v1/agent/sessions/{id}:cancel` | Stop the running turn and end its process group. With `{"queue": true}` the waiting messages go too. |
+| `POST /api/v1/agent/sessions/{id}:redirect` | Stop the running turn, keep what it had, and run this prompt next. |
+| `POST /api/v1/agent/sessions/{id}:resume` | After a restart: run the first waiting message. |
+| `POST /api/v1/agent/sessions/{id}:rewind` | Take a question and all after it out of the conversation, to edit it or ask again. |
+| `GET /api/v1/agent/sessions/{id}/queue` | Waiting messages. `PATCH` and `DELETE` on `/queue/{turn_id}` change or remove one. |
+| `PATCH`, `DELETE /api/v1/agent/sessions/{id}` | Rename, or delete for good with its messages and runs. |
+| `GET /api/v1/agent/activity` | What all Agents do and did, newest first, with status, step, usage and whether you have seen it. `POST …/activity:mark-read` takes `ids` or `all`. |
 
 ### Agent CLI commands
 
@@ -197,7 +205,7 @@ target_locale: en
 enabled: false
 ```
 
-Reload disk changes at any time via Studio (`AI & MCP -> Dynamic Rules -> Reload local directory`) or:
+Reload disk changes at any time via Studio (`Settings -> Automation -> Reload files`) or:
 
 ```sh
 curl -X POST -H "X-Weft-Token: $(cat "$WEFT_DATA/run/token")" \

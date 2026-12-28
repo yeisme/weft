@@ -52,11 +52,7 @@ const CONTAINER_DECLARATION = /(?:^|[\s"'`])@container(?:\/[\w-]+)?(?=[\s"'`])|c
  * Files that still use viewport variants, each with the reason. An entry must disappear once its
  * file is converted: the "stale entries" test below fails when it no longer matches anything.
  */
-const ALLOWLIST: Record<string, string> = {
-  'src/features/monetize/CloudDeployPanel.tsx': 'being deleted by export-only-sharing',
-  'src/features/monetize/MonetizePage.tsx': 'being deleted by export-only-sharing',
-  'src/features/monetize/PricingLicenseCalculator.tsx': 'being deleted by export-only-sharing',
-}
+const ALLOWLIST: Record<string, string> = {}
 
 const norm = (file: string) => file.split('\\').join('/')
 
@@ -80,8 +76,8 @@ describe('container-aware layout contract', () => {
   it('keeps the allowlist honest: an entry whose file is converted must be dropped', () => {
     const stale: string[] = []
     for (const file of Object.keys(ALLOWLIST)) {
-      // A deleted file is simply gone (monetize is being removed by another lane); only a file that
-      // still exists but has nothing left to convert makes its entry stale.
+      // A deleted file is simply gone; only a file that still exists but has nothing left to convert
+      // makes its entry stale.
       if (!existsSync(file)) continue
       const text = readFileSync(file, 'utf8') as string
       if (viewportHits(text).length === 0) stale.push(`${file}: no viewport utility left, drop the entry`)

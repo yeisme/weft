@@ -1,4 +1,74 @@
-/* The Playbook's reading desk. Colours, lines and shadows come from the shared tokens. */
+/* What only the playbook has: gaps in a sentence, a file as it is, a picture that leads somewhere. */
+
+.pb-template {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.pb-template > mark {
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--signal-bg);
+  color: var(--ink);
+}
+
+.pb-file {
+  padding-block: 9px;
+  color: var(--ink-2);
+  font: 12px/21px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pb-notes {
+  max-width: 44em;
+  padding-block: 4px;
+}
+
+.pb-snippet {
+  overflow: hidden;
+  margin-top: 8px;
+  border-radius: var(--radius-plate);
+  background: var(--bg-tile);
+}
+
+.pb-snippet > pre {
+  max-height: 420px;
+  overflow: auto;
+  padding: 14px 16px;
+  font: 12px/20px var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.pb-reference {
+  display: block;
+  border-radius: var(--radius-plate);
+}
+
+.pb-reference > img {
+  width: 128px;
+  height: 96px;
+  border-radius: inherit;
+  background: var(--bg-tile);
+  object-fit: cover;
+}
+
+.pb-rule {
+  align-items: flex-start;
+}
+
+.pb-rule .weft-line-words > p {
+  max-width: 46em;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.pb-rule .weft-line-words > small {
+  margin-top: 2px;
+}
 
 /* A field inside the text of a prompt is a gap in the sentence, exactly as long as what stands in it: ::before holds a
    hidden copy that gives the size, and the textarea lies over it. */

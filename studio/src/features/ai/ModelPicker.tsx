@@ -94,9 +94,9 @@ export function ModelPicker({ picker, disabled, onAgentChosen }: {
     <button type="button" ref={buttonRef} data-agent-model-picker="" data-testid="agent-model-picker" disabled={blocked}
       aria-label={label} aria-haspopup="dialog" aria-expanded={open}
       title={[label, current?.name, caption].filter(Boolean).join(' · ')}
-      className="flex h-7 max-w-[240px] min-w-0 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] aria-expanded:bg-[var(--bg-active)] aria-expanded:text-[var(--ink)] disabled:opacity-50"
+      className="weft-tool"
       onClick={() => setOpen((value) => !value)}>
-      <span className="truncate">{caption}</span><ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+      <span>{caption}</span><ChevronDown size={13} aria-hidden="true" />
     </button>
     {open && !blocked && (
       <ModelMenu agents={agents} current={current} target={target} anchorRef={buttonRef} onClose={close}

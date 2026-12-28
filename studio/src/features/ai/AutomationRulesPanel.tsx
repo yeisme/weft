@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, FlaskConical, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 import {
-  createEngineRule,
   deleteEngineRule,
   engineQueryKeys,
   listEngineRules,
-  listEngineRuns,
   reloadEngine,
   testEngineRule,
   updateEngineRule,
@@ -14,380 +12,115 @@ import {
   type DryRunRuleResponse,
 } from '../../api/endpoints/engine'
 import { formatActionError } from '../../api/errorMessage'
-import { EngineBoltIcon } from '../../components/icons/WeftIcons'
-import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
-import { EmptyState } from '../../components/ui/EmptyState'
+import { Part } from '../../components/page/Part'
+import { Question } from '../../components/page/Question'
+import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
-import { LiveEventFeedCard } from './LiveEventFeedCard'
+import { SettingsSection } from '../settings/SettingsSection'
+import { localizeRuleMeta } from './agentLabels'
+import { PartLoading, QueryError } from './PartStates'
+import { RuleActivity } from './RuleActivity'
 import { RuleCreateModal } from './RuleCreateModal'
-import {
-  formatActionKind,
-  formatPlannedRuleAction,
-  formatRuleRunStatus,
-  formatTriggerEvent,
-  localizeRuleMeta,
-  ruleRunStatusTone,
-  type M14RuleActionKind,
-  type M14RuleTriggerEvent,
-} from './agentLabels'
+import { RuleLine } from './RuleLine'
+import { useWorkNames } from './useWorkNames'
 
-function describeActionTarget(rule: AutomationRuleDTO): string {
-  const cfg = rule.action_config ?? {}
-  if (typeof cfg.skill_slug === 'string' && cfg.skill_slug) return cfg.skill_slug
-  if (typeof cfg.agent_slug === 'string' && cfg.agent_slug) return cfg.agent_slug
-  if (typeof cfg.target_locale === 'string' && cfg.target_locale) return cfg.target_locale
-  if (typeof cfg.board_id === 'string' && cfg.board_id) return cfg.board_id
-  if (typeof cfg.title === 'string' && cfg.title) return cfg.title
-  if (typeof cfg.title_prefix === 'string' && cfg.title_prefix) return cfg.title_prefix
-  if (Array.isArray(cfg.tags) && cfg.tags.length > 0) return cfg.tags.map(String).join(', ')
-  return ''
-}
-
-function buildActionConfig(kind: M14RuleActionKind, target: string): Record<string, unknown> {
-  const clean = target.trim()
-  if (kind === 'add_canvas_node') return { board_id: clean || 'default' }
-  if (kind === 'create_task') return clean ? { title: clean } : {}
-  if (!clean) return {}
-  if (kind === 'run_skill') return { skill_slug: clean }
-  if (kind === 'run_agent') return { agent_slug: clean }
-  if (kind === 'auto_translate') return { target_locale: clean }
-  return {
-    tags: clean
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  }
-}
-
+/** When one thing happens, another is done by itself. */
 export function AutomationRulesPanel() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
-  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const readOnly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
-
-  const [modalOpen, setModalOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [triggerEvent, setTriggerEvent] = useState<M14RuleTriggerEvent>('vault.asset')
-  const [filterQuery, setFilterQuery] = useState('')
-  const [actionKind, setActionKind] = useState<M14RuleActionKind>('run_skill')
-  const [actionTarget, setActionTarget] = useState('auto-tagger')
-  const [creating, setCreating] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [deleting, setDeleting] = useState<AutomationRuleDTO | null>(null)
   const [reloading, setReloading] = useState(false)
   const [testingId, setTestingId] = useState<string | null>(null)
   const [dryRuns, setDryRuns] = useState<Record<string, DryRunRuleResponse>>({})
+  const menu = useContextMenu<AutomationRuleDTO>()
+  const { names } = useWorkNames()
+  const query = useQuery({ queryKey: engineQueryKeys.rules, queryFn: ({ signal }) => listEngineRules(signal), staleTime: 15_000, retry: false })
+  const rules = query.data?.items ?? []
+  const chosen = menu.menu.data
+  const failed = (err: unknown) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
 
-  const rulesQuery = useQuery({
-    queryKey: engineQueryKeys.rules,
-    queryFn: ({ signal }) => listEngineRules(signal),
-    staleTime: 15_000,
-    retry: false,
-  })
-
-  const runsQuery = useQuery({
-    queryKey: engineQueryKeys.runs,
-    queryFn: ({ signal }) => listEngineRuns({ limit: 20 }, signal),
-    staleTime: 10_000,
-    retry: false,
-  })
-
-  const rules = rulesQuery.data?.items ?? []
-  const runs = runsQuery.data?.items ?? []
-
-  const handleReload = async () => {
+  const reload = async () => {
     if (reloading) return
     setReloading(true)
     try {
       const res = await reloadEngine()
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
-      pushToast({
-        tone: 'success',
-        title: t('rules.reloadedToast', {
-          rules: res.rules_loaded ?? 0,
-          skills: res.skills_loaded ?? 0,
-        }),
-      })
+      pushToast({ tone: 'success', title: t('rules.reloadedToast', { rules: res.rules_loaded ?? 0, skills: res.skills_loaded ?? 0 }) })
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+      failed(err)
     } finally {
       setReloading(false)
     }
   }
-
-  const handleDryRun = async (rule: AutomationRuleDTO) => {
+  const dryRun = async (rule: AutomationRuleDTO) => {
     setTestingId(rule.id)
     try {
       const res = await testEngineRule(rule.id)
       setDryRuns((prev) => ({ ...prev, [rule.id]: res }))
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+      failed(err)
     } finally {
       setTestingId(null)
     }
   }
-
-  const handleToggle = async (rule: AutomationRuleDTO) => {
-    if (daemonReadonly) return
+  const toggle = async (rule: AutomationRuleDTO) => {
+    if (readOnly) return
     try {
       await updateEngineRule(rule.id, { enabled: !rule.enabled })
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+      failed(err)
     }
   }
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || daemonReadonly || creating) return
-    setCreating(true)
+  const remove = async (id: string) => {
+    setDeleting(null)
     try {
-      await createEngineRule({
-        name: name.trim(),
-        trigger_event: triggerEvent,
-        filter_query: filterQuery.trim(),
-        action_kind: actionKind,
-        action_config: buildActionConfig(actionKind, actionTarget),
-        enabled: true,
-      })
-      setName('')
-      setFilterQuery('')
-      setModalOpen(false)
+      await deleteEngineRule(id)
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
-      pushToast({ tone: 'success', title: t('rules.createdToast') })
+      pushToast({ tone: 'success', title: t('rules.deletedToast') })
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
-    } finally {
-      setCreating(false)
+      failed(err)
     }
   }
 
   return (
-    <div data-testid="automation-rules-panel" className="space-y-5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="font-semibold text-[var(--ink)]">{t('rules.title')}</div>
-          <p className="mt-0.5 text-[11px] text-[var(--ink-2)]">{t('rules.subtitle')}</p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={reloading}
-            data-testid="engine-reload-btn"
-            onClick={() => void handleReload()}
-          >
-            <RefreshCw className={`h-3 w-3 ${reloading ? 'animate-spin' : ''}`} />
-            <span>{t('rules.reloadLocal')}</span>
-          </Button>
-          {!daemonReadonly && (
-            <Button
-              size="sm"
-              variant="primary"
-              data-testid="add-rule-btn"
-              onClick={() => setModalOpen(true)}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('rules.newRule')}</span>
-            </Button>
-          )}
-        </div>
+    <SettingsSection id="rules"
+      main={readOnly ? undefined : { label: t('rules.newRule'), onClick: () => setAdding(true), testId: 'add-rule-btn' }}
+      actions={
+        <button type="button" className="weft-tool" data-testid="engine-reload-btn" aria-label={zh ? '重读文件' : 'Reload files'} disabled={reloading} title={zh ? '重新读一遍本机的规则文件' : 'Read the rule files on this computer again'} onClick={() => void reload()}>
+          <RefreshCw size={15} className={reloading ? 'motion-safe:animate-spin' : ''} /><span>{zh ? '重读文件' : 'Reload files'}</span>
+        </button>
+      }>
+      <div data-testid="automation-rules-panel">
+        <Part name={zh ? '规则' : 'Rules'} count={rules.length || undefined}>
+          {query.isError ? <QueryError testId="automation-rules-query-error" onRetry={() => void query.refetch()} />
+            : query.isPending ? <PartLoading />
+            : !rules.length ? <p className="weft-part-none">{zh ? '还没有规则。' : 'No rules yet.'}</p>
+            : rules.map((rule) => (
+              <RuleLine key={rule.id} rule={rule} names={names} dryRun={dryRuns[rule.id]} testing={testingId === rule.id} readOnly={readOnly}
+                onTest={() => void dryRun(rule)} onToggle={() => void toggle(rule)}
+                onMenu={readOnly || rule.builtin ? undefined : (at) => menu.openAt(at.x, at.y, rule)} keepPlace={!readOnly && rules.some((r) => !r.builtin)} />
+            ))}
+        </Part>
+        <RuleActivity rules={rules} names={names} />
       </div>
 
-      <div className="space-y-2.5">
-        {rulesQuery.isError ? (
-          <EmptyState
-            variant="error"
-            testId="automation-rules-query-error"
-            title={t('ai.dataUnavailable')}
-            action={{ label: t('ai.retryData'), onClick: () => void rulesQuery.refetch() }}
-          />
-        ) : rules.length === 0 ? (
-          <div className="at-card p-6 text-center text-xs text-[var(--ink-3)]">
-            {t('rules.noRules')}
-          </div>
-        ) : (
-          rules.map((rule) => {
-            const dry = dryRuns[rule.id]
-            const target = describeActionTarget(rule)
-            const meta = localizeRuleMeta(rule, t)
-            const sourceBadge = rule.source_file
-              ? t('rules.sourceFile')
-              : rule.builtin
-                ? t('rules.sourceBuiltin')
-                : t('rules.sourceCustom')
-            return (
-              <div
-                key={rule.id}
-                data-testid={`rule-card-${rule.slug}`}
-                className="space-y-2.5 at-card at-card-link p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`h-[7px] w-[7px] shrink-0 rounded-full ${
-                        rule.enabled ? 'bg-[var(--ok)]' : 'bg-[var(--ink-3)]/40'
-                      }`}
-                    />
-                    <EngineBoltIcon size={14} className="shrink-0 text-[var(--ink-2)]" />
-                    <span className="truncate font-semibold text-[var(--ink)]">{meta.name}</span>
-                    <Badge tone="neutral">{sourceBadge}</Badge>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      disabled={testingId === rule.id}
-                      data-testid={`rule-test-${rule.slug}`}
-                      onClick={() => void handleDryRun(rule)}
-                    >
-                      <FlaskConical className="h-3 w-3" />
-                      <span>{t('rules.dryRun')}</span>
-                    </Button>
-                    {!daemonReadonly && (
-                      <>
-                        <Button
-                          size="xs"
-                          variant={rule.enabled ? 'secondary' : 'primary'}
-                          onClick={() => void handleToggle(rule)}
-                        >
-                          {rule.enabled ? t('agentMgr.disable') : t('agentMgr.enable')}
-                        </Button>
-                        {!rule.builtin && (
-                          <button
-                            type="button"
-                            aria-label={t('common.delete')}
-                            onClick={async () => {
-                              try {
-                                await deleteEngineRule(rule.id)
-                                void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
-                                pushToast({ tone: 'success', title: t('rules.deletedToast') })
-                              } catch (err) {
-                                pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
-                              }
-                            }}
-                            className="rounded-[var(--radius-chip)] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2 text-[11px] text-[var(--ink-2)]">
-                  <span>{t('rules.whenLabel')}</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {formatTriggerEvent(rule.trigger_event, t)}
-                  </span>
-                  <span>{t('rules.andMatchLabel')}</span>
-                  <code className="rounded-[var(--radius-chip)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--signal)]">
-                    {rule.filter_query || t('rules.allItems')}
-                  </code>
-                  <ArrowRight className="h-3 w-3 text-[var(--ink-3)]" />
-                  <span>{t('rules.thenLabel')}</span>
-                  <span className="font-medium text-[var(--ink)]">
-                    {formatActionKind(rule.action_kind, t)}
-                    {target ? ` (${target})` : ''}
-                  </span>
-                </div>
-
-                <div className="text-[11px] text-[var(--ink-3)] tabular-nums">
-                  {t('rules.runCountMeta', { count: rule.run_count })}
-                  {meta.description ? ` · ${meta.description}` : ''}
-                </div>
-
-                {dry && (
-                  <div
-                    data-testid={`rule-dryrun-result-${rule.slug}`}
-                    className="rounded-[var(--radius-control-sm)] bg-[var(--signal-bg)] px-3 py-1.5 text-[11px] text-[var(--signal)] tabular-nums"
-                  >
-                    {t('rules.dryRunResult', {
-                      count: dry.matched_count,
-                      action: formatPlannedRuleAction(rule, dry.planned_action, target, t),
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          })
-        )}
-      </div>
-
-      {/* Side-by-side Live Event Feed + Recent Rule Runs: each card needs ~320px. Leaf container, so
-          the modal below (rendered at the root) is untouched. */}
-      <div className="@container">
-        <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
-          <LiveEventFeedCard />
-
-          <div className="at-card at-bound at-ledger">
-            <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
-              {t('rules.recentRuns')}
-            </div>
-            {runsQuery.isError ? (
-              <EmptyState
-                variant="error"
-                testId="automation-runs-query-error"
-                title={t('ai.dataUnavailable')}
-                action={{ label: t('ai.retryData'), onClick: () => void runsQuery.refetch() }}
-              />
-            ) : runs.length === 0 ? (
-              <div className="p-4 text-[11px] text-[var(--ink-3)]">{t('rules.noRuns')}</div>
-            ) : (
-              <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto">
-                {runs.map((run) => {
-                  const matchedRule = rules.find((r) => r.id === run.rule_id)
-                  const displayRuleName = matchedRule
-                    ? localizeRuleMeta(matchedRule, t).name
-                    : run.rule_name
-                  return (
-                    <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                      <div className="min-w-0">
-                        <div className="truncate font-medium text-[var(--ink)]">
-                          {displayRuleName}
-                        </div>
-                        <div className="truncate text-[11px] text-[var(--ink-3)]">
-                          {formatTriggerEvent(run.trigger_event, t)}
-                          {run.summary ? ` · ${run.summary}` : ''}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Badge tone={ruleRunStatusTone(run.status)}>
-                          {formatRuleRunStatus(run.status, t)}
-                        </Badge>
-                        {run.duration_ms !== undefined && (
-                          <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                            {run.duration_ms}ms
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <RuleCreateModal
-        open={modalOpen}
-        name={name}
-        triggerEvent={triggerEvent}
-        filterQuery={filterQuery}
-        actionKind={actionKind}
-        actionTarget={actionTarget}
-        creating={creating}
-        onNameChange={setName}
-        onEventChange={setTriggerEvent}
-        onFilterChange={setFilterQuery}
-        onActionChange={setActionKind}
-        onTargetChange={setActionTarget}
-        onClose={() => setModalOpen(false)}
-        onSubmit={(e) => void handleCreate(e)}
-      />
-    </div>
+      <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={chosen?.name} testId="rule-menu" items={chosen ? [
+        { id: 'delete', label: t('common.delete'), icon: <Trash2 size={16} />, danger: true, onSelect: () => setDeleting(chosen) },
+      ] : []} />
+      {deleting && (
+        <Question testId="rule-delete" title={zh ? `删除「${localizeRuleMeta(deleting, t).name}」？` : `Delete “${localizeRuleMeta(deleting, t).name}”?`} yes={t('common.delete')}
+          onNo={() => setDeleting(null)} onYes={() => void remove(deleting.id)}
+          body={deleting.source_file
+            ? (zh ? `它写在规则文件 ${deleting.source_file} 里，重读文件时还会回来。要彻底去掉，请删那个文件。` : `It comes from ${deleting.source_file} and returns when files are read again. Delete that file to remove it for good.`)
+            : zh ? '删掉以后，这件事不会再自动做。' : 'It no longer happens by itself.'} />
+      )}
+      {adding && <RuleCreateModal onClose={() => setAdding(false)} />}
+    </SettingsSection>
   )
 }

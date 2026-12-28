@@ -1,7 +1,8 @@
-import { createContext, useContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useUIStore } from '../../state/ui'
 import type { AttachedEntity } from './agentEntities'
 import type { AgentOutputFormat } from './OutputFormatChips'
+import type { PastedLink, PastedText } from './layer/pasted'
 
 interface Draft {
   dismissedAssetId?: string | null
@@ -9,12 +10,42 @@ interface Draft {
   entities: AttachedEntity[]
   selectedSkillSlug: string | null
   outputFormat: AgentOutputFormat | null
+  links: PastedLink[]
+  texts: PastedText[]
+  mode: 'chat' | 'research'
+  /** Only talk about the links; do not go and read them. `null` follows the setting. */
+  keepLinks: boolean | null
 }
 
 type Drafts = Map<string | null, Draft>
+
+const KEPT = 'weft-agent-drafts'
+const MAX_DRAFTS = 32
+const empty: Draft = { reply: '', entities: [], selectedSkillSlug: null, outputFormat: null, links: [], texts: [], mode: 'chat', keepLinks: null }
+const holds = (d: Draft) => Boolean(d.dismissedAssetId || d.reply || d.entities.length || d.selectedSkillSlug || d.outputFormat || d.links.length || d.texts.length || d.mode !== 'chat')
+
+function keptDrafts(): Drafts {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEPT) ?? '[]') as [string | null, Partial<Draft>][]
+    return new Map(raw.map(([id, draft]) => [id, { ...empty, ...draft }]))
+  } catch {
+    return new Map()
+  }
+}
+
 // The ref closes the gap between two input events before React commits sending.
 export function useAgentDraftState() {
-  const [drafts, setDrafts] = useState<Drafts>(() => new Map())
+  const [drafts, setDrafts] = useState<Drafts>(keptDrafts)
+  // Half a thought survives a reload. Written a moment later, so typing never waits for the disk.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (drafts.size === 0) localStorage.removeItem(KEPT)
+        else localStorage.setItem(KEPT, JSON.stringify([...drafts]))
+      } catch { /* a full or closed storage only costs the draft */ }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [drafts])
   const [sending, setSending] = useState(false)
   const pending = useRef<{ navigated: boolean; unsubscribe: () => void } | null>(null)
   useLayoutEffect(() => () => {
@@ -46,8 +77,6 @@ export function useAgentDraftState() {
 }
 
 export const AgentDraftContext = createContext<ReturnType<typeof useAgentDraftState> | null>(null)
-const MAX_DRAFTS = 32
-const empty: Draft = { reply: '', entities: [], selectedSkillSlug: null, outputFormat: null }
 
 export function useAgentThreadDraft(activeSessionId: string | null) {
   const standalone = useAgentDraftState()
@@ -67,7 +96,7 @@ export function useAgentThreadDraft(activeSessionId: string | null) {
           const updated = { ...current, [field]: value }
           const next = new Map(previous)
           next.delete(activeSessionId)
-          if (updated.dismissedAssetId || updated.reply || updated.entities.length || updated.selectedSkillSlug || updated.outputFormat) {
+          if (holds(updated)) {
             next.set(activeSessionId, updated)
             const oldest = next.keys().next()
             if (next.size > MAX_DRAFTS && !oldest.done) next.delete(oldest.value)
@@ -82,6 +111,10 @@ export function useAgentThreadDraft(activeSessionId: string | null) {
       setEntities: setter('entities'),
       setSelectedSkillSlug: setter('selectedSkillSlug'),
       setOutputFormat: setter('outputFormat'),
+      setLinks: setter('links'),
+      setTexts: setter('texts'),
+      setMode: setter('mode'),
+      setKeepLinks: setter('keepLinks'),
     }
   }, [activeSessionId, setDrafts])
 
@@ -110,5 +143,14 @@ export function useAgentThreadDraft(activeSessionId: string | null) {
     })
   }, [activeSessionId, draft, setDrafts])
 
-  return { ...draft, ...setters, sending, beginSend, endSend, onSessionCreated, acknowledgeSend }
+  const clear = useCallback(() => {
+    setDrafts((previous) => {
+      if (!previous.has(activeSessionId)) return previous
+      const next = new Map(previous)
+      next.delete(activeSessionId)
+      return next
+    })
+  }, [activeSessionId, setDrafts])
+
+  return { ...draft, ...setters, clear, sending, beginSend, endSend, onSessionCreated, acknowledgeSend }
 }

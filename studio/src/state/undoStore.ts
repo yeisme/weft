@@ -35,10 +35,17 @@ export interface UndoStoreState {
   push: (entry: UndoEntryInput) => string
   undo: () => Promise<UndoEntry | null>
   redo: () => Promise<UndoEntry | null>
+  /** Takes back one step wherever it is in the list, for the button in its own notice. Nothing happens if it is gone. */
+  undoStep: (id: string) => Promise<UndoEntry | null>
   jumpToPast: (countFromTop: number) => Promise<UndoEntry | null>
   jumpToFuture: (countFromTop: number) => Promise<UndoEntry | null>
   clear: () => void
 }
+
+/** Thrown by a step when nothing is left of what it changed. It leaves the list, or it would stand in the way of the ones before it. */
+export class StepGone extends Error {}
+
+const stays = (step: UndoEntry, err: unknown): UndoEntry[] => (err instanceof StepGone ? [] : [step])
 
 let undoSeq = 0
 
@@ -110,7 +117,7 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
       return target
     } catch (err) {
       set((s) => ({
-        past: [...s.past, target].slice(-MAX_UNDO_ENTRIES),
+        past: [...s.past, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES),
         busy: false,
       }))
       throw err
@@ -134,9 +141,24 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
       return target
     } catch (err) {
       set((s) => ({
-        future: [...s.future, target].slice(-MAX_UNDO_ENTRIES),
+        future: [...s.future, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES),
         busy: false,
       }))
+      throw err
+    }
+  },
+
+  undoStep: async (id) => {
+    const { past, busy } = get()
+    const target = past.find((entry) => entry.id === id)
+    if (busy || !target) return null
+    set({ past: past.filter((entry) => entry !== target), busy: true })
+    try {
+      await target.undo()
+      set((s) => ({ future: [...s.future, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
+      return target
+    } catch (err) {
+      set((s) => ({ past: [...s.past, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES), busy: false }))
       throw err
     }
   },

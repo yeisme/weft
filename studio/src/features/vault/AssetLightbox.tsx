@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { InspectorContent, useInspectorHost } from '../../app/InspectorSelection'
@@ -6,33 +7,39 @@ import { useIsMobile } from '../../app/useIsMobile'
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { useRegionCompanionT } from '../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../state/ui'
-import type { BilingualViewMode } from '../../components/translation/BilingualBar'
+import { useWindowTitle } from '../../app/windowTitle'
 import { AssetInspector } from './AssetInspector'
 import { AssetShareQrModal } from './AssetShareQrModal'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { AudioStage } from './media/AudioStage'
 import { FileStage } from './media/FileStage'
 import { DocumentStage } from './media/DocumentStage'
-import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
+import { ImageStage } from './media/ImageStage'
 import { useLightboxRegions } from './media/useLightboxRegions'
 import { VideoStage } from './media/VideoStage'
-import { documentUrl, needsFileStage, isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
-import { LightboxAmbient } from './LightboxAmbient'
-import { LightboxChrome } from './LightboxChrome'
-import { LightboxDocumentPane } from './LightboxDocumentPane'
-import { LightboxFilmstrip } from './LightboxFilmstrip'
-import { hasLightboxActionBar, hasLightboxFilmstrip, useLightboxBottomInset } from './lightboxLayout'
+import { documentUrl, inTrash, isSandboxedHtmlOrSvg, isScriptedSvgAsset, isSvgAsset, needsFileStage, resolveAssetMediaKind } from './media/mediaKind'
+import { useLookInset } from './lightboxLayout'
+import { LookBar, type LookGround } from './look/LookBar'
+import { LookStrip } from './look/LookStrip'
+import { SavedPage } from './look/SavedPage'
+import './look/look.css'
+import { isLink } from './objects/objectKind'
 import { useBorrowedFocus } from './useBorrowedFocus'
 import { useLightboxDrawerDock } from './useLightboxDrawerDock'
 import { useLightboxShortcuts } from './useLightboxShortcuts'
 
 interface AssetLightboxProps {
   asset?: AssetDTO
+  /** The other one of two pictures that are ticked. */
   compareUrl?: string
+  compareTitle?: string
   hasPrev: boolean
   hasNext: boolean
   readOnly: boolean
+  /** Off when the page it lies on describes the asset itself, as the trash does. */
+  details?: boolean
   /** Listed siblings around `asset` (drives the filmstrip and the position counter). */
   siblings?: AssetDTO[]
   /** Length of the whole list, which may be longer than the siblings that are loaded. */
@@ -40,7 +47,7 @@ interface AssetLightboxProps {
   onClose: () => void
   onPrev: () => void
   onNext: () => void
-  onQuickQA: (asset: AssetDTO, qa: QAStatus) => Promise<void> | void
+  onQuickQA?: (asset: AssetDTO, qa: QAStatus) => Promise<void> | void
   onQuickRate?: (asset: AssetDTO, rating: number) => Promise<void> | void
   onUpdated: (asset: AssetDTO) => void
   onDeleted: (assetId: string) => void
@@ -49,20 +56,22 @@ interface AssetLightboxProps {
   onSelectAssetId?: (assetId: string) => void
 }
 
-const ZOOM_STEP = 0.25
+export const MIN_ZOOM = 0.25
+export const MAX_ZOOM = 8
 
 /**
- * Quick Look 2.0 (#16) + Wave 1B Region Pin (`R`) & Pixel Loupe (`I`). On desktop it is docked in the
- * stage (`--z-lightbox-stage`, under the floating Agent bar) beside the one global right drawer: the
- * drawer shows the Agent by default and this asset's region-aware inspector on its Details tab. Phones
- * keep the full-screen overlay at layer 65 (`--z-lightbox`) with the inspector in a bottom sheet.
+ * Quick Look: the thing itself, as large as the stage allows, with regions (`R`) and a loupe (`I`) on pictures. On the desktop
+ * it lies in the stage, under the Agent's box and beside the right drawer, which shows the details. On a phone it covers the
+ * window and the details come up in a sheet.
  */
 export function AssetLightbox({
   asset,
   compareUrl,
+  compareTitle,
   hasPrev,
   hasNext,
   readOnly,
+  details = true,
   siblings,
   total,
   onClose,
@@ -78,15 +87,16 @@ export function AssetLightbox({
 }: AssetLightboxProps) {
   const { t } = useI18n()
   const g = useGalleryT()
+  const rc = useRegionCompanionT()
   const isMobile = useIsMobile()
   const inspectorHost = useInspectorHost()
-  const [backdrop, setBackdrop] = useState<LightboxBackdrop>('ambient')
+  const [ground, setGround] = useState<LookGround>('plain')
+  const [comparing, setComparing] = useState(true)
   // Phones own a local bottom sheet; desktop mirrors and toggles the global right drawer.
   const [sheetOpen, setSheetOpen] = useState(false)
   const drawerOpen = useUIStore((s) => s.inspectorOpen && s.rightDrawerMode === 'pinned')
   const inspectorOpen = isMobile ? sheetOpen : drawerOpen
   useLightboxDrawerDock(!isMobile)
-  const [bilingualView, setBilingualView] = useState<BilingualViewMode>('original')
   const [zoomState, setZoomState] = useState({ id: '', zoom: 1 })
   const [resetToken, setResetToken] = useState(0)
   const [qrOpen, setQrOpen] = useState(false)
@@ -94,21 +104,22 @@ export function AssetLightbox({
 
   const blob = asset?.blob
   const mediaKind = asset ? resolveAssetMediaKind(asset) : 'image'
-  const isHtmlOrSvg = asset ? isSandboxedHtmlOrSvg(blob?.mime, mediaKind) : false
-  const isPdf = (blob?.mime ?? '').toLowerCase() === 'application/pdf'
+  const vector = Boolean(asset) && isSvgAsset(asset!)
+  // Drawn as a picture an SVG cannot run anything. Only one that is meant to do so gets a frame of its own.
+  const framed = Boolean(asset) && isSandboxedHtmlOrSvg(blob?.mime, mediaKind) && !(vector && !isScriptedSvgAsset(asset!))
   const [failedId, setFailedId] = useState('')
   const playback = mediaKind === 'video' || mediaKind === 'audio'
   const fileStage = asset && needsFileStage(asset, failedId === asset.id)
-  const supportsBilingualDoc = !fileStage && Boolean(asset) && mediaKind === 'document' && !isHtmlOrSvg && !isPdf
-  const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || isHtmlOrSvg
-  const isImageStage = !fileStage && Boolean(asset) && mediaKind === 'image' && !isHtmlOrSvg
+  const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || framed
+  const isImageStage = !fileStage && Boolean(asset) && mediaKind === 'image' && !framed
 
   const assetId = asset?.id ?? ''
+  useWindowTitle(asset?.title || assetId, 3)
   const root = useRef<HTMLDivElement>(null)
   useBorrowedFocus(root, assetId)
   const zoom = zoomState.id === assetId ? zoomState.zoom : 1
   const setZoom = (next: number) => {
-    if (asset) setZoomState({ id: asset.id, zoom: Math.max(0.25, Math.min(4, Math.round(next * 100) / 100)) })
+    if (asset) setZoomState({ id: asset.id, zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(next * 100) / 100)) })
   }
   const resetZoom = () => {
     setZoomState({ id: assetId, zoom: 1 })
@@ -117,15 +128,11 @@ export function AssetLightbox({
   const toggleInspector = () => (isMobile ? setSheetOpen((open) => !open) : useUIStore.getState().toggleInspector())
 
   const shortcutsEnabled = !(isMobile && sheetOpen)
-  const regionCtl = useLightboxRegions({ assetId, isImageStage, shortcutsEnabled })
+  const regionCtl = useLightboxRegions({ assetId, isImageStage, shortcutsEnabled, marks: Boolean(asset) && !inTrash(asset!) })
 
   const currentIndex = asset && siblings ? siblings.findIndex((item) => item.id === asset.id) : -1
   const position = currentIndex >= 0 && siblings ? { index: currentIndex + 1, total: Math.max(total ?? 0, siblings.length) } : null
-  const bottomInset = useLightboxBottomInset({
-    docked: !isMobile,
-    actionBar: hasLightboxActionBar(isImageStage, readOnly),
-    filmstrip: hasLightboxFilmstrip(siblings?.length ?? 0, currentIndex),
-  })
+  const inset = useLookInset({ docked: !isMobile, foot: isImageStage || (currentIndex >= 0 && (siblings?.length ?? 0) > 1) })
 
   useLightboxShortcuts({
     asset,
@@ -155,13 +162,13 @@ export function AssetLightbox({
   const originalUrl = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
   const videoUrl = asset.display_url || originalUrl
   const imageUrl = asset.display_url || asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
-  const mediaKindLabel = t(`media.${mediaKind}` as 'media.image')
 
   const inspector = (
     <AssetInspector
       assetId={asset.id}
       initialAsset={asset}
       readOnly={readOnly}
+      beside
       activeRegionId={regionCtl.focusedRegionId}
       onFocusRegion={isImageStage ? regionCtl.focusRegion : undefined}
       onEnterRegionMode={isImageStage ? () => regionCtl.setToolMode('region') : undefined}
@@ -176,27 +183,41 @@ export function AssetLightbox({
     />
   )
 
+  const tool = regionCtl.toolMode
+  const step = (side: 'prev' | 'next', go: () => void) => (
+    <button type="button" className="weft-look-step" data-side={side} aria-label={g(`lightbox.${side}`)} onClick={go}>{side === 'prev' ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}</button>
+  )
+
   return (
     <div
       ref={root}
       tabIndex={-1}
       data-testid="asset-lightbox"
       data-docked={isMobile ? undefined : 'true'}
+      data-ground={isImageStage ? ground : undefined}
+      // The ground brings its own ink along, so that the line above stays legible on it.
+      data-theme={isImageStage && (ground === 'dark' || ground === 'light') ? ground : undefined}
       role="dialog"
-      // Docked Quick Look leaves the global sidebar interactive, so only the phone overlay is modal.
+      // Docked, the side bar stays usable, so only the phone's version is modal.
       aria-modal={isMobile ? true : undefined}
       aria-label={asset.title || asset.id}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-      style={bottomInset}
-      className={`flex items-stretch bg-black/80 outline-none focus-visible:shadow-none ${
-        isMobile ? 'fixed inset-0 z-[65]' : 'absolute inset-0 z-[var(--z-lightbox-stage)]'
-      }`}
+      style={inset}
+      className={`weft-look ${isMobile ? 'fixed inset-0 z-[65]' : 'absolute inset-0 z-[var(--z-lightbox-stage)]'}`}
     >
-      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--bg-canvas)]">
-        {isImageStage && <LightboxAmbient color={blob?.palette?.[0]} />}
+      <LookBar asset={asset} position={position} readOnly={readOnly} covers={isMobile} onQA={onQuickQA} onQr={() => setQrOpen(true)} onClose={onClose}
+        panel={isMobile && !details ? undefined : { open: inspectorOpen, label: isMobile ? g('lightbox.inspectorSheet') : t('lightbox.toggleInspector'), onToggle: toggleInspector }}
+        picture={isImageStage ? {
+          ground, onGround: setGround, tool, onTool: regionCtl.setToolMode, onAdjust: () => setAdjustOpen(true),
+          compare: compareUrl ? { on: comparing, onToggle: () => setComparing((on) => !on) } : undefined,
+        } : undefined} />
 
+      <div className="weft-look-stage">
+        {isImageStage && tool !== 'view' && (
+          <div className="weft-look-hint" data-testid="image-stage-mode-banner">
+            <span>{rc(tool === 'region' ? 'tools.regionActive' : 'tools.loupeActive')}</span>
+            <button type="button" data-testid="image-stage-exit-tool" aria-label={rc('tools.exit')} onClick={() => regionCtl.setToolMode('view')}><X size={14} /></button>
+          </div>
+        )}
         <div className="relative z-[1] flex h-full w-full min-w-0">
           {fileStage ? (
             <FileStage key={asset.id} asset={asset} playback={playback} readOnly={readOnly} />
@@ -204,21 +225,16 @@ export function AssetLightbox({
             <VideoStage key={asset.id} src={videoUrl} poster={blob?.preview === 'ready' ? asset.preview_url : undefined}
               onError={() => setFailedId(asset.id)} title={asset.title || asset.id} readOnly={readOnly} />
           ) : mediaKind === 'audio' ? (
-            <AudioStage src={asset.display_url || originalUrl} onError={() => setFailedId(asset.id)} title={asset.title || asset.id} mime={blob?.mime} durationMs={blob?.duration_ms} />
-          ) : supportsBilingualDoc && bilingualView !== 'original' ? (
-            <LightboxDocumentPane
-              asset={asset}
-              readOnly={readOnly}
-              bilingualView={bilingualView}
-              onViewChange={setBilingualView}
-              onSelectAssetId={onSelectAssetId}
-            />
+            <AudioStage src={asset.display_url || originalUrl} onError={() => setFailedId(asset.id)} title={asset.title || asset.id} durationMs={blob?.duration_ms} />
+          ) : mediaKind === 'document' && isLink(asset) ? (
+            <SavedPage key={asset.id} asset={asset} readOnly={readOnly} onAssetClick={onSelectAssetId} />
           ) : useSandboxedDocument ? (
             <DocumentStage
               src={documentUrl(asset)}
               mime={blob?.mime}
               mediaKind={mediaKind}
               title={asset.title || asset.id}
+              language={asset.language}
               onAssetClick={onSelectAssetId}
             />
           ) : (
@@ -227,13 +243,14 @@ export function AssetLightbox({
               src={imageUrl}
               onSourceError={() => setFailedId(asset.id)}
               alt={asset.title || asset.id}
-              compareUrl={compareUrl}
-              backdrop={backdrop}
-              onChangeBackdrop={setBackdrop}
+              vectorRatio={vector ? (blob?.width || 1) / (blob?.height || 1) : undefined}
+              compareUrl={comparing ? compareUrl : undefined}
+              compareTitle={compareTitle}
+              checkered={ground === 'checker'}
               zoom={zoom}
               onZoomChange={setZoom}
               resetToken={resetToken}
-              toolMode={regionCtl.toolMode}
+              toolMode={tool}
               onToolModeChange={regionCtl.setToolMode}
               readOnly={readOnly}
               regions={regionCtl.regions}
@@ -249,39 +266,22 @@ export function AssetLightbox({
           )}
         </div>
 
-        <LightboxChrome
-          asset={asset}
-          mediaKindLabel={mediaKindLabel}
-          position={position}
-          inspectorOpen={inspectorOpen}
-          inspectorLabel={isMobile ? g('lightbox.inspectorSheet') : t('lightbox.toggleInspector')}
-          readOnly={readOnly}
-          zoom={isImageStage ? { percent: Math.round(zoom * 100), onReset: resetZoom, onZoomIn: () => setZoom(zoom + ZOOM_STEP), onZoomOut: () => setZoom(zoom - ZOOM_STEP) } : null}
-          onToggleInspector={toggleInspector}
-          onClose={onClose}
-          hasPrev={hasPrev}
-          hasNext={hasNext}
-          onPrev={onPrev}
-          onNext={onNext}
-          onQuickQA={onQuickQA}
-          onQuickRate={onQuickRate}
-          onOpenQr={() => setQrOpen(true)}
-          onOpenAdjust={isImageStage ? () => setAdjustOpen(true) : undefined}
-          docked={!isMobile}
-        />
-
-        {siblings && currentIndex >= 0 && (
-          <LightboxFilmstrip items={siblings} currentIndex={currentIndex} onSelect={(id) => onSelectAssetId?.(id)} />
+        {hasPrev && step('prev', onPrev)}
+        {hasNext && step('next', onNext)}
+        {!isMobile && (
+          <LookStrip items={siblings ?? []} currentIndex={currentIndex} onSelect={(id) => onSelectAssetId?.(id)}
+            zoom={isImageStage && !(comparing && compareUrl) ? { percent: Math.round(zoom * 100), fits: zoom === 1, onReset: resetZoom, onIn: () => setZoom(zoom < 1 ? zoom + 0.25 : zoom * 1.25), onOut: () => setZoom(zoom <= 1 ? zoom - 0.25 : zoom / 1.25) } : undefined} />
         )}
       </div>
 
-      {isMobile ? (
+      {!details ? null : isMobile ? (
         <MobileBottomSheet
           open={sheetOpen}
           onClose={() => setSheetOpen(false)}
           title={g('lightbox.inspectorSheet')}
           closeLabel={g('sheet.close')}
           testId="lightbox-inspector-sheet"
+          className="weft-panel-sheet"
         >
           <div data-testid="lightbox-inspector-rail">
             {sheetOpen && (
@@ -316,16 +316,8 @@ export function AssetLightbox({
         </InspectorContent>
       )}
 
-      <AssetShareQrModal open={qrOpen} onClose={() => setQrOpen(false)} assetId={asset.id} title={asset.title} />
-      {isImageStage && (
-        <ImageQuickAdjustModal
-          open={adjustOpen}
-          onClose={() => setAdjustOpen(false)}
-          asset={asset}
-          readOnly={readOnly}
-          onSavedCopy={(next) => onUpdated(next)}
-        />
-      )}
+      {qrOpen && <AssetShareQrModal open onClose={() => setQrOpen(false)} assetId={asset.id} title={asset.title} />}
+      {isImageStage && adjustOpen && <ImageQuickAdjustModal open onClose={() => setAdjustOpen(false)} asset={asset} readOnly={readOnly} onSavedCopy={(next) => onUpdated(next)} />}
     </div>
   )
 }

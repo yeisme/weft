@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AssetDTO } from '../../api/types.gen'
 import { useSpringPointer, type SpringPointerState } from '../../components/ui/useSpringPointer'
+import { useI18n } from '../../i18n'
 import { useGalleryCraftT } from '../../i18n/galleryCraftCopy'
 import { useUIStore } from '../../state/ui'
 import {
@@ -9,22 +10,25 @@ import {
   subscribePaperDragSession,
   type PaperDragSession,
 } from './DragStackGhost'
+import { dragNow } from './dragSession'
 import { pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 import './paperDrag.css'
 
 const MAX_VISIBLE_CARDS = 3
 
-const DROP_TARGET_SELECTOR = [
-  '[data-drop-active="true"]',
-  '[data-testid^="folder-card-"]',
-  '[data-testid^="left-rail-folder-"]',
-  '[data-testid="floating-agent-bar"]',
-  '[data-testid="agent-thread-view"]',
-  '[data-testid="spatial-canvas"]',
-].join(', ')
+/** Folders carry their name, so that the words at the pointer can say what letting go will do. */
+const FOLDER = '[data-drop-name]'
+const TRASH = '[data-drop-trash]'
+const OTHERS = '[data-drop-active="true"], [data-testid="floating-agent-bar"], [data-testid="agent-thread-view"], [data-testid="spatial-canvas"]'
 
-function isDropTargetElement(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest(DROP_TARGET_SELECTOR))
+type Landing = { folder?: string; trash?: boolean } | null
+
+/** Where the pointer is: over a folder, over the trash, over another place that takes things (`{}`), or nowhere. */
+function landing(target: EventTarget | null): Landing {
+  if (!(target instanceof Element)) return null
+  if (target.closest(TRASH)) return { trash: true }
+  const folder = target.closest<HTMLElement>(FOLDER)?.dataset.dropName
+  return folder ? { folder } : target.closest(OTHERS) ? {} : null
 }
 
 function PaperCardThumb({
@@ -51,26 +55,18 @@ function PaperCardThumb({
   }
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[var(--bg-well)] px-2 text-center">
-      <span className="truncate text-[length:var(--text-title)] leading-none font-semibold text-[var(--ink)]">
-        {(asset.title || asset.id || '?').slice(0, 1).toUpperCase()}
-      </span>
-      <span className="max-w-full truncate text-[length:var(--text-micro)] leading-[var(--leading-micro)] font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
-        {asset.title || kind}
-      </span>
-    </div>
+    <div className="weft-stack-drag-name">{asset.title || kind}</div>
   )
 }
 
-/**
- * Tactile Paper Stack overlay: renders up to 3 layered real thumbnails following the pointer
- * with velocity-damped spring tilt (±12deg max), tightening neatly over valid drop targets.
- */
+/** What is being dragged: up to three real pictures behind the pointer, and the words for what happens when it is let go. */
 export function PaperDragOverlay() {
   const gc = useGalleryCraftT()
+  const zh = useI18n().locale === 'zh-CN'
   const storeReducedMotion = useUIStore((s) => s.reducedMotion)
   const [session, setSession] = useState<PaperDragSession | null>(null)
-  const [hoverTarget, setHoverTarget] = useState(false)
+  const [over, setOver] = useState<Landing>(null)
+  const [both, setBoth] = useState(false)
   const [failedThumbs, setFailedThumbs] = useState<Record<string, true>>({})
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -78,7 +74,7 @@ export function PaperDragOverlay() {
     const unregister = registerPaperDragOverlay()
     const unsubscribe = subscribePaperDragSession((next) => {
       setSession(next)
-      if (!next) setHoverTarget(false)
+      if (!next) setOver(null)
     })
     return () => {
       unsubscribe()
@@ -101,9 +97,17 @@ export function PaperDragOverlay() {
     node.style.setProperty('--paper-lag-y', `${Math.round(sample.lagY * 10) / 10}px`)
   }, [])
 
-  const handlePointerTarget = useCallback((target: EventTarget | null) => {
-    setHoverTarget(isDropTargetElement(target))
-  }, [])
+  const handlePointerTarget = useCallback((target: EventTarget | null) => setOver((was) => {
+    const now = landing(target)
+    return was?.folder === now?.folder && was?.trash === now?.trash && Boolean(was) === Boolean(now) ? was : now
+  }), [])
+  // ⌥ can be pressed at any moment while something is in the air.
+  useEffect(() => {
+    if (!session) return
+    const onDragOver = (e: globalThis.DragEvent) => setBoth(e.altKey)
+    window.addEventListener('dragover', onDragOver, true)
+    return () => window.removeEventListener('dragover', onDragOver, true)
+  }, [session])
 
   useSpringPointer({
     active: Boolean(session),
@@ -118,7 +122,12 @@ export function PaperDragOverlay() {
 
   const totalCount = session.assets.length
   const visibleCards = session.assets.slice(0, MAX_VISIBLE_CARDS)
-  const overTarget = session.overTarget || hoverTarget
+  const trash = Boolean(over?.trash)
+  const overTarget = !trash && (session.overTarget || over !== null)
+  const now = dragNow()
+  const leaves = Boolean(now?.from) && !both
+  const verb = now?.kind === 'trashed' ? ['放回到', 'Put back into'] : leaves ? ['移到', 'Move to'] : ['放进', 'Add to']
+  const words = over?.folder ? (zh ? `${verb[0]}「${over.folder}」` : `${verb[1]} “${over.folder}”`) : gc('paperDrag.dropReady')
   const ariaLabel =
     totalCount === 1
       ? gc('paperDrag.draggingOne')
@@ -131,6 +140,7 @@ export function PaperDragOverlay() {
       aria-label={ariaLabel}
       data-testid="paper-drag-overlay"
       data-over-target={overTarget ? 'true' : undefined}
+      data-over-trash={trash || undefined}
       data-reduced-motion={reducedMotion ? 'true' : undefined}
       style={
         {
@@ -162,22 +172,11 @@ export function PaperDragOverlay() {
           )
         })}
 
-        <span
-          data-testid="paper-drag-count"
-          className="absolute -top-2 -right-2 z-10 inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-[var(--ink)] px-1.5 font-mono text-[length:var(--text-meta)] leading-none font-semibold tabular-nums text-[var(--accent-fg)] shadow-[var(--shadow-card)]"
-        >
-          {totalCount}
-        </span>
-
-        {overTarget && (
-          <span
-            data-testid="paper-drag-drop-ready"
-            className="absolute -bottom-6 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--signal)] px-2 py-0.5 text-[length:var(--text-micro)] leading-[var(--leading-micro)] font-semibold text-[var(--signal-fg)] shadow-[var(--shadow-card)]"
-          >
-            {gc('paperDrag.dropReady')}
-          </span>
-        )}
+        {totalCount > 1 && <span data-testid="paper-drag-count" className="weft-stack-drag-count">{totalCount}</span>}
       </div>
+      {overTarget && (
+        <span data-testid="paper-drag-drop-ready" className="weft-stack-drag-words">{words}{over?.folder && leaves && <small>{zh ? '⌥ 两边都留' : '⌥ keeps both'}</small>}</span>
+      )}
     </div>
   )
 

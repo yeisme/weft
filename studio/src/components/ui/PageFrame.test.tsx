@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Layers, Sparkles } from 'lucide-react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as vaultApi from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
@@ -12,6 +13,7 @@ import {
 } from '../../state/ui'
 import { AssetPreviewCard, AssetRefChip } from '../markdown/AssetRefChip'
 import { WeftMarkdown } from '../markdown/WeftMarkdown'
+import { SlotHost } from '../page/Slots'
 import { PageFrame } from './PageFrame'
 import { SegmentedPill } from './SegmentedPill'
 
@@ -34,32 +36,51 @@ afterEach(() => {
 })
 
 describe('PageFrame macOS page chrome', () => {
-  it('renders header slots, toolbar, and default pb-24 bottom clearance for FloatingAgentBar', () => {
+  it('says its name once, puts what it holds on one line, and leaves room for the Agent below', () => {
     render(
-      <PageFrame
-        testId="demo-page"
-        title="素材库"
-        subtitle="高密度灵感卡片"
-        leading={<span data-testid="demo-leading">L</span>}
-        actions={<button type="button">新建</button>}
-        toolbar={<div data-testid="demo-toolbar-slot">筛选条</div>}
-      >
+      <PageFrame testId="demo-page" title="素材库" count={1280} actions={<button type="button">筛选</button>} toolbar={<div data-testid="demo-kinds">图片</div>}>
         <div>内容体</div>
       </PageFrame>,
     )
 
-    expect(screen.getByTestId('demo-page')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '素材库' })).toBeInTheDocument()
-    expect(screen.getByText('高密度灵感卡片')).toBeInTheDocument()
-    expect(screen.getByTestId('demo-leading')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '新建' })).toBeInTheDocument()
-    expect(screen.getByTestId('demo-page-toolbar')).toHaveTextContent('筛选条')
+    expect(screen.getAllByText('素材库')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('素材库1,280')
+    const line = within(screen.getByTestId('demo-page-toolbar'))
+    expect(line.getByTestId('demo-kinds')).toBeInTheDocument()
+    expect(line.getByRole('button', { name: '筛选' })).toBeInTheDocument()
 
     const body = screen.getByTestId('demo-page-body')
     expect(body).toHaveTextContent('内容体')
-    expect(body.className).toContain('pb-24')
-    expect(body.className).toContain('overflow-y-auto')
-    expect(body.className).toContain('px-6')
+    expect(body).toHaveClass('pb-24', 'overflow-y-auto')
+  })
+
+  it('draws its name, its search and what it makes into the window, and keeps them at home without one', () => {
+    const make = vi.fn()
+    const search = vi.fn()
+    const page = (
+      <PageFrame testId="demo-page" title="话题" search={{ value: '', onChange: search, label: '搜话题' }} main={{ label: '新建话题', onClick: make }}>
+        <div>内容体</div>
+      </PageFrame>
+    )
+    const inPage = () => within(screen.getByTestId('demo-page'))
+    const { rerender } = render(<MemoryRouter>{page}</MemoryRouter>)
+    expect(inPage().getByRole('button', { name: '新建话题' })).toBeInTheDocument()
+    expect(inPage().getByRole('textbox', { name: '搜话题' })).toBeInTheDocument()
+
+    rerender(
+      <MemoryRouter>
+        <header data-testid="window"><SlotHost name="name" /><SlotHost name="search" /><SlotHost name="main" /></header>
+        {page}
+      </MemoryRouter>,
+    )
+    const bar = within(screen.getByTestId('window'))
+    expect(bar.getByRole('heading', { name: '话题' })).toBeInTheDocument()
+    expect(inPage().queryByRole('heading')).toBeNull()
+    expect(screen.queryByTestId('demo-page-toolbar')).toBeNull()
+    fireEvent.click(bar.getByRole('button', { name: '新建话题' }))
+    expect(make).toHaveBeenCalledTimes(1)
+    fireEvent.change(bar.getByRole('textbox', { name: '搜话题' }), { target: { value: '海报' } })
+    expect(search).toHaveBeenCalledWith('海报')
   })
 
   it('supports scrollBody=false, noPadding=true, and bottomClearance=false', () => {
@@ -78,7 +99,7 @@ describe('PageFrame macOS page chrome', () => {
     const body = screen.getByTestId('virtual-page-body')
     expect(body.className).toContain('overflow-hidden')
     expect(body.className).not.toContain('pb-24')
-    expect(body.className).not.toContain('px-6')
+    expect(body.className).not.toContain('px-4')
     expect(screen.queryByTestId('virtual-page-toolbar')).toBeNull()
   })
 })

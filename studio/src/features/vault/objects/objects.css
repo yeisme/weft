@@ -1,743 +1,364 @@
-/* Objects on the wall: every family of files is one thing you can recognise from across the room.
-   Interface stays quiet, the material is in the things. `--h` is the height of the row, set on each object.
-   Only `?look=next` uses this file so far, its materials are in look/nextShell.css. Light comes from the upper left, as everywhere in Studio. */
-
-/* White things are lit less in a dark room. Photographs keep their own light. */
-:root[data-look="next"]:is([data-theme="dark"], [data-theme="midnight"]) :is(.obj-stage, .obj-booklet, .obj-specimen, .obj-sleeve-plain, .obj-drawing, .obj-slide) { filter: brightness(.88); }
-
-/* ---- One object ------------------------------------------------------------------------------------ */
+/* The wall. A picture is its own tile, without a frame. Words are set on the page itself, under one hairline, like a column
+   between the pictures of a magazine; only things that are looked at from all sides stand on a quiet ground. The layout says
+   what kind of file it is, the caption says its name. `--h` is the height of the row, set on each tile. */
 
 .obj {
+  --r: clamp(4px, calc(var(--h) * .028), 8px);
   position: relative;
   flex: none;
   height: var(--h);
   touch-action: manipulation;
 }
 
-.obj-body {
-  position: absolute;
-  inset: 0;
-  isolation: isolate;
-}
+.obj-body { position: absolute; inset: 0; isolation: isolate; }
 
-.obj-hit {
-  position: absolute;
-  inset: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
+.obj-hit { position: absolute; inset: 0; border-radius: var(--r); cursor: pointer; }
+.obj-hit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.obj[data-selected="true"] .obj-hit { outline: 2px solid var(--signal); outline-offset: 3px; }
+.obj[data-checked="true"] .obj-hit { outline: 3px solid var(--signal); outline-offset: 0; }
+/* Ticked, and the keys are on it: the tick keeps its edge, the ring lies outside of it. */
+.obj[data-checked="true"] .obj-hit:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 6px; box-shadow: 0 0 0 3px var(--signal); }
 
-.obj-hit:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 5px;
-}
-
-.obj[data-checked="true"] .obj-hit { outline: 2px solid var(--ink); outline-offset: 5px; }
-.obj[data-selected="true"] .obj-hit { outline: 2px solid var(--signal); outline-offset: 5px; }
-
-/* The face that carries the shadow. The raised shadow is a second layer that fades in, so nothing repaints. */
-.obj-face { box-shadow: var(--obj-rest); }
-
-.obj-face::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  box-shadow: var(--obj-up);
-  opacity: 0;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .obj:hover { z-index: 3; }
-  .obj:hover .obj-body { transform: translateY(-3px); }
-  .obj:hover .obj-face::before { opacity: 1; }
-}
-
-/* A museum label in the gap below: the name, then what this kind of thing is judged by. Nothing covers the thing itself. */
-.obj-label {
-  position: absolute;
-  top: calc(100% + 7px);
-  left: 0;
-  display: flex;
-  gap: .7em;
-  max-width: max(100%, 330px);
-  color: var(--ink-3);
-  font-size: var(--text-meta);
-  line-height: 16px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.obj-label b { overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; }
-.obj-label span { overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
-.obj:is(:hover, :focus-within) .obj-label { opacity: 1; }
-
-/* A stamp in the corner of things that have no picture to speak for them. */
-.obj-stamp {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: .09em;
-}
-
-/* ---- Photograph ------------------------------------------------------------------------------------ */
-
-.obj-print {
-  position: absolute;
-  inset: 0;
-  padding: calc(var(--h) * .026);
-  border-radius: 2px;
-  background: var(--print);
-}
-
-.obj-print img, .obj-drawing img, .obj-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.obj-print-window {
-  position: relative;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 1px;
-  background: var(--bg-well);
-}
-
-.obj-print-window::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(118deg, rgb(255 255 255 / .13), transparent 26%);
-  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .2), inset 0 1px 2px rgb(0 0 0 / .16);
-}
-
-/* ---- Drawing: vector art on squared paper ----------------------------------------------------------- */
-
-.obj-drawing {
-  position: absolute;
-  inset: 0;
-  padding: calc(var(--h) * .09);
-  border-radius: 2px;
-  background:
-    linear-gradient(rgb(70 110 150 / .13) .5px, transparent .5px) 0 0 / calc(var(--h) * .05) calc(var(--h) * .05),
-    linear-gradient(to right, rgb(70 110 150 / .13) .5px, transparent .5px) 0 0 / calc(var(--h) * .05) calc(var(--h) * .05),
-    var(--print);
-}
-
-.obj-drawing img { object-fit: contain; }
-
-/* ---- Design file: the artwork on clear film, its colour plates behind it ----------------------------- */
-
-.obj-pile { position: absolute; inset: calc(var(--h) * .05) calc(var(--h) * .05) 0 0; }
-
-.obj-film-sheet {
-  position: absolute;
-  inset: 0;
-  border-radius: 3px;
-  background: linear-gradient(120deg, rgb(255 255 255 / .28), transparent 34%), var(--clear);
-  box-shadow: inset 0 0 0 .5px var(--clear-edge);
-}
-
-.obj-film-sheet[data-back="1"] { transform: translate(calc(var(--h) * .025), calc(var(--h) * -.025)); }
-.obj-film-sheet[data-back="2"] { transform: translate(calc(var(--h) * .05), calc(var(--h) * -.05)); }
-
-.obj-film-top {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  padding: calc(var(--h) * .03) calc(var(--h) * .03) 0;
-  border-radius: 3px;
-  background: linear-gradient(120deg, rgb(255 255 255 / .4), transparent 40%), color-mix(in srgb, var(--print) 62%, transparent);
-}
-
-.obj-art-window { position: relative; flex: 1; min-height: 0; overflow: hidden; box-shadow: 0 0 0 .5px rgb(0 0 0 / .22); }
-
-.obj-film-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: calc(var(--h) * .085);
-  min-height: 13px;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-.obj-film-label .obj-mark { width: 9px; height: 9px; opacity: .7; }
-
-/* Registration mark, as printers use to line plates up. */
-.obj-mark {
-  flex: none;
-  background:
-    linear-gradient(currentColor, currentColor) 50% / 1px 100% no-repeat,
-    linear-gradient(currentColor, currentColor) 50% / 100% 1px no-repeat,
-    radial-gradient(circle, transparent 2.6px, currentColor 2.8px 3.5px, transparent 3.7px);
-}
-
-/* The plates are the picture itself: the red channel printed in cyan, green in magenta, blue in yellow. */
-.obj-plate {
-  position: absolute;
-  inset: 0;
-  border-radius: 2px;
-  background-size: cover;
-  background-position: center;
-  background-image: linear-gradient(var(--plate), var(--plate)), var(--art);
-  background-blend-mode: lighten, multiply;
-  mix-blend-mode: multiply;
-  opacity: 0;
-}
-
-.obj-plate[data-ink="c"] { --plate: #0ff; background-color: #f00; --to: translate(calc(var(--h) * .035), calc(var(--h) * -.035)) rotate(2deg); }
-.obj-plate[data-ink="m"] { --plate: #f0f; background-color: #0f0; --to: translate(calc(var(--h) * .085), calc(var(--h) * -.045)) rotate(5deg); }
-.obj-plate[data-ink="y"] { --plate: #ff0; background-color: #00f; --to: translate(calc(var(--h) * .145), calc(var(--h) * -.04)) rotate(8.5deg); }
-
-@media (hover: hover) and (pointer: fine) {
-  .obj:hover .obj-plate { opacity: 1; transform: var(--to); }
-  .obj:hover .obj-film-sheet { opacity: 0; }
-}
-
-/* ---- Film ------------------------------------------------------------------------------------------- */
-
-.obj-film {
-  position: absolute;
-  inset: 0;
-  border-radius: 1.5px;
-  background: linear-gradient(102deg, rgb(255 255 255 / .1), transparent 20% 64%, rgb(255 255 255 / .06) 78%, transparent), var(--base);
-}
-
-/* Perforations are holes: the desk shows through, with a sliver of thickness on the lit side. */
-.obj-holes {
-  position: absolute;
-  inset-inline: 0;
-  height: calc(var(--h) * .155);
-  background: rgb(0 0 0 / .85);
-}
-
-.obj-holes, .obj-holes::after {
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 15.5'%3E%3Crect x='4' y='4.1' width='6' height='7.6' rx='1.5'/%3E%3C/svg%3E") 0 0 / calc(var(--h) * .14) calc(var(--h) * .155) repeat-x;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 15.5'%3E%3Crect x='4' y='4.1' width='6' height='7.6' rx='1.5'/%3E%3C/svg%3E") 0 0 / calc(var(--h) * .14) calc(var(--h) * .155) repeat-x;
-}
-
-.obj-holes::after { content: ''; position: absolute; inset: 1px 0 0; background: var(--desk); }
-.obj-holes[data-side="top"] { top: 0; }
-.obj-holes[data-side="bottom"] { bottom: 0; }
-
-.obj-gate {
-  position: absolute;
-  inset: calc(var(--h) * .155) 0;
-  overflow: hidden;
-}
-
-.obj-roll {
-  position: absolute;
-  inset-block: 0;
-  left: 50%;
-  display: flex;
-  gap: calc(var(--h) * .02);
-  transform: translateX(calc(var(--at, .34) * -100%));
-}
-
-.obj-frame {
-  position: relative;
-  flex: none;
-  height: 100%;
-  aspect-ratio: var(--frame);
-  border-radius: calc(var(--h) * .012);
-  background-color: #0b0907;
-  background-image: var(--strip);
-  background-size: 1000% 100%;
-  box-shadow: inset 0 0 0 .5px rgb(255 255 255 / .12);
-}
-
-.obj-film-time {
-  position: absolute;
-  bottom: 100%;
-  left: calc(var(--h) * .04);
-  height: calc(var(--h) * .034);
-  overflow: visible;
-}
-
-/* Edge print: what a lab exposes along the rim, here with the real time and stock. */
-.obj-edge {
-  position: absolute;
-  display: flex;
-  gap: 1.4em;
-  color: var(--amber);
-  font-family: var(--font-mono);
-  font-size: clamp(5.5px, calc(var(--h) * .03), 9px);
-  line-height: 1;
-  letter-spacing: .06em;
-  white-space: nowrap;
-  opacity: .92;
-}
-
-.obj-edge[data-side="top"] { top: calc(var(--h) * .008); inset-inline: calc(var(--h) * .05); justify-content: space-between; }
-.obj-edge[data-side="bottom"] { bottom: calc(var(--h) * .008); inset-inline: calc(var(--h) * .05); justify-content: space-between; }
-
-/* ---- Sound: a sleeve and its record ------------------------------------------------------------------ */
-
-.obj-disc {
-  position: absolute;
-  top: 3%;
-  right: 0;
-  height: 94%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, var(--desk) 0 1.6%, transparent 2%),
-    radial-gradient(circle, var(--label, #b8553a) 0 16%, rgb(0 0 0 / .5) 16.4% 17%, transparent 17.4%),
-    repeating-radial-gradient(circle, rgb(255 255 255 / .055) 0 .5px, transparent .5px 2.2px),
-    conic-gradient(from 24deg, #191817, #45433f 7%, #1a1918 17%, #161514 47%, #3a3835 57%, #171615 68%, #191817);
-  box-shadow: 0 0 0 .5px var(--rim), 2px 6px 12px -5px rgb(var(--shadow-rgb) / .5);
-}
-
-.obj-sleeve {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  aspect-ratio: 1;
-  border-radius: 2px;
-  background: var(--print);
-}
-
-.obj-sleeve > .obj-art { border-radius: inherit; }
-
-/* The open edge of the sleeve, where the record comes out. */
-.obj-sleeve::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background:
-    linear-gradient(to left, rgb(0 0 0 / .26), rgb(255 255 255 / .22) 1.1%, transparent 2.6%),
-    linear-gradient(118deg, rgb(255 255 255 / .16), transparent 30%);
-  box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .2);
-}
-
-/* A recording without a cover gets a plain sleeve with its own waveform printed on it. */
-.obj-sleeve-plain {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: calc(var(--h) * .07);
-  border-radius: inherit;
-  color: #1d1a16;
-  background-image: linear-gradient(140deg, rgb(255 255 255 / .28), transparent 60%), var(--grain-url);
-  background-color: var(--tint);
-}
-
-.obj-sleeve-plain b { font-size: clamp(11px, calc(var(--h) * .064), 17px); line-height: 1.3; font-weight: 650; letter-spacing: -.01em; }
-.obj-sleeve-plain svg { width: 100%; height: 34%; fill: currentColor; }
-.obj-sleeve-plain p { display: flex; justify-content: space-between; font-size: var(--text-micro); font-variant-numeric: tabular-nums; }
-
-.obj-play {
-  position: absolute;
-  left: calc(var(--h) * .5);
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: -22px 0 0 -22px;
-  border-radius: 50%;
-  color: #161615;
-  background: rgb(255 254 251 / .94);
-  box-shadow: 0 0 0 .5px rgb(0 0 0 / .2), 0 6px 16px -6px rgb(0 0 0 / .6);
-  cursor: pointer;
-  opacity: 0;
-}
-
-.obj:is(:hover, :focus-within) .obj-play, .obj-play[aria-pressed="true"] { opacity: 1; }
-.obj-play:focus-visible { opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-
-@media (hover: hover) and (pointer: fine) {
-  .obj:hover .obj-disc { transform: translateX(calc(var(--h) * .27)); }
-}
-
-.obj[data-playing="true"] .obj-disc { transform: translateX(calc(var(--h) * .27)); }
-
-/* ---- Typeface: a foundry specimen --------------------------------------------------------------------- */
-
-.obj-specimen {
+.obj-face {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 2px;
-  background-color: var(--tint);
-  background-image: linear-gradient(140deg, rgb(255 255 255 / .3), transparent 55%), var(--grain-url);
-  color: #1a1815;
-}
-
-.obj-specimen::after {
-  content: '';
-  position: absolute;
-  inset: calc(var(--h) * .035);
-  border: .5px solid rgb(26 24 21 / .45);
-  pointer-events: none;
-}
-
-.obj-specimen img { width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; filter: contrast(1.12); }
-
-.obj-specimen-live {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: calc(var(--h) * .62);
-  line-height: 1;
-  background: inherit;
-}
-
-.obj-specimen footer {
-  position: absolute;
-  inset: auto calc(var(--h) * .065) calc(var(--h) * .06);
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--text-micro);
-  font-variant-numeric: tabular-nums;
-  mix-blend-mode: multiply;
-}
-
-/* ---- 3D: the model on a turntable ---------------------------------------------------------------------- */
-
-.obj-stage {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 6px;
-  isolation: isolate;
-  background:
-    radial-gradient(90% 62% at 50% 4%, #fff, transparent 72%),
-    linear-gradient(#f3f1ec, #e9e6df 58%, #dedad1 66%, #ebe8e2);
-}
-
-.obj-plate-3d {
-  position: absolute;
-  left: 50%;
-  top: 80%;
-  width: 74%;
-  aspect-ratio: 1;
-  margin: -37% 0 0 -37%;
-  border-radius: 50%;
-  transform: scaleY(.259) rotate(var(--turn, 0deg));
-  background: repeating-conic-gradient(rgb(60 50 36 / .5) 0 .7deg, transparent .7deg 7.5deg);
-  -webkit-mask: radial-gradient(circle, transparent 64%, #000 64.5% 68.4%, transparent 69%);
-  mask: radial-gradient(circle, transparent 64%, #000 64.5% 68.4%, transparent 69%);
-}
-
-.obj-plate-base {
-  position: absolute;
-  left: 50%;
-  top: 80%;
-  width: 74%;
-  aspect-ratio: 1 / .259;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: linear-gradient(#fbfaf7, #efece6);
-  box-shadow: 0 calc(var(--h) * .016) 0 -.5px #cfcac0, 0 calc(var(--h) * .02) 1px rgb(60 50 36 / .35), 0 calc(var(--h) * .06) calc(var(--h) * .07) rgb(60 50 36 / .28);
-}
-
-.obj-model, .obj-turn {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.obj-turn { background: var(--sheet-turn) 0 0 / 600% 400%; opacity: 0; }
-.obj[data-turning="true"] .obj-turn { opacity: 1; }
-.obj[data-turning="true"] .obj-model { opacity: 0; }
-
-/* ---- Booklet -------------------------------------------------------------------------------------------- */
-
-.obj-booklet { position: absolute; inset: calc(var(--h) * .015) 0; perspective: calc(var(--h) * 5); }
-
-/* The page block. `--thick` grows with the number of pages. */
-.obj-block {
-  position: absolute;
-  inset: 0 calc(var(--h) * .05 - var(--thick)) calc(var(--thick) * -.55) 0;
-  border-radius: 1px 2px 2px 1px;
-  background: repeating-linear-gradient(to right, #fbfaf6 0 1px, #d5d0c5 1px 1.6px) right / var(--thick) 100% no-repeat, #f4f2ec;
-}
-
-.obj-under {
-  position: absolute;
-  inset: 0 calc(var(--h) * .05) 0 0;
-  padding: calc(var(--h) * .1) calc(var(--h) * .06);
-  overflow: hidden;
-  color: #3b372f;
-  background: #fcfbf7;
-  font: 400 calc(var(--h) * .036)/1.7 var(--font-serif);
-}
-
-.obj-cover {
-  position: absolute;
-  inset: 0 calc(var(--h) * .05) 0 0;
-  overflow: hidden;
-  border-radius: 1px 2px 2px 1px;
-  background: #fff;
-  transform-origin: 0 50%;
-  box-shadow: 0 0 0 .5px rgb(0 0 0 / .18);
-}
-
-.obj-cover::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(to right, rgb(0 0 0 / .22), rgb(0 0 0 / .05) 1.6%, rgb(255 255 255 / .3) 2.6%, transparent 5.5%, rgb(0 0 0 / .07) 6.4%, transparent 8%),
-    linear-gradient(118deg, rgb(255 255 255 / .14), transparent 30%);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .obj:hover .obj-cover { transform: rotateY(-26deg); }
-}
-
-/* ---- Slides: a short stack of wide cards ------------------------------------------------------------------ */
-
-.obj-slide { position: absolute; inset: calc(var(--h) * .06) calc(var(--h) * .03) 0 0; border-radius: 5px; background: var(--print); }
-.obj-slide[data-back="1"] { transform: translate(calc(var(--h) * .014), calc(var(--h) * -.03)) scaleX(.985); }
-.obj-slide[data-back="2"] { transform: translate(calc(var(--h) * .028), calc(var(--h) * -.058)) scaleX(.97); }
-.obj-slide .obj-art { border-radius: inherit; }
-
-/* ---- Paper --------------------------------------------------------------------------------------------------- */
-
-.obj-paper {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--r);
   color: var(--ink);
-  background-color: var(--leaf);
-  background-image: linear-gradient(150deg, rgb(255 255 255 / calc(.5 * var(--hi-strength))), transparent 50%), var(--grain-url);
 }
 
-/* Two more leaves underneath when there is more to read than fits. */
-.obj-leaf { position: absolute; inset: 0; border-radius: 2px; background: color-mix(in oklab, var(--leaf) 88%, var(--ink)); box-shadow: var(--obj-rest); transform: rotate(1.1deg) translate(1.2%, .6%); }
-
-.obj-sheet {
-  padding: calc(var(--h) * .085) calc(var(--h) * .08) 0;
-  font-family: var(--font-serif);
-  font-size: clamp(9px, calc(var(--h) * .0505), 14px);
-  line-height: 1.72;
-}
-
-/* Reading runs off the foot of the page instead of being cut through a line. */
-.obj-sheet-text { height: 100%; -webkit-mask: linear-gradient(#000 78%, transparent 97%); mask: linear-gradient(#000 78%, transparent 97%); }
-.obj-sheet h3 { margin-bottom: .55em; font-size: 1.42em; line-height: 1.32; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
-.obj-sheet h4 { margin-top: .7em; font-weight: 650; }
-.obj-sheet p { text-wrap: pretty; }
-.obj-sheet li { display: flex; gap: .6em; }
-.obj-sheet li::before { content: ''; flex: none; width: .26em; height: .26em; margin-top: .74em; border-radius: 50%; background: currentColor; opacity: .55; }
-.obj-sheet blockquote { font-style: normal; color: var(--ink-2); }
-
-/* Index card: red head line, blue rules. The one the drawers are full of. */
-.obj-index {
-  --rule: calc(var(--h) * .118);
-  padding: calc(var(--h) * .148 + var(--rule) * var(--skip, 2)) calc(var(--h) * .1) 0;
-  background-image:
-    linear-gradient(transparent calc(var(--h) * .148), rgb(196 74 62 / .62) calc(var(--h) * .148) calc(var(--h) * .148 + 1px), transparent calc(var(--h) * .148 + 1px)),
-    repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px), rgb(86 132 168 / .26) calc(var(--rule) - 1px) var(--rule)),
-    var(--grain-url);
-  background-position: 0 0, 0 calc(var(--h) * .148), 0 0;
-  font-family: var(--font-serif);
-  font-size: clamp(12px, calc(var(--h) * .087), 25px);
-  line-height: var(--rule);
-  font-weight: 550;
-  letter-spacing: .005em;
-}
-
-/* Writing sits just above the rule, not in the middle between two. */
-.obj-index p { position: relative; top: calc(var(--rule) * .13); }
-
-.obj-index-head {
-  position: absolute;
-  inset: 0 calc(var(--h) * .06) auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: calc(var(--h) * .148);
-  color: var(--ink-3);
-  font: 500 var(--text-micro)/1 var(--font-sans);
-}
-
-/* Ledger: ruled paper with the first cells of the real table. */
-.obj-ledger { display: flex; flex-direction: column; background-color: color-mix(in oklab, var(--leaf) 93%, #7fae93); }
-.obj-ledger table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: clamp(8.5px, calc(var(--h) * .052), 13px); font-variant-numeric: tabular-nums; }
-.obj-ledger :is(td, th) { overflow: hidden; padding: 0 calc(var(--h) * .036); border-bottom: 1px solid rgb(84 128 106 / .24); text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 450; }
-.obj-ledger :is(td, th) + :is(td, th) { border-left: 1px solid rgb(84 128 106 / .2); }
-.obj-ledger :is(td, th)[data-number] { text-align: right; }
-.obj-ledger th { border-bottom: 2px double rgb(178 66 56 / .55); font-weight: 650; }
-.obj-ledger-grid { position: relative; flex: 1; min-height: 0; }
-
-.obj-ledger-lane { position: absolute; inset: 0; background: color-mix(in srgb, var(--signal) 13%, transparent); opacity: 0; pointer-events: none; }
-.obj-ledger-lane[data-lane="row"] { inset: 0 0 auto; height: calc(100% / var(--rows)); transform: translateY(calc(var(--row, 0) * 100%)); }
-.obj-ledger-lane[data-lane="col"] { inset: 0 auto 0 0; width: calc(100% / var(--cols)); transform: translateX(calc(var(--col, 0) * 100%)); }
-.obj:hover .obj-ledger-lane { opacity: 1; }
-
-.obj-tabs { display: flex; align-items: flex-start; gap: 2px; height: calc(var(--h) * .11); min-height: 17px; padding-inline: calc(var(--h) * .04); background: color-mix(in oklab, var(--leaf) 78%, var(--ink) 9%); color: var(--ink-2); font-size: var(--text-micro); }
-.obj-tabs span { max-width: 8em; overflow: hidden; padding: 2px 8px 3px; border-radius: 0 0 4px 4px; text-overflow: ellipsis; white-space: nowrap; }
-.obj-tabs span:first-child { color: var(--ink); background: color-mix(in oklab, var(--leaf) 93%, #7fae93); box-shadow: 0 1px 1px rgb(var(--shadow-rgb) / .2); }
-
-/* ---- Code: a dark strip ---------------------------------------------------------------------------------------- */
-
-.obj-code {
+/* White pictures on a white page still need an edge. It lies on the picture and takes no room. */
+.obj-picture { background: var(--bg-well); }
+.obj-picture::after {
+  content: '';
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 7px;
-  color: var(--code-ink);
-  background: linear-gradient(150deg, rgb(255 255 255 / .05), transparent 40%), var(--code-stage);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
+  pointer-events: none;
 }
 
-.obj-code header { display: flex; align-items: center; gap: 7px; height: calc(var(--h) * .145); min-height: 22px; padding-inline: calc(var(--h) * .06); border-bottom: 1px solid rgb(255 255 255 / .07); font-size: var(--text-meta); }
-.obj-code header i { width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
-.obj-code header span { margin-left: auto; opacity: .55; font-variant-numeric: tabular-nums; }
-.obj-code pre { flex: 1; min-height: 0; overflow: hidden; padding: calc(var(--h) * .055) calc(var(--h) * .06); font: 400 clamp(8.5px, calc(var(--h) * .049), 12.5px)/1.62 var(--font-mono); tab-size: 2; }
+.obj-ground { background: var(--bg-tile); }
+
+/* Words on the page. Under the pointer they get a ground, a little larger than they are. */
+.obj-paper { border-top: 1px solid var(--line-strong); border-radius: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .obj:hover .obj-paper { border-color: transparent; border-radius: 1px; background: var(--bg-tile); box-shadow: 0 0 0 9px var(--bg-tile); }
+}
+.obj[data-selected="true"] .obj-hit:has(+ .obj-body > .obj-paper) { outline-offset: 8px; border-radius: 1px; }
+
+.obj-fill { display: block; width: 100%; height: 100%; object-fit: cover; }
+.obj-fit { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* The one or two facts a picture cannot say itself: how long, how many pages. Plain words on its lower edge. */
+.obj-tag {
+  position: absolute;
+  left: 11px;
+  bottom: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #fff;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgb(0 0 0 / .5);
+  white-space: nowrap;
+}
+.obj-picture:has(> .obj-tag)::before { content: ''; position: absolute; z-index: 1; inset: auto 0 0; height: 46px; background: linear-gradient(transparent, rgb(8 8 6 / .46)); pointer-events: none; }
+
+/* ---- Pictures ------------------------------------------------------------------------------------- */
+
+.obj-vector { padding: calc(var(--h) * .1); }
+
+.obj-frames {
+  position: absolute;
+  inset: 0;
+  background: var(--strip) var(--frame, 0) 0 / 1000% 100% no-repeat;
+  opacity: 0;
+}
+.obj-video[data-scrub] .obj-frames { opacity: 1; }
+
+.obj-line {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #fff;
+  transform: scaleX(var(--at, 0));
+  transform-origin: 0 50%;
+  opacity: 0;
+}
+.obj-video[data-scrub] .obj-line { opacity: .92; }
+
+.obj-model { padding: calc(var(--h) * .06); }
+.obj-turn {
+  position: absolute;
+  inset: calc(var(--h) * .06);
+  background: var(--sheet-turn) var(--view, 0 0) / 600% 400%;
+  opacity: 0;
+}
+.obj-model[data-turning] .obj-turn { opacity: 1; }
+.obj-model[data-turning] .obj-fit { opacity: 0; }
+
+/* A page, the one behind it, and the ground they lie on. */
+.obj-page {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 82%;
+  aspect-ratio: var(--page);
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  border-radius: 3px;
+  color: #3c4452;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(16 24 40 / .08), 0 6px 18px -8px rgb(16 24 40 / .22);
+}
+.obj-book > .obj-page[data-back] { padding: 9% 7%; font-size: calc(var(--h) * .03); line-height: 1.7; opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .obj:hover .obj-book > .obj-page:not([data-back]) { transform: translate(-64%, -50%); }
+  .obj:hover .obj-book > .obj-page[data-back] { opacity: 1; transform: translate(-32%, -50%); }
+}
+
+.obj-slides > .obj-page { top: 54%; height: auto; width: 84%; border-radius: 5px; }
+.obj-slides > .obj-page[data-back="1"] { transform: translate(-50%, calc(-50% - var(--h) * .035)) scale(.95); }
+.obj-slides > .obj-page[data-back="2"] { transform: translate(-50%, calc(-50% - var(--h) * .068)) scale(.9); }
+@media (hover: hover) and (pointer: fine) {
+  .obj:hover .obj-slides > .obj-page[data-back="1"] { transform: translate(-50%, calc(-50% - var(--h) * .055)) scale(.95); }
+  .obj:hover .obj-slides > .obj-page[data-back="2"] { transform: translate(-50%, calc(-50% - var(--h) * .108)) scale(.9); }
+}
+
+/* ---- Words ---------------------------------------------------------------------------------------- */
+
+.obj-note { display: flex; flex-direction: column; gap: calc(var(--h) * .035); padding-top: calc(var(--h) * .055); }
+.obj-note, .obj-link, .obj-quote { overflow-wrap: anywhere; }
+.obj-note h3, .obj-link h3 { flex: none; font-size: clamp(12.5px, calc(var(--h) * .072), 19px); line-height: 1.34; font-weight: 620; letter-spacing: -.008em; text-wrap: balance; }
+/* The text runs out at the foot of the tile instead of being cut through a line. */
+.obj-note-text { flex: 1; min-height: 0; overflow: hidden; color: var(--ink-2); font-size: clamp(10px, calc(var(--h) * .054), 14px); line-height: 1.66; -webkit-mask: linear-gradient(#000 72%, transparent 97%); mask: linear-gradient(#000 72%, transparent 97%); }
+.obj-note-text > * + * { margin-top: .36em; }
+.obj-note-text h4 { color: var(--ink); font-weight: 600; }
+.obj-note-text li { display: flex; gap: .6em; }
+.obj-note-text li::before { content: ''; flex: none; width: .28em; height: .28em; margin-top: .7em; border-radius: 50%; background: currentColor; opacity: .5; }
+
+.obj-quote { padding-top: calc(var(--h) * .07); }
+.obj-quote p { font-size: clamp(15px, calc(var(--h) * .118), 32px); line-height: 1.38; font-weight: 600; letter-spacing: -.012em; text-wrap: balance; }
+
+.obj-link { display: flex; flex-direction: column; gap: calc(var(--h) * .035); padding-top: calc(var(--h) * .055); }
+.obj-link p { flex: 1; min-height: 0; overflow: hidden; color: var(--ink-2); font-size: clamp(10.5px, calc(var(--h) * .056), 14px); line-height: 1.62; -webkit-mask: linear-gradient(#000 66%, transparent 97%); mask: linear-gradient(#000 66%, transparent 97%); }
+
+.obj-table { display: flex; flex-direction: column; }
+.obj-table table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: clamp(10px, calc(var(--h) * .054), 13.5px); font-variant-numeric: tabular-nums; }
+.obj-table :is(td, th) { overflow: hidden; padding: 0 calc(var(--h) * .055) 0 0; border-top: 1px solid var(--line); text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 450; }
+.obj-table :is(td, th)[data-number] { text-align: right; }
+.obj-table td { color: var(--ink-2); }
+.obj-table td:first-child { color: var(--ink); }
+.obj-table th { border-top: 0; color: var(--ink); font-weight: 600; }
+.obj-table-grid { position: relative; flex: 1; min-height: 0; }
+.obj-lane { position: absolute; inset: 0; background: color-mix(in srgb, var(--signal) 10%, transparent); opacity: 0; pointer-events: none; }
+.obj-lane[data-lane="row"] { inset: 0 0 auto; height: calc(100% / var(--rows)); transform: translateY(calc(var(--row, 0) * 100%)); }
+.obj-lane[data-lane="col"] { inset: 0 auto 0 0; width: calc(100% / var(--cols)); transform: translateX(calc(var(--col, 0) * 100%)); }
+.obj:hover .obj-lane { opacity: 1; }
+.obj-tabs { display: flex; gap: 14px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; line-height: 14px; }
+.obj-tabs span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obj-tabs span:first-child { color: var(--ink); font-weight: 600; }
+
+.obj-code { display: flex; flex-direction: column; color: var(--code-ink); background: var(--code-stage); }
+.obj-code header { display: flex; align-items: center; gap: 7px; height: calc(var(--h) * .16); min-height: 26px; padding-inline: calc(var(--h) * .07); font-size: 11.5px; }
+.obj-code header i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+.obj-code header b { font-weight: 550; }
+.obj-code header span { margin-left: auto; opacity: .56; }
+.obj-code pre { flex: 1; min-height: 0; overflow: hidden; padding: 0 calc(var(--h) * .07); font: 400 clamp(9.5px, calc(var(--h) * .05), 13px)/1.66 var(--font-mono); tab-size: 2; -webkit-mask: linear-gradient(#000 74%, transparent 98%), linear-gradient(90deg, #000 86%, transparent); mask: linear-gradient(#000 74%, transparent 98%), linear-gradient(90deg, #000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
 .obj-code pre > span { display: block; white-space: pre; }
-.obj-code pre > span::before { content: attr(data-line); display: inline-block; width: 1.7em; margin-right: 1.1em; text-align: right; opacity: .32; }
+.obj-code pre > span::before { content: attr(data-line); display: inline-block; width: 1.5em; margin-right: 1.1em; text-align: right; opacity: .32; }
 .obj-code [data-tok="k"] { color: var(--code-syn-keyword); }
 .obj-code [data-tok="s"] { color: var(--code-syn-string); }
 .obj-code [data-tok="n"] { color: var(--code-syn-number); }
 .obj-code [data-tok="c"] { color: var(--code-syn-comment); }
 .obj-code [data-tok="f"] { color: var(--code-syn-fn); }
 
-/* ---- Clipping: something cut from a page --------------------------------------------------------------------------- */
+.obj-file { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding-top: calc(var(--h) * .055); font-size: 12px; line-height: 17px; }
+.obj-file b { margin-bottom: auto; color: var(--ink-3); font-size: clamp(20px, calc(var(--h) * .17), 44px); line-height: 1; font-weight: 650; letter-spacing: -.03em; }
+.obj-file p { font-weight: 550; word-break: break-word; }
+.obj-file span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
-.obj-clip-shadow { position: absolute; inset: 0; filter: drop-shadow(1px 2px 1.5px rgb(var(--shadow-rgb) / calc(.2 * var(--depth)))) drop-shadow(3px 12px 10px rgb(var(--shadow-rgb) / calc(.15 * var(--depth)))); }
+/* ---- Sound and type --------------------------------------------------------------------------------- */
 
-.obj-clipping {
+.obj-audio.obj-paper { display: flex; flex-direction: column; justify-content: space-between; padding-top: calc(var(--h) * .055); }
+.obj-audio > b { padding-right: 42px; font-size: clamp(12.5px, calc(var(--h) * .072), 17px); line-height: 1.34; font-weight: 620; letter-spacing: -.008em; }
+.obj-audio svg { width: 100%; height: 46%; fill: color-mix(in srgb, var(--ink) 34%, transparent); }
+.obj-audio[data-mine] rect[data-heard] { fill: var(--signal); }
+.obj-audio p { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
+
+.obj-play {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--accent-fg);
+  background: var(--accent);
+  cursor: pointer;
+}
+.obj-paper > .obj-play { right: 0; }
+.obj-play:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (pointer: coarse) { .obj-play { width: 44px; height: 44px; } }
+
+/* Printed black on white; on the ground of the theme it becomes ink. */
+.obj-font .obj-fill { object-fit: contain; filter: brightness(1.07) contrast(1.12); mix-blend-mode: multiply; }
+:is([data-theme="dark"], [data-theme="midnight"]) .obj-font .obj-fill { filter: brightness(1.07) contrast(1.12) invert(1); mix-blend-mode: screen; }
+.obj-font-live { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--h) * .56); line-height: 1; background: inherit; }
+
+.obj-palette { display: flex; }
+.obj-palette span { position: relative; flex: 1; background: var(--c); }
+.obj-palette span::after { content: attr(data-hex); position: absolute; left: 50%; bottom: 10px; padding: 0 6px; border-radius: 9px; color: #14181f; background: #fff; font-size: 10.5px; line-height: 18px; font-variant-numeric: tabular-nums; transform: translateX(-50%); opacity: 0; }
+.obj-palette span:hover::after { opacity: 1; }
+
+/* ---- Name, selecting, tools ---------------------------------------------------------------------------- */
+
+.obj-label {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
   display: flex;
-  flex-direction: column;
-  gap: calc(var(--h) * .035);
-  padding: calc(var(--h) * .075) calc(var(--h) * .075) calc(var(--h) * .09);
-  border-radius: 0;
-  background-color: color-mix(in oklab, var(--leaf) 90%, #cbb58a);
-  -webkit-mask: linear-gradient(#000, #000) 0 0 / 100% calc(100% - 7px) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='8'%3E%3Cpath d='M0 0h60v3l-5 2.6-6-1.8-5 3-7-2.2-4 2.7-8-2.6-6 1.6-5 2.2-6-3.2-4 1.4-4-1.7z'/%3E%3C/svg%3E") 0 100% / 60px 8px repeat-x;
-  mask: linear-gradient(#000, #000) 0 0 / 100% calc(100% - 7px) no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='8'%3E%3Cpath d='M0 0h60v3l-5 2.6-6-1.8-5 3-7-2.2-4 2.7-8-2.6-6 1.6-5 2.2-6-3.2-4 1.4-4-1.7z'/%3E%3C/svg%3E") 0 100% / 60px 8px repeat-x;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+  pointer-events: none;
 }
-
-.obj-clipping header { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: var(--text-meta); }
-.obj-clipping header i { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; color: #fff; background: var(--dot); font: 600 9px/1 var(--font-sans); }
-.obj-clipping h3 { font: 650 clamp(12px, calc(var(--h) * .083), 23px)/1.28 var(--font-serif); letter-spacing: -.012em; text-wrap: balance; }
-.obj-clipping p { flex: 1; min-height: 0; overflow: hidden; padding-top: calc(var(--h) * .035); border-top: .5px solid var(--line-strong); font: 400 clamp(9.5px, calc(var(--h) * .057), 15px)/1.7 var(--font-serif); color: var(--ink-2); }
-.obj-clipping[data-long="true"] p { columns: 2; column-gap: 1.6em; column-rule: .5px solid var(--line-strong); font-size: clamp(9px, calc(var(--h) * .049), 13px); text-align: justify; }
-
-/* ---- Box: everything Weft keeps without being able to look inside ---------------------------------------------------- */
-
-.obj-box { position: absolute; inset: 0; }
-
-.obj-box-front {
-  position: absolute;
-  inset: calc(var(--h) * .09) 0 0;
-  border-radius: 2px;
-  background:
-    linear-gradient(rgb(0 0 0 / .1), transparent 5%),
-    linear-gradient(150deg, rgb(255 255 255 / .16), transparent 45%),
-    var(--grain-url), var(--board);
-}
-
-.obj-box-lid {
-  position: absolute;
-  inset: 0 0 auto;
-  height: calc(var(--h) * .092);
-  clip-path: polygon(3.4% 0, 96.6% 0, 100% 100%, 0 100%);
-  background: linear-gradient(rgb(255 255 255 / .34), rgb(255 255 255 / .16)), var(--board);
-}
-
-.obj-box-label {
-  position: absolute;
-  inset: 20% 17% auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  height: 36%;
-  padding: calc(var(--h) * .035) calc(var(--h) * .045);
-  border-radius: 1.5px;
-  color: #26221b;
-  background: #f8f5ec;
-  box-shadow: 0 0 0 .5px rgb(0 0 0 / .22), 0 1px 1px rgb(0 0 0 / .16);
-  font-size: clamp(9.5px, calc(var(--h) * .054), 14px);
-  line-height: 1.35;
-}
-
-.obj-box-label b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 600; word-break: break-word; }
-.obj-box-label span { margin-top: auto; font-size: var(--text-micro); font-variant-numeric: tabular-nums; opacity: .7; }
-
-/* The finger hole that pulls it off the shelf. */
-.obj-box-hole { position: absolute; left: 50%; bottom: 13%; width: 13%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: #0c0a08; box-shadow: inset 0 calc(var(--h) * .018) calc(var(--h) * .02) #000, 0 1px 0 rgb(255 255 255 / .28); }
-
-.obj-box .obj-stamp { position: absolute; right: 8%; bottom: 12%; padding: 4px 5px 3px; border: 1.2px solid currentColor; border-radius: 3px; color: #8d2f1d; transform: rotate(-7deg); opacity: .82; mix-blend-mode: multiply; }
-
-/* ---- Palette: a colour fan -------------------------------------------------------------------------------------------- */
-
-.obj-fan { position: absolute; inset: 0; }
-.obj-fan span { position: absolute; left: 50%; bottom: 3%; width: 25%; height: 84%; margin-left: -12.5%; border-radius: 4px; background: var(--print); transform-origin: 50% 94%; transform: rotate(calc((var(--i) - (var(--n) - 1) / 2) * 13deg)); box-shadow: var(--obj-rest); }
-.obj-fan span::before { content: ''; position: absolute; inset: 6% 7% 24%; border-radius: 2px; background: var(--c); }
-.obj-fan span::after { content: attr(data-hex); position: absolute; inset: auto 0 9%; color: #35312a; font: 500 7.5px/1 var(--font-mono); text-align: center; }
-.obj-fan::after { content: ''; position: absolute; left: 50%; bottom: 6.5%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #a49f95 60%, #6c675d); box-shadow: 0 1px 2px rgb(0 0 0 / .5); }
-
-/* ---- Selecting and tools ------------------------------------------------------------------------------------------------ */
+.obj-label b { flex: 0 1 auto; overflow: hidden; color: var(--ink-2); font-weight: 500; text-overflow: ellipsis; }
+.obj-label > svg { flex: none; align-self: center; margin-right: -4px; color: var(--ink-3); }
+.obj-label span { flex: 0 1 auto; min-width: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+/* The name comes first: what stands beside it gives way until nothing is left of it. */
+.obj-label b + span { flex-shrink: 9999; }
+.obj-wall[data-names] .obj-label b { pointer-events: auto; }
+.obj-label b + span { opacity: 0; }
+.obj:is(:hover, :focus-within, [data-selected]) .obj-label b { color: var(--ink); }
+.obj:is(:hover, :focus-within) .obj-label b + span { opacity: 1; }
+/* Without names under the tiles, the one under the pointer still says what it is. */
+.obj-wall:not([data-names]) .obj-label { opacity: 0; }
+.obj-wall:not([data-names]) .obj:is(:hover, :focus-within) .obj-label { opacity: 1; }
 
 .obj-round {
   position: relative;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  color: #1b1a18;
-  background: rgb(255 254 251 / .93);
-  box-shadow: 0 0 0 .5px rgb(0 0 0 / .16), 0 2px 7px -2px rgb(0 0 0 / .4);
+  color: #14181f;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(16 24 40 / .22);
   cursor: pointer;
 }
-
+.obj-round:hover { background: #eceef2; }
 /* A finger needs more room than a pointer. */
-@media (pointer: coarse) { .obj-round::after { content: ''; position: absolute; inset: -9px; } }
+@media (pointer: coarse) { .obj-round::after { content: ''; position: absolute; inset: -8px; } }
 .obj-round:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.obj-round[data-spot="check"] { position: absolute; top: -9px; left: -9px; z-index: 4; color: rgb(27 26 24 / .26); }
-.obj-round[data-spot="check"][aria-pressed="true"] { color: var(--accent-fg); background: var(--accent); }
-.obj-tools { position: absolute; top: -9px; right: -7px; z-index: 4; display: flex; gap: 5px; }
-/* They reach into the gap between two rows, where a frame is drawn. As long as nobody sees them, they must not catch the pointer. */
+/* The tick sits on the corner, half outside, so that it never lies on the first words of a note. */
+.obj-round[data-spot="check"] { position: absolute; top: -8px; left: -8px; z-index: 4; width: 24px; height: 24px; color: var(--line-control); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line-strong); }
+.obj-round[data-spot="check"]:hover { color: var(--ink); }
+.obj-round[data-spot="check"][aria-pressed="true"] { color: var(--signal-fg); background: var(--signal); box-shadow: 0 0 0 2px var(--bg-canvas); }
+.obj-tools { position: absolute; top: 8px; right: 8px; z-index: 4; display: flex; gap: 6px; }
+.obj[data-object="audio"] .obj-tools { top: auto; bottom: 8px; }
+/* As long as nobody sees them, they must not catch the pointer. */
 .obj-round[data-spot="check"], .obj-tools { opacity: 0; pointer-events: none; }
 .obj:is(:hover, :focus-within) :is(.obj-round, .obj-tools), .obj-round[data-spot="check"]:is([data-on], [aria-pressed="true"]) { opacity: 1; pointer-events: auto; }
 
-/* ---- The wall ----------------------------------------------------------------------------------------------------------------- */
+/* ---- The wall --------------------------------------------------------------------------------------------- */
 
 .obj-wall {
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 122px 28px 150px;
-  scroll-padding-top: 110px;
+  padding: 20px 24px 150px;
+  scroll-padding-block: 20px 130px;
 }
 
+/* What the wall is narrowed down to. It goes along with the wall. */
+.weft-narrowed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 18px; }
+.weft-narrowed-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.weft-narrowed-acts > button { color: var(--ink-2); text-underline-offset: 3px; cursor: pointer; }
+.weft-narrowed-acts > button:hover { color: var(--ink); text-decoration: underline; }
+.weft-narrowed-acts > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+/* Files are held over the library: all of it takes them, and says so in one line. */
+.weft-drop-here { position: absolute; z-index: 50; inset: 8px; display: grid; align-content: center; justify-items: center; gap: 4px; border-radius: 12px; color: var(--ink); background: color-mix(in srgb, var(--bg-canvas) 88%, transparent); box-shadow: inset 0 0 0 2px var(--signal); text-align: center; pointer-events: none; }
+.weft-drop-here > p { font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; }
+.weft-drop-here > small { color: var(--ink-2); font-size: 13px; line-height: 20px; }
+
+.weft-above-wall { flex: none; padding: 16px 24px 0; }
+
+/* A word above the wall, when a part of it could not be loaded. */
+.weft-wall-word { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 24px 0; color: var(--danger); font-size: 13px; line-height: 20px; }
+.weft-wall-word > button { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
 @media (max-width: 767px) {
-  .obj-wall { padding: 14px 14px 130px; }
+  .obj-wall { padding: 8px 14px 130px; }
+  .weft-wall-word { margin-inline: 14px; }
+  .weft-above-wall { padding: 8px 14px 0; }
 }
-
-/* ---- Movement ----------------------------------------------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"], [data-page-hidden]) {
-    & .obj-body, & .obj-film-sheet { transition: transform var(--dur-popover) var(--ease-spring), opacity var(--dur-micro) linear; }
-    & :is(.obj-label, .obj-play, .obj-round, .obj-tools, .obj-turn, .obj-model), & .obj-face::before { transition: opacity var(--dur-popover) var(--ease-spring); }
-    & :is(.obj-plate, .obj-disc, .obj-cover) { transition: transform var(--dur-sheet) var(--ease-spring), opacity var(--dur-micro) linear; }
-    & .obj-roll { transition: transform var(--dur-drawer) var(--ease-spring); }
-    & .obj-ledger-lane { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
+    & :is(.obj-round, .obj-tools, .obj-label, .obj-label span, .obj-frames, .obj-line, .obj-turn, .obj-fit, .obj-palette span::after) { transition: opacity var(--dur-micro) linear; }
+    & .obj-page { transition: transform var(--dur-drawer) var(--ease-spring), opacity var(--dur-popover) linear; }
+    & .obj-lane { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
   }
 }
 
+/* What the Agent is doing with a saved link, at the foot of its tile until somebody has looked. */
+.obj-mark { position: absolute; right: 8px; bottom: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); height: 30px; padding: 0 12px 0 6px; border-radius: 15px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); font-size: 12px; line-height: 18px; pointer-events: none; }
+.obj-mark > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---- Other ways to lay them out --------------------------------------------------------------------------- */
+
+/* Day by day: small, in the order they came. What is far from the window is not drawn. */
+.obj-day { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; padding-block: 6px 4px; }
+.obj-days > .weft-part { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.obj-days .obj-label { display: none; }
+.obj-days .obj-tools { transform: scale(.86); transform-origin: 100% 0; }
+
+/* A catalogue: the thing, the words, the data. */
+.obj-entries { container: entries / inline-size; max-width: 1180px; }
+.obj-entry { position: relative; display: grid; grid-template: auto 1fr / 104px minmax(0, 1fr); gap: 10px 16px; margin-inline: -12px; padding: 20px 12px 22px; border-radius: 8px; content-visibility: auto; contain-intrinsic-size: auto 198px; }
+.obj-entry + .obj-entry::before { content: ''; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+.obj-entry .obj-label { display: none; }
+.obj-entry-thing { grid-row: 1 / span 2; }
+.obj-entry-words { min-width: 0; }
+.obj-entry-words > h3 { color: var(--ink); font-size: 15px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; text-wrap: pretty; }
+.obj-entry-words > p { display: -webkit-box; overflow: hidden; margin-top: 4px; color: var(--ink-2); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.obj-entry-words > .weft-words { margin-top: 8px; }
+.obj-entry > .weft-facts { grid-column: 2; color: var(--ink); font-size: 12px; line-height: 18px; }
+.obj-entry > .weft-facts > div { padding-block: 2px; }
+.obj-entry > .weft-facts dt { flex-basis: 52px; }
+.obj-entry > .weft-facts .weft-stars button { width: 18px; height: 18px; }
+@container entries (min-width: 620px) { .obj-entry { grid-template-columns: 224px minmax(0, 1fr); gap: 12px 32px; } }
+@container entries (min-width: 900px) {
+  .obj-entry { grid-template: auto / 224px minmax(0, 5fr) minmax(0, 3fr); }
+  .obj-entry-thing { grid-row: 1; }
+  .obj-entry > .weft-facts { grid-column: 3; padding-top: 2px; }
+}
+/* Where there is no room for a column of data, it is one line of values. What each of them is, is still read out. */
+@container entries (max-width: 899.98px) {
+  .obj-entry > .weft-facts { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; color: var(--ink-3); }
+  .obj-entry > .weft-facts > div { align-items: center; gap: 0; padding: 0; }
+  .obj-entry > .weft-facts > div + div::before { content: '·'; margin-inline: 6px; }
+  .obj-entry > .weft-facts dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .obj-entry > .weft-facts dd { flex: none; color: inherit; }
+}
+@media (max-width: 767px) {
+  .obj-entry { padding-block: 16px; }
+  .obj-entry-words > p { font-size: 14px; line-height: 21px; -webkit-line-clamp: 3; }
+  .obj-entry-words > .weft-words { margin-top: 0; }
+  /* Stars are as large as a finger here, so they get a line of their own and begin where the words begin. */
+  .obj-entry > .weft-facts > div:has(.weft-stars) { flex-basis: 100%; margin: -4px 0 -12px -14px; }
+  .obj-entry > .weft-facts > div:has(.weft-stars)::before { content: none; }
+}

@@ -28,6 +28,8 @@ interface UseLightboxRegionsOptions {
   assetId: string
   isImageStage: boolean
   shortcutsEnabled: boolean
+  /** Off where nothing is marked: in the trash the marks cannot be asked for either. */
+  marks?: boolean
 }
 
 /** Coordinates image stage tool mode (`R` region pin, `I` pixel loupe), region CRUD, and focus state. */
@@ -35,6 +37,7 @@ export function useLightboxRegions({
   assetId,
   isImageStage,
   shortcutsEnabled,
+  marks = true,
 }: UseLightboxRegionsOptions) {
   const rc = useRegionCompanionT()
   const qc = useQueryClient()
@@ -55,13 +58,13 @@ export function useLightboxRegions({
   const regionsQuery = useQuery({
     queryKey: regionQueryKeys.byAsset(assetId),
     queryFn: ({ signal }) => listAssetRegions(assetId, signal),
-    enabled: Boolean(assetId) && isImageStage,
+    enabled: Boolean(assetId) && isImageStage && marks,
     retry: false,
     staleTime: 15_000,
   })
 
   useEffect(() => {
-    if (!assetId || !isImageStage || !shortcutsEnabled) return
+    if (!assetId || !isImageStage || !shortcutsEnabled || !marks) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key.toLowerCase() === 'r') {
@@ -74,7 +77,7 @@ export function useLightboxRegions({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [assetId, isImageStage, shortcutsEnabled])
+  }, [assetId, isImageStage, marks, shortcutsEnabled])
 
   const createRegion = async (req: CreateAssetRegionRequest, opts?: { toastTitle?: string }) => {
     if (!assetId) return undefined
@@ -86,7 +89,8 @@ export function useLightboxRegions({
       })
       void qc.invalidateQueries({ queryKey: regionQueryKeys.byAsset(assetId) })
       setFocusedRegionId(created.id)
-      pushToast({ tone: 'success', title: opts?.toastTitle ?? rc('region.saved') })
+      // A new mark is seen on the picture. Only one that is made elsewhere needs a word.
+      if (opts?.toastTitle) pushToast({ tone: 'success', title: opts.toastTitle })
       return created
     } catch {
       pushToast({ tone: 'error', title: rc('region.saveFailed') })
@@ -102,7 +106,6 @@ export function useLightboxRegions({
         (prev ?? []).map((r) => (r.id === updated.id ? updated : r)),
       )
       void qc.invalidateQueries({ queryKey: regionQueryKeys.byAsset(assetId) })
-      pushToast({ tone: 'success', title: rc('region.saved') })
       return updated
     } catch {
       pushToast({ tone: 'error', title: rc('region.saveFailed') })

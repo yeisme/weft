@@ -1,28 +1,16 @@
-import { useMemo, useState } from 'react'
-import { Check, Trash2 } from 'lucide-react'
-import type {
-  CreateTopicRequest,
-  TopicDTO,
-  TopicStatus,
-  UpdateTopicRequest,
-} from '../../api/endpoints/topics'
-import { Button } from '../../components/ui/Button'
-import { CustomSelect } from '../../components/ui/CustomSelect'
-import { Input, Textarea } from '../../components/ui/Input'
-import { Modal } from '../../components/ui/Modal'
-import { getSwatchLabel } from '../../design/swatches'
+import { useState } from 'react'
+import type { CreateTopicRequest, TopicDTO, TopicStatus, UpdateTopicRequest } from '../../api/endpoints/topics'
+import { Choice } from '../../components/page/PageBar'
+import { FormSheet } from '../../components/ui/FormSheet'
+import { Field, Input, Textarea } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
+import { TagPalettePicker } from '../tags/TagPalettePicker'
 import { parseCommaTags } from '../tasks/taskHelpers'
-import {
-  TOPIC_COLOR_PRESETS,
-  TOPIC_STATUSES,
-  topicStatusLabelKey,
-} from './topicHelpers'
+import { TOPIC_COLOR_PRESETS, TOPIC_STATUSES, topicStatusLabelKey } from './topicHelpers'
 
 export { ModuleEditModal, type ModuleEditModalProps } from './ModuleEditModal'
 
 export interface TopicEditModalProps {
-  open: boolean
   topic: TopicDTO | null
   readOnly: boolean
   onClose: () => void
@@ -31,156 +19,32 @@ export interface TopicEditModalProps {
   onDelete: (id: string) => Promise<boolean | void>
 }
 
-export function TopicEditModal({
-  open,
-  topic,
-  readOnly,
-  onClose,
-  onCreate,
-  onUpdate,
-  onDelete,
-}: TopicEditModalProps) {
+/** What a topic is called, what it is about and how it looks. */
+export function TopicEditModal({ topic, readOnly, onClose, onCreate, onUpdate, onDelete }: TopicEditModalProps) {
   const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const [name, setName] = useState(topic?.name ?? '')
   const [description, setDescription] = useState(topic?.description ?? '')
   const [color, setColor] = useState(topic?.color || TOPIC_COLOR_PRESETS[0])
   const [status, setStatus] = useState<TopicStatus>(topic?.status ?? 'active')
-  const [tagsRaw, setTagsRaw] = useState((topic?.tags ?? []).join(', '))
-  const [saving, setSaving] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  const statusOptions = useMemo(
-    () => TOPIC_STATUSES.map((s) => ({ value: s, label: t(topicStatusLabelKey(s)) })),
-    [t],
-  )
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || readOnly) return
-    setSaving(true)
-    try {
-      const payload = {
-        name: name.trim(),
-        description: description.trim(),
-        color,
-        status,
-        tags: parseCommaTags(tagsRaw),
-      }
-      const saved = topic ? await onUpdate(topic.id, payload) : await onCreate(payload)
-      if (saved === false) return
-      onClose()
-    } finally {
-      setSaving(false)
-    }
+  const [tags, setTags] = useState((topic?.tags ?? []).join(', '))
+  const save = () => {
+    const payload = { name: name.trim(), description: description.trim(), color, status, tags: parseCommaTags(tags) }
+    return topic ? onUpdate(topic.id, payload) : onCreate(payload)
   }
-
+  const modules = topic?.modules?.length ?? 0
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={topic ? t('topics.editTopic') : t('topics.newTopic')}
-      widthClass="max-w-md"
-    >
-      <form data-testid="topic-edit-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <label className="block space-y-1.5">
-          <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldName')}</span>
-          <Input
-            size="lg"
-            autoFocus
-            required
-            disabled={readOnly}
-            data-testid="topic-name-input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('topics.fieldTopicNamePlaceholder')}
-          />
-        </label>
-
-        <label className="block space-y-1.5">
-          <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldDesc')}</span>
-          <Textarea
-            rows={3}
-            disabled={readOnly}
-            data-testid="topic-desc-input"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={t('topics.fieldDescPlaceholder')}
-          />
-        </label>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldColor')}</span>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {TOPIC_COLOR_PRESETS.map((preset) => {
-                const selected = color === preset
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={readOnly}
-                    data-testid={`topic-color-${preset.replace('#', '')}`}
-                    aria-label={`${t('topics.fieldColor')}: ${getSwatchLabel(preset, locale)}`}
-                    aria-pressed={selected}
-                    onClick={() => setColor(preset)}
-                    className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform motion-reduce:transition-none ${
-                      selected ? 'ring-2 ring-[var(--focus-ring)] ring-offset-2 ring-offset-[var(--bg-surface)]' : ''
-                    }`}
-                    style={{ backgroundColor: preset }}
-                  >
-                    {selected && <Check className="h-3 w-3 text-white" />}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldStatus')}</span>
-            <CustomSelect value={status} onChange={(v) => setStatus(v as TopicStatus)} options={statusOptions} disabled={readOnly} ariaLabel={t('topics.fieldStatus')} className="w-full" />
-          </div>
-        </div>
-
-        <label className="block space-y-1.5">
-          <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldTags')}</span>
-          <Input
-            disabled={readOnly}
-            data-testid="topic-tags-input"
-            value={tagsRaw}
-            onChange={(e) => setTagsRaw(e.target.value)}
-            placeholder={t('tasks.fieldTagsPlaceholder')}
-          />
-        </label>
-
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
-          <div>
-            {topic && !readOnly && (
-              <Button
-                size="sm"
-                variant="danger"
-                data-testid="topic-delete-btn"
-                onClick={async () => {
-                  if (!confirmDelete) { setConfirmDelete(true); return }
-                  const deleted = await onDelete(topic.id)
-                  if (deleted === false) return
-                  onClose()
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>{confirmDelete ? t('common.confirmDelete') : t('common.delete')}</span>
-              </Button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-            {!readOnly && (
-              <Button type="submit" size="sm" variant="primary" disabled={saving || !name.trim()} data-testid="topic-save-btn">
-                {saving ? t('common.saving') : topic ? t('common.save') : t('common.create')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </form>
-    </Modal>
+    <FormSheet testId="topic" title={topic ? t('topics.editTopic') : t('topics.newTopic')} yes={topic ? t('common.save') : t('common.create')} ready={Boolean(name.trim())} readOnly={readOnly} onClose={onClose} onSubmit={save}
+      remove={topic ? {
+        ask: zh ? `删除「${topic.name}」？` : `Delete “${topic.name}”?`,
+        body: zh ? `它的 ${modules} 个模块会一起删掉，不能撤销。素材和任务都会留下。` : `Its ${modules} modules are deleted with it. This cannot be undone. Assets and tasks stay.`,
+        onYes: () => onDelete(topic.id),
+      } : undefined}>
+      <Field label={t('topics.fieldName')}><Input autoFocus required disabled={readOnly} data-testid="topic-name-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('topics.fieldTopicNamePlaceholder')} /></Field>
+      <Field label={t('topics.fieldDesc')}><Textarea rows={2} disabled={readOnly} data-testid="topic-desc-input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('topics.fieldDescPlaceholder')} className="resize-none" /></Field>
+      <Field as="div" label={t('topics.fieldColor')}><TagPalettePicker value={color} none={false} onChange={setColor} testIdPrefix="topic-color" /></Field>
+      <Field as="div" label={t('topics.fieldStatus')}><Choice<TopicStatus> label={t('topics.fieldStatus')} value={status} onChange={setStatus} options={TOPIC_STATUSES.map((value) => ({ value, label: t(topicStatusLabelKey(value)) }))} /></Field>
+      <Field label={t('topics.fieldTags')}><Input disabled={readOnly} data-testid="topic-tags-input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t('tasks.fieldTagsPlaceholder')} /></Field>
+    </FormSheet>
   )
 }

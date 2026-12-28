@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { calculateDockStack } from '../components/ui/useDockStack'
@@ -54,16 +54,18 @@ afterEach(() => {
 })
 
 describe('Atelier shell layout contract', () => {
-  it('keeps the top bar at 44px on desktop with pure search capsule and global actions (no crowded library filter/display)', () => {
+  it('holds search, capture, history, news and the right side bar in the line at the top, and no filters', () => {
     renderTopBar()
-    const bar = screen.getByTestId('top-query-bar')
-    expect(bar).toHaveClass('h-[44px]')
-    expect(within(bar).getByTestId('sooty-query-input')).toBeInTheDocument()
-    expect(within(bar).getByTestId('top-capture-btn')).toBeInTheDocument()
-    expect(within(bar).queryByTestId('toggle-filter-strip')).toBeNull()
-    expect(within(bar).queryByTestId('top-display-btn')).toBeNull()
-    expect(within(bar).queryByTestId('theme-switcher-btn')).toBeInTheDocument()
-    expect(within(bar).queryByTestId('top-expand-right-btn')).toBeInTheDocument()
+    const bar = within(screen.getByTestId('top-query-bar'))
+    expect(bar.getByTestId('sooty-query-input')).toBeInTheDocument()
+    expect(bar.getByTestId('top-capture-btn')).toHaveAccessibleName('采集')
+    expect(bar.getByTestId('undo-history-trigger')).toBeInTheDocument()
+    expect(bar.getByTestId('toast-inbox-btn')).toBeInTheDocument()
+    expect(bar.getByTestId('top-expand-right-btn')).toBeInTheDocument()
+    // Filtering and the look of the wall belong to the library's own line, the theme to the foot of the side bar.
+    expect(bar.queryByTestId('toggle-filter-strip')).toBeNull()
+    expect(bar.queryByTestId('top-display-btn')).toBeNull()
+    expect(bar.queryByTestId('theme-switcher-btn')).toBeNull()
   })
 
   it('keeps TopSearchCapsule free of clipped predicate chips and shows only free-text keywords', () => {
@@ -87,19 +89,28 @@ describe('Atelier shell layout contract', () => {
   })
 
   it.each([
-    ['/prototypes', '产品原型工坊'],
-    ['/prototypes/demo', '产品原型工坊'],
-    ['/playbook', '设计师沉淀库'],
+    ['/prototypes', '原型'],
+    ['/prototypes/demo', '原型'],
+    ['/playbook', '沉淀库'],
   ])('uses the page title for %s', (route, title) => {
     renderTopBar(route)
     expect(screen.getByTestId('top-query-bar')).toHaveTextContent(title)
-    expect(screen.getByTestId('top-query-bar')).not.toHaveTextContent('全部资产')
+    expect(screen.getByTestId('top-query-bar')).not.toHaveTextContent('全部素材')
   })
 
-  it('hides the right-drawer expand control while the AI drawer is pinned', () => {
-    useUIStore.setState({ inspectorTab: 'ai', inspectorOpen: true, rightDrawerMode: 'pinned' })
-    render(<MemoryRouter><ShellGlobalActions isMobile={false} /></MemoryRouter>)
-    expect(screen.queryByTestId('top-expand-right-btn')).not.toBeInTheDocument()
+  it.each([
+    ['on the library it opens the details', '/library', 'details'],
+    ['on a page without details it opens the Agent there', '/topics', 'ai'],
+  ] as const)('offers the right side bar only while it is closed: %s', (_what, route, tab) => {
+    useUIStore.setState({ inspectorTab: 'details', inspectorOpen: false, rightDrawerMode: 'collapsed', agentDocked: false })
+    render(
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter initialEntries={[route]}><ShellGlobalActions isMobile={false} /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('top-expand-right-btn'))
+    expect(useUIStore.getState()).toMatchObject({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: tab })
+    expect(screen.queryByTestId('top-expand-right-btn')).toBeNull()
   })
 
   it('renders the mobile top bar at 56px without the theme switcher', () => {
@@ -168,37 +179,26 @@ describe('Atelier shell layout contract', () => {
     expect(sheetOpen.batchDock.visible).toBe(false)
   })
 
-  it('supports compact 42px single-row and hideHeader modes in PageFrame for canvas-first views', () => {
-    const { rerender } = render(
-      <PageFrame
-        testId="canvas-page"
-        title="任务中心"
-        subtitle="被紧凑模式隐藏的副标题"
-        toolbar={<span data-testid="inline-filter">筛选</span>}
-        actions={<button type="button">新建</button>}
-        compact
-        noPadding
-        scrollBody={false}
-        bottomClearance={false}
-      >
-        <div>画布本体</div>
-      </PageFrame>,
+  it('gives the page its name, its search and its main button in the line at the top, and takes them back after it', () => {
+    const page = (path: string) => (
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter key={path} initialEntries={[path]}>
+          <TopQueryBar searchInputRef={{ current: null }} />
+          {path === '/topics' && (
+            <PageFrame testId="demo" title="夏季海报" search={{ value: '', onChange: () => {}, label: '搜话题' }} main={{ label: '新建话题', onClick: () => {} }}><p>话题墙</p></PageFrame>
+          )}
+        </MemoryRouter>
+      </QueryClientProvider>
     )
+    const { rerender } = render(page('/topics'))
+    const bar = within(screen.getByTestId('top-query-bar'))
+    expect(bar.getByRole('heading', { name: '夏季海报' })).toBeInTheDocument()
+    expect(bar.getByRole('textbox', { name: '搜话题' })).toBeInTheDocument()
+    expect(bar.getByRole('button', { name: '新建话题' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('demo')).queryByRole('heading')).toBeNull()
 
-    const header = screen.getByTestId('canvas-page-header')
-    expect(header).toHaveClass('min-h-[42px]')
-    expect(within(header).getByRole('heading', { name: '任务中心' })).toBeInTheDocument()
-    expect(within(header).getByTestId('inline-filter')).toBeInTheDocument()
-    expect(within(header).getByRole('button', { name: '新建' })).toBeInTheDocument()
-    expect(screen.queryByText('被紧凑模式隐藏的副标题')).toBeNull()
-
-    rerender(
-      <PageFrame testId="canvas-page" title="任务中心" hideHeader noPadding scrollBody={false} bottomClearance={false}>
-        <div>全屏画布</div>
-      </PageFrame>,
-    )
-    expect(screen.queryByTestId('canvas-page-header')).toBeNull()
-    expect(screen.queryByRole('heading', { name: '任务中心' })).toBeNull()
-    expect(screen.getByTestId('canvas-page-body')).toHaveTextContent('全屏画布')
+    rerender(page('/library'))
+    expect(within(screen.getByTestId('top-query-bar')).getByTestId('sooty-query-input')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新建话题' })).toBeNull()
   })
 })

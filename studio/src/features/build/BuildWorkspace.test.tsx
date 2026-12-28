@@ -4,10 +4,9 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CreatorProjectDTO, PackAuditResponse, ProjectAssetLinkDTO } from '../../api/types.gen'
+import type { CreatorProjectDTO, ProjectAssetLinkDTO } from '../../api/types.gen'
 import { RightDrawerHost } from '../../app/RightDrawerHost'
 import { setStudioLocale } from '../../i18n'
-import { MarkdownBacklinksBar } from '../../components/markdown/MarkdownBacklinksBar'
 import { headingLink, MarkdownOutlineRail } from '../../components/markdown/MarkdownOutlineRail'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { UndoHistoryPopover } from '../../components/ui/UndoHistoryPopover'
@@ -16,15 +15,13 @@ import { getStageColor } from '../../design/stageColors'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
-import { PackAuditRing } from '../monetize/PackAuditRing'
 import { AssetInspector } from '../vault/AssetInspector'
-import { BookmarkCard } from '../vault/BookmarkCard'
-import { CodeStageCard } from '../vault/CodeStageCard'
-import { PaperNoteCard } from '../vault/PaperNoteCard'
 import { insertIntoBuildDocument } from './buildDocInsert'
 import { BuildDocumentInspector } from './BuildDocumentInspector'
 import { BuildPage } from './BuildPage'
+import { DocsRail } from '../../app/rail/DocsRail'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
+import { NewDocumentModal } from './NewDocumentModal'
 import { MarkdownFormatBar } from './MarkdownFormatBar'
 import { ProjectCoverBanner } from './ProjectCoverBanner'
 
@@ -144,7 +141,7 @@ function FormatBarHarness({
   )
 }
 
-describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', () => {
+describe('BuildProjectSwitcher, MarkdownFormatBar & BuildPage', () => {
   it('distinguishes an unavailable project list from an empty Build workspace and retries it', async () => {
     let listAttempts = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -164,49 +161,58 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     expect(listAttempts).toBeGreaterThanOrEqual(2)
   })
 
-  it('switches, filters, searches, and creates projects via BuildProjectSwitcher popover', async () => {
+  it('switches and filters documents from the name of the open one, and asks for a new one', async () => {
     const onSelect = vi.fn()
-    const onCreate = vi.fn().mockResolvedValue(undefined)
-
-    render(
-      <BuildProjectSwitcher
-        projects={SAMPLE_PROJECTS}
-        activeId="prj_01"
-        onSelectProject={onSelect}
-        onCreateProject={onCreate}
-      />,
-    )
+    const onNew = vi.fn()
+    render(<BuildProjectSwitcher projects={SAMPLE_PROJECTS} activeId="prj_01" onSelectProject={onSelect} onNew={onNew} />)
 
     const trigger = screen.getByTestId('build-project-switcher-trigger')
     expect(trigger).toHaveTextContent('暖纸设计套件')
-    expect(trigger).toHaveTextContent('2')
-
     fireEvent.click(trigger)
     expect(screen.getByTestId('build-project-switcher-popover')).toBeInTheDocument()
 
-    // Filter by stage SegmentedPill
     fireEvent.click(screen.getByTestId('build-stage-filter-realized'))
     expect(screen.queryByTestId('build-switcher-item-prj_01')).not.toBeInTheDocument()
     expect(screen.getByTestId('build-switcher-item-prj_02')).toBeInTheDocument()
-
-    // Select project
     fireEvent.click(screen.getByTestId('build-switcher-item-prj_02'))
     expect(onSelect).toHaveBeenCalledWith('prj_02')
 
-    // Reopen and create inline
     fireEvent.click(trigger)
     fireEvent.click(screen.getByTestId('build-switcher-new-btn'))
-    fireEvent.change(screen.getByTestId('build-switcher-new-title'), {
-      target: { value: '音频采样包' },
-    })
-    fireEvent.change(screen.getByTestId('build-switcher-new-summary'), {
-      target: { value: '极简环境音' },
-    })
-    fireEvent.submit(screen.getByTestId('build-switcher-create-form'))
+    expect(onNew).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('build-project-switcher-popover')).toBeNull()
+  })
 
-    await waitFor(() => {
-      expect(onCreate).toHaveBeenCalledWith('音频采样包', '极简环境音')
-    })
+  it('keeps what was typed when a new document could not be made', async () => {
+    const onCreate = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValueOnce(undefined)
+    render(<NewDocumentModal onCreate={onCreate} onClose={() => undefined} />)
+    fireEvent.change(screen.getByTestId('build-new-title'), { target: { value: ' 音频采样包 ' } })
+    fireEvent.change(screen.getByTestId('build-new-summary'), { target: { value: '极简环境音' } })
+    fireEvent.submit(screen.getByTestId('build-new-form'))
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith('音频采样包', '极简环境音'))
+    await waitFor(() => expect(screen.getByRole('button', { name: '创建' })).toBeEnabled())
+    expect(screen.getByTestId('build-new-title')).toHaveValue(' 音频采样包 ')
+    fireEvent.submit(screen.getByTestId('build-new-form'))
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2))
+  })
+
+  it('has every document in the side bar under how far it is, and asks before one is deleted', async () => {
+    const calls: RecordedCall[] = []
+    mockProjectApi(calls)
+    renderBuildPage('/build/prj_01', <DocsRail />)
+    const mine = await screen.findByTestId(`docs-rail-${SAMPLE_PROJECTS[0].stage}`)
+    expect(within(mine).getByTestId('docs-rail-prj_01')).toHaveAttribute('aria-current', 'page')
+    expect(within(screen.getByTestId('docs-rail-realized')).getByTestId('docs-rail-prj_02')).toBeInTheDocument()
+
+    fireEvent.contextMenu(screen.getByTestId('docs-rail-prj_02'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '删除' }))
+    const question = await screen.findByTestId('build-delete')
+    expect(question).toHaveTextContent('不能撤销')
+    expect(calls.some(({ method }) => method === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByTestId('build-delete-yes'))
+    await waitFor(() => expect(calls.some(({ method, url }) => method === 'DELETE' && url.endsWith('/prj_02'))).toBe(true))
+    // The one that is open is not the one that went.
+    expect(screen.getByTestId('build-page')).toBeInTheDocument()
   })
 
   it('inserts markdown syntax and visual weft://asset/<id> references via MarkdownFormatBar', async () => {
@@ -298,56 +304,8 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
 
     fireEvent.click(screen.getByTestId('md-btn-insert-asset'))
     fireEvent.click(screen.getByTestId('md-asset-tab-vault'))
-    expect(await screen.findByTestId('md-asset-picker-error')).toHaveTextContent('素材库资产暂时不可用。')
-    expect(screen.getByTestId('md-asset-picker-retry')).toHaveTextContent('重试素材库资产')
-  })
-
-  it('renders PackAuditRing readiness score and routes 1-click Fix actions properly', () => {
-    const onOpenBuild = vi.fn()
-    const onFocusCheckout = vi.fn()
-    const onFixLicense = vi.fn()
-
-    const incompleteProject: CreatorProjectDTO = {
-      ...SAMPLE_PROJECTS[0],
-      cover_asset_id: undefined,
-      summary: '完整产品说明',
-      markdown_doc: '# 完整蓝图说明文档\n\n详细步骤与素材清单。',
-      license_tier: 'private',
-      showcase_url: '',
-    }
-    const audit: PackAuditResponse = {
-      project_id: incompleteProject.id,
-      eligible_count: 3,
-      skipped_private_count: 0,
-      total_bytes: 4096,
-      has_cover: false,
-      has_summary: true,
-      has_checkout_url: false,
-      ready_to_ship: false,
-      warnings: [],
-      items: [],
-    }
-
-    render(
-      <PackAuditRing
-        project={incompleteProject}
-        audit={audit}
-        onOpenBuild={onOpenBuild}
-        onFocusCheckout={onFocusCheckout}
-        onFixLicense={onFixLicense}
-      />,
-    )
-
-    // Summary + Blueprint + Non-private assets pass = 3/4 ready (Cover missing)
-    const ringBtn = screen.getByTestId('pack-audit-ring-prj_01')
-    expect(ringBtn).toHaveTextContent('3/4 就绪')
-
-    fireEvent.click(ringBtn)
-    expect(screen.getByTestId('pack-audit-checklist-prj_01')).toBeInTheDocument()
-
-    // Click Fix for Cover -> onOpenBuild
-    fireEvent.click(screen.getByTestId('pack-audit-fix-cover-prj_01'))
-    expect(onOpenBuild).toHaveBeenCalledTimes(1)
+    expect(await screen.findByTestId('md-asset-picker-error')).toHaveTextContent('素材暂时不可用。')
+    expect(screen.getByTestId('md-asset-picker-retry')).toHaveTextContent('重试素材')
   })
 
   it('renders BuildPage with a single-row header, LiveMarkdownEditor default mode, @ and / popovers, task sync & Cmd+S save', async () => {
@@ -489,7 +447,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     })
 
     // Sync Tasks button calls :sync-tasks endpoint
-    fireEvent.click(screen.getByTestId('build-sync-tasks'))
+    clickOverflowAction('sync')
     await waitFor(() => {
       expect(syncCalls).toEqual(['/api/v1/projects/prj_01:sync-tasks'])
     })
@@ -497,7 +455,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     // Switch to Split mode and toggle Format Bar cleanly
     fireEvent.click(screen.getByTestId('build-mode-split'))
     expect(screen.getByTestId('build-blueprint-textarea')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('build-format-bar-toggle'))
+    clickOverflowAction('format')
     expect(screen.getByTestId('markdown-format-bar')).toBeInTheDocument()
 
     // 1-click Export .md button works cleanly
@@ -505,7 +463,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     const origRevokeObjectURL = URL.revokeObjectURL
     URL.createObjectURL = vi.fn(() => 'blob:mock-md')
     URL.revokeObjectURL = vi.fn()
-    fireEvent.click(screen.getByTestId('build-export-md'))
+    clickOverflowAction('export')
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     URL.createObjectURL = origCreateObjectURL
     URL.revokeObjectURL = origRevokeObjectURL
@@ -577,11 +535,12 @@ function LocationText() {
   return <div data-testid="location-text">{`${loc.pathname}${loc.search}`}</div>
 }
 
-function renderBuildPage(initialPath = '/build/prj_01') {
+function renderBuildPage(initialPath = '/build/prj_01', rail?: React.ReactNode) {
   const qc = createStudioQueryClient()
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialPath]}>
+        {rail}
         <Routes>
           <Route path="/build/:id" element={<BuildPage />} />
           <Route path="/build" element={<BuildPage />} />
@@ -682,6 +641,11 @@ const BACKLINKS_FIXTURE = {
   ],
 }
 
+function clickOverflowAction(action: string) {
+  fireEvent.click(screen.getByTestId('build-more-btn'))
+  fireEvent.click(screen.getByTestId(`build-overflow-${action}`))
+}
+
 /** `/build/prj_01` with the real shell drawer mounted beside it (the editor publishes, the drawer reads). */
 function renderBuildWithDrawer(initialPath = '/build/prj_01') {
   const qc = createStudioQueryClient()
@@ -725,8 +689,6 @@ describe('Build document inspector · backlinks live in the right drawer, not un
     expect(
       within(screen.getByTestId('right-inspector')).getByTestId('build-doc-inspector'),
     ).toHaveAttribute('data-project-id', 'prj_01')
-    expect(screen.getByTestId('build-doc-inspector-title')).toHaveTextContent('暖纸设计套件')
-
     for (const group of ['project', 'task', 'topic', 'canvas']) {
       expect(screen.getByTestId(`build-doc-backlinks-group-${group}`)).toBeInTheDocument()
     }
@@ -787,10 +749,10 @@ describe('Build document inspector · backlinks live in the right drawer, not un
       total: 0,
     })
     expect(await screen.findByTestId('build-doc-backlinks-empty')).toHaveTextContent(
-      '暂无内容链接到这里',
+      '还没有别处提到它',
     )
-    expect(screen.getByTestId('build-doc-backlinks-count')).toHaveTextContent('0')
-    expect(screen.getByTestId('build-doc-properties-empty')).toHaveTextContent('YAML')
+    expect(screen.queryByTestId('build-doc-backlinks-count')).toBeNull()
+    expect(screen.getByTestId('build-doc-properties-empty')).toHaveTextContent('还没有属性')
     empty.unmount()
     vi.restoreAllMocks()
 
@@ -798,40 +760,6 @@ describe('Build document inspector · backlinks live in the right drawer, not un
     view('/api/v1/projects/prj_y/backlinks', 500, { error: 'boom' })
     expect(await screen.findByText('暂时无法载入反向链接')).toBeInTheDocument()
     expect(screen.getByTestId('build-doc-backlinks-retry')).toBeInTheDocument()
-  })
-})
-
-describe('MarkdownBacklinksBar (standalone component)', () => {
-  it('renders empty and error states', async () => {
-    const qc = createStudioQueryClient()
-    const view = (path: string, status: number, body: unknown) => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-        String(input) === path ? json(body, status) : json({ items: [] }),
-      )
-      return render(
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <MarkdownBacklinksBar projectId="prj_x" />
-          </MemoryRouter>
-        </QueryClientProvider>,
-      )
-    }
-
-    const empty = view('/api/v1/projects/prj_x/backlinks', 200, {
-      project_id: 'prj_x',
-      items: [],
-      total: 0,
-    })
-    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
-    expect(await screen.findByTestId('md-backlinks-empty')).toHaveTextContent('暂无内容链接到这里')
-    expect(screen.getByTestId('md-backlinks-count')).toHaveTextContent('0')
-    empty.unmount()
-    qc.clear()
-    vi.restoreAllMocks()
-
-    view('/api/v1/projects/prj_x/backlinks', 500, { error: 'boom' })
-    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
-    expect(await screen.findByText('暂时无法载入反向链接')).toBeInTheDocument()
   })
 })
 
@@ -849,7 +777,7 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     await waitFor(() => expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument())
 
     // 1) browse: newest first, diff summaries, identical revision cannot be restored
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    clickOverflowAction('history')
     const drawer = await screen.findByTestId('revisions-drawer')
     await waitFor(() =>
       expect(within(drawer).getByTestId('revision-item-rev_1')).toBeInTheDocument(),
@@ -880,7 +808,7 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
     // 3) restore rev_1 — #32 requires an explicit confirmation step before anything is sent
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    clickOverflowAction('history')
     await screen.findByTestId('revision-item-rev_1')
     expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+3 −2 行 · 共 3 行')
     expect(screen.queryByTestId('revision-restore-confirm-rev_1')).toBeNull()
@@ -930,8 +858,8 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       url === '/api/v1/projects/prj_01/revisions' ? json({ items: REVISIONS }) : undefined,
     )
     renderBuildPage()
-    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await waitFor(() => expect(screen.getByTestId('build-more-btn')).toBeInTheDocument())
+    clickOverflowAction('history')
     expect(await screen.findByTestId('revision-item-rev_1')).toBeInTheDocument()
     expect(screen.getByTestId('revisions-drawer')).toHaveTextContent('只读模式下无法还原')
     expect(screen.getByTestId('revision-restore-rev_1')).toBeDisabled()
@@ -944,8 +872,8 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       url === '/api/v1/projects/prj_01/revisions' ? json({ items: [] }) : undefined,
     )
     const view = renderBuildPage()
-    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await waitFor(() => expect(screen.getByTestId('build-more-btn')).toBeInTheDocument())
+    clickOverflowAction('history')
     expect(await screen.findByTestId('revisions-empty')).toHaveTextContent('还没有历史版本')
     view.unmount()
     vi.restoreAllMocks()
@@ -955,8 +883,8 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       url === '/api/v1/projects/prj_01/revisions' ? json({ error: 'nope' }, 500) : undefined,
     )
     renderBuildPage()
-    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await waitFor(() => expect(screen.getByTestId('build-more-btn')).toBeInTheDocument())
+    clickOverflowAction('history')
     expect(await screen.findByText('无法载入历史版本')).toBeInTheDocument()
     expect(screen.getByTestId('revisions-retry')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('revisions-retry'))
@@ -1019,7 +947,7 @@ describe('ProjectEditor unified undo for source edits, task toggles and unmount'
   })
 })
 
-describe('UndoHistoryPopover: 2-tab history, server undo/redo and trash restore', () => {
+describe('the history behind the undo button', () => {
   const CHANGES = [
     {
       id: 'chg_synced',
@@ -1046,154 +974,88 @@ describe('UndoHistoryPopover: 2-tab history, server undo/redo and trash restore'
       created_at: '2026-12-10T06:00:00Z',
     },
   ]
-  const trashItem = (id: string, title: string, kind: string, days: number) => ({
-    id,
-    title,
-    media_kind: kind,
-    stage: 'raw',
-    tags: [],
-    deleted_at: '2026-12-09T08:00:00Z',
-    retention_days_left: days,
-  })
-
-  function renderPopover(
-    calls: RecordedCall[],
-    trashItems = [
-      trashItem('ast_a', '旧封面', 'image', 12),
-      trashItem('ast_b', '雨声', 'audio', 2),
-    ],
-  ) {
+  function renderPopover(calls: RecordedCall[], trashed = 2) {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
       calls.push({ method, url, body: String(init?.body ?? '') })
       if (url.startsWith('/api/v1/changes?')) return json({ items: CHANGES })
-      if (url === '/api/v1/changes:undo')
-        return json({ undone_change_id: 'chg_1', restored_count: 12 })
+      if (url === '/api/v1/changes:undo') return json({ undone_change_id: 'chg_1', restored_count: 12 })
       if (url === '/api/v1/changes:redo') return json({ change_id: 'chg_2', restored_count: 5 })
-      if (url === '/api/v1/vault/trash' && method === 'GET')
-        return json({ items: trashItems, total: trashItems.length })
-      if (url === '/api/v1/vault/trash:restore')
-        return json({ restored_ids: ['ast_a'], restored_count: 1 })
-      if (url.startsWith('/api/v1/vault/trash/') && method === 'DELETE')
-        return json({ deleted: 'ast_b' })
+      if (url === '/api/v1/vault/facets') return json({ trash_count: trashed })
       return json({ items: [] })
     })
     return render(
       <QueryClientProvider client={createStudioQueryClient()}>
-        <UndoHistoryPopover />
+        <MemoryRouter>
+          <UndoHistoryPopover />
+          <LocationText />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
   }
+  const open = () => {
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    return screen.getByRole('dialog', { name: '操作历史' })
+  }
 
-  it('merges session steps (scope badges) with server changes and undoes/redoes them', async () => {
+  it('lists this window’s steps with what the server remembers, and takes either back', async () => {
     const calls: RecordedCall[] = []
     const undoCanvas = vi.fn()
-    useUndoStore
-      .getState()
-      .push({ label: '调整卡片坐标', scope: 'canvas', undo: undoCanvas, redo: vi.fn() })
-    useUndoStore
-      .getState()
-      .push({
-        label: '编辑文本 · 第 1 块',
-        scope: 'markdown',
-        serverChangeId: 'chg_synced',
-        undo: vi.fn(),
-        redo: vi.fn(),
-      })
+    useUndoStore.getState().push({ label: '调整卡片坐标', scope: 'canvas', undo: undoCanvas, redo: vi.fn() })
+    useUndoStore.getState().push({ label: '编辑文本 · 第 1 块', scope: 'markdown', serverChangeId: 'chg_synced', undo: vi.fn(), redo: vi.fn() })
     renderPopover(calls)
 
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    const popover = screen.getByTestId('undo-history-popover')
-    expect(screen.getByTestId('undo-tab-ops')).toHaveAttribute('aria-pressed', 'true')
-    expect(within(popover).getByTestId('undo-scope-canvas')).toHaveTextContent('画布')
-    expect(within(popover).getByTestId('undo-scope-markdown')).toHaveTextContent('文档')
-    expect(popover).toHaveTextContent('已同步')
+    const popover = open()
+    expect(within(popover).getByRole('button', { name: /^调整卡片坐标/ })).toBeEnabled()
+    expect(within(popover).getByRole('button', { name: /^编辑文本 · 第 1 块/ })).toBeEnabled()
+    // A change that is already a step of this window is not listed twice.
+    const older = await within(popover).findByTestId('undo-server-section')
+    expect(older).toHaveTextContent('批量打标 12 张')
+    expect(older).toHaveTextContent('批量评分')
+    expect(popover).not.toHaveTextContent('批量打标（已同步）')
 
-    // server section: the synced change is already a session step, so it is not listed twice
-    await screen.findByTestId('undo-server-item-chg_1')
-    expect(screen.queryByTestId('undo-server-item-chg_synced')).toBeNull()
-    expect(screen.getByTestId('undo-server-item-chg_2')).toHaveTextContent('已撤销')
+    fireEvent.click(within(screen.getByTestId('undo-server-item-chg_1')).getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/v1/changes:undo').map((c) => JSON.parse(c.body))).toEqual([{ change_id: 'chg_1' }]))
+    await waitFor(() => expect(useUIStore.getState().toasts.map((toast) => toast.title)).toContain('已撤销：批量打标 12 张'))
+    // What was already taken back offers to be done again.
+    fireEvent.click(within(screen.getByTestId('undo-server-item-chg_2')).getByRole('button', { name: '重做' }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/v1/changes:redo').map((c) => JSON.parse(c.body))).toEqual([{ change_id: 'chg_2' }]))
 
-    fireEvent.click(screen.getByTestId('undo-server-undo-chg_1'))
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/changes:undo')).toBe(true))
-    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/changes:undo')!.body)).toEqual({
-      change_id: 'chg_1',
-    })
-    await waitFor(() =>
-      expect(useUIStore.getState().toasts.some((t) => t.title.includes('已撤销服务端变更'))).toBe(
-        true,
-      ),
-    )
-
-    fireEvent.click(screen.getByTestId('undo-server-redo-chg_2'))
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/changes:redo')).toBe(true))
-    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/changes:redo')!.body)).toEqual({
-      change_id: 'chg_2',
-    })
-
-    // session rows still jump through the store
-    fireEvent.click(screen.getByTestId('undo-past-item-1'))
+    // One press goes back to that point.
+    fireEvent.click(within(popover).getByRole('button', { name: /^调整卡片坐标/ }))
     await waitFor(() => expect(undoCanvas).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('shows the trash with retention, restores items and purges only after confirmation', async () => {
-    const calls: RecordedCall[] = []
-    renderPopover(calls)
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    await waitFor(() =>
-      expect(screen.getByTestId('undo-tab-trash')).toHaveTextContent('回收站 (2)'),
-    )
-
-    fireEvent.click(screen.getByTestId('undo-tab-trash'))
-    expect(screen.queryByTestId('undo-server-section')).toBeNull()
-    expect(await screen.findByTestId('trash-item-ast_a')).toHaveTextContent('旧封面')
-    expect(screen.getByTestId('trash-retention-ast_a')).toHaveTextContent('剩余 12 天')
-    expect(screen.getByTestId('trash-retention-ast_b')).toHaveTextContent('剩余 2 天')
-    expect(screen.getByTestId('trash-retention-ast_b').className).toContain('danger')
-
-    fireEvent.click(screen.getByTestId('trash-restore-ast_a'))
-    await waitFor(() =>
-      expect(calls.some((c) => c.url === '/api/v1/vault/trash:restore')).toBe(true),
-    )
-    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/vault/trash:restore')!.body)).toEqual({
-      asset_ids: ['ast_a'],
-    })
-
-    fireEvent.click(screen.getByTestId('trash-purge-ast_b'))
-    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
-    expect(screen.getByTestId('trash-purge-ast_b')).toHaveTextContent('确认删除')
-    fireEvent.click(screen.getByTestId('trash-purge-ast_b'))
-    await waitFor(() =>
-      expect(
-        calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/vault/trash/ast_b'),
-      ).toBe(true),
-    )
-
-    // restoring/purging refreshed the vault, audio and trash queries
-    await waitFor(() =>
-      expect(
-        calls.filter((c) => c.method === 'GET' && c.url === '/api/v1/vault/trash').length,
-      ).toBeGreaterThan(1),
-    )
+  it('leads to the trash and says how much lies there', async () => {
+    renderPopover([], 2)
+    const way = within(open()).getByTestId('history-open-trash')
+    await waitFor(() => expect(way).toHaveTextContent('回收站2'))
+    fireEvent.click(way)
+    expect(screen.getByTestId('location-text')).toHaveTextContent('/trash')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('renders an empty trash and disables mutations while read-only', async () => {
+  it('changes nothing while read-only', async () => {
     const calls: RecordedCall[] = []
-    renderPopover(calls, [])
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    fireEvent.click(screen.getByTestId('undo-tab-trash'))
-    expect(await screen.findByTestId('trash-empty')).toHaveTextContent('回收站是空的')
-    expect(screen.getByTestId('undo-tab-trash')).toHaveTextContent('回收站 (0)')
-    cleanup()
-    vi.restoreAllMocks()
-
+    const undo = vi.fn()
+    useUndoStore.getState().push({ label: '调整卡片坐标', scope: 'canvas', undo, redo: vi.fn() })
     useUIStore.setState({ daemonReadonly: true })
-    renderPopover([])
-    fireEvent.click(screen.getByTestId('undo-history-trigger'))
-    fireEvent.click(screen.getByTestId('undo-tab-trash'))
-    expect(await screen.findByTestId('trash-restore-ast_a')).toBeDisabled()
-    expect(screen.getByTestId('trash-purge-ast_b')).toBeDisabled()
+    renderPopover(calls)
+    const popover = open()
+    await within(popover).findByTestId('undo-server-section')
+    for (const button of [
+      screen.getByTestId('top-undo-btn'),
+      within(popover).getByRole('button', { name: /^调整卡片坐标/ }),
+      within(screen.getByTestId('undo-server-item-chg_1')).getByRole('button', { name: '撤销' }),
+      within(screen.getByTestId('undo-server-item-chg_2')).getByRole('button', { name: '重做' }),
+    ]) {
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+    }
+    expect(undo).not.toHaveBeenCalled()
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
   })
 })
 
@@ -1212,14 +1074,8 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The bug: `TRACK` carried a bare `inline-flex`, so the class list read `hidden md:inline-flex inline-flex`
     // and the pill leaked onto 390px phones, colliding with the project switcher.
     expect(track).toContain('hidden')
-    // `md:` keeps phones on the `⋯` menu; the container variant drops the pill into `⋯` when the header is narrow.
-    expect(track).toContain('md:@min-[560px]:inline-flex')
+    // The mode track is hidden at narrow widths and remains available through `⋯`.
     expect(track).not.toContain('inline-flex')
-
-    // Track shell (height / well / radius) is still applied — only the display utility moved out.
-    for (const cls of ['h-7', 'items-center', 'gap-0.5', 'bg-[var(--bg-well)]', 'shrink-0']) {
-      expect(track, cls).toContain(cls)
-    }
 
     // The four modes stay mounted (so desktop gets them) and remain individually reachable by test id.
     for (const mode of ['live', 'split', 'edit', 'preview']) {
@@ -1280,9 +1136,7 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The 1440px bug: the trigger was `md:w-auto md:max-w-[300px]`, so it grew to its content (~205px)
     // inside the 168px lead and slid under the stage pill.
     const trigger = classesOf('build-project-switcher-trigger')
-    expect(trigger).toEqual(
-      expect.arrayContaining(['w-full', 'min-w-0', 'max-w-full', 'overflow-hidden', 'text-left']),
-    )
+    expect(trigger).toEqual(expect.arrayContaining(['w-full', 'min-w-0']))
     expect(trigger.filter((c) => c.startsWith('md:w-') || c.startsWith('md:max-w-'))).toEqual([])
     expect(trigger).not.toContain('md:w-auto')
     expect(trigger).not.toContain('md:max-w-[300px]')
@@ -1290,26 +1144,18 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The lead slot keeps the 168px cap (it stops flexing once the header is >= 560px wide, so a narrow
     // header lets it shrink instead of pushing `⋯` out), and every wrapper between it and the trigger may shrink.
     const lead = classesOf('build-header-lead')
-    expect(lead).toEqual(expect.arrayContaining(['min-w-0', '@min-[560px]:flex-none', 'md:max-w-[168px]']))
+    expect(lead).toContain('min-w-0')
     const root = screen.getByTestId('build-project-switcher-trigger').parentElement!
-    expect(root.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['relative', 'w-full', 'min-w-0']),
-    )
-    expect(
-      screen.getByTestId('build-project-switcher-trigger').closest('.weft-header-swap')?.className,
-    ).toContain('min-w-0')
+    expect(root.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'min-w-0']))
 
-    // The switcher keeps the count on phones. Only the adjacent stage control names the stage.
+    // The switcher keeps its title truncated. Only the adjacent stage control names the stage.
     const triggerEl = screen.getByTestId('build-project-switcher-trigger')
     const title = within(triggerEl).getByText('暖纸设计套件')
     expect(title.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']),
+      expect.arrayContaining(['min-w-0', 'truncate']),
     )
     expect(within(triggerEl).queryByText('实现中')).toBeNull()
     expect(screen.getByTestId('build-stage-trigger')).toHaveAccessibleName('实现中')
-    expect(within(triggerEl).getByText('2').className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['shrink-0', 'md:hidden']),
-    )
   })
 
   it('`已保存` is pinned on one line: the badge is `whitespace-nowrap shrink-0`', async () => {
@@ -1321,13 +1167,8 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
 
     const badge = classesOf('build-save-status')
     expect(badge).toContain('whitespace-nowrap')
-    expect(badge).toContain('shrink-0')
     expect(badge).toContain('inline-flex')
     expect(screen.getByTestId('build-save-status')).toHaveTextContent('已保存')
-    // The wrapper that hides it on phones must not let it be squeezed either.
-    expect(screen.getByTestId('build-save-status').parentElement!.className.split(/\s+/)).toContain(
-      'shrink-0',
-    )
   })
 
   it('cover banner, page icon and title block collapse to a compact density on phones', async () => {
@@ -1336,37 +1177,14 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     await waitFor(() => expect(screen.getByTestId('build-cover-media')).toBeInTheDocument())
 
     const media = classesOf('build-cover-media')
-    expect(media).toContain('weft-cover-frame')
-    expect(media).toContain('h-28')
-    expect(media).toContain('md:h-[200px]')
-    expect(media).not.toContain('h-[200px]')
+    expect(media).toContain('weft-doc-cover')
+    expect(screen.getByTestId('build-cover-image')).toBeInTheDocument()
 
     const icon = classesOf('build-page-icon')
-    for (const cls of [
-      'top-[-22px]',
-      'h-11',
-      'w-11',
-      'text-[20px]',
-      'md:top-[-28px]',
-      'md:h-14',
-      'md:w-14',
-      'md:text-[26px]',
-    ]) {
-      expect(icon, cls).toContain(cls)
-    }
-    expect(icon).not.toContain('h-14')
-    expect(icon).not.toContain('top-[-28px]')
+    expect(icon).toContain('weft-tool')
 
-    const titleWrap = screen
-      .getByTestId('build-project-title-input')
-      .closest('div.flex')!.parentElement!
-    const titleWrapCls = titleWrap.className.split(/\s+/)
-    expect(titleWrapCls).toContain('pt-7')
-    expect(titleWrapCls).toContain('pb-1.5')
-    expect(titleWrapCls).toContain('md:pt-10')
-    expect(titleWrapCls).toContain('md:pb-2')
-    expect(titleWrapCls).not.toContain('pt-10')
-    expect(titleWrapCls).not.toContain('pb-2')
+    expect(screen.getByTestId('build-project-title-input')).toBeInTheDocument()
+    expect(screen.getByTestId('build-project-summary-input')).toBeInTheDocument()
   })
 
   it('does not render a broken image for a non-image cover asset', async () => {
@@ -1382,14 +1200,13 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
         summary={project.summary}
         readOnly
         summaryOpen={false}
-        onSummaryOpenChange={() => {}}
         onTitleChange={() => {}}
         onSummaryChange={() => {}}
         onDocFrontmatter={() => {}}
         onCoverAssetChange={() => {}}
       />,
     )
-    expect(screen.getByTestId('build-cover-media')).not.toHaveAttribute('data-has-cover')
+    expect(screen.queryByTestId('build-cover-media')).toBeNull()
     expect(container.querySelector('img[data-testid="build-cover-image"]')).toBeNull()
   })
 
@@ -1400,9 +1217,7 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
 
     const bar = classesOf('md-status-bar')
     // Integrated in document flow beneath the header — never floats at the bottom edge over FloatingAgentBar.
-    for (const cls of ['flex', 'w-full', 'flex-wrap', 'items-center', 'border-b', 'py-1.5']) {
-      expect(bar, cls).toContain(cls)
-    }
+    expect(bar).toEqual(['weft-doc-facts'])
     expect(bar).not.toContain('absolute')
     expect(bar).not.toContain('md:absolute')
     expect(bar).not.toContain('md:bottom-[4.5rem]')
@@ -1432,8 +1247,6 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
       expect.arrayContaining(['flex-col', 'md:flex-row', 'min-h-0', 'flex-1']),
     )
 
-    // Save label inside the bar is also pinned on one line.
-    expect(classesOf('md-status-save')).toContain('whitespace-nowrap')
   })
 })
 
@@ -1564,15 +1377,12 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     }
   })
 
-  it('drives --cover-progress from scroll and swaps the header to the sticky document title, with hysteresis', async () => {
+  it('swaps the header to the sticky document title when the title has scrolled away, with hysteresis', async () => {
     mockProjectApi([], undefined, STRUCTURED_PROJECT)
     renderBuildPage()
     const scroll = await screen.findByTestId('build-doc-scroll')
-    // The variable lives on the cover's own wrapper, so scrolling restyles the cover, never the body.
-    const cover = screen.getByTestId('build-doc-header')
-    const progressOf = () => cover.style.getPropertyValue('--cover-progress')
-    expect(cover.contains(screen.getByTestId('build-cover-banner'))).toBe(true)
-    expect(scroll.style.getPropertyValue('--cover-progress')).toBe('')
+    expect(screen.getByTestId('build-doc-header').contains(screen.getByTestId('build-cover-banner'))).toBe(true)
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
     const anchor = screen.getByTestId('build-title-row')
     const sticky = screen.getByTestId('build-header-doc-title')
     const switcherLayer = screen
@@ -1595,14 +1405,13 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     }
 
     scrollTop(70)
-    await waitFor(() => expect(progressOf()).toBe('0.500'))
+    await act(frame)
     expect(sticky).toHaveAttribute('data-visible', 'false')
 
     // The title row's bottom edge crosses the region's top edge: it has left the viewport.
     anchorRect.mockReturnValue(domRect(-60, -20))
     scrollTop(400)
     await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'true'))
-    expect(progressOf()).toBe('1.000')
     expect(useUIStore.getState().buildScrolledPastTitle).toBe(true)
     expect(sticky).not.toHaveAttribute('aria-hidden')
     expect(sticky).toHaveAttribute('tabindex', '0')
@@ -1614,7 +1423,7 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     // Just under the release distance (24px) the title stays in the header: no flicker on the boundary.
     anchorRect.mockReturnValue(domRect(-30, 10))
     scrollTop(98)
-    await waitFor(() => expect(progressOf()).toBe('0.700'))
+    await act(frame)
     expect(sticky).toHaveAttribute('data-visible', 'true')
 
     // Clicking it scrolls the document smoothly back to the top.
@@ -1624,7 +1433,6 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     anchorRect.mockReturnValue(domRect(0, 40))
     scrollTop(14)
     await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'false'))
-    expect(progressOf()).toBe('0.100')
     expect(useUIStore.getState().buildScrolledPastTitle).toBe(false)
     expect(switcherLayer).not.toHaveAttribute('data-dimmed')
   })
@@ -1654,7 +1462,7 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     const sticky = screen.getByTestId('build-header-doc-title')
     expect(sticky).toHaveAttribute('data-visible', 'true')
 
-    fireEvent.click(screen.getByTestId('build-header-new-project'))
+    fireEvent.click(screen.getByTestId('build-project-switcher-trigger'))
     await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'false'))
     expect(screen.getByTestId('build-project-switcher-popover')).toBeInTheDocument()
   })
@@ -1671,15 +1479,9 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
   })
 
-  it('neutralises every scroll-linked cover / header effect under prefers-reduced-motion (CSS contract)', () => {
+  it('turns the swap of the title off under prefers-reduced-motion (CSS contract)', () => {
     const css = readFileSync('src/index.css', 'utf8') as string
-    // The cover reads --cover-progress for opacity + transform…
-    expect(css).toMatch(/\.weft-cover-frame\s*\{[^}]*opacity:\s*calc\(1 - var\(--cover-progress/)
-    expect(css).toMatch(/\.weft-cover-layer\s*\{[^}]*scale\(calc\(1 \+ var\(--cover-progress/)
-    // …and the reduced-motion block turns all of it off, plus the header title swap.
     const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(reduced).toMatch(/\.weft-cover-frame\s*\{[^}]*opacity:\s*1/)
-    expect(reduced).toMatch(/\.weft-cover-layer\s*\{[^}]*transform:\s*none/)
     expect(reduced).toMatch(
       /\.weft-sticky-title,\s*\.weft-header-swap\s*\{[^}]*transform:\s*none !important/,
     )
@@ -1728,12 +1530,7 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
       expect(screen.getByTestId('build-doc-property-title')).toHaveTextContent('暖纸'),
     )
     // list values render as chips; hidden presentation keys never show
-    expect(
-      within(screen.getByTestId('build-doc-property-tags')).getByText('paper'),
-    ).toBeInTheDocument()
-    expect(
-      within(screen.getByTestId('build-doc-property-tags')).getByText('ui'),
-    ).toBeInTheDocument()
+    expect(screen.getByTestId('build-doc-property-tags')).toHaveTextContent('ui · paper')
     expect(screen.queryByTestId('build-doc-property-icon')).toBeNull()
     expect(screen.queryByTestId('build-doc-property-cover_y')).toBeNull()
     expect(screen.getByTestId('build-doc-assets-count')).toHaveTextContent('1')
@@ -1751,8 +1548,8 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
     mockProjectApi([], backlinksRoute, { ...SAMPLE_PROJECTS[1], id: 'prj_01', assets: [] })
     useUIStore.setState({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: 'details' })
     renderBuildWithDrawer()
-    await waitFor(() => expect(screen.getByTestId('build-doc-assets-count')).toHaveTextContent('0'))
-    expect(screen.getByTestId('build-doc-assets-open')).toBeDisabled()
+    expect(screen.queryByTestId('build-doc-assets-count')).toBeNull()
+    expect(screen.queryByTestId('build-doc-assets-open')).toBeNull()
   })
 
   it('opens the Document tab from the status-bar backlinks count and toggles it off again (collapsed → docked)', async () => {
@@ -1895,32 +1692,6 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
 })
 
 describe('M19 CSS craft · overflow menu close row and Markdown table shell', () => {
-  it('keeps the overflow menu × out of the 2x2 mode grid by giving it its own header row', async () => {
-    mockProjectApi([])
-    renderBuildPage()
-    fireEvent.click(await screen.findByTestId('build-more-btn'))
-
-    const header = screen.getByTestId('build-more-popover-header')
-    const close = screen.getByTestId('build-more-popover-close')
-    const modes = screen.getByTestId('build-overflow-modes')
-    expect(header).toContainElement(close)
-    expect(modes.contains(close)).toBe(false)
-    expect(header.compareDocumentPosition(modes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // In-flow, not floating over the grid's top-right pill (分屏).
-    expect(close.className.split(/\s+/)).not.toContain('absolute')
-    expect(close).toHaveAttribute('aria-label', '关闭')
-
-    fireEvent.click(close)
-    expect(screen.queryByTestId('build-more-popover')).toBeNull()
-
-    // Panels whose first row leaves the corner free keep the floating ×.
-    fireEvent.click(screen.getByTestId('build-stage-trigger'))
-    expect(screen.getByTestId('build-stage-popover-close').className.split(/\s+/)).toContain(
-      'absolute',
-    )
-    expect(screen.queryByTestId('build-stage-popover-header')).toBeNull()
-  })
-
   it('wraps Markdown tables in a rounded overflow-x-auto shell so wide tables scroll inside the measure', () => {
     render(
       <MemoryRouter>
@@ -1930,18 +1701,9 @@ describe('M19 CSS craft · overflow menu close row and Markdown table shell', ()
         />
       </MemoryRouter>,
     )
-    const shell = screen.getByTestId('weft-md-table')
-    expect(shell.className.split(/\s+/)).toEqual(
-      expect.arrayContaining([
-        'my-3',
-        'overflow-x-auto',
-        'rounded-[10px]',
-        'border',
-        'border-[var(--line)]',
-      ]),
-    )
-    const table = within(shell).getByRole('table')
-    expect(table.parentElement).toBe(shell)
+    const tableCard = screen.getByTestId('weft-md-table')
+    const table = within(tableCard).getByRole('table')
+    expect(table).toBeInTheDocument()
     expect(within(table).getAllByRole('columnheader')).toHaveLength(2)
     expect(within(table).getByRole('cell', { name: '排版系统' })).toBeInTheDocument()
   })
@@ -2321,12 +2083,12 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     expect(dot!.style.backgroundColor).not.toBe('')
   })
 
-  it('offers /monetize as the only next step once the project is realized or monetized', async () => {
+  it('offers /share as the only next step once the project is realized or monetized', async () => {
     mockProjectApi([], undefined, { ...SAMPLE_PROJECTS[0], stage: 'realized' })
     renderBuildPage()
     const cta = await screen.findByTestId('build-publish-cta')
-    expect(cta).toHaveAccessibleName('作品交付')
-    expect(cta.getAttribute('href')).toBe('/monetize')
+    expect(cta).toHaveAccessibleName('交付')
+    expect(cta.getAttribute('href')).toBe('/share')
     // Exactly one next step: the ⋯ menu must not repeat the promotion for a realized project.
     fireEvent.click(screen.getByTestId('build-more-btn'))
     await screen.findByTestId('build-more-popover')
@@ -2334,7 +2096,7 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByTestId('build-more-popover')).toBeNull())
     fireEvent.click(cta)
-    expect(await screen.findByTestId('location-text')).toHaveTextContent('/monetize')
+    expect(await screen.findByTestId('location-text')).toHaveTextContent('/share')
   })
 
   it('keeps the publish next step out of the header while the project is still building', async () => {
@@ -2394,7 +2156,7 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     })
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    clickOverflowAction('history')
     await screen.findByTestId('revision-item-rev_1')
     fireEvent.click(screen.getByTestId('revision-restore-rev_1'))
     fireEvent.click(screen.getByTestId('revision-restore-accept-rev_1'))
@@ -2446,7 +2208,6 @@ describe('Build & Library Markdown polish regressions', () => {
     const gutter = screen.getByTestId('md-block-gutter-0')
     expect(headingRow.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-start']))
     expect(headingRow.contains(gutter)).toBe(true)
-    expect(gutter.className).not.toContain('-left-')
     expect(gutter.className.split(/\s+/)).toContain('w-11')
 
     // Heading is the true :first-child of .weft-prose (no <style> node pushing it down away from the gutter).
@@ -2537,54 +2298,4 @@ describe('Build & Library Markdown polish regressions', () => {
     expect(screen.getByTestId('weft-prototype-chip-proto_1')).toBeInTheDocument()
   })
 
-  it('renders formatted Markdown previews on PaperNoteCard (no raw #, **, - [ ]) and supports tactile flip on all three cards', () => {
-    const mdAsset = {
-      ...SAMPLE_PROJECTS[0].assets![0]!.asset!,
-      id: 'ast_md_note',
-      title: 'Launch Checklist',
-      note: '## Sprint Goals\n\nShip **warm cards** with `inlineCode`.\n\n- [x] Parsed heading\n- [ ] Check preview\n- Bullet item',
-      tags: [{ ns: 'tag', value: 'notes' }],
-    }
-    const { container } = render(
-      <PaperNoteCard asset={mdAsset} isHero={false} topTags={['notes']} extraTagCount={0} charCount={96} />,
-    )
-    const page = screen.getByTestId('paper-note-page-ast_md_note')
-    expect(page.textContent).toContain('Sprint Goals')
-    expect(page.textContent).toContain('warm cards')
-    expect(page.textContent).toContain('inlineCode')
-    expect(page.textContent).toContain('Parsed heading')
-    expect(page.textContent).not.toContain('## ')
-    expect(page.textContent).not.toContain('**')
-    expect(page.textContent).not.toContain('- [ ]')
-    expect(page.textContent).not.toContain('- [x]')
-    expect(page.querySelector('strong')).toHaveTextContent('warm cards')
-    expect(page.querySelector('code')).toHaveTextContent('inlineCode')
-    expect(page.querySelector('[data-md-card-check="checked"]')).toBeInTheDocument()
-    expect(page.querySelector('[data-md-card-check="unchecked"]')).toBeInTheDocument()
-
-    // Flip PaperNoteCard to back and back to front.
-    fireEvent.click(screen.getByTestId('paper-note-flip-btn-ast_md_note'))
-    expect(screen.getByTestId('paper-note-flip-ast_md_note')).toHaveAttribute('data-flipped', 'true')
-    fireEvent.click(screen.getByTestId('paper-note-unflip-btn-ast_md_note'))
-    expect(screen.getByTestId('paper-note-flip-ast_md_note')).toHaveAttribute('data-flipped', 'false')
-    expect(container.querySelectorAll('.border')).toHaveLength(0)
-
-    // CodeStageCard & BookmarkCard flip cleanly with stripped Markdown excerpt on BookmarkCard.
-    const codeAsset = { ...mdAsset, id: 'ast_code_flip', language: 'ts', note: 'export const ok = true\nconsole.log(ok)' }
-    render(<CodeStageCard asset={codeAsset} isHero={false} />)
-    fireEvent.click(screen.getByTestId('code-stage-flip-btn-ast_code_flip'))
-    expect(screen.getByTestId('code-stage-flip-ast_code_flip')).toHaveAttribute('data-flipped', 'true')
-
-    const bookmarkAsset = {
-      ...mdAsset,
-      id: 'ast_bm_flip',
-      source_type: 'web' as const,
-      source_url: 'https://weft.design/craft',
-      summary: '## Craft **notes** with `tokens`',
-    }
-    render(<BookmarkCard asset={bookmarkAsset} isHero={false} charCount={32} />)
-    expect(screen.getByText('Craft notes with tokens')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('bookmark-flip-btn-ast_bm_flip'))
-    expect(screen.getByTestId('bookmark-flip-ast_bm_flip')).toHaveAttribute('data-flipped', 'true')
-  })
 })

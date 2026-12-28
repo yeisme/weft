@@ -1,40 +1,10 @@
-/* The details panel in the new look: the thing on a stand, its colours as paint chips, its facts on one card. */
+/* The thing itself, at the top of the details panel. */
 
-.insp-stand { position: relative; display: grid; place-items: center; min-height: 226px; margin-bottom: 12px; padding: 24px 0; border-radius: 14px; background: radial-gradient(95% 80% at 50% 12%, color-mix(in oklab, var(--desk) 60%, #fff 40%), transparent 80%), var(--desk); box-shadow: inset 0 0 0 .5px rgb(var(--shadow-rgb) / calc(.08 * var(--depth))); }
-:is([data-theme="dark"], [data-theme="midnight"]) .insp-stand { background: radial-gradient(95% 80% at 50% 12%, rgb(255 255 255 / .05), transparent 80%), var(--desk); }
+.insp-stand { position: relative; display: grid; place-items: center; margin-bottom: 12px; }
 .insp-stand button.obj-hit { width: 100%; background: transparent; }
-.insp-stand-open { position: absolute; right: 12px; bottom: 12px; width: 13px; height: 13px; color: var(--ink-3); opacity: 0; pointer-events: none; }
-.insp-stand:hover .insp-stand-open { opacity: 1; }
-
-.insp-chips { display: flex; margin: 12px 0 16px; padding-inline: 2px; }
-.insp-chip { position: relative; flex: 1 1 0; min-width: 0; max-width: 74px; }
-.insp-chip + .insp-chip { margin-left: -9px; }
-.insp-chip > button:first-child { display: block; width: calc(100% + 0px); padding: 4px 4px 6px; border-radius: 7px; color: #35312a; background: #fffefb; box-shadow: 0 0 0 .5px rgb(0 0 0 / .18), -2px 2px 6px -2px rgb(0 0 0 / .26); text-align: left; cursor: pointer; }
-.insp-chip i { display: grid; place-items: center; height: 40px; margin-bottom: 5px; border-radius: 4px; color: #fff; background: var(--c); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .14); filter: none; }
-.insp-chip i svg { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .6)); }
-.insp-chip b { display: block; overflow: hidden; padding-left: 2px; font: 600 9.5px/13px var(--font-mono); }
-.insp-chip > button:first-child > span { display: block; padding-left: 2px; color: #7a7264; font-size: 9.5px; line-height: 12px; font-variant-numeric: tabular-nums; }
-.insp-chip:is(:hover, :focus-within) { z-index: 2; }
-.insp-chip:is(:hover, :focus-within) > button:first-child { transform: translateY(-5px); }
-.insp-chip > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.insp-chip-find { position: absolute; top: -13px; right: -5px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #1b1a18; background: #fffefb; box-shadow: 0 0 0 .5px rgb(0 0 0 / .18), 0 2px 6px -1px rgb(0 0 0 / .4); cursor: pointer; opacity: 0; }
-.insp-chip:is(:hover, :focus-within) > .insp-chip-find { opacity: 1; }
-
-.insp-card { margin-bottom: 14px; overflow: hidden; border-radius: 12px; background: color-mix(in oklab, var(--ink) 3.2%, transparent); box-shadow: inset 0 0 0 .5px rgb(var(--shadow-rgb) / calc(.09 * var(--depth))); }
-.insp-head { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: .5px solid var(--line); }
-.insp-head p { min-width: 0; padding: 11px 4px 9px; text-align: center; }
-.insp-head p + p { border-left: .5px solid var(--line); }
-.insp-head b { display: block; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 620; letter-spacing: -.015em; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.insp-head span { color: var(--ink-3); font-size: var(--text-micro); }
-.insp-card dl { padding: 5px 13px 6px; font-size: var(--text-ui); }
-.insp-card dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-block: 5px; }
-.insp-card dl > div + div { border-top: .5px solid var(--line); }
-.insp-card dt { flex: none; color: var(--ink-3); }
-.insp-card dd { overflow: hidden; min-width: 0; font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.insp-card dd button { display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; color: var(--ink-2); cursor: pointer; }
-.insp-card dd button:hover { color: var(--ink); }
-.insp-card code { font: 500 10.5px/1 var(--font-mono); }
+.insp-stand-open { position: absolute; right: 10px; top: 10px; width: 28px; height: 28px; padding: 7px; border-radius: 50%; color: #14181f; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / .22); opacity: 0; pointer-events: none; }
+.insp-stand:is(:hover, :focus-within) .insp-stand-open { opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .insp-chip > button:first-child { transition: transform var(--dur-popover) var(--ease-spring); }
+  :root:not([data-reduced-motion="true"]) .insp-stand-open { transition: opacity var(--dur-micro) linear; }
 }

@@ -1,29 +1,15 @@
-import { useMemo, useRef, useState, type Ref } from 'react'
-import { Camera, ChevronDown, ImagePlus, Smile } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ImagePlus, MoveVertical, Smile } from 'lucide-react'
+import { listAssets } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconPicker'
-import { getStageColor } from '../../design/stageColors'
+import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
+import { GrowingLine } from '../../components/ui/GrowingLine'
+import { Popover } from '../../components/ui/Popover'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
-import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
 import { pictureUrl } from '../vault/media/mediaKind'
-
-/** Curated cover gradients when the project has no cover asset — warm Swiss + dark editorial. */
-export const COVER_GRADIENTS: readonly string[] = [
-  'linear-gradient(135deg, #f3ede4 0%, #e4d8c8 55%, #cdbfa9 100%)',
-  'linear-gradient(135deg, #e9e2d6 0%, #d8cdbd 50%, #b9a88f 100%)',
-  'linear-gradient(135deg, #1f2937 0%, #111827 60%, #0b1220 100%)',
-  'linear-gradient(135deg, #2b2a28 0%, #1a1917 55%, #0f0e0d 100%)',
-]
-
-export const PAGE_ICONS: readonly string[] = ['🎛', '📐', '✍️', '🗂', '🎨', '🧭', '📜', '🪶', '✨', '📚']
-
-/** Stable gradient per project so the fallback cover never flickers between renders. */
-export function pickCoverGradient(seed: string): string {
-  let h = 0
-  for (let i = 0; i < seed.length; i += 1) h = (h * 33 + seed.charCodeAt(i)) >>> 0
-  return COVER_GRADIENTS[h % COVER_GRADIENTS.length] ?? COVER_GRADIENTS[0]!
-}
 
 export interface ProjectCoverBannerProps {
   project: CreatorProjectDTO
@@ -32,283 +18,146 @@ export interface ProjectCoverBannerProps {
   readOnly: boolean
   /** Controlled by the header's `⋯` → “Edit summary” so both surfaces agree. */
   summaryOpen: boolean
-  onSummaryOpenChange: (next: boolean) => void
   onTitleChange: (next: string) => void
   onSummaryChange: (next: string) => void
   /** Writes `icon:` / `cover_y:` into the markdown frontmatter (keeps every other key intact). */
   onDocFrontmatter: (key: 'icon' | 'cover_y', value: string | number | undefined) => void
+  /** Links another image as the cover (`undefined` clears it). */
   onCoverAssetChange: (assetId: string | undefined) => void
-  /**
-   * Attached to the page icon + title row. The document scroll region measures it to decide when the
-   * in-page title has left the viewport and the header should show the sticky title instead.
-   */
+  /** Measured by the scroll region to know when the in-page title has left the viewport. */
   titleAnchorRef?: Ref<HTMLDivElement>
 }
 
 /**
- * #25 Cover banner + page icon + in-page title. The banner is 200px on desktop and collapses to
- * 112px (`h-28`) on `<768px` so phones see the document body sooner; the page icon shrinks 56→44px
- * in step (always overhanging the banner's bottom edge by half its size). Optional image
- * (`cover_url` → `cover_asset_id` → curated gradient); `cover_y` (0–100) sets the focus and is
- * nudged by arrow keys (±5%).
- *
- * M19: the banner lives INSIDE the document's scroll region. That region publishes
- * `--cover-progress` (0..1); `.weft-cover-frame` fades with it and `.weft-cover-layer` (the image)
- * zooms and drifts up — both neutralised under `prefers-reduced-motion` (see index.css).
+ * The head of a document: its picture, its sign, its title and one sentence. Without a picture there is simply none. A
+ * picture is moved by dragging it, or with the arrow keys.
  */
 export function ProjectCoverBanner({
-  project,
-  title,
-  summary,
-  readOnly,
-  summaryOpen,
-  onSummaryOpenChange,
-  onTitleChange,
-  onSummaryChange,
-  onDocFrontmatter,
-  onCoverAssetChange,
-  titleAnchorRef,
+  project, title, summary, readOnly, summaryOpen, onTitleChange, onSummaryChange, onDocFrontmatter, onCoverAssetChange, titleAnchorRef,
 }: ProjectCoverBannerProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
   const dt = useDocsT()
-  const setSummaryOpen = onSummaryOpenChange
   const fm = useMemo(() => readDocFrontmatter(project.markdown_doc), [project.markdown_doc])
-  const coverY = fm.coverY ?? 50
-  const [iconPickerOpen, setIconPickerOpen] = useState(false)
-  const iconBtnRef = useRef<HTMLButtonElement>(null)
+  const saved = fm.coverY ?? 50
+  /** Where the picture is while it is dragged, and where it was put until the document has been saved with it. */
+  const [held, setHeld] = useState<number | null>(null)
+  const [put, setPut] = useState<{ y: number; over: number } | null>(null)
+  const moving = held !== null
+  const y = held ?? (put?.over === saved ? put.y : saved)
+  const [iconOpen, setIconOpen] = useState(false)
+  const [pickOpen, setPickOpen] = useState(false)
+  const [broken, setBroken] = useState<string | null>(null)
+  const iconRef = useRef<HTMLButtonElement>(null)
+  const pickRef = useRef<HTMLButtonElement>(null)
+  const drag = useRef<{ from: number; y: number; range: number } | null>(null)
+  const closePick = useCallback(() => setPickOpen(false), [])
 
-  const coverAsset = project.assets?.find((a) => a.asset_id === project.cover_asset_id)?.asset
-  const rawCoverSrc = project.cover_url?.trim() || pictureUrl(coverAsset, 'preview1024')
-  const cssCover = project.cover_url?.trim() && /^(?:linear|radial|conic)-gradient\(/i.test(project.cover_url.trim())
-    ? project.cover_url.trim()
-    : undefined
-  const coverSrc = cssCover ? undefined : rawCoverSrc
-  const imageAssets = (project.assets ?? []).filter((a) => pictureUrl(a.asset))
-  const gradient = pickCoverGradient(project.id + project.slug)
-  const [failedCover, setFailedCover] = useState<{ src: string; failed: boolean } | null>(null)
-  const hasCover = Boolean(coverSrc && !(failedCover?.failed && failedCover.src === coverSrc))
+  const linked = project.assets?.find((a) => a.asset_id === project.cover_asset_id)?.asset
+  const url = project.cover_url?.trim() || pictureUrl(linked, 'preview1024')
+  const gradient = url && /^(?:linear|radial|conic)-gradient\(/i.test(url) ? url : undefined
+  const src = gradient ? undefined : url
+  const picture = Boolean(src) && broken !== src
+  const cover = picture || Boolean(gradient)
 
-  const nudge = (e: React.KeyboardEvent) => {
-    if (readOnly) return
-    const step = e.shiftKey ? 10 : 5
-    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      e.preventDefault()
-      onDocFrontmatter('cover_y', Math.max(0, coverY - step))
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      e.preventDefault()
-      onDocFrontmatter('cover_y', Math.min(100, coverY + step))
-    }
+  const place = (next: number) => { const at = Math.max(0, Math.min(100, Math.round(next))); setPut({ y: at, over: saved }); if (at !== saved) onDocFrontmatter('cover_y', at) }
+  const nudge = (e: KeyboardEvent) => {
+    const step = (e.shiftKey ? 10 : 5) * (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0)
+    if (step) { e.preventDefault(); if (moving) setHeld(Math.max(0, Math.min(100, y + step))); else place(y + step) }
+    else if (e.key === 'Escape' && moving) { e.preventDefault(); e.stopPropagation(); setHeld(null) }
+  }
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    const img = e.currentTarget.querySelector('img')
+    if (!moving || !img || (e.target as HTMLElement).closest('button')) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    // How far the picture can travel behind the frame.
+    drag.current = { from: e.clientY, y, range: Math.max(1, (img.clientWidth * img.naturalHeight) / (img.naturalWidth || 1) - img.clientHeight) }
+  }
+  const onMove = (e: PointerEvent) => {
+    const at = drag.current
+    if (at) setHeld(Math.max(0, Math.min(100, at.y - ((e.clientY - at.from) / at.range) * 100)))
   }
 
+  const iconPicker = <IconPickerPopover open={iconOpen} anchorRef={iconRef} value={fm.icon} onChange={(icon) => onDocFrontmatter('icon', icon)} onClose={() => setIconOpen(false)} testId="build-page-icon-picker" />
+  const pickerButton = (className?: string) => (
+    <button ref={pickRef} type="button" className={className} data-testid="build-cover-change" aria-haspopup="dialog" aria-expanded={pickOpen} onClick={() => setPickOpen(!pickOpen)}>
+      <ImagePlus size={15} />{cover ? dt('coverChange') : zh ? '加封面' : 'Add cover'}
+    </button>
+  )
   return (
     <section data-testid="build-cover-banner" className="shrink-0">
-      {/* Banner: 112px on phones, 200px from `md` up. The frame fades with the scroll; the image layer zooms + drifts. */}
-      <div
-        data-testid="build-cover-media"
-        data-has-cover={hasCover ? 'true' : undefined}
-        className="weft-cover-frame relative h-28 w-full overflow-hidden bg-[var(--bg-canvas)] md:h-[200px]"
-        style={{ backgroundImage: cssCover || gradient }}
-      >
-        {coverSrc && hasCover && (
-          <div data-testid="build-cover-layer" className="weft-cover-layer absolute inset-0">
-            <img
-              src={coverSrc}
-              alt=""
-              data-testid="build-cover-image"
-              draggable={false}
-              style={{ objectPosition: `center ${coverY}%` }}
-              onError={() => coverSrc && setFailedCover({ src: coverSrc, failed: true })}
-              className="h-full w-full object-cover"
-            />
-          </div>
-        )}
-        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/35 to-transparent" />
-        {!readOnly && (
-          <div className="absolute right-3 bottom-3 flex items-center gap-1">
-            <button
-              type="button"
-              data-testid="build-cover-reposition"
-              aria-label={dt('coverReposition')}
-              title={dt('coverRepositionHint')}
-              tabIndex={0}
-              onKeyDown={nudge}
-              className="inline-flex h-6 items-center gap-1 rounded-full bg-black/45 px-2 text-[10px] font-medium text-white backdrop-blur-sm hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
-            >
-              <Camera className="h-3 w-3" />
-              <span>{dt('coverReposition')} · {coverY}%</span>
-            </button>
-            <CoverPicker
-              images={imageAssets}
-              currentId={project.cover_asset_id}
-              onPick={(id) => onCoverAssetChange(id)}
-              onClear={() => onCoverAssetChange(undefined)}
-              emptyText={dt('coverEmpty')}
-              title={dt('coverPickTitle')}
-              changeLabel={dt('coverChange')}
-              removeLabel={dt('coverRemove')}
-            />
-          </div>
-        )}
-      </div>
+      {cover && (
+        <div data-testid="build-cover-media" data-has-cover={picture || undefined} data-moving={moving || undefined} className="weft-doc-cover" style={gradient ? { backgroundImage: gradient } : undefined}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
+          {picture && <img src={src} alt="" data-testid="build-cover-image" draggable={false} style={{ objectPosition: `center ${y}%` }} onError={() => setBroken(src!)} />}
+          {moving && <p className="weft-doc-cover-hint">{zh ? '上下拖动图片，或按 ↑ ↓' : 'Drag the picture up or down, or use ↑ ↓'}</p>}
+          {!readOnly && (
+            <div className="weft-doc-cover-tools">
+              {picture && (
+                <button type="button" data-testid="build-cover-reposition" aria-pressed={moving} title={dt('coverRepositionHint')} onKeyDown={nudge} onClick={() => { if (moving) { place(y); setHeld(null) } else setHeld(y) }}>
+                  <MoveVertical size={14} />{moving ? (zh ? '放好了' : 'Done') : dt('coverReposition')}
+                </button>
+              )}
+              {!moving && pickerButton()}
+            </div>
+          )}
+        </div>
+      )}
 
-      {/* Page icon: 44px on phones / 56px from `md` up, always overlapping the banner by half its height */}
-      <div className="relative mx-auto w-full max-w-[820px] px-6">
-        <button
-          ref={iconBtnRef}
-          type="button"
-          data-testid="build-page-icon"
-          aria-haspopup="dialog"
-          aria-expanded={iconPickerOpen}
-          aria-label={dt('pageIconAria', { icon: fm.icon ?? PAGE_ICONS[0]! })}
-          title={dt('pageIconChoose')}
-          disabled={readOnly}
-          onClick={() => !readOnly && setIconPickerOpen((v) => !v)}
-          className="absolute top-[-22px] left-6 flex h-11 w-11 items-center justify-center rounded-[var(--radius-card-sm)] border border-[var(--line)] bg-[var(--bg-surface)] text-[20px] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:cursor-default cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:top-[-28px] md:h-14 md:w-14 md:rounded-[14px] md:text-[26px]"
-        >
-          <WeftIconDisplay
-            icon={fm.icon}
-            fallback={<Smile className="h-5 w-5 text-[var(--ink-3)]" />}
-            iconClassName="h-6 w-6 text-[var(--signal)]"
-            emojiClassName="text-[20px] leading-none md:text-[26px]"
-          />
-        </button>
-        <IconPickerPopover
-          open={iconPickerOpen}
-          anchorRef={iconBtnRef}
-          value={fm.icon}
-          onChange={(nextIcon) => onDocFrontmatter('icon', nextIcon)}
-          onClose={() => setIconPickerOpen(false)}
-          testId="build-page-icon-picker"
-        />
-
-        <div className="pt-7 pb-1.5 md:pt-10 md:pb-2">
-          <div ref={titleAnchorRef} data-testid="build-title-row" className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getStageColor(project.stage) }} />
-            <input
-              aria-label={t('build.projectTitlePlaceholder')}
-              data-testid="build-project-title-input"
-              value={title}
-              disabled={readOnly}
-              onChange={(e) => onTitleChange(e.target.value)}
-              placeholder={t('build.projectTitlePlaceholder')}
-              className="min-w-0 flex-1 bg-transparent text-[28px] leading-[34px] font-[650] tracking-[-0.02em] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-            />
-          </div>
-          <div className="mt-1 flex items-start gap-1">
-            {summaryOpen ? (
-              <input
-                aria-label={t('build.projectSummaryPlaceholder')}
-                data-testid="build-project-summary-input"
-                value={summary}
-                disabled={readOnly}
-                onChange={(e) => onSummaryChange(e.target.value)}
-                placeholder={t('build.projectSummaryPlaceholder')}
-                className="min-w-0 flex-1 bg-transparent text-[13px] leading-relaxed text-[var(--ink-2)] placeholder:text-[var(--ink-3)] focus:outline-none"
-              />
-            ) : (
-              <span className="flex-1 text-[13px] leading-relaxed text-[var(--ink-3)]">{summary.trim() || dt('summaryPlaceholder')}</span>
-            )}
-            {!readOnly && (
-              <button
-                type="button"
-                data-testid="build-summary-toggle"
-                aria-label={dt('summaryToggle')}
-                aria-expanded={summaryOpen}
-                onClick={() => setSummaryOpen(!summaryOpen)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <ChevronDown className={`h-3 w-3 transition-transform ${summaryOpen ? 'rotate-180' : ''}`} />
+      <div className="weft-doc-column weft-doc-head">
+        {fm.icon && (
+          <button ref={iconRef} type="button" className="weft-doc-icon" data-testid="build-page-icon" aria-haspopup="dialog" aria-expanded={iconOpen} aria-label={dt('pageIconAria', { icon: fm.icon })} title={dt('pageIconChoose')} disabled={readOnly} onClick={() => setIconOpen(!iconOpen)}>
+            <WeftIconDisplay icon={fm.icon} iconClassName="h-9 w-9 text-[var(--ink)]" emojiClassName="text-[40px] leading-none" />
+          </button>
+        )}
+        {!readOnly && (!fm.icon || !cover) && (
+          <div className="weft-doc-tools">
+            {!fm.icon && (
+              <button ref={iconRef} type="button" className="weft-tool" data-testid="build-page-icon" aria-haspopup="dialog" aria-expanded={iconOpen} onClick={() => setIconOpen(!iconOpen)}>
+                <Smile size={15} />{zh ? '加图标' : 'Add icon'}
               </button>
             )}
+            {!cover && pickerButton('weft-tool')}
           </div>
+        )}
+        {iconPicker}
+        <div ref={titleAnchorRef} data-testid="build-title-row">
+          <GrowingLine className="weft-doc-name" aria-label={t('build.projectTitlePlaceholder')} data-testid="build-project-title-input" value={title} disabled={readOnly} onChange={onTitleChange} placeholder={t('build.projectTitlePlaceholder')} />
         </div>
+        {(summaryOpen || summary.trim()) && (
+          <GrowingLine className="weft-doc-summary" aria-label={t('build.projectSummaryPlaceholder')} data-testid="build-project-summary-input" value={summary} disabled={readOnly} onChange={onSummaryChange} placeholder={dt('summaryPlaceholder')} />
+        )}
       </div>
+      <Popover open={pickOpen} anchorRef={pickRef} onClose={closePick} name="build-cover" label={dt('coverPickTitle')} align="end" width={336} testId="build-cover-picker">
+        <CoverPictures project={project} onPick={(id) => { onCoverAssetChange(id); closePick() }} />
+      </Popover>
     </section>
   )
 }
 
-function CoverPicker({
-  images,
-  currentId,
-  onPick,
-  onClear,
-  emptyText,
-  title,
-  changeLabel,
-  removeLabel,
-}: {
-  images: NonNullable<CreatorProjectDTO['assets']>
-  currentId?: string
-  onPick: (id: string) => void
-  onClear: () => void
-  emptyText: string
-  title: string
-  changeLabel: string
-  removeLabel: string
-}) {
-  const [open, setOpen] = useState(false)
+/** The pictures of this document first, then the newest ones of the library. */
+function CoverPictures({ project, onPick }: { project: CreatorProjectDTO; onPick: (id: string | undefined) => void }) {
+  const dt = useDocsT()
+  const { data, isPending } = useQuery({ queryKey: ['coverPictures'], queryFn: ({ signal }) => listAssets({ type: 'image', limit: 40 }, signal), staleTime: 60_000, retry: false })
+  const mine = (project.assets ?? []).flatMap((link) => link.asset ?? [])
+  const pictures = [...mine, ...(data?.items ?? []).filter((asset) => !mine.some((item) => item.id === asset.id))].filter((asset) => pictureUrl(asset))
   return (
-    <div className="relative" onMouseLeave={() => setOpen(false)}>
-      <button
-        type="button"
-        data-testid="build-cover-change"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={changeLabel}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-6 items-center gap-1 rounded-full bg-black/45 px-2 text-[10px] font-medium text-white backdrop-blur-sm hover:bg-black/60 cursor-pointer"
-      >
-        <ImagePlus className="h-3 w-3" />
-        <span>{changeLabel}</span>
-      </button>
-      {open && (
-        <div
-          role="dialog"
-          aria-label={title}
-          data-testid="build-cover-picker"
-          className="absolute right-0 bottom-8 z-20 w-64 weft-popover rounded-[var(--radius-card-sm)] p-2"
-        >
-          <div className="mb-1 px-1 text-[10px] font-semibold text-[var(--ink-3)]">{title}</div>
-          {images.length === 0 ? (
-            <p className="px-1 pb-1 text-[11px] text-[var(--ink-3)]">{emptyText}</p>
-          ) : (
-            <div className="grid max-h-40 grid-cols-3 gap-1 overflow-y-auto">
-              {images.map((link) => {
-                const src = pictureUrl(link.asset)
-                const active = link.asset_id === currentId
-                return (
-                  <button
-                    key={link.asset_id}
-                    type="button"
-                    data-testid={`build-cover-option-${link.asset_id}`}
-                    aria-pressed={active}
-                    onClick={() => {
-                      onPick(link.asset_id)
-                      setOpen(false)
-                    }}
-                    className={`aspect-[4/3] overflow-hidden rounded-[8px] border-2 bg-[var(--bg-canvas)] cursor-pointer ${active ? 'border-[var(--focus-ring)]' : 'border-transparent hover:border-[var(--line-strong)]'}`}
-                  >
-                    <img src={src} alt={link.asset?.title ?? ''} loading="lazy" className="h-full w-full object-cover" />
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {currentId && (
-            <button
-              type="button"
-              data-testid="build-cover-remove"
-              onClick={() => {
-                onClear()
-                setOpen(false)
-              }}
-              className="mt-1 w-full rounded-[8px] px-2 py-1 text-left text-[11px] text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {removeLabel}
+    <>
+      <h3 className="mb-2 text-[13px] font-semibold text-[var(--ink)]">{dt('coverPickTitle')}</h3>
+      {pictures.length === 0 && !isPending ? <p className="text-[13px] leading-5 text-[var(--ink-2)]">{dt('coverEmpty')}</p> : (
+        <div className="grid max-h-[268px] grid-cols-3 gap-2 overflow-y-auto p-0.5" aria-busy={isPending}>
+          {pictures.map((asset) => (
+            <button key={asset.id} type="button" data-testid={`build-cover-option-${asset.id}`} aria-pressed={asset.id === project.cover_asset_id} title={asset.title} onClick={() => onPick(asset.id)}
+              className="aspect-[4/3] cursor-pointer overflow-hidden rounded-[10px] bg-[var(--bg-tile)] outline-offset-2 hover:outline-2 hover:outline-[var(--line-control)] aria-pressed:outline-2 aria-pressed:outline-[var(--signal)]">
+              <img src={pictureUrl(asset)} alt={asset.title} loading="lazy" className="h-full w-full object-cover" />
             </button>
-          )}
+          ))}
         </div>
       )}
-    </div>
+      {project.cover_asset_id && (
+        <button type="button" data-testid="build-cover-remove" className="weft-menu-row mt-2 !text-[var(--danger)]" onClick={() => onPick(undefined)}>{dt('coverRemove')}</button>
+      )}
+    </>
   )
 }

@@ -3,9 +3,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { updateProject } from '../../api/endpoints/projects'
 import { formatActionError } from '../../api/errorMessage'
 import type { CreatorProjectDTO } from '../../api/types.gen'
-import { Badge } from '../../components/ui/Badge'
+import { SetRow } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
-import { Field, Input } from '../../components/ui/Input'
+import { Input } from '../../components/ui/Input'
 import { Switch } from '../../components/ui/Switch'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
@@ -17,14 +17,13 @@ interface BrandingControlsCardProps {
   onUpdated?: () => void
 }
 
-export function BrandingStatusPill({ project }: { project?: Pick<CreatorProjectDTO, 'hide_branding'> }) {
+/** Whether a published page of this work carries the Weft line at its foot, in words. */
+export function BrandingStatus({ project }: { project?: Pick<CreatorProjectDTO, 'hide_branding'> }) {
   const { t } = useI18n()
-  if (!project) return <Badge tone="neutral">—</Badge>
-  return project.hide_branding
-    ? <Badge tone="signal">{t('monetize.brandingHidden')}</Badge>
-    : <Badge tone="ok">{t('monetize.brandingVisible')}</Badge>
+  return <>{!project ? '—' : t(project.hide_branding ? 'monetize.brandingHidden' : 'monetize.brandingVisible')}</>
 }
 
+/** The foot of a published page: the Weft line, and words of one's own. */
 export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingControlsCardProps) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -34,6 +33,7 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
   const [saving, setSaving] = useState(false)
   const customFooter = footerDraft ?? project.custom_footer ?? ''
   const disabled = readOnly || saving
+  const footerId = `footer-${project.id}`
 
   async function save(nextHideBranding: boolean) {
     if (disabled) return
@@ -58,27 +58,14 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
   }
 
   return (
-    <div data-testid="branding-controls-card" className="flex flex-wrap items-end gap-x-4 gap-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
-      <Switch
-        checked={hideBranding}
-        disabled={disabled}
-        ariaLabel={t('monetize.hideBranding')}
-        dataTestId="branding-hide-toggle"
-        onCheckedChange={(checked) => void save(checked)}
-        label={t('monetize.hideBranding')}
-        className="min-h-8"
-      />
-      <Field label={t('monetize.customFooter')} className="flex-[1_1_12rem]">
-        <Input
-          value={customFooter}
-          disabled={disabled}
-          onChange={(e) => setFooterDraft(e.target.value)}
-          placeholder={t('monetize.customFooterPlaceholder')}
-        />
-      </Field>
-      <Button size="md" variant="secondary" disabled={disabled} onClick={() => void save(hideBranding)}>
-        {t('monetize.saveBranding')}
-      </Button>
+    <div data-testid="branding-controls-card">
+      <SetRow name={t('monetize.hideBranding')}>
+        <Switch checked={hideBranding} disabled={disabled} ariaLabel={t('monetize.hideBranding')} dataTestId="branding-hide-toggle" onCheckedChange={(checked) => void save(checked)} />
+      </SetRow>
+      <SetRow name={t('monetize.customFooter')} htmlFor={footerId} tall>
+        <Input id={footerId} value={customFooter} disabled={disabled} onChange={(e) => setFooterDraft(e.target.value)} placeholder={t('monetize.customFooterPlaceholder')} />
+        <Button disabled={disabled} onClick={() => void save(hideBranding)}>{t('monetize.saveBranding')}</Button>
+      </SetRow>
     </div>
   )
 }

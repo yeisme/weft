@@ -83,7 +83,7 @@ export const MD_BUILD_EN = {
   'build.syncTasksEmpty': 'No checklist items found to sync',
   'build.syncTasksError': 'Could not sync tasks',
   'build.linkedAssetsPill': 'Assets',
-  'build.linkedAssetsEmpty': 'No linked assets yet',
+  'build.linkedAssetsEmpty': 'Nothing here yet. Add a file and place it in the text whenever you need it.',
   'build.formatBarToggle': 'Format',
   'build.moreActions': 'More actions',
   'build.editSummary': 'Edit summary',
@@ -165,7 +165,7 @@ export const MD_BUILD_ZH_CN: MdBuildCopyDict = {
   'slash.sampleDetailsBody': '在此补充详细说明',
 
   // Entity Reference Chips & Quick Look
-  'chip.openTask': '在任务中心查看任务',
+  'chip.openTask': '打开这个任务',
   'chip.openTopic': '打开话题工作区',
   'chip.openModule': '查看对应话题模块',
   'chip.openTag': '按 #{tag} 筛选素材',
@@ -174,11 +174,11 @@ export const MD_BUILD_ZH_CN: MdBuildCopyDict = {
   // Build 2-Row Top Chrome & Actions
   'build.syncTasks': '同步任务',
   'build.syncingTasks': '同步中…',
-  'build.syncTasksSuccess': '已同步 {count} 条清单至任务中心',
+  'build.syncTasksSuccess': '已把 {count} 条清单放进任务',
   'build.syncTasksEmpty': '文档中暂无可同步的待办清单',
   'build.syncTasksError': '同步任务失败',
-  'build.linkedAssetsPill': '关联资产',
-  'build.linkedAssetsEmpty': '暂未挂载关联资产',
+  'build.linkedAssetsPill': '关联素材',
+  'build.linkedAssetsEmpty': '还没有素材。加进来以后，写的时候随时能放进正文。',
   'build.formatBarToggle': '排版',
   'build.moreActions': '更多操作',
   'build.editSummary': '编辑项目简介',

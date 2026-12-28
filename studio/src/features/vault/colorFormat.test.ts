@@ -1,16 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   clusterHueBuckets,
-  COLOR_FORMAT_STORAGE_KEY,
-  COLOR_RIBBON_STORAGE_KEY,
   formatColor,
   hexToOklch,
   hueOf,
-  loadColorFormat,
-  loadColorRibbonOpen,
   RIBBON_HUES,
-  saveColorFormat,
-  saveColorRibbonOpen,
 } from './colorFormat'
 import { ASSET_ID_MIME, ASSET_IDS_MIME, decodeAssetIdsPayload, encodeAssetIdsPayload } from './dragPayload'
 
@@ -64,24 +58,6 @@ describe('colorFormat (#14)', () => {
     // Grey belongs to color:mono and never shows as a hue dot.
     expect(buckets.some((b) => b.hex === '#808080')).toBe(false)
     expect(clusterHueBuckets([])).toEqual([])
-  })
-
-  it('persists the colour format and the ribbon open state under versioned keys', () => {
-    expect(loadColorFormat()).toBe('hex')
-    expect(loadColorRibbonOpen()).toBe(false)
-
-    saveColorFormat('oklch')
-    saveColorRibbonOpen(true)
-    expect(JSON.parse(localStorage.getItem(COLOR_FORMAT_STORAGE_KEY) ?? '{}')).toEqual({ v: 1, format: 'oklch' })
-    expect(JSON.parse(localStorage.getItem(COLOR_RIBBON_STORAGE_KEY) ?? '{}')).toEqual({ v: 1, open: true })
-    expect(loadColorFormat()).toBe('oklch')
-    expect(loadColorRibbonOpen()).toBe(true)
-
-    // Unknown versions or corrupted values fall back to the defaults.
-    localStorage.setItem(COLOR_FORMAT_STORAGE_KEY, JSON.stringify({ v: 2, format: 'pantone' }))
-    localStorage.setItem(COLOR_RIBBON_STORAGE_KEY, '{not json')
-    expect(loadColorFormat()).toBe('hex')
-    expect(loadColorRibbonOpen()).toBe(false)
   })
 })
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, BookmarkPlus, Check, Copy, Pipette, Search, X } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, Check, Search, X } from 'lucide-react'
 import { Tooltip } from '../../../components/ui/Tooltip'
 import { host } from '../../../host'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
@@ -12,6 +12,7 @@ import {
   type SampledColor,
   type SampledPixelGrid,
 } from './colorSpace'
+import '../look/marks.css'
 
 export { createPixelBufferFromImage, renderLoupeCanvas, samplePixelGrid }
 export type { OffscreenPixelBuffer, SampledColor, SampledPixelGrid }
@@ -29,10 +30,7 @@ export interface PixelLoupeCoreProps {
   className?: string
 }
 
-/**
- * Reusable 11x11 magnified circular pixel loupe with center crosshair and HEX/OKLCH/RGB readout.
- * Designed for direct reuse by Desktop Capsule frozen-frame screen eyedropper in Wave 2.
- */
+/** The lens: the pixels around the pointer, enlarged, and the colour in the middle of them. */
 export function PixelLoupeCore({
   x,
   y,
@@ -71,43 +69,15 @@ export function PixelLoupeCore({
       role="status"
       aria-label={rc('loupe.aria')}
       style={{ transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0)` }}
-      className={`pointer-events-none absolute left-0 top-0 z-30 flex w-[196px] flex-col items-center gap-2 ${
-        reducedMotion ? '' : 'will-change-transform'
-      } ${className}`}
+      className={`weft-lens ${reducedMotion ? '' : 'will-change-transform'} ${className}`}
     >
-      <div
-        style={{ width: diameter, height: diameter }}
-        className="relative overflow-hidden rounded-full border-2 border-[var(--bg-elevated)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)] ring-1 ring-[var(--line-strong)]"
-      >
-        <canvas
-          ref={canvasRef}
-          data-testid="pixel-loupe-canvas"
-          width={diameter}
-          height={diameter}
-          className="block h-full w-full"
-        />
-      </div>
-      <div className="weft-glass-float w-full rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] px-2.5 py-2 text-[11px] text-[var(--ink)] shadow-[var(--shadow-popover)]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums">
-            <span
-              className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-[var(--line-strong)]"
-              style={{ backgroundColor: sample.color.hex }}
-            />
-            <span data-testid="pixel-loupe-hex">{sample.color.hex}</span>
-          </span>
-          <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-            {sample.centerX}, {sample.centerY}
-          </span>
-        </div>
-        <div data-testid="pixel-loupe-oklch" className="mt-1 truncate font-mono text-[10px] tabular-nums text-[var(--ink-2)]">
-          {sample.color.oklchCss}
-        </div>
-        <div data-testid="pixel-loupe-rgb" className="truncate font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-          {sample.color.rgbCss}
-        </div>
-        {hint && <div className="mt-1 border-t border-[var(--line)] pt-1 text-[10px] text-[var(--ink-3)]">{hint}</div>}
-      </div>
+      <div style={{ width: diameter, height: diameter }}><canvas ref={canvasRef} data-testid="pixel-loupe-canvas" width={diameter} height={diameter} /></div>
+      <p>
+        <b><i style={{ backgroundColor: sample.color.hex }} /><span data-testid="pixel-loupe-hex">{sample.color.hex}</span></b>
+        <span data-testid="pixel-loupe-oklch">{sample.color.oklchCss}</span>
+        <span data-testid="pixel-loupe-rgb">{sample.color.rgbCss}</span>
+        {hint && <span>{hint}</span>}
+      </p>
     </div>
   )
 }
@@ -131,11 +101,7 @@ export interface PixelLoupeToolProps {
   onClose?: () => void
 }
 
-/**
- * Lightbox-integrated Pixel Loupe eyedropper overlay.
- * Samples same-origin pixels via offscreen Canvas2D, copies HEX/OKLCH/RGB,
- * and offers Find Similar Color or Save Swatch actions.
- */
+/** Picks a colour out of a picture: a lens under the pointer, a press copies the value, and the picked one stays at the foot. */
 export function PixelLoupeTool({
   active,
   imageEl,
@@ -147,7 +113,6 @@ export function PixelLoupeTool({
   onClose,
 }: PixelLoupeToolProps) {
   const rc = useRegionCompanionT()
-  const pushToast = useUIStore((s) => s.pushToast)
   const reducedMotion = useUIStore((s) => s.reducedMotion)
   const overlayRef = useRef<HTMLDivElement>(null)
 
@@ -199,7 +164,6 @@ export function PixelLoupeTool({
   const handleCopy = async (value: string) => {
     await copyColorValue(value)
     setCopiedValue(value)
-    pushToast({ tone: 'success', title: rc('loupe.copied', { value }) })
     window.setTimeout(() => setCopiedValue((prev) => (prev === value ? null : prev)), 1400)
   }
 
@@ -233,18 +197,18 @@ export function PixelLoupeTool({
           data-testid="pixel-loupe-tainted"
           role="alert"
           onClick={(e) => e.stopPropagation()}
-          className="weft-glass-float absolute left-1/2 top-16 z-30 flex max-w-sm -translate-x-1/2 items-start gap-2.5 rounded-[var(--radius-card,14px)] border border-[var(--danger-border)] px-3.5 py-3 text-xs text-[var(--ink)] shadow-[var(--shadow-popover)]"
+          className="absolute left-1/2 top-3 z-30 flex w-[380px] max-w-[calc(100%-24px)] -translate-x-1/2 items-start gap-2.5 rounded-[14px] bg-[var(--bg-elevated)] py-3 pl-4 pr-2 text-[13px] leading-5 text-[var(--ink)] shadow-[0_0_0_1px_var(--line),var(--shadow-float)]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--danger)]" />
           <div className="min-w-0 flex-1">
-            <div className="font-semibold">{rc('loupe.taintedTitle')}</div>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">{rc('loupe.taintedBody')}</p>
+            <div className="font-medium">{rc('loupe.taintedTitle')}</div>
+            <p className="text-[var(--ink-2)]">{rc('loupe.taintedBody')}</p>
           </div>
           {onClose && (
             <Tooltip label={rc('loupe.close')}>
               <button type="button" aria-label={rc('loupe.close')} onClick={onClose}
-                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]">
-                <X className="h-3.5 w-3.5" />
+                className="weft-icon-btn" data-size="sm">
+                <X size={14} />
               </button>
             </Tooltip>
           )}
@@ -258,7 +222,6 @@ export function PixelLoupeTool({
           boundsWidth={cursor.boundsW}
           boundsHeight={cursor.boundsH}
           sample={cursor.sample}
-          hint={rc('loupe.hint')}
           reducedMotion={reducedMotion}
         />
       )}
@@ -268,48 +231,18 @@ export function PixelLoupeTool({
           data-testid="pixel-loupe-picked-card"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
-          className="weft-glass-float absolute bottom-[132px] left-1/2 z-30 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center gap-2 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] px-3 py-2 text-[11px] text-[var(--ink)] shadow-[var(--shadow-popover)]"
+          className="weft-picked"
         >
-          <span className="h-6 w-6 shrink-0 rounded-[6px] ring-1 ring-[var(--line-strong)]" style={{ backgroundColor: picked.color.hex }} />
-          <div className="flex flex-wrap items-center gap-1 font-mono text-[10px] tabular-nums">
-            {(
-              [
-                ['hex', picked.color.hex, rc('loupe.copyHex')],
-                ['oklch', picked.color.oklchCss, rc('loupe.copyOklch')],
-                ['rgb', picked.color.rgbCss, rc('loupe.copyRgb')],
-              ] as const
-            ).map(([key, value, label]) => (
-              <Tooltip key={key} label={label}>
-                <button
-                  type="button"
-                  data-testid={`loupe-copy-${key}`}
-                  aria-label={label}
-                  onClick={() => void handleCopy(value)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-well)] px-2 py-1 text-[var(--ink)] hover:bg-[var(--bg-hover)]"
-                >
-                  {copiedValue === value ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-2.5 w-2.5 text-[var(--ink-3)]" />}
-                  <span>{value}</span>
-                </button>
-              </Tooltip>
-            ))}
-          </div>
-          <span aria-hidden="true" className="h-4 w-px bg-[var(--line)]" />
-          {onFindSimilarColor && (
-            <button
-              type="button"
-              data-testid="loupe-find-similar-btn"
-              onClick={() => onFindSimilarColor(picked.color.hex)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--accent)] px-2.5 py-1 font-medium text-[var(--accent-fg)] hover:opacity-90"
-            >
-              <Search className="h-3 w-3" />
-              <span>{rc('loupe.findSimilar')}</span>
-            </button>
-          )}
+          <i style={{ backgroundColor: picked.color.hex }} />
+          {([['hex', picked.color.hex, rc('loupe.copyHex')], ['oklch', picked.color.oklchCss, rc('loupe.copyOklch')], ['rgb', picked.color.rgbCss, rc('loupe.copyRgb')]] as const).map(([key, value, label]) => (
+            <Tooltip key={key} label={label}>
+              <button type="button" className="weft-tool" data-testid={`loupe-copy-${key}`} aria-label={label} onClick={() => void handleCopy(value)}>{copiedValue === value && <Check size={14} strokeWidth={2} />}<span>{value}</span></button>
+            </Tooltip>
+          ))}
+          <hr />
+          {onFindSimilarColor && <button type="button" className="weft-tool" data-testid="loupe-find-similar-btn" onClick={() => onFindSimilarColor(picked.color.hex)}><Search size={14} strokeWidth={1.9} /><span>{rc('loupe.findSimilar')}</span></button>}
           {onSaveSwatch && !readOnly && (
-            <button
-              type="button"
-              data-testid="loupe-save-swatch-btn"
-              disabled={savingSwatch}
+            <button type="button" className="weft-tool" data-testid="loupe-save-swatch-btn" disabled={savingSwatch}
               onClick={async () => {
                 setSavingSwatch(true)
                 try {
@@ -317,23 +250,9 @@ export function PixelLoupeTool({
                 } finally {
                   setSavingSwatch(false)
                 }
-              }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] bg-[var(--bg-surface)] px-2.5 py-1 font-medium text-[var(--ink)] ring-1 ring-[var(--line)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
-            >
-              <BookmarkPlus className="h-3 w-3" />
-              <span>{rc('loupe.saveSwatch')}</span>
-            </button>
+              }}><BookmarkPlus size={14} strokeWidth={1.8} /><span>{rc('loupe.saveSwatch')}</span></button>
           )}
-          <Tooltip label={rc('loupe.close')}>
-            <button
-              type="button"
-              aria-label={rc('loupe.close')}
-              onClick={() => setPicked(null)}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-            >
-              <Pipette className="h-3 w-3" />
-            </button>
-          </Tooltip>
+          <button type="button" className="weft-icon-btn" aria-label={rc('loupe.close')} onClick={() => setPicked(null)}><X size={15} /></button>
         </div>
       )}
     </div>

@@ -52,7 +52,7 @@ describe('M17 music & mobile copy', () => {
     expect(translateMusic('en', 'synced', { device: 'DESKTOP' })).toBe('Synced to DESKTOP')
     expect(translateMusic('en', 'synced')).toBe('Synced to {device}')
     expect(translateMusic('en', 'loopRange', { a: '0:10', b: '0:25' })).toBe(
-      'Looping 0:10 → 0:25',
+      '0:10 to 0:25, over and over',
     )
   })
 

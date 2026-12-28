@@ -1,0 +1,79 @@
+/* The conversation: the person's words on a tint to the right, the answer as plain text on the page. */
+.agent-log { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.agent-log-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.agent-log-pages { container: agent-log / inline-size; display: flex; flex-direction: column; gap: 28px; min-width: 0; padding: 6px 20px 20px; }
+.agent-log-pages:has(> .agent-starters) { padding: 0; }
+.agent-turn { display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+
+.agent-ask { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 4px; min-width: 0; }
+.agent-ask-words { max-width: 86%; padding: 9px 14px; border-radius: 18px 18px 6px 18px; background: var(--bg-tile); color: var(--ink); font-size: 14px; line-height: 22px; white-space: pre-wrap; }
+.agent-ask-words > div[data-folded] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 7; }
+.agent-ask-more { display: block; margin-top: 4px; color: var(--ink-2); font-size: 12px; font-weight: 550; cursor: pointer; }
+.agent-ask-more:hover { color: var(--ink); }
+.agent-ask-links { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.agent-ask-links a { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--signal); }
+.agent-ask-links a:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.agent-ask-links span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-ask-links svg { flex: none; }
+.agent-ask-tools { display: flex; flex: none; margin-bottom: 7px; opacity: 0; }
+.agent-turn:is(:hover, :focus-within) .agent-ask-tools { opacity: 1; }
+
+.agent-turn .at-agent-reply { gap: 10px; padding: 0; min-width: 0; max-width: 100%; }
+.agent-turn .weft-prose { min-width: 0; max-width: 100%; font-size: 14px; line-height: 1.72; }
+.agent-turn .weft-prose :where(pre, table, img) { max-width: 100%; }
+/* An answer is talk, not an article: one typeface, small steps between sizes. The reading pages keep their own setting. */
+.agent-turn .weft-prose :is(h1, h2, h3, h4) { margin: 1.2em 0 .4em; padding: 0; border: 0; font-family: var(--font-sans); font-size: 14px; line-height: 22px; font-weight: 640; letter-spacing: -.004em; }
+.agent-turn .weft-prose h1 { font-size: 17px; line-height: 25px; }
+.agent-turn .weft-prose h2 { font-size: 15.5px; line-height: 24px; }
+.agent-turn .weft-prose > :first-child { margin-top: 0; }
+.agent-turn .weft-prose > :last-child { margin-bottom: 0; }
+.agent-turn .weft-prose li::marker { color: var(--ink-3); font-family: inherit; font-size: inherit; font-variant-numeric: tabular-nums; }
+.agent-turn .weft-prose blockquote { padding: 0 0 0 14px; border: 0; border-left: 2px solid var(--line-strong); font: inherit; }
+.agent-turn .weft-prose blockquote::before { content: none; }
+.agent-turn .weft-prose .numeric { font-family: inherit; }
+.agent-turn .weft-prose :where(.ui-result:first-child) { border-top: 0; margin-top: 0; padding-top: 3px; }
+.agent-turn .weft-prose :where(.ui-result:last-child) { border-bottom: 0; margin-bottom: 0; padding-bottom: 2px; }
+
+/* Quiet until the pointer is on the answer. The newest one always shows them. */
+.weft-reply-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: -8px; }
+.weft-reply-actions > :is([data-testid="agent-step-timeline"], .weft-run-details) { margin-right: auto; padding-left: 8px; }
+.weft-reply-actions > [data-testid="agent-step-timeline"]:has(> button[aria-expanded="true"]),
+.weft-reply-actions > .weft-run-details:is([data-phase="error"], [data-phase="cancelled"], :has(ol, [data-testid="agent-run-artifacts"])) { flex-basis: 100%; }
+.weft-reply-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding-inline: 8px; border-radius: 14px;
+  color: var(--ink-3); font-size: 12px; line-height: 18px; font-weight: 500; cursor: pointer;
+}
+.weft-reply-actions > [data-testid="agent-step-timeline"] > button, .weft-reply-actions .weft-run-toggle { padding-inline: 0; }
+.weft-reply-actions button:hover, .weft-reply-actions > button[aria-expanded="true"] { color: var(--ink); background: var(--bg-hover); }
+.weft-reply-actions > [data-testid="agent-step-timeline"] button:hover, .weft-reply-actions .weft-run-toggle:hover { background: transparent; }
+.weft-reply-actions button[data-saved] { color: var(--ok); }
+@media (hover: hover) and (pointer: fine) {
+  .agent-turn:not(:last-child):not(:hover, :focus-within) .weft-reply-actions > button { opacity: 0; }
+}
+.weft-reply-more:not([hidden]) { display: grid; flex-basis: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 2px; margin: 4px 0 0 8px; padding: 6px; border-radius: 12px; background: var(--bg-tile); }
+.weft-reply-more > div { grid-column: 1 / -1; }
+.weft-reply-more button { justify-content: flex-start; min-height: 32px; border-radius: 8px; color: var(--ink-2); text-align: left; }
+
+.weft-run-details { min-width: 0; }
+.weft-run-toggle, .weft-execution-note:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.weft-run-toggle { min-height: 28px; font-weight: 500; cursor: pointer; }
+.weft-run-toggle:hover { color: var(--ink); }
+.weft-run-details [data-testid="agent-run-steps-list"] { margin-top: 2px; padding-left: 0; border-left: 0; }
+.weft-run-details [data-testid="agent-run-steps-list"] > li { border: 0; background: transparent; }
+.weft-execution-note { padding-inline: 8px; }
+.weft-execution-note:empty { display: none; }
+:is([data-testid="agent-message-executor"], [data-testid="agent-run-executor"]) { font-size: 12px; color: var(--ink-3); }
+
+.agent-log-jump { position: absolute; bottom: 12px; left: 50%; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding-inline: 14px; border: 1px solid var(--line-strong); border-radius: 16px; transform: translateX(-50%); color: var(--ink); background: var(--bg-elevated); box-shadow: var(--shadow-float); font-size: 12px; font-weight: 550; cursor: pointer; }
+.agent-log-jump:hover { background: color-mix(in oklab, var(--bg-hover), var(--bg-elevated) 40%); }
+
+@container agent-log (width < 400px) {
+  .agent-ask-words { max-width: 94%; }
+  .research-suggestions li { flex-wrap: wrap; }
+  .weft-reply-actions > button > span:last-child:not(:first-child) { display: none; }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .agent-log-pages { padding-inline: 16px; }
+  .agent-ask-tools, .agent-turn .weft-reply-actions > button { opacity: 1; }
+  :is(.weft-reply-actions button, .weft-run-toggle, .agent-log-jump) { min-height: 44px; }
+}

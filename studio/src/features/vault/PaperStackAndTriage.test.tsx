@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO, CollectionDTO } from '../../api/types.gen'
-import { LeftRailGroups } from '../../app/LeftRailGroups'
+import { StudioRoutes } from '../../app/AppRoutes'
 import {
   createSpringPointerState,
   isSpringSettled,
@@ -13,20 +12,15 @@ import {
 } from '../../components/ui/useSpringPointer'
 import { setStudioLocale } from '../../i18n'
 import { galleryCraftCopy } from '../../i18n/galleryCraftCopy'
-import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
+import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { daemon, renderAt } from '../../test/library'
 import { attachDragStackGhost, endPaperDragSession, setPaperDragTargetActive } from './DragStackGhost'
-import { InboxTriageModal } from './InboxTriageModal'
-import { LibraryWorkspaceBar } from './LibraryWorkspaceBar'
 import { PaperDragOverlay } from './PaperDragOverlay'
-import {
-  filterUnfiledSparkAssets,
-  isUnfiledSparkAsset,
-  OPEN_INBOX_TRIAGE_EVENT,
-} from './TriageCardDeck'
+import { isLoose } from './sorting/loose'
+import { SortingDialog } from './sorting/SortingDialog'
 
 const paperDragCss = readFileSync('src/features/vault/paperDrag.css', 'utf8') as string
-const triageDeckCss = readFileSync('src/features/vault/triageDeck.css', 'utf8') as string
 const NOW = '2026-12-18T00:00:00Z'
 
 function makeAsset(id: string, title: string, overrides: Partial<AssetDTO> = {}): AssetDTO {
@@ -155,8 +149,8 @@ describe('Tactile Paper Stack (spring pointer + PaperDragOverlay)', () => {
   })
 })
 
-describe('Unfiled Inbox Triage Deck', () => {
-  it('filters strictly unfiled sparks and maintains bilingual copy parity', () => {
+describe('Sorting what lies loose, one thing after the other', () => {
+  it('takes only what lies in no folder and was not said to be fine', () => {
     const enKeys = Object.keys(galleryCraftCopy.en).sort()
     const zhKeys = Object.keys(galleryCraftCopy['zh-CN']).sort()
     expect(zhKeys).toEqual(enKeys)
@@ -165,64 +159,31 @@ describe('Unfiled Inbox Triage Deck', () => {
     const filedSpark = makeAsset('u2', 'Filed Spark', { stage: 'spark', collection_ids: ['col_brand'] })
     const curatedUnfiled = makeAsset('u3', 'Curated', { stage: 'curated', collection_ids: [] })
 
-    expect(isUnfiledSparkAsset(unfiledSpark)).toBe(true)
-    expect(isUnfiledSparkAsset(filedSpark)).toBe(false)
-    expect(isUnfiledSparkAsset(curatedUnfiled)).toBe(false)
-    expect(filterUnfiledSparkAssets([unfiledSpark, filedSpark, curatedUnfiled]).map((a) => a.id)).toEqual(['u1'])
+    expect([unfiledSpark, filedSpark, curatedUnfiled].filter(isLoose).map((a) => a.id)).toEqual(['u1'])
   })
 
-  it('shows unfiled triage entry triggers in LibraryWorkspaceBar and LeftRailGroups', () => {
-    const onOpenTriage = vi.fn()
-    const qc = createStudioQueryClient()
-    const unfiled = [makeAsset('s1', 'Spark One'), makeAsset('s2', 'Spark Two')]
-    qc.setQueryData(queryKeys.vaultAssetsAll, { items: unfiled, total: 2 })
-    qc.setQueryData(queryKeys.vaultFacets, { total: 2, top_colors: [], by_stage: { spark: 2 } })
+  it('offers to sort the loose ones one by one, from Unsorted in the side bar', async () => {
+    const loose = [makeAsset('s1', 'Spark One'), makeAsset('s2', 'Spark Two')]
+    daemon({ assets: [...loose, makeAsset('s3', 'Filed Spark', { collection_ids: ['col_brand'] })], folders: FOLDERS, facets: { unfiled_count: 2 } })
+    useUIStore.setState({ inspectorTab: 'details', inspectorOpen: true, rightDrawerMode: 'pinned' })
+    renderAt('/library', <StudioRoutes />, createStudioQueryClient())
 
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <LibraryWorkspaceBar
-            items={unfiled}
-            query=""
-            viewMode="justified"
-            onChangeQuery={vi.fn()}
-            onChangeViewMode={vi.fn()}
-            frameless={false}
-            onToggleFrameless={vi.fn()}
-            kbdHintOpen={false}
-            onToggleKbdHint={vi.fn()}
-            unfiledCount={2}
-            onOpenTriage={onOpenTriage}
-          />
-          <LeftRailGroups
-            facets={{ total: 2, untagged_count: 2, by_stage: { spark: 2 }, by_media_kind: {}, by_source_type: {}, by_aspect: {}, by_qa: {}, tags: [], top_colors: [], smart_folder_counts: {} }}
-            smartFolders={[]}
-            folders={FOLDERS}
-            activeTopicsCount={0}
-            urlParams={{}}
-            daemonReadonly={false}
-            openSections={{ workspace: true, types: false, smart: false, creator: false, folders: false }}
-            onToggleSection={vi.fn()}
-            onOpenSmartFolderModal={vi.fn()}
-            onOpenContextMenu={vi.fn()}
-            onFolderDrop={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(screen.getByTestId('library-triage-count')).toHaveTextContent('2')
-    fireEvent.click(screen.getByTestId('library-triage-trigger'))
-    expect(onOpenTriage).toHaveBeenCalledTimes(1)
-
-    const eventSpy = vi.fn()
-    window.addEventListener(OPEN_INBOX_TRIAGE_EVENT, eventSpy)
-    fireEvent.click(screen.getByTestId('left-rail-triage-btn'))
-    expect(eventSpy).toHaveBeenCalledTimes(1)
-    window.removeEventListener(OPEN_INBOX_TRIAGE_EVENT, eventSpy)
+    const row = await screen.findByTestId('left-rail-unsorted')
+    await waitFor(() => expect(row).toHaveTextContent('2'))
+    expect(screen.queryByTestId('start-triage')).toBeNull()
+    fireEvent.click(row)
+    expect(screen.getByTestId('address')).toHaveTextContent('view=unsorted')
+    // The page behind listens for it, so wait until its wall is there.
+    await screen.findByTestId('asset-tile-s1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Sort them one by one' }))
+    expect(await screen.findByTestId('sorting-dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('sorting-s1')).toBeInTheDocument()
+    // Only what lies loose is in the pile.
+    expect(screen.queryByTestId('sorting-s3')).toBeNull()
+    expect(screen.getByTestId('sorting-left')).toHaveTextContent('1 of 2')
   })
 
-  it('completes keyboard-first triage (1-5 rate, T tag, Space curate, F folder, S skip, Backspace trash -> Inbox Zero, Cmd+Z undo)', async () => {
+  it('can be done with the keyboard alone: 1-5, T, Space, F, S, Backspace, and ⌘Z for the way back', async () => {
     const calls: Array<{ url: string; method: string; body?: unknown }> = []
     const assets = [
       makeAsset('t1', 'Editorial Layout'),
@@ -254,7 +215,7 @@ describe('Unfiled Inbox Triage Deck', () => {
       if (method === 'POST' && url.includes('/api/v1/vault/trash:restore')) {
         return Response.json({ restored_ids: ['t4'], restored_count: 1 })
       }
-      return Response.json({ items: [] })
+      return Response.json({ items: url.includes('/collections') ? FOLDERS : [] })
     })
 
     const qc = createStudioQueryClient()
@@ -263,83 +224,55 @@ describe('Unfiled Inbox Triage Deck', () => {
 
     render(
       <QueryClientProvider client={qc}>
-        <InboxTriageModal
-          open
-          initialAssets={assets}
-          folders={FOLDERS}
-          onMutated={onMutated}
-          onClose={onClose}
-        />
+        <SortingDialog assets={assets} onMutated={onMutated} onClose={onClose} />
       </QueryClientProvider>,
     )
 
-    // Stack renders front card + 2 peeking cards behind
-    expect(screen.getByTestId('triage-active-card-t1')).toBeInTheDocument()
-    expect(screen.getByTestId('triage-behind-card-1')).toBeInTheDocument()
-    expect(screen.getByTestId('triage-behind-card-2')).toBeInTheDocument()
-    expect(screen.getByTestId('triage-progress-ring')).toHaveAttribute('data-done', '0')
+    const here = (id: string) => waitFor(() => expect(screen.getByTestId(`sorting-${id}`)).toBeInTheDocument())
+    const sent = (method: string, end: string) => calls.filter((c) => c.method === method && c.url.includes(end))
+    expect(screen.getByTestId('sorting-t1')).toBeInTheDocument()
+    expect(screen.getByTestId('sorting-left')).toHaveTextContent('1 of 4')
+    // The keys belong to the pile, although there is a field to type in.
+    expect(document.activeElement).toBe(screen.getByTestId('sorting-dialog'))
 
-    // 1. Key '5' rates t1 to 5 stars
     fireEvent.keyDown(window, { key: '5' })
-    await waitFor(() => {
-      expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/t1') && (c.body as { rating?: number })?.rating === 5)).toBe(true)
-      expect(screen.getByTestId('triage-rate-5')).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByTestId('triage-tag-btn')).toBeEnabled()
-    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rate 5 stars' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(sent('PATCH', '/t1').at(-1)?.body).toEqual({ rating: 5 })
 
-    // 2. Key 'T' opens inline tag picker -> add #swiss (Escape closes picker without closing modal)
     fireEvent.keyDown(window, { key: 't' })
-    const tagInput = screen.getByTestId('triage-tag-input')
-    fireEvent.change(tagInput, { target: { value: 'swiss' } })
-    fireEvent.submit(screen.getByTestId('triage-tag-picker'))
-    await waitFor(() => {
-      expect(screen.getByTestId('triage-card-tags')).toHaveTextContent('#swiss')
-    })
-
-    // 3. Key 'Space' curates t1 and advances to t2
-    fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => {
-      expect(screen.getByTestId('triage-active-card-t2')).toBeInTheDocument()
-    })
-    expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/t1') && (c.body as { stage?: string })?.stage === 'curated')).toBe(true)
-
-    // 4. Key 'F' opens folder picker -> filter 'Typo' + Enter files t2 into Typography and advances to t3
-    fireEvent.keyDown(window, { key: 'f' })
-    const folderInput = screen.getByTestId('triage-folder-search')
-    fireEvent.change(folderInput, { target: { value: 'Typo' } })
-    fireEvent.keyDown(folderInput, { key: 'Enter' })
-    await waitFor(() => {
-      expect(screen.getByTestId('triage-active-card-t3')).toBeInTheDocument()
-      expect(screen.getByTestId('triage-skip-btn')).toBeEnabled()
-    })
-    expect(calls.some((c) => c.method === 'POST' && c.url.includes('/collections/col_type/items'))).toBe(true)
-
-    // 5. Key 'S' skips t3 and advances to t4
-    fireEvent.keyDown(window, { key: 's' })
-    await waitFor(() => {
-      expect(screen.getByTestId('triage-active-card-t4')).toBeInTheDocument()
-    })
-
-    // 6. Key 'Backspace' soft-deletes t4 and reaches calm Inbox Zero state
-    fireEvent.keyDown(window, { key: 'Backspace' })
-    await waitFor(() => {
-      expect(screen.getByTestId('triage-inbox-zero')).toBeInTheDocument()
-    })
-    expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/t4'))).toBe(true)
-    expect(screen.getByTestId('triage-progress-ring')).toHaveAttribute('data-done', '4')
-    expect(screen.getByTestId('triage-zero-summary')).toHaveTextContent('1 curated · 1 filed · 1 skipped · 1 trashed')
-
-    // 7. Cmd+Z restores trashed card t4 via /trash:restore and brings it right back to the deck
-    fireEvent.keyDown(window, { key: 'z', metaKey: true })
-    await waitFor(() => {
-      expect(screen.getByTestId('triage-active-card-t4')).toBeInTheDocument()
-    })
-    expect(calls.some((c) => c.method === 'POST' && c.url.includes('/vault/trash:restore'))).toBe(true)
+    const tags = within(await screen.findByTestId('tag-picker')).getByRole('combobox')
+    fireEvent.change(tags, { target: { value: 'swiss' } })
+    fireEvent.keyDown(tags, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('sorting-tags')).toHaveTextContent('swiss'))
+    fireEvent.keyDown(tags, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('tag-picker')).toBeNull())
     expect(onClose).not.toHaveBeenCalled()
 
-    // Reduced-motion CSS rules present
-    expect(triageDeckCss).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(triageDeckCss).toContain("data-reduced-motion='true'")
+    fireEvent.keyDown(window, { key: ' ' })
+    await here('t2')
+    expect(sent('PATCH', '/t1').at(-1)?.body).toEqual({ stage: 'curated' })
+
+    fireEvent.keyDown(window, { key: 'f' })
+    const folders = within(screen.getByTestId('sorting-folders')).getByRole('combobox')
+    expect(document.activeElement).toBe(folders)
+    fireEvent.change(folders, { target: { value: 'Typo' } })
+    fireEvent.keyDown(folders, { key: 'Enter' })
+    await here('t3')
+    expect(sent('POST', '/collections/col_type/items')).toHaveLength(1)
+
+    await waitFor(() => expect(screen.getByTestId('sorting-skip')).toBeEnabled())
+    fireEvent.keyDown(window, { key: 's' })
+    await here('t4')
+    fireEvent.keyDown(window, { key: 'Backspace' })
+    expect(await screen.findByTestId('sorting-became')).toHaveTextContent('1 filed · 1 fine as they are · 1 skipped · 1 in the trash')
+    expect(sent('DELETE', '/t4')).toHaveLength(1)
+
+    fireEvent.keyDown(window, { key: 'z', metaKey: true })
+    await here('t4')
+    expect(sent('POST', '/vault/trash:restore')).toHaveLength(1)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('refreshes or clears ETag on Cmd+Z undo so subsequent actions never send stale If-Match (409)', async () => {
@@ -376,28 +309,28 @@ describe('Unfiled Inbox Triage Deck', () => {
     const qc = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc}>
-        <InboxTriageModal open initialAssets={[u1, u2]} folders={FOLDERS} onMutated={vi.fn()} onClose={vi.fn()} />
+        <SortingDialog assets={[u1, u2]} onMutated={vi.fn()} onClose={vi.fn()} />
       </QueryClientProvider>,
     )
 
     // 1. Curate u1 (sends W/"1", server bumps to W/"2") -> Undo u1 (server bumps to W/"3") -> Re-curate u1 (must send W/"3", NOT W/"1")
     fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => expect(screen.getByTestId('triage-active-card-u2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('sorting-u2')).toBeInTheDocument())
     fireEvent.keyDown(window, { key: 'z', metaKey: true })
-    await waitFor(() => expect(screen.getByTestId('triage-active-card-u1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('sorting-u1')).toBeInTheDocument())
     fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => expect(screen.getByTestId('triage-active-card-u2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('sorting-u2')).toBeInTheDocument())
 
     const u1Patches = patchHeaders.filter((h) => h.url.endsWith('/u1'))
     expect(u1Patches.map((h) => h.ifMatch)).toEqual(['W/"1"', null, 'W/"3"'])
 
     // 2. Trash u2 -> Undo u2 (clears stale W/"1") -> Re-curate u2 (must NOT send stale W/"1")
     fireEvent.keyDown(window, { key: 'Backspace' })
-    await waitFor(() => expect(screen.getByTestId('triage-inbox-zero')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('sorting-end')).toBeInTheDocument())
     fireEvent.keyDown(window, { key: 'z', metaKey: true })
-    await waitFor(() => expect(screen.getByTestId('triage-active-card-u2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('sorting-u2')).toBeInTheDocument())
     fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => expect(screen.getByTestId('triage-inbox-zero')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('sorting-end')).toBeInTheDocument())
 
     const u2Patches = patchHeaders.filter((h) => h.url.endsWith('/u2'))
     expect(u2Patches).toHaveLength(1)

@@ -1,13 +1,15 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionDTO } from '../../api/types.gen'
-import { LeftRailFolderTree } from '../../app/LeftRailFolderTree'
-import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
+import { StudioRoutes } from '../../app/AppRoutes'
+import { LeftRail } from '../../app/LeftRail'
+import { PlaceTitle } from '../../app/PlaceTitle'
+import { setStudioLocale } from '../../i18n'
+import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
-import { AssetInspectorTags } from './AssetInspectorTags'
+import { asset, daemon, folder, json, renderAt, type Call } from '../../test/library'
+import { useDragSession } from './dragSession'
 import {
   buildFolderPathOptions,
   buildFolderTree,
@@ -15,7 +17,6 @@ import {
   getDescendantIds,
   getFolderAncestors,
 } from './folderTree'
-import { LibraryFolderHeader } from './LibraryFolderHeader'
 
 const NOW = '2026-12-17T00:00:00Z'
 
@@ -36,12 +37,38 @@ const SAMPLE_FOLDERS: CollectionDTO[] = [
   { id: 'col_other', kind: 'folder', name: 'Sound Kit', item_count: 4, revision: 1, created_at: NOW, updated_at: NOW },
 ]
 
-describe('Folder hierarchy helpers & explorer UI', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-    localStorage.clear()
-  })
+/** What a browser hands to the handlers of a drag. */
+function transfer() {
+  const data = new Map<string, string>()
+  return {
+    get types() { return [...data.keys()] },
+    effectAllowed: 'none', dropEffect: 'none',
+    setData: (type: string, value: string) => { data.set(type, value) },
+    getData: (type: string) => data.get(type) ?? '',
+    setDragImage: () => {},
+  }
+}
 
+/** Starts to drag, and waits until the page knows what is in the air. */
+async function pickUp(source: Element) {
+  const dataTransfer = transfer()
+  fireEvent.dragStart(source, { dataTransfer })
+  await waitFor(() => expect(useDragSession.getState().now).not.toBeNull())
+  return dataTransfer
+}
+
+const address = () => screen.getByTestId('address').textContent
+
+beforeEach(() => {
+  localStorage.clear()
+  setStudioLocale('en')
+  useDragSession.setState({ now: null })
+  useUndoStore.getState().clear()
+  useUIStore.setState({ toasts: [], daemonReadonly: false, selectedAssetId: null, selectedAssetIds: [], viewMode: 'justified', inspectorOpen: false, rightDrawerMode: 'collapsed', agentDocked: false })
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+describe('folders: the tree behind them', () => {
   it('builds a nested folder forest, breadcrumb trail, and blocks cyclic reparenting', () => {
     const forest = buildFolderTree(SAMPLE_FOLDERS)
     expect(forest).toHaveLength(2)
@@ -66,291 +93,124 @@ describe('Folder hierarchy helpers & explorer UI', () => {
     const optionsExcludingRootSubtree = buildFolderPathOptions(SAMPLE_FOLDERS, 'col_root')
     expect(optionsExcludingRootSubtree.map((o) => o.value)).toEqual(['col_other'])
   })
+})
 
-  it('renders collapsible nested LeftRailFolderTree and triggers subfolder creation & move', () => {
-    const onSelect = vi.fn()
-    const onCreateSub = vi.fn()
-    const onMove = vi.fn()
+describe('the way down to a folder, in the title of the window', () => {
+  const show = () => renderAt('/library?folder=col_grand', <><PlaceTitle url={{ folder: 'col_grand' }} fallback="All" /><LeftRail /></>)
 
-    render(
-      <LeftRailFolderTree
-        folders={SAMPLE_FOLDERS}
-        activeFolderId="col_grand"
-        isLibrary
-        daemonReadonly={false}
-        onSelectFolder={onSelect}
-        onCreateSubfolder={onCreateSub}
-        onOpenContextMenu={vi.fn()}
-        onFolderDrop={vi.fn()}
-        onFolderMove={onMove}
-      />,
-    )
-
-    // Ancestors of activeFolderId ("col_grand") auto-expand so child & grandchild are visible
-    expect(screen.getByTestId('left-rail-folder-col_root')).toBeInTheDocument()
-    expect(screen.getByTestId('left-rail-folder-col_child')).toBeInTheDocument()
-    expect(screen.getByTestId('left-rail-folder-col_grand')).toBeInTheDocument()
-
-    // Inline + creates subfolder under col_child
-    fireEvent.click(screen.getByTestId('left-rail-folder-add-col_child'))
-    expect(onCreateSub).toHaveBeenCalledWith('col_child')
-
-    // Drag col_other onto col_child triggers onFolderMove('col_other', 'col_child')
-    const dataStore = new Map<string, string>()
-    const dt = {
-      types: ['application/x-weft-folder-id'],
-      effectAllowed: 'move',
-      dropEffect: 'move',
-      setData: (k: string, v: string) => dataStore.set(k, v),
-      getData: (k: string) => dataStore.get(k) ?? '',
-    }
-    fireEvent.dragStart(screen.getByTestId('left-rail-folder-col_other'), { dataTransfer: dt })
-    fireEvent.dragOver(screen.getByTestId('left-rail-folder-col_child'), { dataTransfer: dt })
-    fireEvent.drop(screen.getByTestId('left-rail-folder-col_child'), { dataTransfer: dt })
-    expect(onMove).toHaveBeenCalledWith('col_other', 'col_child')
+  it('names every folder above, and each step goes there', async () => {
+    daemon({ folders: SAMPLE_FOLDERS })
+    show()
+    const title = await screen.findByTestId('place-title')
+    expect(within(title).getByTestId('place-menu')).toHaveTextContent('Micro Loops')
+    expect(within(title).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Brand Assets', 'Motion Refs', 'Micro Loops'])
+    fireEvent.click(within(title).getByRole('button', { name: 'Motion Refs' }))
+    expect(address()).toBe('/library?folder=col_child')
   })
 
-  it('renders breadcrumb, subfolder cards, and empty-directory panel in LibraryFolderHeader', () => {
-    const qc = createStudioQueryClient()
-    const onImport = vi.fn()
-
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library?folder=col_root']}>
-          <LibraryFolderHeader
-            folderId="col_root"
-            folders={SAMPLE_FOLDERS}
-            directAssetCount={0}
-            hasSearchQuery={false}
-            readOnly={false}
-            onImportHere={onImport}
-            onMutated={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(screen.getByTestId('library-folder-header')).toBeInTheDocument()
-    expect(screen.getByTestId('folder-breadcrumb-root')).toBeInTheDocument()
-    expect(screen.getByTestId('folder-breadcrumb-current')).toHaveTextContent('Brand Assets')
-    expect(screen.getByTestId('folder-card-col_child')).toBeInTheDocument()
-    expect(screen.getByTestId('folder-empty-state')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('folder-new-subfolder-btn'))
-    expect(useUIStore.getState().smartFolderModal).toMatchObject({
-      open: true,
-      kind: 'folder',
-      parentId: 'col_root',
-    })
+  it('takes a folder that is dropped on a step, and moves it there', async () => {
+    const api = daemon({ folders: SAMPLE_FOLDERS, answer: ({ url }) => (url === '/api/v1/vault/collections:move' ? json({ items: [], change_id: 'chg_move' }) : undefined) })
+    show()
+    await screen.findByTestId('place-title')
+    const dataTransfer = await pickUp(screen.getByTestId('left-rail-folder-col_other'))
+    const step = screen.getByTestId('place-step-col_child')
+    expect(fireEvent.dragOver(step, { dataTransfer })).toBe(false)
+    fireEvent.drop(step, { dataTransfer })
+    await waitFor(() => expect(api.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/collections:move', body: { ids: ['col_other'], parent_id: 'col_child' } }]))
   })
 
-  it('displays current folder chips in AssetInspectorTags and calls DELETE when removing', async () => {
-    const calls: Array<{ url: string; method: string }> = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      calls.push({ url, method })
-      if (url.startsWith('/api/v1/vault/collections')) {
-        if (method === 'DELETE') {
-          return new Response(JSON.stringify({ removed: 'ast_1' }), { status: 200 })
-        }
-        return new Response(JSON.stringify({ items: SAMPLE_FOLDERS }), { status: 200 })
-      }
-      return new Response(JSON.stringify({ items: [] }), { status: 200 })
-    })
-
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter>
-          <AssetInspectorTags
-            assetId="ast_1"
-            collectionIds={['col_child']}
-            tagLabels={[]}
-            suggestedTags={[]}
-            readOnly={false}
-            busyAi={false}
-            onUpdateTags={vi.fn().mockResolvedValue(true)}
-            onAutoTag={vi.fn().mockResolvedValue(undefined)}
-            onDismissSuggestion={vi.fn()}
-            onApplyAllSuggestions={vi.fn().mockResolvedValue(undefined)}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    const chip = await screen.findByTestId('inspector-folder-chip-col_child')
-    expect(chip).toHaveTextContent('Brand Assets / Motion Refs')
-
-    fireEvent.click(screen.getByTestId('inspector-folder-remove-col_child'))
-    await waitFor(() => {
-      expect(
-        calls.some((c) => c.url === '/api/v1/vault/collections/col_child/items/ast_1' && c.method === 'DELETE'),
-      ).toBe(true)
-    })
+  it('makes a folder inside this one from its menu, named right in the tree', async () => {
+    const made = folder('col_new', 'Loops', { parent_id: 'col_grand' })
+    const api = daemon({ folders: SAMPLE_FOLDERS, answer: ({ url, method }) => (url === '/api/v1/vault/collections' && method === 'POST' ? json(made, 201) : undefined) })
+    show()
+    fireEvent.click(await screen.findByTestId('place-menu'))
+    fireEvent.click(within(screen.getByTestId('place-menu-items')).getByRole('menuitem', { name: 'New folder inside' }))
+    const field = await screen.findByTestId('folder-name-field')
+    expect(field).toHaveFocus()
+    fireEvent.change(field, { target: { value: 'Loops' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(api.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/collections', body: { name: 'Loops', kind: 'folder', parent_id: 'col_grand' } }]))
   })
 })
 
-interface VaultCall {
-  method: string
-  url: string
-  body?: Record<string, unknown>
-}
-
-/** A small daemon: it remembers who is in `col_child` and answers folder deletion with a change id. */
-function installVault({ changeId, members = ['ast_1'], refuse }: { changeId?: string; members?: string[]; refuse?: string } = {}) {
-  const held = new Set(members)
-  const calls: VaultCall[] = []
-  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = String(input)
-    const method = init?.method ?? 'GET'
-    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
-    calls.push({ method, url, body })
-    if (url === '/api/v1/vault/collections/col_root' && method === 'DELETE') {
-      return json({ deleted: 'col_root', change_id: changeId })
-    }
-    if (url === '/api/v1/vault/collections/col_child' && method === 'GET') {
-      return json({ ...SAMPLE_FOLDERS[1], items: [...held].map((asset_id, position) => ({ asset_id, position })) })
-    }
-    if (url === '/api/v1/vault/collections/col_child/items' && method === 'POST') {
-      const assetId = String(body?.asset_id)
-      if (assetId === refuse) return json({ error: { code: 'NOT_FOUND', message: 'asset not found' } }, 404)
-      held.add(assetId)
-      return json(SAMPLE_FOLDERS[1])
-    }
-    const item = url.match(/^\/api\/v1\/vault\/collections\/col_child\/items\/([^/]+)$/)
-    if (item && method === 'DELETE') {
-      if (!held.delete(item[1]!)) return json({ error: { code: 'NOT_FOUND', message: 'collection item not found' } }, 404)
-      return json({ removed: item[1] })
-    }
-    if (url.startsWith('/api/v1/changes:')) return json({ change_id: changeId, restored_count: 1 })
-    return json({ items: [] })
-  })
-  const writes = () => calls.filter((c) => c.method !== 'GET')
-  return { held, calls, writes }
-}
-
-function renderHeader(folderId = 'col_root') {
-  const qc = createStudioQueryClient()
-  const invalidate = vi.spyOn(qc, 'invalidateQueries')
-  const view = render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/library?folder=${folderId}`]}>
-        <LibraryFolderHeader
-          folderId={folderId}
-          folders={SAMPLE_FOLDERS}
-          directAssetCount={0}
-          hasSearchQuery={false}
-          readOnly={false}
-          onImportHere={vi.fn()}
-          onMutated={vi.fn()}
-        />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  const refreshed = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-  return { ...view, invalidate, refreshed }
-}
-
-function assetDrop(...ids: string[]) {
-  const data: Record<string, string> = {
-    'application/x-weft-asset-ids': JSON.stringify(ids),
-    'application/x-weft-asset-id': ids[0]!,
+describe('the folder on screen', () => {
+  const library = (at: string, options: Parameters<typeof daemon>[0]) => {
+    const api = daemon(options)
+    renderAt(at, <StudioRoutes />, createStudioQueryClient())
+    return api
   }
-  return { dataTransfer: { types: Object.keys(data), getData: (type: string) => data[type] ?? '' } }
-}
 
-const deleteCurrentFolder = () => {
-  // The first press arms the button, the second deletes.
-  fireEvent.click(screen.getByTestId('folder-delete-btn'))
-  fireEvent.click(screen.getByTestId('folder-delete-btn'))
-}
-
-const dropOnChild = (...ids: string[]) => fireEvent.drop(screen.getByTestId('folder-card-col_child'), assetDrop(...ids))
-const toastTitles = (tone: string) => useUIStore.getState().toasts.filter((t) => t.tone === tone)
-
-describe('Deleting a folder and filing into one can be undone', () => {
-  beforeEach(() => {
-    useUndoStore.getState().clear()
-    useUIStore.setState({ toasts: [] })
+  it('shows the folders inside as pockets, and opens one with a press', async () => {
+    library('/library?folder=col_root', { folders: SAMPLE_FOLDERS, assets: [asset('ast_1', { collection_ids: ['col_root'] })] })
+    const pocket = await screen.findByTestId('folder-card-col_child')
+    expect(pocket).toHaveAccessibleName('Folder Motion Refs, 3 items · 1 folder')
+    expect(screen.queryByTestId('folder-card-col_other')).toBeNull()
+    fireEvent.click(pocket)
+    expect(address()).toBe('/library?folder=col_child')
   })
-  afterEach(() => {
+
+  it('says that a folder is empty and offers to import, and says when the folder is not there', async () => {
+    library('/library?folder=col_other', { folders: SAMPLE_FOLDERS })
+    const empty = await screen.findByTestId('folder-empty-state')
+    expect(empty).toHaveTextContent('This folder is still empty')
+    expect(within(empty).getByRole('button', { name: 'Import files' })).toBeInTheDocument()
+    cleanup()
     vi.restoreAllMocks()
-    localStorage.clear()
+
+    library('/library?folder=col_gone', { folders: SAMPLE_FOLDERS })
+    fireEvent.click(within(await screen.findByTestId('folder-not-found')).getByRole('button', { name: 'Back to the library' }))
+    expect(address()).toBe('/library')
   })
 
-  it('undoes and redoes a folder deletion through the daemon change log', async () => {
-    const vault = installVault({ changeId: 'chg_folder' })
-    const { refreshed, invalidate } = renderHeader()
-    deleteCurrentFolder()
-    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
-    expect(useUndoStore.getState().past[0]!.serverChangeId).toBe('chg_folder')
+  const throwAway = async (answer: (call: Call) => Response | undefined) => {
+    library('/library?folder=col_other', { folders: SAMPLE_FOLDERS, answer })
+    fireEvent.click(await screen.findByTestId('place-menu'))
+    fireEvent.click(within(screen.getByTestId('place-menu-items')).getByRole('menuitem', { name: /Move to the trash/ }))
+    fireEvent.click(within(await screen.findByTestId('trash-folder-question')).getByRole('button', { name: 'Only the folder, keep the items' }))
+    await waitFor(() => expect(useUIStore.getState().toasts.at(-1)?.title).toBe('Moved “Sound Kit” to the trash'))
+    return useUIStore.getState().toasts.at(-1)!
+  }
+  const trashed = (change_id?: string) => ({ url, method }: Call) =>
+    (url === '/api/v1/vault/trash' && method === 'POST' ? json({ change_id, asset_ids: [], folder_ids: ['col_other'], kept_assets: 0 }) : undefined)
 
-    invalidate.mockClear()
-    await useUndoStore.getState().undo()
-    expect(vault.writes().at(-1)).toEqual({ method: 'POST', url: '/api/v1/changes:undo', body: { change_id: 'chg_folder' } })
-    expect(refreshed()).toEqual(expect.arrayContaining([queryKeys.vaultCollectionsAll, queryKeys.vaultFacets, queryKeys.vaultAssetsAll]))
-
-    await useUndoStore.getState().redo()
-    expect(vault.writes().at(-1)).toEqual({ method: 'POST', url: '/api/v1/changes:redo', body: { change_id: 'chg_folder' } })
-    // Nothing is recreated by name.
-    expect(vault.writes().filter((c) => c.url === '/api/v1/vault/collections')).toHaveLength(0)
+  it('offers to take a thrown-away folder back when the server kept the change', async () => {
+    const toast = await throwAway(trashed('chg_folder'))
+    expect(toast.action?.label).toBe('Undo')
+    expect(useUndoStore.getState().past.map((step) => step.serverChangeId)).toEqual(['chg_folder'])
   })
 
-  it('offers no undo when an older daemon returns no change id', async () => {
-    const vault = installVault()
-    renderHeader()
-    deleteCurrentFolder()
-    await waitFor(() => expect(toastTitles('success')).toHaveLength(1))
-    expect(vault.writes().map((c) => c.method)).toEqual(['DELETE'])
+  it('offers no undo when the server kept no change', async () => {
+    const toast = await throwAway(trashed(undefined))
+    expect(toast.action).toBeUndefined()
     expect(useUndoStore.getState().past).toHaveLength(0)
   })
 
-  it('files a drop as one step and undo removes only what the drop added', async () => {
-    const vault = installVault({ members: ['ast_1'] })
-    renderHeader()
-    dropOnChild('ast_1', 'ast_2', 'ast_3')
+  it('files a drop on a pocket as one step, and takes it back with the same', async () => {
+    const api = library('/library?folder=col_root', {
+      folders: SAMPLE_FOLDERS,
+      assets: [asset('ast_1', { collection_ids: ['col_root'] })],
+      answer: ({ url }) => (url === '/api/v1/vault/assets:batch' ? json({ updated: 1, deleted: 0, change_id: 'chg_filed' })
+        : url.startsWith('/api/v1/changes:') ? json({ change_id: 'chg_filed', restored_count: 1 }) : undefined),
+    })
+    const tile = await screen.findByTestId('asset-tile-ast_1')
+    const dataTransfer = await pickUp(tile)
+    fireEvent.drop(screen.getByTestId('folder-card-col_child'), { dataTransfer })
+    // From one folder to another is a move.
+    await waitFor(() => expect(api.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/assets:batch', body: { asset_ids: ['ast_1'], add_collection_id: 'col_child', remove_collection_id: 'col_root' } }]))
     await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
-    // The member it already had is not added again, which would reset its position.
-    expect(vault.writes().map((c) => c.body?.asset_id)).toEqual(['ast_2', 'ast_3'])
-    expect([...vault.held]).toEqual(['ast_1', 'ast_2', 'ast_3'])
-
-    await useUndoStore.getState().undo()
-    expect([...vault.held]).toEqual(['ast_1'])
-    await useUndoStore.getState().redo()
-    expect([...vault.held]).toEqual(['ast_1', 'ast_2', 'ast_3'])
+    await act(() => useUndoStore.getState().undo())
+    expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/changes:undo', body: { change_id: 'chg_filed' } })
   })
 
-  it('records nothing when the folder already holds everything dropped', async () => {
-    const vault = installVault({ members: ['ast_1', 'ast_2'] })
-    renderHeader()
-    dropOnChild('ast_2', 'ast_1')
-    await waitFor(() => expect(toastTitles('success')).toHaveLength(1))
-    expect(vault.writes()).toHaveLength(0)
+  it('says that filing did not work, and records nothing to take back', async () => {
+    library('/library?folder=col_root', {
+      folders: SAMPLE_FOLDERS,
+      assets: [asset('ast_1', { collection_ids: ['col_root'] })],
+      answer: ({ url }) => (url === '/api/v1/vault/assets:batch' ? json({ error: { code: 'NOT_FOUND', message: 'folder not found' } }, 404) : undefined),
+    })
+    const dataTransfer = await pickUp(await screen.findByTestId('asset-tile-ast_1'))
+    fireEvent.drop(screen.getByTestId('folder-card-col_child'), { dataTransfer })
+    await waitFor(() => expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error' }))
     expect(useUndoStore.getState().past).toHaveLength(0)
-  })
-
-  it('can still undo after one of the added assets was taken out by hand', async () => {
-    const vault = installVault({ members: [] })
-    renderHeader()
-    dropOnChild('ast_2', 'ast_3')
-    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
-    vault.held.delete('ast_2')
-
-    await useUndoStore.getState().undo()
-    expect([...vault.held]).toEqual([])
-    expect(useUndoStore.getState().past).toHaveLength(0)
-  })
-
-  it('keeps the assets that did land undoable when another one is refused', async () => {
-    const vault = installVault({ members: ['ast_1'], refuse: 'ast_gone' })
-    renderHeader()
-    dropOnChild('ast_2', 'ast_gone')
-    await waitFor(() => expect(toastTitles('error')).toHaveLength(1))
-    expect(useUndoStore.getState().past).toHaveLength(1)
-
-    await useUndoStore.getState().undo()
-    expect([...vault.held]).toEqual(['ast_1'])
   })
 })

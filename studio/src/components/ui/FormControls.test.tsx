@@ -77,7 +77,7 @@ describe('Atelier Form Primitives', () => {
         <Badge tone="ok" dot>
           Enabled
         </Badge>
-        <Disclosure variant="card" label="Advanced Security">
+        <Disclosure variant="line" label="Advanced Security">
           <div>Secret config</div>
         </Disclosure>
       </div>,

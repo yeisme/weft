@@ -5,11 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasQueryKeys } from '../api/endpoints/canvas'
 import { remoteAcpQueryKeys } from '../api/endpoints/remoteAcp'
 import { researchQueryKeys } from '../api/endpoints/research'
+import { beginDrag } from '../features/vault/dragSession'
+import { TrashQuestions } from '../features/vault/trash/TrashQuestions'
 import { handleSSEPayload } from '../api/sse'
 import { setStudioLocale } from '../i18n'
 import { createStudioQueryClient, queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
+import { daemon, folder, json, renderAt } from '../test/library'
 import { StudioRoutes } from './AppRoutes'
 import { LeftRail } from './LeftRail'
 import { useGlobalUndoRedo } from './useGlobalUndoRedo'
@@ -39,21 +42,16 @@ afterEach(() => {
 })
 
 describe('M13 Cross-Lane Integration Seams', () => {
-  it('opens Account & Sync from the identity capsule and keeps drawer commands in their headers', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const path = String(input)
-      const user = { id: 'u1', display_name: '林桥', auth_kind: 'local' }
-      const workspace = { id: 'w1', name: '默认工作区' }
-      const data = path.endsWith('/auth/me')
-        ? { user, workspace, users: [user], workspaces: [workspace] }
-        : path.endsWith('/runtime/info')
-          ? { mode: 'headless', open_conflicts: 2 }
-          : path.endsWith('/facets')
-            ? { total: 9 }
-            : path.endsWith('/auth/status')
-              ? { authenticated: true }
-              : { items: [], providers: [] }
-      return Response.json(data)
+  it('opens the account from the identity capsule and keeps drawer commands in their headers', async () => {
+    const user = { id: 'u1', display_name: '林桥', auth_kind: 'local' }
+    const workspace = { id: 'w1', name: '默认工作区' }
+    daemon({
+      facets: { total: 9 },
+      answer: ({ url }) =>
+        url.endsWith('/auth/me') ? json({ user, workspace, users: [user], workspaces: [workspace] })
+          : url.endsWith('/runtime/info') ? json({ mode: 'headless', open_conflicts: 2 })
+            : url.endsWith('/providers') ? json({ items: [], providers: [] })
+              : undefined,
     })
     render(
       <QueryClientProvider client={createStudioQueryClient()}>
@@ -63,139 +61,75 @@ describe('M13 Cross-Lane Integration Seams', () => {
       </QueryClientProvider>,
     )
     const capsule = await screen.findByRole('link', { name: /林桥/ })
-    expect(capsule).toHaveTextContent('无头服务 · 9 项')
-    expect(capsule).toHaveTextContent('2 冲突')
+    expect(capsule).toHaveTextContent('存在服务器上 · 9 项')
+    expect(within(capsule).getByRole('img', { name: '有冲突待处理' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '2 冲突' })).toHaveAttribute('href', '/settings/conflicts')
     fireEvent.click(capsule)
-    expect(await screen.findByRole('heading', { name: '账号与同步' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: '账号' })).toBeVisible()
     const bar = within(screen.getByTestId('top-query-bar'))
-    expect(bar.getByText('账号与同步')).toBeVisible()
+    expect(bar.getByText('账号')).toBeVisible()
     expect(bar.queryByRole('button', { name: /⌘B|固定或收起右侧栏/ })).toBeNull()
     fireEvent.keyDown(window, { key: 'b', metaKey: true })
     expect(bar.getByTestId('top-expand-left-btn')).toBeVisible()
     expect(screen.queryByTestId('left-edge-handle')).toBeNull()
     fireEvent.keyDown(window, { key: '.', metaKey: true })
     expect(screen.getByTestId('right-inspector')).toBeVisible()
-    fireEvent.click(bar.getByRole('button', { name: 'Agent' }))
-    expect(screen.getByTestId('right-inspector')).toBeVisible()
     fireEvent.keyDown(window, { key: '.', metaKey: true })
     expect(bar.getByTestId('top-expand-right-btn')).toBeVisible()
     expect(screen.queryByTestId('right-edge-handle')).toBeNull()
   })
 
-  it('wires ContextMenu on LeftRail folders & smart folders (open, rename, delete + undo)', async () => {
-    const calls: Array<{ url: string; method: string; body?: string }> = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      calls.push({ url, method, body: init?.body ? String(init.body) : undefined })
-      if (url.startsWith('/api/v1/vault/collections') && method === 'GET') {
-        return new Response(
-          JSON.stringify({
-            items: [
-              {
-                id: 'col_sf_1',
-                name: '高分精选',
-                kind: 'smart',
-                query_expr: 'rating:>=4',
-                color: '#2563eb',
-                item_count: 3,
-              },
-              {
-                id: 'col_fld_1',
-                name: '瑞士海报灵感',
-                kind: 'folder',
-                item_count: 5,
-              },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/vault/collections/col_fld_1' && method === 'DELETE') {
-        return Response.json({ deleted: 'col_fld_1', change_id: 'chg_rail' })
-      }
-      if (url.startsWith('/api/v1/changes:')) {
-        return Response.json({ change_id: 'chg_rail', restored_count: 1 })
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
-
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <LeftRail />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    const smartRow = await screen.findByTestId('left-rail-smart-col_sf_1')
-    fireEvent.contextMenu(smartRow, { clientX: 80, clientY: 160 })
-    expect(screen.getByTestId('left-rail-context-menu')).toBeInTheDocument()
-
-    // Rename smart folder opens SmartFolderModal in edit mode
-    fireEvent.click(screen.getByTestId('context-menu-item-rename'))
-    const modalState = useUIStore.getState().smartFolderModal
-    expect(modalState.open).toBe(true)
-    expect(modalState.editingId).toBe('col_sf_1')
-    expect(modalState.kind).toBe('smart')
-
-    // Right-click regular folder -> Delete calls DELETE API and registers undo
-    const folderRow = await screen.findByTestId('left-rail-folder-col_fld_1')
-    fireEvent.contextMenu(folderRow, { clientX: 80, clientY: 220 })
-    fireEvent.click(screen.getByTestId('context-menu-item-delete'))
-
-    await waitFor(() => {
-      expect(
-        calls.some((c) => c.url === '/api/v1/vault/collections/col_fld_1' && c.method === 'DELETE'),
-      ).toBe(true)
-      expect(useUndoStore.getState().past).toHaveLength(1)
-    })
-
-    // Undo and redo replay the daemon's change; no folder is recreated by name.
-    expect(useUndoStore.getState().past[0]!.serverChangeId).toBe('chg_rail')
-    const lastWrite = () => calls.filter((c) => c.method !== 'GET').at(-1)
-    await useUndoStore.getState().undo()
-    expect(lastWrite()).toMatchObject({ url: '/api/v1/changes:undo', body: JSON.stringify({ change_id: 'chg_rail' }) })
-    await useUndoStore.getState().redo()
-    expect(lastWrite()).toMatchObject({ url: '/api/v1/changes:redo', body: JSON.stringify({ change_id: 'chg_rail' }) })
-    expect(calls.some((c) => c.url === '/api/v1/vault/collections' && c.method === 'POST')).toBe(false)
-  })
-
-  it('files assets dropped on a rail folder as one step and undoes only what the drop added', async () => {
-    const writes: Array<{ method: string; url: string }> = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      if (method !== 'GET') writes.push({ method, url })
-      const folder = { id: 'col_fld_1', name: '瑞士海报灵感', kind: 'folder', item_count: 1, items: [{ asset_id: 'ast_old', position: 0 }] }
-      if (url === '/api/v1/vault/collections/col_fld_1') return Response.json(folder)
-      if (url === '/api/v1/vault/collections') return Response.json({ items: [folder] })
-      return Response.json({ items: [] })
-    })
-    render(
-      <QueryClientProvider client={createStudioQueryClient()}>
-        <MemoryRouter initialEntries={['/library']}>
-          <LeftRail />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    fireEvent.drop(await screen.findByTestId('left-rail-folder-col_fld_1'), {
-      dataTransfer: {
-        types: ['application/x-weft-asset-ids'],
-        getData: (type: string) => (type === 'application/x-weft-asset-ids' ? '["ast_old","ast_new"]' : ''),
+  it('renames a saved search and throws a folder away from their menus in the side bar, and ⌘Z brings the folder back', async () => {
+    const api = daemon({
+      folders: [
+        folder('col_sf_1', '高分精选', { kind: 'smart', query_expr: 'rating:>=4', color: '#2563eb', item_count: 3 }),
+        folder('col_fld_1', '瑞士海报灵感', { item_count: 5, deep_count: 5 }),
+      ],
+      answer: ({ url, method }) => {
+        if (url === '/api/v1/vault/trash' && method === 'POST') return json({ change_id: 'chg_rail', asset_ids: [], folder_ids: ['col_fld_1'], kept_assets: 0 })
+        if (url.startsWith('/api/v1/changes:')) return json({ change_id: 'chg_rail', restored_count: 1 })
+        return undefined
       },
     })
-    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
-    expect(writes).toEqual([{ method: 'POST', url: '/api/v1/vault/collections/col_fld_1/items' }])
+    renderAt('/library', <><LeftRail /><TrashQuestions /></>, createStudioQueryClient())
 
-    writes.length = 0
-    await useUndoStore.getState().undo()
-    expect(writes).toEqual([{ method: 'DELETE', url: '/api/v1/vault/collections/col_fld_1/items/ast_new' }])
+    fireEvent.contextMenu(await screen.findByTestId('left-rail-smart-col_sf_1'), { clientX: 80, clientY: 160 })
+    fireEvent.click(within(screen.getByTestId('left-rail-smart-menu')).getByRole('menuitem', { name: /重命名/ }))
+    expect(useUIStore.getState().smartFolderModal).toMatchObject({ open: true, editingId: 'col_sf_1', kind: 'smart' })
+
+    fireEvent.contextMenu(screen.getByTestId('left-rail-folder-col_fld_1'), { clientX: 80, clientY: 220 })
+    fireEvent.click(within(screen.getByTestId('left-rail-context-menu')).getByRole('menuitem', { name: /移到回收站/ }))
+    fireEvent.click(within(await screen.findByTestId('trash-folder-question')).getByRole('button', { name: '只移走文件夹，素材留在库里' }))
+
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    expect(api.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/trash', body: { folder_ids: ['col_fld_1'] } }])
+    await act(() => useUndoStore.getState().undo())
+    expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/changes:undo', body: { change_id: 'chg_rail' } })
+    await act(() => useUndoStore.getState().redo())
+    expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/changes:redo', body: { change_id: 'chg_rail' } })
+  })
+
+  it('files assets dropped on a folder of the side bar in one request and takes it back as one step', async () => {
+    const api = daemon({
+      folders: [folder('col_fld_1', '瑞士海报灵感', { item_count: 1 })],
+      answer: ({ url }) => {
+        if (url === '/api/v1/vault/assets:batch') return json({ updated: 2, deleted: 0, change_id: 'chg_drop' })
+        if (url.startsWith('/api/v1/changes:')) return json({ change_id: 'chg_drop', restored_count: 2 })
+        return undefined
+      },
+    })
+    renderAt('/library', <LeftRail />, createStudioQueryClient())
+    const row = await screen.findByTestId('left-rail-folder-col_fld_1')
+
+    // What a tile does when it is picked up: the session says what is in the air, one moment later.
+    beginDrag({ kind: 'assets', assetIds: ['ast_a', 'ast_b'], folderIds: [] })
+    await waitFor(() => expect(row.closest('[role="tree"]')).toHaveAttribute('data-dragging', 'assets'))
+    fireEvent.drop(row)
+
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    expect(api.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/assets:batch', body: { asset_ids: ['ast_a', 'ast_b'], add_collection_id: 'col_fld_1' } }])
+    await act(() => useUndoStore.getState().undo())
+    expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/changes:undo', body: { change_id: 'chg_drop' } })
   })
 
   it('refreshes folders when ⌘Z falls back to the daemon change log', async () => {
@@ -211,53 +145,19 @@ describe('M13 Cross-Lane Integration Seams', () => {
     expect(qc.getQueryState(queryKeys.vaultCollectionsAll)?.isInvalidated).toBe(true)
   })
 
-  it('keeps the left rail usable and exposes retry when a supporting query fails', async () => {
-    let projectAttempts = 0
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url === '/api/v1/projects' && projectAttempts++ === 0) {
-        return new Response(JSON.stringify({ error: 'temporary failure' }), {
-          status: 400,
-        })
-      }
-      if (url === '/api/v1/vault/collections') {
-        return new Response(
-          JSON.stringify({
-            items: [
-              {
-                id: 'col_1',
-                name: '可用文件夹',
-                kind: 'folder',
-                item_count: 2,
-              },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
+  it('keeps the side bar usable and offers to try again when one of its queries fails', async () => {
+    let asked = 0
+    daemon({
+      folders: [folder('col_1', '可用文件夹', { item_count: 2 })],
+      answer: ({ url }) => (url === '/api/v1/vault/facets' && asked++ === 0 ? json({ error: 'temporary failure' }, 400) : undefined),
     })
+    renderAt('/library', <LeftRail />, createStudioQueryClient())
 
-    render(
-      <QueryClientProvider client={createStudioQueryClient()}>
-        <MemoryRouter initialEntries={['/library']}>
-          <LeftRail />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(await screen.findByTestId('left-rail-query-error')).toHaveTextContent(
-      '部分导航数据暂时不可用',
-    )
+    expect(await screen.findByTestId('left-rail-query-error')).toHaveTextContent('部分导航数据暂时不可用')
     expect(await screen.findByTestId('left-rail-folder-col_1')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '重试加载' }))
-    await waitFor(() =>
-      expect(screen.queryByTestId('left-rail-query-error')).not.toBeInTheDocument(),
-    )
-    expect(projectAttempts).toBeGreaterThanOrEqual(2)
+    await waitFor(() => expect(screen.queryByTestId('left-rail-query-error')).not.toBeInTheDocument())
+    expect(asked).toBe(2)
   })
 
   it('invalidates exact canvas, research, and remote ACP query keys on SSE events', () => {
@@ -294,8 +194,7 @@ describe('M13 Cross-Lane Integration Seams', () => {
   })
 
   it('resolves search deep-links for /build?project=... and /tags?tag=...', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
+    daemon({ answer: ({ url }) => {
       if (url.startsWith('/api/v1/auth/status')) {
         return new Response(
           JSON.stringify({
@@ -432,11 +331,8 @@ describe('M13 Cross-Lane Integration Seams', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
+      return undefined
+    } })
 
     // 1. /build?project=prj_two opens prj_two instead of prj_one
     const qc1 = createStudioQueryClient()

@@ -96,25 +96,10 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 		blob.CreatedAt = asset.CreatedAt
 	}
 	asset.Revision = 1
-	var paletteJSON sql.NullString
-	if len(blob.Palette) > 0 {
-		raw, _ := json.Marshal(blob.Palette)
-		paletteJSON = sql.NullString{String: string(raw), Valid: true}
-	}
 	var created domain.Asset
 	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx,
-			`INSERT OR IGNORE INTO blobs(sha256,size,mime,media_kind,duration_ms,width,height,has_alpha,alpha_coverage,edge_fringe_ratio,fake_alpha_suspect,palette,phash,analysis_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			blob.SHA256, blob.Size, blob.MIME, blob.MediaKind, blob.DurationMS,
-			nullInt(blob.Width), nullInt(blob.Height), nullBoolPtr(blob.HasAlpha), nullFloatPtr(blob.AlphaCoverage),
-			nullFloatPtr(blob.EdgeFringeRatio), nullBoolPtr(blob.FakeAlphaSuspect), paletteJSON, nullUint64Ptr(blob.PHash), blob.AnalysisVersion, formatTime(blob.CreatedAt),
-		); err != nil {
-			return domain.WrapError(domain.ErrInternal, "insert blob", err)
-		}
-		if blob.Format != "" {
-			if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO blob_facts(blob_sha256,format,family,updated_at) VALUES(?,?,?,?)`, blob.SHA256, blob.Format, blob.Family, formatTime(now)); err != nil {
-				return err
-			}
+		if err := putBlob(ctx, conn, blob, now); err != nil {
+			return err
 		}
 		var lastUsed sql.NullString
 		if asset.LastUsedAt != nil && !asset.LastUsedAt.IsZero() {
@@ -151,6 +136,45 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 	return created, err
 }
 
+// putBlob notes a file, unless it is known already.
+func putBlob(ctx context.Context, conn *sql.Conn, blob domain.BlobMeta, now time.Time) error {
+	var paletteJSON sql.NullString
+	if len(blob.Palette) > 0 {
+		raw, _ := json.Marshal(blob.Palette)
+		paletteJSON = sql.NullString{String: string(raw), Valid: true}
+	}
+	if _, err := conn.ExecContext(ctx,
+		`INSERT OR IGNORE INTO blobs(sha256,size,mime,media_kind,duration_ms,width,height,has_alpha,alpha_coverage,edge_fringe_ratio,fake_alpha_suspect,palette,phash,analysis_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		blob.SHA256, blob.Size, blob.MIME, blob.MediaKind, blob.DurationMS,
+		nullInt(blob.Width), nullInt(blob.Height), nullBoolPtr(blob.HasAlpha), nullFloatPtr(blob.AlphaCoverage),
+		nullFloatPtr(blob.EdgeFringeRatio), nullBoolPtr(blob.FakeAlphaSuspect), paletteJSON, nullUint64Ptr(blob.PHash), blob.AnalysisVersion, formatTime(blob.CreatedAt),
+	); err != nil {
+		return domain.WrapError(domain.ErrInternal, "insert blob", err)
+	}
+	if blob.Format == "" {
+		return nil
+	}
+	_, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO blob_facts(blob_sha256,format,family,updated_at) VALUES(?,?,?,?)`, blob.SHA256, blob.Format, blob.Family, formatTime(now))
+	return err
+}
+
+// PutAssetFile gives an asset another file. Its tags, folders, note and everything that points to it stay.
+func (s *Store) PutAssetFile(ctx context.Context, id string, blob domain.BlobMeta) error {
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		if err := putBlob(ctx, conn, blob, blob.CreatedAt); err != nil {
+			return err
+		}
+		res, err := conn.ExecContext(ctx, `UPDATE assets SET blob_sha256=? WHERE id=? AND deleted_at IS NULL`, blob.SHA256, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return domain.NewError(domain.ErrNotFound, "asset not found")
+		}
+		return nil
+	})
+}
+
 func (s *Store) FindActiveAssetByBlobSHA(ctx context.Context, sha string) (domain.Asset, bool, error) {
 	if !cas.IsValidSHA256(sha) {
 		return domain.Asset{}, false, domain.NewError(domain.ErrInvalidArgument, "invalid sha256 digest")
@@ -172,6 +196,14 @@ func (s *Store) GetAsset(ctx context.Context, id string) (domain.Asset, error) {
 		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "asset id is required")
 	}
 	return loadAssetByID(ctx, s.db, id)
+}
+
+// GetTrashedAsset reads an asset that lies in the trash. One in use is not found here.
+func (s *Store) GetTrashedAsset(ctx context.Context, id string) (domain.Asset, error) {
+	if strings.TrimSpace(id) == "" {
+		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "asset id is required")
+	}
+	return loadTrashedAssetByID(ctx, s.db, id)
 }
 
 func (s *Store) GetBlob(ctx context.Context, sha string) (domain.BlobMeta, error) {
@@ -334,7 +366,7 @@ func (s *Store) DeleteAsset(ctx context.Context, id string, expectedRev int64) e
 			return domain.NewError(domain.ErrRevisionConflict, "asset revision conflict").WithDetails(map[string]any{"current": fmt.Sprintf(`W/"%d"`, curRev), "current_revision": curRev})
 		}
 		now := formatTime(time.Now().UTC())
-		if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=? AND deleted_at IS NULL`, now, now, id, curRev); err != nil {
+		if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1 WHERE id=? AND revision=? AND deleted_at IS NULL`, now, now, id, curRev); err != nil {
 			return err
 		}
 		_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
@@ -488,6 +520,10 @@ func (s *Store) HydrateAllForIndex(ctx context.Context) (HydrateSnapshot, error)
 			}
 		}
 	}
+	// The same order as loadAssetByID gives: by folder ID, so the index and a direct read agree.
+	for i := range assets {
+		sort.Strings(assets[i].CollectionIDs)
+	}
 	projects, err := listProjectsTx(ctx, tx, "")
 	if err != nil {
 		return HydrateSnapshot{}, err
@@ -503,7 +539,23 @@ func (s *Store) HydrateAllForIndex(ctx context.Context) (HydrateSnapshot, error)
 }
 
 func loadAssetByID(ctx context.Context, q dbExecQuerier, id string) (domain.Asset, error) {
-	a, err := scanAssetWithBlob(q.QueryRowContext(ctx, `SELECT `+assetSelectCols+` FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256 LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256 WHERE a.id=? AND a.deleted_at IS NULL`, id))
+	return loadAsset(ctx, q, id, true)
+}
+
+// loadTrashedAssetByID reads an asset that lies in the trash, for the trash list and for addresses with trashed=1.
+func loadTrashedAssetByID(ctx context.Context, q dbExecQuerier, id string) (domain.Asset, error) {
+	return loadAsset(ctx, q, id, false)
+}
+
+// loadAsset reads one asset. In use means deleted_at is empty and only folders in use are named among its folders.
+func loadAsset(ctx context.Context, q dbExecQuerier, id string, inUse bool) (domain.Asset, error) {
+	where := `a.id=?`
+	if inUse {
+		where += ` AND a.deleted_at IS NULL`
+	} else {
+		where += ` AND a.deleted_at IS NOT NULL`
+	}
+	a, err := scanAssetWithBlob(q.QueryRowContext(ctx, `SELECT `+assetSelectCols+` FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256 LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256 WHERE `+where, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Asset{}, domain.NewError(domain.ErrNotFound, "asset not found")
 	}
@@ -513,7 +565,13 @@ func loadAssetByID(ctx context.Context, q dbExecQuerier, id string) (domain.Asse
 	if a.Tags, err = loadAssetTags(ctx, q, a.ID); err != nil {
 		return domain.Asset{}, err
 	}
-	a.CollectionIDs, _ = loadStringCol(ctx, q, `SELECT collection_id FROM collection_items WHERE asset_id=? ORDER BY collection_id`, a.ID)
+	// In use: a folder in the trash keeps its members, but they are not filed in it until it comes back. In the
+	// trash: every folder it was in is named, so the list can say where it goes back to.
+	foldersInUse := ` AND c.deleted_at=''`
+	if !inUse {
+		foldersInUse = ``
+	}
+	a.CollectionIDs, _ = loadStringCol(ctx, q, `SELECT ci.collection_id FROM collection_items ci JOIN collections c ON c.id=ci.collection_id WHERE ci.asset_id=?`+foldersInUse+` ORDER BY ci.collection_id`, a.ID)
 	a.ProjectIDs, _ = loadStringCol(ctx, q, `SELECT project_id FROM project_assets WHERE asset_id=? ORDER BY project_id`, a.ID)
 	return a, nil
 }

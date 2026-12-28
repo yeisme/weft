@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { AssetDTO } from '../../../api/types.gen'
 import { useIsMobile } from '../../../app/useIsMobile'
-import { ProgressiveBlurScrim } from '../../../components/ui/ProgressiveBlurScrim'
 import { useLibraryZoomStore } from '../../../state/libraryZoom'
 import { useUIStore } from '../../../state/ui'
-import { isEditableTarget } from '../gridMetrics'
+import { isEditableTarget } from '../editable'
 import { MarqueeSelectionLayer } from '../MarqueeSelectionLayer'
+import { pickWith } from '../pickWith'
 import { focusAssetTile } from '../useLibraryKeyboard'
 import { extractTileAssetId, useMarqueeSelection } from '../useMarqueeSelection'
 import { objectKind, objectRatio } from './objectKind'
-import { ObjectTile } from './ObjectTile'
+import { ObjectTile, type WallPlace } from './ObjectTile'
 import { useWall } from './useWall'
 import { layoutWall, middleOf, stepRow } from './wallLayout'
 
@@ -20,19 +20,29 @@ export interface ObjectWallProps {
   selectedAssetId: string | null
   selectedAssetIds: string[]
   onSelectAsset: (asset: AssetDTO) => void
+  /** The keyboard goes there, and what is ticked stays ticked. Without it a key selects like a click. */
+  onMoveTo?: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (id: string) => void
   onContextMenuAsset: (e: ReactMouseEvent, asset: AssetDTO) => void
   onColumnsChange: (columns: number) => void
   /** The last rows come into reach: time to load more. */
   onNearEnd?: () => void
+  /** Where these things lie, when that is not simply the library. Keep it the same object between two draws. */
+  place?: WallPlace
+  /** Many were picked with a frame. Without it they are the ones checked in the library. */
+  onPickMany?: (ids: string[]) => void
+  /** Every tile a square, for looking things over instead of looking at them. */
+  square?: boolean
+  /** Names under the tiles. Without them the one under the pointer is named. */
+  names?: boolean
   /** Scrolls away with the wall, above the first row. */
   header?: ReactNode
   footer?: ReactNode
 }
 
 export function ObjectWall({
-  items, scope = '', selectedAssetId, selectedAssetIds, onSelectAsset, onOpenAsset, onToggleCheck, onContextMenuAsset, onColumnsChange, onNearEnd, header, footer,
+  items, scope = '', selectedAssetId, selectedAssetIds, onSelectAsset, onMoveTo = onSelectAsset, onOpenAsset, onToggleCheck, onContextMenuAsset, onColumnsChange, onNearEnd, place, onPickMany, square = false, names = true, header, footer,
 }: ObjectWallProps) {
   const isMobile = useIsMobile()
   const tile = useLibraryZoomStore((s) => s.tileSizePx)
@@ -43,12 +53,13 @@ export function ObjectWall({
   const canvas = useRef<HTMLDivElement>(null)
 
   const kinds = useMemo(() => items.map(objectKind), [items])
-  const ratios = useMemo(() => items.map((asset, i) => objectRatio(asset, kinds[i])), [items, kinds])
+  const ratios = useMemo(() => items.map((asset, i) => (square ? 1 : objectRatio(asset, kinds[i]))), [items, kinds, square])
   const gap = isMobile ? 12 : tile < 168 ? 14 : tile > 290 ? 26 : 20
+  const rowGap = names ? 48 : gap
   const target = isMobile ? Math.min(tile * 0.62, 150) : tile * 0.92
   const ids = useMemo(() => items.map((a) => a.id), [items])
   const picked = useMemo(() => (selectedAssetId ? ids.indexOf(selectedAssetId) : -1), [ids, selectedAssetId])
-  const lay = useCallback((width: number) => layoutWall(ratios, width, target, gap, gap + (isMobile ? 8 : 14)), [gap, isMobile, ratios, target])
+  const lay = useCallback((width: number) => layoutWall(ratios, width, target, gap, rowGap), [gap, ratios, rowGap, target])
   const { rows, height, ready, from, to, front, holdOn } = useWall(scroller, canvas, { lay, ids, picked, scope })
 
   // Without a focused object the arrow keys move by the number of objects in a row. Rows differ, so the average has to do.
@@ -63,7 +74,7 @@ export function ObjectWall({
   const prefetch = useCallback(() => { void import('../LibraryBatchDock') }, [])
   const marquee = useMarqueeSelection({
     containerRef: scroller, itemIds: ids, selectedIds: selectedAssetIds, enabled: !isMobile && items.length > 0,
-    reducedMotion, onSelectionChange: setSelectedAssetIds, onPrefetchDock: prefetch,
+    reducedMotion, onSelectionChange: onPickMany ?? setSelectedAssetIds, onPrefetchDock: prefetch,
   })
   const checked = useMemo(() => new Set(selectedAssetIds), [selectedAssetIds])
   const stack = useMemo(() => items.filter((a) => checked.has(a.id)), [checked, items])
@@ -89,7 +100,13 @@ export function ObjectWall({
     return () => { el?.removeEventListener('wheel', onWheel); window.removeEventListener('keydown', onKey) }
   }, [holdOn, stepZoom])
 
-  const select = useCallback((asset: AssetDTO) => { onSelectAsset(asset); focusAssetTile(asset.id) }, [onSelectAsset])
+  const pickMany = onPickMany ?? setSelectedAssetIds
+  const select = useCallback((asset: AssetDTO, e?: ReactMouseEvent) => {
+    const many = e && pickWith(e, asset.id, ids, selectedAssetId, selectedAssetIds)
+    if (many) return pickMany(many)
+    onSelectAsset(asset)
+    focusAssetTile(asset.id)
+  }, [ids, onSelectAsset, pickMany, selectedAssetId, selectedAssetIds])
   // Up and down go to the object right above or below. Going on in the same direction keeps to the line it started from.
   const line = useRef({ at: -1, x: 0 })
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -99,8 +116,12 @@ export function ObjectWall({
     if (!step || at < 0 || e.metaKey || e.ctrlKey || e.altKey) return
     e.preventDefault()
     const x = line.current.at === at ? line.current.x : middleOf(rows, ratios, gap, at)
-    line.current = { at: stepRow(rows, ratios, gap, at, step, x), x }
-    select(items[line.current.at])
+    const to = stepRow(rows, ratios, gap, at, step, x)
+    line.current = { at: to, x }
+    // With ⇧ everything on the way there is ticked too.
+    if (e.shiftKey) pickMany([...new Set([...selectedAssetIds, ...ids.slice(Math.min(at, to), Math.max(at, to) + 1)])])
+    onMoveTo(items[to])
+    focusAssetTile(ids[to])
   }
 
   // Tiles lie side by side in one list, not in rows, so a new layout moves them and does not build them again.
@@ -114,7 +135,7 @@ export function ObjectWall({
       return (
         <ObjectTile key={asset.id} asset={asset} kind={kinds[at]} left={left} top={Math.round(row.top)} width={right - left} height={Math.round(row.height)}
           active={at === picked} checked={checked.has(asset.id)} anyChecked={checked.size > 0} tabStop={at === tabStop}
-          dragSelection={checked.has(asset.id) ? stack : undefined}
+          dragSelection={checked.has(asset.id) ? stack : undefined} place={place}
           onSelect={select} onOpen={onOpenAsset} onToggleCheck={onToggleCheck} onContextMenu={onContextMenuAsset} />
       )
     })
@@ -122,8 +143,7 @@ export function ObjectWall({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <ProgressiveBlurScrim edge="top" size={isMobile ? 20 : 118} tone="backdrop" className="inset-x-0 top-0 z-[5]" />
-      <div ref={scroller} data-testid="library-virtual-canvas" data-object-wall="" onPointerDown={marquee.handlePointerDown} onKeyDown={onKeyDown}
+      <div ref={scroller} data-testid="library-virtual-canvas" data-object-wall="" data-names={names || undefined} onPointerDown={marquee.handlePointerDown} onKeyDown={onKeyDown}
         className={`obj-wall ${marquee.active ? 'select-none' : ''}`}>
         {header}
         <div ref={canvas} className="relative" style={{ height }}>{tiles}</div>

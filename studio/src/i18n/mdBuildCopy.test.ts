@@ -29,7 +29,7 @@ describe('mdBuildCopy zh-CN / en dictionary parity', () => {
 
   it('interpolates parameters cleanly in both locales', () => {
     expect(formatMdBuildCopy('zh-CN', 'build.syncTasksSuccess', { count: 4 })).toBe(
-      '已同步 4 条清单至任务中心',
+      '已把 4 条清单放进任务',
     )
     expect(formatMdBuildCopy('en', 'build.syncTasksSuccess', { count: 4 })).toBe(
       'Synced 4 checklist items to Tasks',

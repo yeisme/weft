@@ -1,0 +1,30 @@
+/* Tags: a word with its sign, and what has it. */
+@layer components {
+  .weft-tag-sign { margin-right: 3px; color: var(--ink-3); font-style: normal; font-weight: 500; }
+  .weft-tag-pin { display: inline; margin: -2px 0 0 7px; color: var(--ink-3); vertical-align: middle; }
+
+  /* Nothing to look at: the names of the things on the page itself, like the lines of an index. */
+  .weft-plate-face.weft-tag-names { display: flex; flex-direction: column; align-items: stretch; gap: 0; border-top: 1px solid var(--line-strong); border-radius: 0; background: none; }
+  .weft-tag-names > span { flex: none; overflow: hidden; padding-block: 8px; color: var(--ink-2); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-tag-names > span + span { border-top: 1px solid var(--line); }
+
+  .weft-line-facts > .weft-tag-thumbs { gap: 3px; }
+  .weft-tag-thumbs > img { width: 28px; height: 28px; border-radius: var(--radius-micro); background: var(--bg-tile); object-fit: cover; }
+
+  /* What is proposed when the tags are tidied. The list scrolls, the answer stays below it. */
+  .weft-tidy { max-height: min(56vh, 520px); margin-inline: -20px; padding: 0 20px 14px; overflow-y: auto; scrollbar-width: thin; }
+  .weft-tidy-head { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--line); }
+  .weft-tidy section + section { margin-top: 18px; }
+  .weft-tidy-head > h3 { color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
+  .weft-tidy-head > small { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-tidy-head > .weft-tool { margin-left: auto; margin-right: -10px; }
+  .weft-tidy-row { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; align-self: stretch; cursor: pointer; }
+  .weft-tidy-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+  .weft-tidy-words > s { color: var(--ink-3); text-decoration-color: var(--line-control); }
+  .weft-tidy-words > b { color: var(--ink); font-weight: 500; }
+  .weft-tidy-words > small { color: var(--ink-3); font-size: 12px; }
+  .weft-tidy-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -20px; padding: 14px 20px 0; border-top: 1px solid var(--line); }
+  .weft-tidy-foot > p { flex: 1 1 200px; color: var(--ink-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+
+  @media (max-width: 767px) { .weft-tidy-row { min-height: 44px; } }
+}

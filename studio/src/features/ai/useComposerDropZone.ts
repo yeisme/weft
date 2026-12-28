@@ -57,6 +57,8 @@ export interface ComposerDropZoneResult {
   isDragOver: boolean
   dropKind: ComposerDropKind
   isUploading: boolean
+  /** Puts files into the library and attaches them, as a drop does. */
+  addFiles: (files: File[]) => Promise<void>
   dropHandlers: {
     onDragEnter: (e: DragEvent<HTMLElement>) => void
     onDragOver: (e: DragEvent<HTMLElement>) => void
@@ -407,6 +409,7 @@ export function useComposerDropZone({
     isDragOver,
     dropKind,
     isUploading,
+    addFiles: handleFilesDrop,
     dropHandlers: {
       onDragEnter,
       onDragOver,

@@ -1,12 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ShortcutsModal } from '../../components/ui/ShortcutsModal'
 import { setStudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { AgentStepTimeline } from './AgentStreamTimeline'
 import { AgentThreadView } from './AgentThreadView'
-import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
 import { ProposalBatchGroup } from './ProposalDiffCard'
 import { computeWordDiff } from './wordDiff'
 
@@ -56,71 +57,17 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
     expect(screen.getByTestId('shortcuts-section-music')).toBeInTheDocument()
     expect(screen.getByTestId('shortcuts-section-build')).toBeInTheDocument()
 
-    const wrapper = screen.getByTestId('shortcuts-search-wrapper')
-    expect(wrapper.className).toContain('focus-within:border-[var(--line-strong)]')
-    expect(wrapper.className).toContain('focus-within:ring-2')
-    expect(wrapper.className).toContain('focus-within:ring-[var(--focus-ring)]')
+    // The field round the input shows that the input has the keyboard.
+    expect(screen.getByTestId('shortcuts-search-wrapper')).toHaveClass('weft-search')
+    expect(readFileSync('src/styles/atelier.css', 'utf8')).toMatch(/\.weft-search:focus-within \{[^}]*var\(--focus-ring\)/)
 
     const search = screen.getByTestId('shortcuts-search-input')
-    fireEvent.change(search, { target: { value: 'Zen' } })
+    fireEvent.change(search, { target: { value: 'only the page' } })
     expect(screen.queryByTestId('shortcuts-section-global')).toBeNull()
     expect(screen.getByTestId('shortcuts-section-build')).toBeInTheDocument()
 
     fireEvent.change(search, { target: { value: 'nonexistent-xyz' } })
     expect(screen.getByText('No matching shortcuts')).toBeInTheDocument()
-  })
-
-  it('renders route/track-aware FloatingContextChip and 2 contextual quick-intent chips', () => {
-    setStudioLocale('en')
-    const onDismiss = vi.fn()
-    const onPrefill = vi.fn()
-    const qc = new QueryClient()
-
-    render(
-      <QueryClientProvider client={qc}>
-        <FloatingContextChip
-          routeProjectId={null}
-          currentTrack={{
-            asset_id: 'ast_1',
-            title: 'Midnight Rain',
-            artist: 'Weft',
-            album: 'Singles',
-            album_artist: 'Weft',
-            track_num: 1,
-            disc_num: 1,
-            genre: 'Ambient',
-            release_year: 2026,
-            codec: 'flac',
-            sample_rate: 48000,
-            bit_depth: 24,
-            channels: 2,
-            duration_ms: 180_000,
-            bitrate_kbps: 1411,
-            lrc_available: false,
-            is_hi_res: true,
-            play_count: 1,
-          } as never}
-          dismissed={false}
-          onDismiss={onDismiss}
-        />
-        <FloatingQuickIntents
-          pathname="/build/proj_1"
-          visible
-          disabled={false}
-          onPrefill={onPrefill}
-        />
-      </QueryClientProvider>,
-    )
-
-    const pill = screen.getByTestId('floating-context-pill')
-    expect(pill).toHaveTextContent('Playing: Midnight Rain')
-    fireEvent.click(screen.getByRole('button', { name: 'Remove context: Playing: Midnight Rain' }))
-    expect(onDismiss).toHaveBeenCalledTimes(1)
-
-    const intentsWrap = screen.getByTestId('floating-quick-intents')
-    expect(intentsWrap.querySelectorAll('button')).toHaveLength(2)
-    fireEvent.click(intentsWrap.querySelectorAll('button')[0])
-    expect(onPrefill).toHaveBeenCalledTimes(1)
   })
 
   it('renders AgentStepTimeline as an ordered list with step status', () => {
@@ -155,7 +102,9 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { rerender } = render(
       <QueryClientProvider client={qc}>
-        <AgentThreadView selectedAssetId={null} />
+        <MemoryRouter>
+          <AgentThreadView selectedAssetId={null} />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
 
@@ -167,7 +116,9 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
     setStudioLocale('en')
     rerender(
       <QueryClientProvider client={qc}>
-        <AgentThreadView selectedAssetId={null} />
+        <MemoryRouter>
+          <AgentThreadView selectedAssetId={null} />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
     const chip0 = screen.getByTestId('agent-starter-prompt-0')

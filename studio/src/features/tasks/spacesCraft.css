@@ -4,7 +4,6 @@
     background-image: var(--paper-face), var(--grain-url);
     box-shadow: var(--stack-lip), var(--lift-2);
   }
-  .weft-breathe-dot { box-shadow: var(--deboss); }
   .weft-canvas-island {
     background: var(--paper-face), var(--bg-surface);
     box-shadow: var(--shadow-float);

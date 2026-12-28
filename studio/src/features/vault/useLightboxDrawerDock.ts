@@ -32,10 +32,10 @@ const sameDrawer = (a: DrawerSnapshot, b: DrawerSnapshot) =>
   a.agentStreaming === b.agentStreaming
 
 /**
- * Quick Look sits beside the global right drawer instead of covering it: "file on the left, Agent
- * on the right". On the first desktop open per lightbox session this reveals the drawer on the Agent
- * tab (collapsed -> `revealAiDrawer`, open on Details -> Agent). Stepping prev/next never re-runs it
- * because the effect only depends on `enabled`.
+ * For people who keep the Agent docked, Quick Look opens as "file on the left, Agent on the right": on the first
+ * desktop open per lightbox session this reveals the drawer on the Agent tab (collapsed -> `revealAiDrawer`, open on
+ * Details -> Agent). Everybody else has the Agent's box over the file anyway. Stepping prev/next never re-runs it because
+ * the effect only depends on `enabled`.
  *
  * On close it puts the drawer back, but only while the store still equals what the lightbox set; a
  * drawer the user toggled, retabbed or chatted in stays as they left it. Narrow windows (the drawer
@@ -45,7 +45,7 @@ export function useLightboxDrawerDock(enabled: boolean): void {
   useLayoutEffect(() => {
     if (!enabled) return
     const store = useUIStore.getState()
-    if (store.zenMode || isRightDrawerOverlay(window.innerWidth, store.sidebarCollapsed ? 0 : store.leftDrawerWidth)) return
+    if (!store.agentDocked || store.zenMode || isRightDrawerOverlay(window.innerWidth, store.sidebarCollapsed ? 0 : store.leftDrawerWidth)) return
 
     const before = readDrawer()
     if (!(before.rightDrawerMode === 'pinned' && before.inspectorOpen)) store.revealAiDrawer('thread')

@@ -156,9 +156,7 @@ export function LiveRenderedBlock({
         />
       )}
       <div
-        className={`relative min-w-0 flex-1 rounded-[8px] transition-colors duration-[var(--dur-micro)] ${
-          cardBlock ? 'px-1 py-0.5' : 'px-2.5 py-0.5'
-        } ${readOnly ? '' : cardBlock ? 'cursor-text' : 'hover:bg-[var(--bg-hover)]/45 cursor-text'}`}
+        className={`relative min-w-0 flex-1 rounded-[8px] px-2.5 py-0.5 transition-colors duration-[var(--dur-micro)] ${readOnly ? '' : cardBlock ? 'cursor-text' : 'hover:bg-[var(--bg-hover)]/45 cursor-text'}`}
       >
         {!readOnly && !pinned && cardBlock && (
           <div

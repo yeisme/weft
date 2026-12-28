@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
+import type { Drawer } from './playbookPlaces'
 
-type Drawer = 'patterns' | 'prompts' | 'taste' | 'inbox'
 type Changes = Partial<Record<'drawer' | 'item' | 'q' | 'ns' | 'tag', string>>
 
 export function usePlaybookRoute() {

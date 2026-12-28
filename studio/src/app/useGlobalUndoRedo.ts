@@ -7,11 +7,10 @@ import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore, type QuickCreateActionId } from '../state/ui'
 import { installUndoEventBridge, useUndoStore } from '../state/undoStore'
-
-type AltShortcutAction = Extract<QuickCreateActionId, 'menu' | 'task' | 'topic' | 'url' | 'project'>
+import { undoTrouble } from '../state/undoTrouble'
 
 /** Alt+N opens the menu; Alt+Shift+T/P/U/B jump straight to a creator. */
-const ALT_SHORTCUTS: Record<string, { action: AltShortcutAction; shift: boolean }> = {
+const ALT_SHORTCUTS: Record<string, { action: QuickCreateActionId; shift: boolean }> = {
   KeyN: { action: 'menu', shift: false },
   KeyT: { action: 'task', shift: true },
   KeyP: { action: 'topic', shift: true },
@@ -38,6 +37,7 @@ interface UseGlobalUndoRedoOptions {
   daemonReadonly: boolean
   searchInputRef: RefObject<HTMLInputElement | null>
   openQuickCreate: (action?: QuickCreateActionId) => void
+  openSettings?: () => void
 }
 
 /**
@@ -49,6 +49,7 @@ export function useGlobalUndoRedo({
   daemonReadonly,
   searchInputRef,
   openQuickCreate,
+  openSettings,
 }: UseGlobalUndoRedoOptions) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -76,7 +77,7 @@ export function useGlobalUndoRedo({
         const undone = await stack.undo()
         if (undone) pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
       } catch (err) {
-        pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+        pushToast(undoTrouble(err, t('common.actionFailed')))
       }
       return
     }
@@ -111,7 +112,7 @@ export function useGlobalUndoRedo({
       const redone = await stack.redo()
       if (redone) pushToast({ tone: 'success', title: t('undo.redidToast', { label: redone.label }) })
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+      pushToast(undoTrouble(err, t('common.actionFailed')))
     }
   }, [daemonReadonly, pushToast, t])
 
@@ -136,6 +137,9 @@ export function useGlobalUndoRedo({
       } else if (meta && !event.altKey && !event.shiftKey && (key === 'n' || event.code === 'KeyN')) {
         event.preventDefault()
         if (!daemonReadonly) openCaptureModal('local')
+      } else if (meta && event.key === ',') {
+        event.preventDefault()
+        openSettings?.()
       } else if (meta && key === 'b') {
         event.preventDefault()
         toggleSidebar()
@@ -148,7 +152,8 @@ export function useGlobalUndoRedo({
       } else if (!meta && !event.altKey && !typing) {
         if (event.key === '/') {
           event.preventDefault()
-          searchInputRef.current?.focus()
+          // A page that searches itself has the field for as long as it is open.
+          ;(document.querySelector<HTMLInputElement>('[data-page-search]') ?? searchInputRef.current)?.focus()
         } else if (key === 'i') {
           event.preventDefault()
           toggleInspector()
@@ -166,6 +171,7 @@ export function useGlobalUndoRedo({
     handleUndo,
     openCaptureModal,
     openQuickCreate,
+    openSettings,
     searchInputRef,
     setCommandPaletteOpen,
     setShortcutsOpen,

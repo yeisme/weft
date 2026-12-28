@@ -3,12 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { isWeftAPIError } from '../../api/client'
 import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
 import {
-  addCollectionItem,
-  batchAssets,
-  deleteAsset,
   getAsset,
   patchAsset,
-  removeCollectionItem,
 } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetStage, QAStatus } from '../../api/types.gen'
@@ -41,11 +37,6 @@ export function useLibraryAssetActions() {
   const qc = useQueryClient()
 
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const selectedAssetId = useUIStore((s) => s.selectedAssetId)
-  const selectedAssetIds = useUIStore((s) => s.selectedAssetIds)
-  const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
-  const clearSelection = useUIStore((s) => s.clearSelection)
-  const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const pushToast = useUIStore((s) => s.pushToast)
 
   const reportError = useCallback(
@@ -191,88 +182,11 @@ export function useLibraryAssetActions() {
     [daemonReadonly, pushToast, qc, reportError, st],
   )
 
-  const handleRemoveFromFolder = useCallback(
-    async (asset: AssetDTO, folderId: string, folderName: string) => {
-      if (daemonReadonly || !folderId) return
-      try {
-        await removeCollectionItem(folderId, asset.id)
-        invalidateVault()
-        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
-        pushToast({ tone: 'success', title: t('folder.removedAssetToast', { name: folderName }) })
-        emitWeftUndo({
-          label: `${t('folder.removeAsset')}: ${asset.title || asset.id}`,
-          undo: async () => {
-            await addCollectionItem(folderId, asset.id)
-            invalidateVault()
-            void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
-          },
-          redo: async () => {
-            await removeCollectionItem(folderId, asset.id)
-            invalidateVault()
-            void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
-          },
-        })
-      } catch (err) {
-        reportError(err)
-      }
-    },
-    [daemonReadonly, invalidateVault, pushToast, qc, reportError, t],
-  )
-
-  const handleDeleteAsset = useCallback(
-    async (asset: AssetDTO) => {
-      if (daemonReadonly) return
-      try {
-        try {
-          await deleteAsset(asset.id, asset.etag)
-        } catch (err) {
-          if (isWeftAPIError(err) && (err.status === 409 || err.status === 412)) {
-            const fresh = await getAsset(asset.id)
-            await deleteAsset(asset.id, fresh.etag ?? err.currentETag)
-          } else {
-            throw err
-          }
-        }
-        if (selectedAssetId === asset.id) setSelectedAssetId(null)
-        invalidateVault()
-        pushToast({
-          tone: 'success',
-          title: st('ctx.deletedAssetToast', { title: asset.title || asset.id }),
-        })
-      } catch (err) {
-        reportError(err)
-      }
-    },
-    [daemonReadonly, invalidateVault, pushToast, reportError, selectedAssetId, setSelectedAssetId, st],
-  )
-
-  const runBatch = useCallback(
-    async (body: Omit<Parameters<typeof batchAssets>[0], 'asset_ids'>, label: string) => {
-      if (daemonReadonly || selectedAssetIds.length === 0) return
-      try {
-        const res = await batchAssets({ asset_ids: selectedAssetIds, ...body })
-        invalidateVault()
-        clearSelection()
-        const count = res.deleted > 0 ? res.deleted : res.updated
-        pushToast({ tone: 'success', title: t('library.batchApplied', { count }) })
-        if (res.change_id) {
-          setUndoBanner({ changeId: res.change_id, summary: `${label} (${count})` })
-        }
-      } catch (err) {
-        reportError(err)
-      }
-    },
-    [clearSelection, daemonReadonly, invalidateVault, pushToast, reportError, selectedAssetIds, setUndoBanner, t],
-  )
-
   return {
     invalidateVault,
     handleQuickQA,
     handleQuickRate,
     handleAdvanceStage,
     handleAddAssetToCanvas,
-    handleRemoveFromFolder,
-    handleDeleteAsset,
-    runBatch,
   }
 }

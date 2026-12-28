@@ -8,6 +8,8 @@ import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { readPaste } from '../ai/layer/pasted'
+import { useTakeLinks } from '../ai/layer/useStartResearch'
 import { isInternalWeftDrag } from './dragPayload'
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -22,10 +24,11 @@ interface UseLibraryIngestOptions {
   onIngested: (asset?: AssetDTO) => void
 }
 
-function hasDragFiles(dt: DataTransfer | null | undefined): boolean {
+/** Files, or an address dragged out of another window. */
+function canTake(dt: DataTransfer | null | undefined): boolean {
   if (!dt) return false
-  if (dt.types && Array.from(dt.types).includes('Files')) return true
-  return (dt.files?.length ?? 0) > 0
+  const types = Array.from(dt.types ?? [])
+  return types.includes('Files') || types.includes('text/uri-list') || (dt.files?.length ?? 0) > 0
 }
 
 export function useLibraryIngest({
@@ -41,6 +44,8 @@ export function useLibraryIngest({
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
+  /** A drag that began on this page, such as an entry of the side bar, brings nothing new. */
+  const ownDragRef = useRef(false)
 
   const uploadFiles = useCallback(
     async (files: File[], sourceLabel: 'upload' | 'clipboard' = 'upload') => {
@@ -144,9 +149,21 @@ export function useLibraryIngest({
     [onIngested, pushToast, t, writeDisabled],
   )
 
+  const takeLinks = useTakeLinks()
+  const keepLinks = useCallback((text: string): boolean => {
+    const got = readPaste(text)
+    if (!got || !('links' in got) || got.links.some((link) => link.url.startsWith(location.origin))) return false
+    takeLinks(got.links.map((link) => link.url), { origin: 'library', collectionId }).then(() => onIngested(), (err) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }))
+    return true
+  }, [collectionId, onIngested, pushToast, t, takeLinks])
+
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (e.defaultPrevented || isEditableTarget(e.target) || writeDisabled) return
+      if (clipboardFiles(e.clipboardData).length === 0 && keepLinks(e.clipboardData?.getData('text/plain') ?? '')) {
+        e.preventDefault()
+        return
+      }
       if (host.kind === 'mygo') {
         e.preventDefault()
         void handlePaste()
@@ -158,16 +175,18 @@ export function useLibraryIngest({
         void uploadFiles(files, 'clipboard')
       }
     }
+    const onDragStart = () => { ownDragRef.current = true }
+    const onDragEnd = () => { ownDragRef.current = false }
     const onDragEnter = (e: DragEvent) => {
-      if (isInternalWeftDrag(e.dataTransfer)) return
-      if (writeDisabled || !hasDragFiles(e.dataTransfer)) return
+      if (ownDragRef.current || isInternalWeftDrag(e.dataTransfer)) return
+      if (writeDisabled || !canTake(e.dataTransfer)) return
       e.preventDefault()
       dragDepthRef.current += 1
       setDraggingOver(true)
     }
     const onDragOver = (e: DragEvent) => {
-      if (isInternalWeftDrag(e.dataTransfer)) return
-      if (writeDisabled || !hasDragFiles(e.dataTransfer)) return
+      if (ownDragRef.current || isInternalWeftDrag(e.dataTransfer)) return
+      if (writeDisabled || !canTake(e.dataTransfer)) return
       e.preventDefault()
     }
     const onDragLeave = (e: DragEvent) => {
@@ -176,7 +195,7 @@ export function useLibraryIngest({
       if (dragDepthRef.current === 0) setDraggingOver(false)
     }
     const onDrop = (e: DragEvent) => {
-      if (isInternalWeftDrag(e.dataTransfer)) {
+      if (ownDragRef.current || isInternalWeftDrag(e.dataTransfer)) {
         dragDepthRef.current = 0
         setDraggingOver(false)
         return
@@ -187,20 +206,25 @@ export function useLibraryIngest({
       if (writeDisabled) return
       const files = Array.from(e.dataTransfer?.files ?? [])
       if (files.length > 0) void uploadFiles(files, 'upload')
+      else keepLinks(e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain') || '')
     }
     window.addEventListener('paste', onPaste)
+    window.addEventListener('dragstart', onDragStart)
+    window.addEventListener('dragend', onDragEnd)
     window.addEventListener('dragenter', onDragEnter)
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', onDrop)
     return () => {
       window.removeEventListener('paste', onPaste)
+      window.removeEventListener('dragstart', onDragStart)
+      window.removeEventListener('dragend', onDragEnd)
       window.removeEventListener('dragenter', onDragEnter)
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onDrop)
     }
-  }, [handlePaste, uploadFiles, writeDisabled])
+  }, [handlePaste, keepLinks, uploadFiles, writeDisabled])
 
   return {
     fileInputRef,

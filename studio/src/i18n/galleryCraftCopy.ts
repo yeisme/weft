@@ -26,7 +26,6 @@ const en = {
   'pack.manifestNote': 'Packed from Weft Studio selection',
   'pack.agentBtn': '@Agent',
   'pack.agentAria': 'Send {count} selected items to Agent',
-  'pack.agentToast': 'Sent {count} items to Agent',
 
   // Interactive Fanning Folders
   'folder.emptySheet': 'Empty folder',
@@ -45,33 +44,6 @@ const en = {
   'paperDrag.dropReady': 'Release to attach',
 
   // Unfiled Inbox Triage Deck (Wave 4A)
-  'triage.trigger': 'Triage unfiled',
-  'triage.triggerAria': 'Triage {count} unfiled spark items',
-  'triage.title': 'Inbox triage',
-  'triage.subtitle': '{remaining} unfiled remaining',
-  'triage.close': 'Close triage',
-  'triage.curate': 'Curate',
-  'triage.folder': 'Folder',
-  'triage.tag': 'Tag',
-  'triage.skip': 'Skip',
-  'triage.trash': 'Trash',
-  'triage.undo': 'Undo',
-  'triage.rateAria': 'Rate {rating} of 5',
-  'triage.folderPlaceholder': 'Search folder to file into...',
-  'triage.folderEmpty': 'No matching folders',
-  'triage.tagPlaceholder': 'Add tag and press Enter...',
-  'triage.tagApply': 'Add',
-  'triage.tagAdded': 'Added #{tag}',
-  'triage.curatedToast': 'Marked as curated',
-  'triage.filedToast': 'Filed in {name}',
-  'triage.trashedToast': 'Moved to trash (⌘Z to undo)',
-  'triage.undoneToast': 'Restored previous item',
-  'triage.progress': '{done} of {total}',
-  'triage.zeroTitle': 'Inbox zero',
-  'triage.zeroDesc': 'Every unfiled spark in this batch has been sorted.',
-  'triage.zeroSummary': '{curated} curated · {filed} filed · {skipped} skipped · {trashed} trashed',
-  'triage.doneBtn': 'Done',
-  'triage.kbdHint': 'Space/→ Curate · 1–5 Rate · F Folder · T Tag · S Skip · ⌫ Trash · ⌘Z Undo',
 } as const
 
 export type GalleryCraftKey = keyof typeof en
@@ -95,7 +67,6 @@ const zhCN: Record<GalleryCraftKey, string> = {
   'pack.manifestNote': '由 Weft Studio 框选打包导出',
   'pack.agentBtn': '@Agent',
   'pack.agentAria': '将选中的 {count} 项发送给 Agent',
-  'pack.agentToast': '已将 {count} 项附加到 Agent',
 
   // 扇形展开文件夹
   'folder.emptySheet': '空文件夹',
@@ -114,33 +85,6 @@ const zhCN: Record<GalleryCraftKey, string> = {
   'paperDrag.dropReady': '松手放入',
 
   // 未归类极速分拣台（Wave 4A）
-  'triage.trigger': '整理未归类',
-  'triage.triggerAria': '整理 {count} 项未归类灵感',
-  'triage.title': '未归类分拣台',
-  'triage.subtitle': '剩余 {remaining} 项待整理',
-  'triage.close': '关闭分拣台',
-  'triage.curate': '标记精选',
-  'triage.folder': '归入文件夹',
-  'triage.tag': '打标',
-  'triage.skip': '跳过',
-  'triage.trash': '移入回收站',
-  'triage.undo': '撤回',
-  'triage.rateAria': '评为 {rating} 星（满分 5 星）',
-  'triage.folderPlaceholder': '搜索目标文件夹…',
-  'triage.folderEmpty': '没有匹配的文件夹',
-  'triage.tagPlaceholder': '输入标签后回车…',
-  'triage.tagApply': '添加',
-  'triage.tagAdded': '已添加 #{tag}',
-  'triage.curatedToast': '已标为精选',
-  'triage.filedToast': '已归入 {name}',
-  'triage.trashedToast': '已移入回收站（按 ⌘Z 撤回）',
-  'triage.undoneToast': '已恢复上一张素材',
-  'triage.progress': '已整理 {done} / {total}',
-  'triage.zeroTitle': '已全部清空',
-  'triage.zeroDesc': '本轮未归类灵感已全部分拣完成。',
-  'triage.zeroSummary': '精选 {curated} · 归档 {filed} · 跳过 {skipped} · 回收 {trashed}',
-  'triage.doneBtn': '完成',
-  'triage.kbdHint': 'Space/→ 精选 · 1–5 评分 · F 归文件夹 · T 标签 · S 跳过 · ⌫ 删除 · ⌘Z 撤回',
 }
 
 export const galleryCraftCopy = { 'zh-CN': zhCN, en } as const

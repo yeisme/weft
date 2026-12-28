@@ -1,4 +1,5 @@
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
+import { useI18n } from '../../i18n'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import type { CanvasViewport } from './canvasHelpers'
 import { CanvasBatchBar, type CanvasBatchBarProps } from './CanvasBatchBar'
@@ -23,11 +24,7 @@ export interface CanvasChromeProps {
   batchBar?: Omit<CanvasBatchBarProps, 'selectedCount' | 'readOnly'>
 }
 
-/**
- * Floating chrome over the stage: the bottom-centre pill and the bottom-right glass island.
- * When a connector is selected, a hairline hint bar appears above the pill so the Delete key
- * is discoverable without a mouse.
- */
+/** What lies over the board: the zoom at the bottom right, and what can be done with what is selected. */
 export function CanvasChrome({
   zoom,
   viewport,
@@ -45,6 +42,7 @@ export function CanvasChrome({
   toolbar,
   batchBar,
 }: CanvasChromeProps) {
+  const zh = useI18n().locale === 'zh-CN'
   const spt = useM18SpacesT()
   return (
     <>
@@ -58,6 +56,9 @@ export function CanvasChrome({
         </div>
       )}
       <CanvasToolbar {...toolbar} />
+      <p data-testid="canvas-interaction-hint" data-empty={nodes.length === 0 || undefined} className="weft-canvas-hint">
+        {zh ? '双指滚动移动，⌘ 滚动缩放，双击空白新建' : 'Scroll to move, ⌘ scroll to zoom, double-click to add'}
+      </p>
       {batchBar && (
         <CanvasBatchBar
           selectedCount={selectedIds.size}

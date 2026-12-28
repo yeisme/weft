@@ -1,36 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { MoveHorizontal } from 'lucide-react'
 import type {
   AssetRegionDTO,
   CreateAssetRegionRequest,
   UpdateAssetRegionRequest,
 } from '../../../api/types.gen'
-import { Tooltip } from '../../../components/ui/Tooltip'
-import { useGalleryT } from '../../../i18n/m18GalleryCopy'
-import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../../state/ui'
 import type { SampledColor } from './colorSpace'
 import { ImageRegionOverlay } from './ImageRegionOverlay'
-import { ImageStageToolbar } from './ImageStageToolbar'
 import { PixelLoupeTool } from './PixelLoupeTool'
 
-export type LightboxBackdrop = 'ambient' | 'checker' | 'dark' | 'light'
 export type ImageStageToolMode = 'view' | 'region' | 'loupe'
 
 interface ImageStageProps {
   src: string
   onSourceError?: () => void
   alt: string
+  /** Another picture that lies on top of this one, up to a line that can be dragged. */
   compareUrl?: string
-  backdrop: LightboxBackdrop
-  onChangeBackdrop: (next: LightboxBackdrop) => void
-  /** Controlled zoom (the Quick Look chrome owns the pill). Unset = the stage renders its own toolbar. */
-  zoom?: number
-  onZoomChange?: (zoom: number) => void
-  /** Bumping this resets the pan (and the zoom when uncontrolled). `⌘0` or a click on the zoom pill. */
+  compareTitle?: string
+  /** Width over height of a drawing. It has no size of its own and fills the stage. */
+  vectorRatio?: number
+  /** Squares behind the picture, to see what is transparent. */
+  checkered?: boolean
+  zoom: number
+  onZoomChange: (zoom: number) => void
+  /** One more puts the picture back into the middle. */
   resetToken?: number
-  toolMode?: ImageStageToolMode
-  onToolModeChange?: (mode: ImageStageToolMode) => void
+  toolMode: ImageStageToolMode
+  onToolModeChange: (mode: ImageStageToolMode) => void
   readOnly?: boolean
   regions?: AssetRegionDTO[]
   activeRegionId?: string | null
@@ -44,20 +42,22 @@ interface ImageStageProps {
 }
 
 const MIN_ZOOM = 0.25
-const MAX_ZOOM = 4
+const MAX_ZOOM = 8
 const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value * 100) / 100))
 
+/** A picture that fits the stage. A pinch, the wheel of a mouse or a double click brings it closer, right where the pointer is. */
 export function ImageStage({
   src,
   onSourceError,
   alt,
   compareUrl,
-  backdrop,
-  onChangeBackdrop,
-  zoom: controlledZoom,
+  compareTitle,
+  vectorRatio,
+  checkered = false,
+  zoom,
   onZoomChange,
   resetToken = 0,
-  toolMode: controlledMode,
+  toolMode,
   onToolModeChange,
   readOnly = false,
   regions = [],
@@ -70,55 +70,74 @@ export function ImageStage({
   onFindSimilarColor,
   onSaveSwatch,
 }: ImageStageProps) {
-  const g = useGalleryT()
-  const rc = useRegionCompanionT()
   const reducedMotion = useUIStore((s) => s.reducedMotion)
-  const controlled = onZoomChange !== undefined
 
-  const [internalZoom, setInternalZoom] = useState(1)
-  const [internalMode, setInternalMode] = useState<ImageStageToolMode>('view')
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [panning, setPanning] = useState(false)
-  const [compareMode, setCompareMode] = useState(Boolean(compareUrl))
+  /** Follows the fingers without a transition. */
+  const [pinching, setPinching] = useState(false)
   const [splitPct, setSplitPct] = useState(50)
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const dragStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 })
   const compareBoxRef = useRef<HTMLDivElement>(null)
   const draggingSplitRef = useRef(false)
   const lastFocusNonceRef = useRef(0)
+  const pinchEnd = useRef(0)
 
-  const zoom = controlled ? (controlledZoom ?? 1) : internalZoom
-  const toolMode = controlledMode ?? internalMode
-  const setToolMode = useCallback(
-    (next: ImageStageToolMode) => {
-      if (onToolModeChange) onToolModeChange(next)
-      else setInternalMode(next)
-    },
-    [onToolModeChange],
-  )
-
+  /** `at` is the point that stays where it is, measured from the middle of the picture at rest. */
   const applyZoom = useCallback(
-    (next: number) => {
-      const clamped = clampZoom(next)
-      if (controlled) onZoomChange?.(clamped)
-      else setInternalZoom(clamped)
-      if (clamped <= 1) setPan({ x: 0, y: 0 })
+    (next: number, at = { x: 0, y: 0 }) => {
+      const to = clampZoom(next)
+      setPan((was) => (to <= 1 ? { x: 0, y: 0 } : { x: at.x - ((at.x - was.x) * to) / zoom, y: at.y - ((at.y - was.y) * to) / zoom }))
+      onZoomChange(to)
     },
-    [controlled, onZoomChange],
+    [onZoomChange, zoom],
   )
-
-  const resetView = useCallback(() => {
-    setPan({ x: 0, y: 0 })
-    if (controlled) onZoomChange?.(1)
-    else setInternalZoom(1)
-  }, [controlled, onZoomChange])
 
   const [appliedResetToken, setAppliedResetToken] = useState(resetToken)
   if (appliedResetToken !== resetToken) {
     setAppliedResetToken(resetToken)
     setPan({ x: 0, y: 0 })
-    if (!controlled) setInternalZoom(1)
   }
+  // Closer or further with the buttons goes to the middle, and back to the whole picture puts it straight again.
+  if (zoom <= 1 && (pan.x || pan.y)) setPan({ x: 0, y: 0 })
+
+  /** From the middle of the free part of the stage to the pointer. */
+  const fromMiddle = (e: { clientX: number; clientY: number }) => {
+    const stage = stageRef.current
+    if (!stage) return { x: 0, y: 0 }
+    const box = stage.getBoundingClientRect()
+    const below = parseFloat(getComputedStyle(stage).paddingBottom) || 0
+    return { x: e.clientX - (box.left + box.width / 2), y: e.clientY - (box.top + (box.height - below) / 2) }
+  }
+
+  // A listener of its own, because the page must not scroll or zoom along and the usual ones may not say so.
+  const onWheelRef = useRef<(e: WheelEvent) => void>(() => {})
+  useEffect(() => {
+    onWheelRef.current = (e) => {
+      if (compareUrl) return
+      e.preventDefault()
+      const pinch = e.ctrlKey || e.metaKey
+      // A mouse wheel turns in whole notches. Two fingers on a trackpad move the picture, once it is larger than the stage.
+      const notch = !pinch && !e.deltaX && Math.abs(e.deltaY) >= 100 && Number.isInteger(e.deltaY)
+      if (!pinch && !notch) {
+        if (zoom > 1) setPan((was) => ({ x: was.x - e.deltaX, y: was.y - e.deltaY }))
+      } else if (notch) applyZoom(zoom + (e.deltaY < 0 ? 0.25 : -0.25), fromMiddle(e))
+      else applyZoom(zoom * Math.exp(-e.deltaY * 0.012), fromMiddle(e))
+      if (notch) return
+      setPinching(true)
+      window.clearTimeout(pinchEnd.current)
+      pinchEnd.current = window.setTimeout(() => setPinching(false), 140)
+    }
+  })
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const onWheel = (e: WheelEvent) => onWheelRef.current(e)
+    stage.addEventListener('wheel', onWheel, { passive: false })
+    return () => { stage.removeEventListener('wheel', onWheel); window.clearTimeout(pinchEnd.current) }
+  }, [])
 
   useEffect(() => {
     if (!focusRegionRequest || focusRegionRequest.nonce === lastFocusNonceRef.current) return
@@ -186,30 +205,18 @@ export function ImageStage({
     }
   }, [])
 
-  const backdropClass =
-    backdrop === 'checker'
-      ? 'weft-checkerboard'
-      : backdrop === 'light'
-        ? 'bg-[#f7f7f5]'
-        : backdrop === 'dark'
-          ? 'bg-[#111110]'
-          : ''
-
-  const inCompare = Boolean(compareMode && compareUrl)
+  const inCompare = Boolean(compareUrl)
   const showRegionsOverlay = !inCompare && toolMode !== 'loupe' && (toolMode === 'region' || regions.length > 0)
 
   return (
     <div
+      ref={stageRef}
       data-testid="media-stage-image"
       data-tool-mode={toolMode}
-      onWheel={(e) => {
-        if (inCompare) return
-        e.preventDefault()
-        applyZoom(zoom + (e.deltaY < 0 ? 0.15 : -0.15))
-      }}
-      // `--lightbox-bottom-clear` keeps the picture clear of the filmstrip / action bar; the size container
-      // lets the image cap itself to the space that is left (`cqh`) instead of a viewport guess.
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden pb-[var(--lightbox-bottom-clear,0px)] select-none [container-type:size] ${backdropClass}`}
+      onDoubleClick={(e) => { if (!inCompare && toolMode === 'view') applyZoom(zoom === 1 ? 2.5 : 1, fromMiddle(e)) }}
+      // `--lightbox-bottom-clear` keeps the picture clear of the line of neighbours; the size container lets it cap itself to
+      // the space that is left (`cqh`) instead of a guess from the window.
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden pb-[var(--lightbox-bottom-clear,0px)] select-none [container-type:size] ${checkered ? 'weft-checkerboard' : ''}`}
     >
       {inCompare && compareUrl ? (
         <div
@@ -219,22 +226,20 @@ export function ImageStage({
             draggingSplitRef.current = true
             updateSplitFromClientX(e.clientX)
           }}
-          className="relative flex max-h-[min(82vh,calc(100cqh-1.5rem))] max-w-[90%] cursor-ew-resize items-center justify-center overflow-hidden rounded-[6px]"
+          className="weft-look-picture relative flex max-h-[calc(100cqh-2rem)] max-w-[calc(100cqw-9rem)] cursor-ew-resize items-center justify-center overflow-hidden"
         >
-          <img src={src} onError={onSourceError} alt={alt} draggable={false} className="block max-h-[min(82vh,calc(100cqh-1.5rem))] max-w-full object-contain" />
-          <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
-            <img src={compareUrl} alt={`${alt} compare`} draggable={false} className="block h-full w-full object-contain" />
+          <img src={src} onError={onSourceError} alt={alt} draggable={false} className="block max-h-[calc(100cqh-2rem)] max-w-full object-contain" />
+          <div className="absolute inset-0 overflow-hidden bg-[var(--bg-canvas)]" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
+            <img src={compareUrl} alt={compareTitle ?? ''} draggable={false} className="block h-full w-full object-contain" />
           </div>
           <div className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-white shadow" style={{ left: `${splitPct}%` }}>
-            <span className="absolute left-1/2 top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold text-[#141413] shadow">
-              ⇄
-            </span>
+            <span className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#141413] shadow"><MoveHorizontal size={16} /></span>
           </div>
-          <span className="weft-glass pointer-events-none absolute left-3 top-3 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">
-            {g('lightbox.compareBefore')}
+          <span className="pointer-events-none absolute left-3 top-3 max-w-[calc(50%-18px)] truncate rounded-full bg-black/60 px-2.5 text-[12px] leading-6 font-medium text-white">
+            {compareTitle}
           </span>
-          <span className="weft-glass pointer-events-none absolute right-3 top-3 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">
-            {g('lightbox.compareAfter')}
+          <span className="pointer-events-none absolute right-3 top-3 max-w-[calc(50%-18px)] truncate rounded-full bg-black/60 px-2.5 text-[12px] leading-6 font-medium text-white">
+            {alt}
           </span>
         </div>
       ) : (
@@ -247,9 +252,9 @@ export function ImageStage({
             setPanning(true)
           }}
           style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
-          className={`relative inline-flex items-center justify-center p-6 transition-transform ${
-            reducedMotion || panning ? 'duration-0' : zoom > 1 ? 'duration-150' : 'duration-200'
-          } ${toolMode === 'view' ? (panning ? 'cursor-grabbing' : zoom > 1 ? 'cursor-grab' : '') : ''}`}
+          className={`relative inline-flex items-center justify-center transition-transform ${
+            reducedMotion || panning || pinching ? 'duration-0' : 'duration-200'
+          } ${toolMode === 'view' ? (panning ? 'cursor-grabbing' : zoom > 1 ? 'cursor-grab' : 'cursor-zoom-in') : ''}`}
         >
           <div className="relative inline-block leading-none">
             <img
@@ -257,7 +262,9 @@ export function ImageStage({
               src={src} onError={onSourceError}
               alt={alt}
               draggable={false}
-              className={`block max-h-[min(82vh,calc(100cqh-3rem))] max-w-full object-contain ${controlled ? 'max-md:max-h-[62vh]' : ''}`}
+              data-vector={vectorRatio ? '' : undefined}
+              style={vectorRatio ? { aspectRatio: vectorRatio, width: `min(100cqw - 9rem, (100cqh - 3rem) * ${vectorRatio})` } : undefined}
+              className="weft-look-picture block max-h-[calc(100cqh-2rem)] max-w-[calc(100cqw-9rem)] object-contain max-md:max-h-[calc(100cqh-1.5rem)] max-md:max-w-[calc(100cqw-1.5rem)]"
             />
             {showRegionsOverlay && (
               <ImageRegionOverlay
@@ -284,44 +291,10 @@ export function ImageStage({
           readOnly={readOnly}
           onFindSimilarColor={onFindSimilarColor}
           onSaveSwatch={onSaveSwatch}
-          onClose={() => setToolMode('view')}
+          onClose={() => onToolModeChange('view')}
         />
       )}
 
-      {!inCompare && toolMode !== 'view' && (
-        <div
-          data-testid="image-stage-mode-banner"
-          className="weft-glass-float absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--line-strong)] px-3 py-1 text-[11px] text-[var(--ink)] shadow-[var(--shadow-popover)]"
-        >
-          <span className="h-2 w-2 rounded-full bg-[var(--signal)]" />
-          <span>{toolMode === 'region' ? rc('tools.regionActive') : rc('tools.loupeActive')}</span>
-          <Tooltip label={rc('tools.exit')}>
-            <button
-              type="button"
-              data-testid="image-stage-exit-tool"
-              aria-label={rc('tools.exit')}
-              onClick={() => setToolMode('view')}
-              className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </Tooltip>
-        </div>
-      )}
-
-      <ImageStageToolbar
-        backdrop={backdrop}
-        onChangeBackdrop={onChangeBackdrop}
-        toolMode={toolMode}
-        onToolModeChange={setToolMode}
-        compareUrl={compareUrl}
-        compareMode={compareMode}
-        onToggleCompare={() => setCompareMode((v) => !v)}
-        controlled={controlled}
-        zoom={zoom}
-        onAdjustZoom={(delta) => applyZoom(zoom + delta)}
-        onResetView={resetView}
-      />
     </div>
   )
 }

@@ -1,0 +1,82 @@
+/* Delivery. The works that are done, as an index: a cover in the column of names and what it is beside it.
+   What was sent is a list whose lines open. Nothing here is a box. */
+@layer components {
+
+  /* ---- Works ---- */
+  .weft-works { container: works / inline-size; max-width: 1180px; padding-bottom: 32px; }
+  .weft-work { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px 32px; padding-block: 18px 22px; }
+  .weft-work + .weft-work { border-top: 1px solid var(--line); }
+  .weft-work-cover { display: grid; place-items: center; width: 100%; max-width: 420px; aspect-ratio: 3 / 2; overflow: hidden; border-radius: var(--radius-plate); color: var(--ink-3); background: var(--bg-tile); font-size: 30px; font-weight: 500; user-select: none; }
+  .weft-work-cover > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-work-words { min-width: 0; }
+  .weft-work-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 17px; line-height: 25px; font-weight: 600; }
+  .weft-work-title > button { min-width: 0; color: var(--ink); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+  .weft-work-title > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; box-shadow: none; }
+  .weft-work-title > small { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+  .weft-work-summary { display: -webkit-box; max-width: 62ch; margin-top: 4px; overflow: hidden; color: var(--ink-2); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .weft-work-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-work-missing { margin-top: 6px; color: var(--ink-3); font-size: 13px; line-height: 20px; }
+  .weft-work-missing button { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-control); text-underline-offset: 3px; cursor: pointer; }
+  .weft-work-missing button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; box-shadow: none; }
+  .weft-work-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+  .weft-work-quiet { display: flex; align-items: center; gap: 2px; opacity: 0; }
+  .weft-work:is(:hover, :focus-within) .weft-work-quiet, .weft-work-quiet[data-on] { opacity: 1; }
+  .weft-works-total { padding-block: 14px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  @container works (min-width: 780px) {
+    .weft-work { grid-template-columns: 168px minmax(0, 1fr); }
+    .weft-works-total { padding-left: 200px; }
+  }
+  @media (hover: none) { .weft-work-quiet { opacity: 1; } }
+
+  /* ---- Who may see it ---- Three lines, one of which is chosen. */
+  .weft-audience > button { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; width: 100%; padding-block: 9px 10px; text-align: left; cursor: pointer; outline: none; }
+  .weft-audience > button + button { border-top: 1px solid var(--line); }
+  .weft-audience > button > i { width: 16px; height: 16px; margin-top: 2.5px; border: 1.5px solid var(--line-control); border-radius: 50%; }
+  .weft-audience > button[aria-checked="true"] > i { border: 5px solid var(--signal); }
+  .weft-audience b { display: block; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; }
+  .weft-audience small { display: block; color: var(--ink-3); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+  .weft-audience > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 6px; }
+
+  /* ---- What was sent ---- A line each, which opens into its versions and the people who have a code. */
+  .weft-sent + .weft-sent { border-top: 1px solid var(--line); }
+  .weft-sent-open { padding-bottom: 6px; }
+  .weft-sent-open > .weft-part:first-child { border-top: 1px solid var(--line); }
+
+  /* The code of a locked share, large enough to read out. */
+  .weft-access-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+  .weft-access-code > code { color: var(--ink); font-size: 15px; line-height: 24px; overflow-wrap: anywhere; }
+  .weft-access-code > p { grid-column: 1 / -1; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+
+  .weft-add-recipient { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 8px; }
+  .weft-add-recipient > input { flex: 1 1 200px; width: auto; }
+  .weft-recipient-qr { width: 168px; height: 168px; margin: 4px 0 12px; border-radius: var(--radius-plate); }
+
+  /* ---- Publishing ---- A provider of a website: its line, and under it whatever signing in asks for. */
+  .weft-provider + .weft-provider { border-top: 1px solid var(--line); }
+  .weft-provider-more { display: grid; gap: 8px; padding: 2px 0 14px 32px; font-size: 13px; line-height: 20px; }
+  .weft-publish-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-block: 14px 4px; border-top: 1px solid var(--line); }
+  .weft-publish-progress { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; line-height: 20px; }
+
+  /* The page of a work as it will look, on the sheet of its dialog. */
+  .weft-storefront { display: flex; justify-content: center; height: 52vh; min-height: 320px; }
+  .weft-storefront > iframe { max-width: 100%; height: 100%; border: 1px solid var(--line); border-radius: var(--radius-plate); }
+
+  /* Beside the words a missing cover keeps the place. Above them it would only push them down. */
+  @container works (max-width: 779px) {
+    .weft-work-cover[data-none] { display: none; }
+  }
+
+  @media (max-width: 767px) {
+    .weft-work { padding-block: 14px 18px; }
+    .weft-work-title { font-size: 17px; }
+    .weft-work-missing { font-size: 14px; line-height: 30px; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .weft-work-quiet:not([data-reduced-motion="true"] *) { transition: opacity var(--dur-micro) var(--ease-spring); }
+  }
+
+  @media (forced-colors: active) {
+    .weft-audience > button[aria-checked="true"] > i { border-color: Highlight; }
+  }
+}

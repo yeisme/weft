@@ -27,6 +27,9 @@ const en = {
   // Left rail & Pinned spaces (#03)
   pinnedSpacesLabel: 'Pinned spaces',
   showAllItems: 'Show all {count} items',
+  railMore: 'More',
+  settings: 'Appearance and language',
+  language: 'Language',
   showFewerItems: 'Show fewer',
   expandSection: 'Expand {section}',
   collapseSection: 'Collapse {section}',
@@ -66,14 +69,6 @@ const en = {
   // Toast deck (#08)
   toastDismiss: 'Dismiss notification',
   toastRegionLabel: 'Notifications',
-
-  // Theme switcher (#47)
-  themeMenuLabel: 'Appearance theme',
-  themeLight: 'Warm Paper',
-  themeDark: 'Obsidian Dark',
-  themeSage: 'Sage Paper',
-  themeSand: 'Warm Sand',
-  themeMidnight: 'Midnight Slate',
 } as const
 
 export type M18ShellKey = keyof typeof en
@@ -100,6 +95,9 @@ const zhCN: Record<M18ShellKey, string> = {
   // Left rail & Pinned spaces (#03)
   pinnedSpacesLabel: '常用空间',
   showAllItems: '显示全部 {count} 项',
+  railMore: '更多',
+  settings: '外观与语言',
+  language: '语言',
   showFewerItems: '收起部分',
   expandSection: '展开{section}',
   collapseSection: '收起{section}',
@@ -108,7 +106,7 @@ const zhCN: Record<M18ShellKey, string> = {
   overviewTitle: '当前视图',
   overviewCount: '{count} 项',
   overviewUnavailable: '暂不可用',
-  overviewError: '资产库概览数据暂时不可用。',
+  overviewError: '素材库概览数据暂时不可用。',
   overviewRetry: '重试概览',
   overviewSpectrum: '色谱',
   overviewHueHint: '色相 {deg}°，约 {count} 项',
@@ -139,14 +137,6 @@ const zhCN: Record<M18ShellKey, string> = {
   // Toast deck (#08)
   toastDismiss: '关闭通知',
   toastRegionLabel: '通知列表',
-
-  // Theme switcher (#47)
-  themeMenuLabel: '外观主题',
-  themeLight: '瑞士暖纸',
-  themeDark: '黑曜暗房',
-  themeSage: '鼠尾草纸',
-  themeSand: '暖砂档案',
-  themeMidnight: '午夜石青',
 }
 
 export const m18ShellCopy = { 'zh-CN': zhCN, en } as const

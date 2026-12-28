@@ -312,3 +312,48 @@ func TestM13StarterSeedEnglishLocale(t *testing.T) {
 		t.Fatalf("expected English sample research watch, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// The sample note, the sample watch and the sample digest are about one page, and that page exists: every library with
+// the samples opens it once a day and an Agent reads it, so its address must not be one that anybody can register.
+func TestStarterSamplesNameOneRealPage(t *testing.T) {
+	for locale, want := range map[string]string{
+		"zh-CN": "https://zh.wikipedia.org/zh-cn/栅格设计",
+		"en":    "https://en.wikipedia.org/wiki/International_Typographic_Style",
+	} {
+		srv, _ := newTestServer(t)
+		get := func(path string, into any) {
+			t.Helper()
+			rec := doJSONReq(t, srv, http.MethodGet, path, "test-token", nil)
+			if err := json.Unmarshal(rec.Body.Bytes(), into); rec.Code != http.StatusOK || err != nil {
+				t.Fatalf("GET %s -> %d, %v: %s", path, rec.Code, err, rec.Body.String())
+			}
+		}
+		if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/vault/starter:seed?locale="+locale, "test-token", nil); rec.Code != http.StatusOK {
+			t.Fatalf("starter:seed %s -> %d: %s", locale, rec.Code, rec.Body.String())
+		}
+
+		var watches apitypes.ListResearchWatchesResponse
+		get("/api/v1/research/watches", &watches)
+		if len(watches.Watches) != 1 || !watches.Watches[0].Enabled || len(watches.Watches[0].URLs) != 1 || watches.Watches[0].URLs[0] != want {
+			t.Fatalf("%s: sample watch = %+v, want one that is on and reads %s", locale, watches.Watches, want)
+		}
+		var digests apitypes.ListResearchDigestsResponse
+		get("/api/v1/research/digests", &digests)
+		if len(digests.Digests) != 1 || len(digests.Digests[0].Sources) != 1 || digests.Digests[0].Sources[0].URL != want {
+			t.Fatalf("%s: sample digest = %+v, want its one source to be %s", locale, digests.Digests, want)
+		}
+		var assets struct {
+			Items []apitypes.AssetDTO `json:"items"`
+		}
+		get("/api/v1/vault/assets?limit=100", &assets)
+		sources := []string{}
+		for _, a := range assets.Items {
+			if a.SourceURL != "" {
+				sources = append(sources, a.SourceURL)
+			}
+		}
+		if len(sources) != 1 || sources[0] != want {
+			t.Fatalf("%s: the samples come from %q, want the note from %s alone", locale, sources, want)
+		}
+	}
+}

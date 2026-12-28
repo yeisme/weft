@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Columns2, Languages, Loader2, Sparkles } from 'lucide-react'
+import { BookOpen, Loader2, Sparkles } from 'lucide-react'
 import {
   runTranslation,
   translationQueryKeys,
@@ -116,107 +116,35 @@ export function BilingualBar({
     ...(allowBilingualSplit ? [{ id: 'bilingual' as const, label: ct('bilingual.split') }] : []),
   ]
 
+  const zh = locale === 'zh-CN'
   return (
-    <div
-      data-testid="bilingual-bar"
-      className={`flex flex-wrap items-center justify-between gap-1.5 ${
-        compact ? 'text-[10px]' : 'text-[11px]'
-      }`}
-    >
+    <div data-testid="bilingual-bar" className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
       {dataUnavailable && (
-        <div data-testid="bilingual-data-error" role="status" className="flex w-full items-center justify-between gap-2 rounded-[6px] bg-[var(--danger-bg)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
+        <div data-testid="bilingual-data-error" role="status" className="flex w-full items-center justify-between gap-2 rounded-[8px] bg-[var(--danger-bg)] px-3 py-1.5 text-[13px] leading-5 text-[var(--ink)]">
           <span>{ct('bilingual.dataUnavailable')}</span>
-          {onRetryData && <button type="button" data-testid="bilingual-data-retry" onClick={onRetryData} className="font-medium text-[var(--signal)] hover:underline cursor-pointer">{ct('bilingual.retryData')}</button>}
+          {onRetryData && <button type="button" data-testid="bilingual-data-retry" onClick={onRetryData} className="cursor-pointer font-medium text-[var(--signal)] hover:underline">{ct('bilingual.retryData')}</button>}
         </div>
       )}
-      {/* Segmented Version Switcher */}
-      <div
-        role="group"
-        aria-label="Language versions"
-        className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5"
-      >
+      <div role="group" aria-label={zh ? '语言版本' : 'Language versions'} className="weft-seg mr-auto">
         {segments.map((seg) => {
           const tr = seg.dotLocale ? byLocale.get(seg.dotLocale) : undefined
-          const selected = activeView === seg.id
           return (
-            <button
-              key={seg.id}
-              type="button"
-              data-testid={`bilingual-tab-${seg.id}`}
-              aria-pressed={selected}
-              title={tr?.stale ? ct('bilingual.staleTooltip') : undefined}
-              onClick={() => onChangeView(seg.id)}
-              className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                selected
-                  ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {seg.id === 'bilingual' && <Columns2 className="h-3 w-3 shrink-0" />}
-              <span>{seg.label}</span>
-              {tr && (
-                <span
-                  data-testid={
-                    tr.stale
-                      ? `bilingual-stale-dot-${seg.dotLocale}`
-                      : `bilingual-synced-dot-${seg.dotLocale}`
-                  }
-                  aria-label={tr.stale ? ct('bilingual.stale') : ct('bilingual.synced')}
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    tr.stale ? 'bg-[var(--star)]' : 'bg-[var(--ok)]'
-                  }`}
-                />
-              )}
+            <button key={seg.id} type="button" data-testid={`bilingual-tab-${seg.id}`} aria-pressed={activeView === seg.id} title={tr?.stale ? ct('bilingual.staleTooltip') : undefined} onClick={() => onChangeView(seg.id)}>
+              {seg.label}
+              {/* There is a translation. An outdated one stands out, one that is fine does not. */}
+              {tr && <span data-testid={`bilingual-${tr.stale ? 'stale' : 'synced'}-dot-${seg.dotLocale}`} aria-label={tr.stale ? ct('bilingual.stale') : ct('bilingual.synced')} className={`h-1.5 w-1.5 rounded-full ${tr.stale ? 'bg-[var(--star)]' : 'bg-[var(--ink-3)]'}`} />}
             </button>
           )
         })}
       </div>
-
-      {/* Right Actions: Stale Hint + 1-Click AI Translate + Glossary */}
-      <div className="flex items-center gap-1">
-        {activeTranslation?.stale && !compact && (
-          <span
-            data-testid="bilingual-stale-badge"
-            className="text-[10px] font-medium text-[var(--star)]"
-          >
-            {ct('bilingual.stale')}
-          </span>
-        )}
-        {!readOnly && (
-          <button
-            type="button"
-            data-testid="bilingual-ai-translate"
-            disabled={translating}
-            onClick={() => void handleRunTranslate()}
-            title={`${ct('bilingual.aiTranslate')} (${resolvedTargetLocale === 'zh-CN' ? '中文' : 'English'})`}
-            className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-medium text-[var(--signal)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--signal-bg)] disabled:opacity-50 cursor-pointer"
-          >
-            {translating ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Sparkles className="h-3 w-3" />
-            )}
-            <span>{translating ? ct('bilingual.translating') : ct('bilingual.aiTranslate')}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          data-testid="bilingual-glossary-btn"
-          title={ct('bilingual.glossary')}
-          aria-label={ct('bilingual.glossary')}
-          onClick={() => setGlossaryOpen(true)}
-          className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          {compact ? <Languages className="h-3 w-3" /> : <BookOpen className="h-3 w-3" />}
-          {!compact && <span>{ct('bilingual.glossary')}</span>}
+      {activeTranslation?.stale && !compact && <span data-testid="bilingual-stale-badge" className="px-1 text-[13px] leading-5 text-[var(--star)]">{ct('bilingual.stale')}</span>}
+      {!readOnly && (
+        <button type="button" className="weft-tool" data-testid="bilingual-ai-translate" disabled={translating} title={`${ct('bilingual.aiTranslate')} (${resolvedTargetLocale === 'zh-CN' ? '中文' : 'English'})`} onClick={() => void handleRunTranslate()}>
+          {translating ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} strokeWidth={1.8} />}<span>{translating ? ct('bilingual.translating') : ct('bilingual.aiTranslate')}</span>
         </button>
-      </div>
-
-      <GlossaryModal
-        open={glossaryOpen}
-        readOnly={readOnly}
-        onClose={() => setGlossaryOpen(false)}
-      />
+      )}
+      <button type="button" className="weft-icon-btn" data-testid="bilingual-glossary-btn" title={ct('bilingual.glossary')} aria-label={ct('bilingual.glossary')} onClick={() => setGlossaryOpen(true)}><BookOpen size={15} strokeWidth={1.8} /></button>
+      <GlossaryModal open={glossaryOpen} readOnly={readOnly} onClose={() => setGlossaryOpen(false)} />
     </div>
   )
 }

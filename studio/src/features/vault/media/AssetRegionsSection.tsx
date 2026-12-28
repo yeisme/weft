@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Check, Copy, MapPin, Plus, Square, Trash2 } from 'lucide-react'
+import { AtSign, Check, Copy, Plus, Trash2 } from 'lucide-react'
 import {
   deleteAssetRegion,
   formatRegionMention,
@@ -13,8 +13,10 @@ import { Tooltip } from '../../../components/ui/Tooltip'
 import { host } from '../../../host'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../../state/ui'
+import { Fold } from '../place/Fold'
 import { contrastInkForHex } from './colorSpace'
 import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './mediaKind'
+import '../look/marks.css'
 
 export interface AssetRegionsSectionProps {
   asset: AssetDTO
@@ -34,10 +36,7 @@ async function copyTextSafe(text: string): Promise<void> {
   }
 }
 
-/**
- * Inspector "Regions" list: click focuses region in Lightbox, 1-click copies
- * `weft://asset/<id>#region=<rid>`, and 1-click hands off an `@Agent` mention.
- */
+/** The marks on a picture as a list: a press goes there, and each can be handed to the Agent or copied as a reference. */
 export function AssetRegionsSection({
   asset,
   readOnly,
@@ -100,164 +99,44 @@ export function AssetRegionsSection({
   }
 
   return (
-    <section data-testid="inspector-regions-section" className="border-b border-[var(--line)] py-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-[var(--ink-2)]">{rc('regions.heading')}</span>
-          {regions.length > 0 && (
-            <span
-              data-testid="inspector-regions-count"
-              className="rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--ink-2)]"
-            >
-              {rc('regions.count', { count: regions.length })}
-            </span>
-          )}
-        </div>
-        {!readOnly && (onEnterRegionMode || onOpenLightbox) && (
-          <button
-            type="button"
-            data-testid="inspector-regions-add"
-            onClick={() => (onEnterRegionMode ? onEnterRegionMode() : onOpenLightbox?.(asset))}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)]"
-          >
-            <Plus className="h-3 w-3" />
-            <span>{rc('regions.addInLightbox')}</span>
-          </button>
-        )}
-      </div>
-
+    <Fold id="regions" title={rc('regions.heading')} open={Boolean(onEnterRegionMode)} testId="inspector-regions-toggle"
+      hint={regions.length > 0 && <span data-testid="inspector-regions-count">{rc('regions.count', { count: regions.length })}</span>}>
       {regionsQuery.isError ? (
-        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--danger)]">
-          <span>{rc('regions.loadError')}</span>
-          <button
-            type="button"
-            onClick={() => void regionsQuery.refetch()}
-            className="cursor-pointer text-[var(--signal)] hover:underline"
-          >
-            {rc('regions.retry')}
-          </button>
-        </div>
+        <p className="weft-panel-none">{rc('regions.loadError')} <button type="button" onClick={() => void regionsQuery.refetch()}>{rc('regions.retry')}</button></p>
       ) : regions.length === 0 ? (
-        <p data-testid="inspector-regions-empty" className="text-[11px] leading-relaxed text-[var(--ink-3)]">
+        <p data-testid="inspector-regions-empty" className="weft-panel-none">
           {rc('regions.empty')}
         </p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="weft-marks">
           {regions.map((region, idx) => {
             const label =
               region.label ||
               (region.kind === 'pin'
                 ? rc('region.defaultPinLabel', { index: idx + 1 })
                 : rc('region.defaultLabel', { index: idx + 1 }))
-            const isActive = region.id === activeRegionId
-            const coords = `${Math.round(region.x * 100)}%, ${Math.round(region.y * 100)}%`
-
             return (
-              <li
-                key={region.id}
-                data-testid={`inspector-region-item-${region.id}`}
-                className={`rounded-[var(--radius-control-sm,8px)] px-2 py-1.5 transition-colors ${
-                  isActive ? 'bg-[var(--signal-bg)]' : 'bg-[var(--bg-well)]/70 hover:bg-[var(--bg-hover)]'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-1.5">
-                  <button
-                    type="button"
-                    data-testid={`inspector-region-focus-${region.id}`}
-                    aria-label={rc('regions.focusAria', { label })}
-                    onClick={() => (onFocusRegion ? onFocusRegion(region) : onOpenLightbox?.(asset))}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
-                  >
-                    <span
-                      style={
-                        region.color_hex
-                          ? { backgroundColor: region.color_hex, color: contrastInkForHex(region.color_hex) }
-                          : undefined
-                      }
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
-                        region.color_hex ? '' : 'bg-[var(--signal)] text-[var(--signal-fg)]'
-                      }`}
-                    >
-                      {idx + 1}
-                    </span>
-                    {region.kind === 'pin' ? (
-                      <MapPin className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-                    ) : (
-                      <Square className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-                    )}
-                    <span className="truncate text-xs font-medium text-[var(--ink)]">{label}</span>
-                    <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                      {coords}
-                    </span>
-                  </button>
-                </div>
-
-                {region.note && (
-                  <p className="mt-1 line-clamp-2 pl-5 text-[11px] leading-snug text-[var(--ink-2)]">
-                    {region.note}
-                  </p>
-                )}
-
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 pl-5">
-                  <div className="flex flex-wrap gap-1">
-                    {(region.tags ?? []).map((tg) => (
-                      <span
-                        key={tg}
-                        className="rounded-[4px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)]"
-                      >
-                        #{tg}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="ml-auto flex items-center gap-0.5">
-                    <Tooltip label={rc('regions.copyRef')}>
-                      <button
-                        type="button"
-                        data-testid={`region-copy-ref-${region.id}`}
-                        aria-label={rc('regions.copyRef')}
-                        onClick={() => void handleCopyRef(region)}
-                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)]"
-                      >
-                        {copiedId === region.id ? (
-                          <Check className="h-3 w-3 text-[var(--ok)]" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                      </button>
-                    </Tooltip>
-                    <Tooltip label={rc('regions.mentionAgent')}>
-                      <button
-                        type="button"
-                        data-testid={`region-mention-agent-${region.id}`}
-                        aria-label={rc('regions.mentionAgent')}
-                        onClick={() => handleMentionAgent(region, label)}
-                        className="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded-[5px] px-1.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--bg-surface)]"
-                      >
-                        <AtSign className="h-3 w-3" />
-                        <span>Agent</span>
-                      </button>
-                    </Tooltip>
-                    {!readOnly && (
-                      <Tooltip label={rc('region.delete')}>
-                        <button
-                          type="button"
-                          data-testid={`region-delete-${region.id}`}
-                          aria-label={rc('region.delete')}
-                          disabled={deletingId === region.id}
-                          onClick={() => void handleDelete(region)}
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] disabled:opacity-40"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </Tooltip>
-                    )}
-                  </div>
+              <li key={region.id} data-testid={`inspector-region-item-${region.id}`} data-active={region.id === activeRegionId ? '' : undefined}>
+                <button type="button" data-testid={`inspector-region-focus-${region.id}`} aria-label={rc('regions.focusAria', { label })} onClick={() => (onFocusRegion ? onFocusRegion(region) : onOpenLightbox?.(asset))}>
+                  <b style={region.color_hex ? { backgroundColor: region.color_hex, color: contrastInkForHex(region.color_hex) } : undefined}>{idx + 1}</b>
+                  <span>{label}</span>
+                </button>
+                {(region.note || Boolean(region.tags?.length)) && <p>{(region.tags ?? []).map((tag) => <i key={tag}>#{tag}</i>)}{region.note}</p>}
+                <div className="weft-marks-tools">
+                  <Tooltip label={rc('regions.mentionAgent')}><button type="button" className="weft-icon-btn" data-size="sm" data-testid={`region-mention-agent-${region.id}`} aria-label={rc('regions.mentionAgent')} onClick={() => handleMentionAgent(region, label)}><AtSign size={14} strokeWidth={1.8} /></button></Tooltip>
+                  <Tooltip label={rc('regions.copyRef')}><button type="button" className="weft-icon-btn" data-size="sm" data-testid={`region-copy-ref-${region.id}`} aria-label={rc('regions.copyRef')} onClick={() => void handleCopyRef(region)}>{copiedId === region.id ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.8} />}</button></Tooltip>
+                  {!readOnly && <Tooltip label={rc('region.delete')}><button type="button" className="weft-icon-btn" data-size="sm" data-testid={`region-delete-${region.id}`} aria-label={rc('region.delete')} disabled={deletingId === region.id} onClick={() => void handleDelete(region)}><Trash2 size={14} strokeWidth={1.8} /></button></Tooltip>}
                 </div>
               </li>
             )
           })}
         </ul>
       )}
-    </section>
+      {!readOnly && (onEnterRegionMode || onOpenLightbox) && (
+        <button type="button" data-testid="inspector-regions-add" className="weft-tool mt-2" onClick={() => (onEnterRegionMode ? onEnterRegionMode() : onOpenLightbox?.(asset))}>
+          <Plus size={14} strokeWidth={2} aria-hidden="true" />{rc('regions.addInLightbox')}
+        </button>
+      )}
+    </Fold>
   )
 }

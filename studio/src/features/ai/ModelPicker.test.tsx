@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { acpQueryKeys } from '../../api/endpoints/acp'
 import { setStudioLocale } from '../../i18n'
@@ -9,6 +10,11 @@ import { useAgentRunStore } from '../../state/agentRunStore'
 import { parseAgentArgs } from './AgentManagerPanel'
 import { AgentThreadView } from './AgentThreadView'
 import { supportsModel } from './ModelPicker'
+
+vi.mock('./layer/useStartResearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./layer/useStartResearch')>()
+  return { ...actual, useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 5, max_searches: 2, max_minutes: 5 } }, isError: false, isLoading: false }) }
+})
 
 const initial = useUIStore.getState()
 const runs = useAgentRunStore.getState()
@@ -23,7 +29,10 @@ function mount(status = 'completed') {
   setStudioLocale('en')
   useUIStore.setState({ activeSessionId: 'old', activeAgentId: 'writer', stagedDispatch: null, daemonReadonly: false })
   const qc = createStudioQueryClient()
-  const session = { id: 'old', agent_id: 'writer', agent_slug: 'writer', provider_id: 'first', model: 'original', status, messages: [] }
+  const session = {
+    id: 'old', agent_id: 'writer', agent_slug: 'writer', provider_id: 'first', model: 'original', status, messages: [],
+    settings: { limits: { max_pages: 5, max_searches: 2, max_minutes: 5 } },
+  }
   qc.setQueryData(acpQueryKeys.session('old'), session)
   qc.setQueryData(acpQueryKeys.agents, { items: [
     { id: 'writer', slug: 'writer', kind: 'byok', name: 'Writer', enabled: true },
@@ -49,7 +58,11 @@ function mount(status = 'completed') {
     if (path.endsWith('/old')) return Response.json(session)
     return Response.json({ items: [] })
   }))
-  render(<QueryClientProvider client={qc}><AgentThreadView selectedAssetId={null} /></QueryClientProvider>)
+  render(
+    <MemoryRouter initialEntries={['/ai']}>
+      <QueryClientProvider client={qc}><AgentThreadView selectedAssetId={null} /></QueryClientProvider>
+    </MemoryRouter>,
+  )
   return requests
 }
 

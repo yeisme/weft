@@ -1,14 +1,7 @@
 /*
- * Weft V3 Wave 6 interop surfaces: Host Connect, the MCP Apps sandbox stage, ecosystem connectors,
- * plugins & packs, Design Lint 2.0 and DTCG / BrandKit.
- *
- * Motion is compositor-only (transform, opacity, SVG stroke-dashoffset) on the shared duration tiers
- * and the shared spring curve. Colours and shadows change as states, never as transitions: a hover
- * tint is an opacity layer. Every animation and transition here is switched off both under
- * `prefers-reduced-motion: reduce` and under `:root[data-reduced-motion="true"]`.
- *
- * Paper, binding and keycaps use the shared atelier tokens. Specimens take
- * their own palette from inline data.
+ * What the prototype lint screens still use of the V3 craft layer: a payload that unfolds, a hover tint,
+ * the verdict stamp, a counter that bumps, a ring that leaves once, the score dial and palette dots.
+ * Motion is transform, opacity and stroke only, and is off under reduced motion.
  */
 
 @layer components {
@@ -24,22 +17,6 @@
     from {
       opacity: 0;
       transform: translateY(-4px) scaleY(0.97);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* A new document mounted on the stage: key the wrapper by the document so it replays on a swap. */
-  .v3-swap {
-    animation: v3-swap var(--dur-drawer) var(--ease-sheet) backwards;
-  }
-
-  @keyframes v3-swap {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.992);
     }
     to {
       opacity: 1;
@@ -70,59 +47,6 @@
   .v3-tint:hover::before,
   .v3-tint:focus-visible::before {
     opacity: 1;
-  }
-
-  .v3-lift:active {
-    box-shadow: var(--press);
-  }
-
-  /* ---- Monograms ------------------------------------------------------------------------- */
-
-  /* A monogram on a flat chip; filled with signal while its card is selected. */
-  .v3-keycap {
-    background-color: var(--bg-well);
-    color: var(--ink);
-  }
-
-  .v3-keycap[data-lit="true"] {
-    background-color: var(--signal);
-    color: var(--signal-fg);
-  }
-
-  /* A small lamp that switches on: scales in once, then rests. */
-  .v3-lamp {
-    animation: v3-lamp var(--dur-popover) var(--ease-spring) backwards;
-  }
-
-  @keyframes v3-lamp {
-    from {
-      opacity: 0;
-      transform: scale(0.2);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* A file tab printed above a code well: the path is the label on the folder. The well below drops
-     its top-left radius so tab and well read as one folder. */
-  .v3-filetab {
-    position: relative;
-    background-color: var(--bg-well);
-    border-top-left-radius: var(--radius-control-sm);
-    border-top-right-radius: var(--radius-control-sm);
-  }
-
-  /* A capability chip: tracked mono caps in one hairline. */
-  .v3-stamp-chip {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    line-height: 1;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    border-radius: var(--radius-chip);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 
   /* ---- Gate verdict ---------------------------------------------------------------------- */
@@ -164,26 +88,7 @@
     }
   }
 
-  /* ---- Status LED ------------------------------------------------------------------------ */
-
-  /* Colour comes from currentColor; `data-state` drives the motion. */
-  .v3-led {
-    position: relative;
-    display: inline-block;
-    flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background-color: currentColor;
-    box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 16%, transparent);
-  }
-
-  .v3-led[data-state="checking"] {
-    background-color: transparent;
-    border: 1px solid currentColor;
-  }
-
-  @keyframes v3-led-ping {
+  @keyframes v3-ring-leaves {
     from {
       opacity: 0.7;
       transform: scale(0.5);
@@ -194,7 +99,7 @@
     }
   }
 
-  /* One ring that leaves an element once: a frame landing on the bridge, a locator being sent. */
+  /* One ring that leaves an element once: a locator being sent to the preview. */
   .v3-ping {
     position: relative;
   }
@@ -207,31 +112,7 @@
     border: 1.5px solid currentColor;
     opacity: 0;
     pointer-events: none;
-    animation: v3-led-ping calc(var(--dur-sheet) * 2) var(--ease-spring) 1;
-  }
-
-  /* ---- Ecosystem bus --------------------------------------------------------------------- */
-
-  /* A node soldered onto the wire: the paper around the lamp interrupts the line behind it. */
-  .v3-node {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 15px;
-    height: 15px;
-    border-radius: 9999px;
-    background-color: var(--v3-paper, var(--bg-surface));
-  }
-
-  .v3-sweep[data-active="true"] {
-    background-color: var(--signal);
-  }
-
-  /* A progress rule that fills by scale, never by width. Set `--v3-progress` from 0 to 1. */
-  .v3-progress {
-    transform-origin: left center;
-    transform: scaleX(var(--v3-progress, 0));
-    transition: transform var(--dur-drawer) var(--ease-spring);
+    animation: v3-ring-leaves calc(var(--dur-sheet) * 2) var(--ease-spring) 1;
   }
 
   /* ---- Lint score ring ------------------------------------------------------------------- */
@@ -266,9 +147,7 @@
     height: 10px;
     border-radius: 9999px;
     background-color: var(--bg-surface);
-    box-shadow:
-      inset 0 0 0 2.5px currentColor,
-      0 1px 2px rgb(var(--shadow-rgb) / calc(0.3 * var(--depth)));
+    box-shadow: inset 0 0 0 2.5px currentColor;
   }
 
   @keyframes v3-bead-in {
@@ -277,126 +156,43 @@
     }
   }
 
-  /* ---- MCP Apps stage -------------------------------------------------------------------- */
-
-  /* The security line across the top of the stage: a tone, no stripe. */
-  .v3-ribbon {
-    background-color: color-mix(in oklab, var(--ok-bg) 72%, var(--bg-surface));
-    box-shadow: inset 0 -1px 0 var(--line);
-  }
-
-  /* The JSON-RPC wire: each frame row carries its own segment of the rail, so the wire runs the full
-     length of a scrolled log and through an opened payload. */
-  .v3-rail > li {
-    position: relative;
-  }
-
-  .v3-rail > li::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 19px;
-    width: 1px;
-    background-color: var(--line-strong);
-    pointer-events: none;
-  }
-
   /* ---- Specimens ------------------------------------------------------------------------- */
 
-  /* The ring is ink at low strength, so a near-black dot still reads on a dark card and a
-     near-white dot on paper. */
-  .v3-swatch {
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--ink) 22%, transparent),
-      0 1px 2px rgb(var(--shadow-rgb) / calc(0.12 * var(--depth)));
-  }
-
-  /* A specimen plate printed in a style guide's own palette. The ring keeps a paper-white palette readable on paper. */
-  .v3-plate {
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-
-  .v3-specimen {
-    transition: transform var(--dur-popover) var(--ease-spring);
-  }
-
-  .v3-specimen:hover,
-  .v3-specimen:focus-within {
-    transform: translateY(-2px);
-  }
-
-  .v3-chip:active { box-shadow: var(--press); }
-
-  /* ---- Cartridges ------------------------------------------------------------------------ */
-
-  /* Where the next plugin goes: a flat well the size of a card. */
-  .v3-slot {
-    background-color: var(--bg-well);
-  }
-
-  /* A round seal (the DSH web-profile safeguard): one ring. */
-  .v3-seal {
-    box-shadow: inset 0 0 0 1.5px currentColor;
-  }
+  /* The ring is ink at low strength, so a near-black dot still reads on a dark page and a
+     near-white dot on a light one. */
+  .v3-swatch { box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 22%, transparent); }
 
   /* ---- Reduced motion -------------------------------------------------------------------- */
 
   @media (prefers-reduced-motion: reduce) {
     .v3-unfold,
-    .v3-swap,
-    .v3-lamp,
     .v3-stamp,
     .v3-pop,
     .v3-ring-arc,
     .v3-bead,
-    .v3-ping::after,
-    .v3-led[data-state],
-    .v3-led[data-state]::after {
+    .v3-ping::after {
       animation: none;
     }
 
     .v3-tint::before,
     .v3-ring-arc,
-    .v3-bead,
-    .v3-progress,
-    .v3-specimen,
-    .v3-chip {
+    .v3-bead {
       transition: none;
-    }
-
-    .v3-specimen:hover,
-    .v3-specimen:focus-within,
-    .v3-chip:focus-visible {
-      transform: none;
     }
   }
 
   :root[data-reduced-motion="true"] .v3-unfold,
-  :root[data-reduced-motion="true"] .v3-swap,
-  :root[data-reduced-motion="true"] .v3-lamp,
   :root[data-reduced-motion="true"] .v3-stamp,
   :root[data-reduced-motion="true"] .v3-pop,
   :root[data-reduced-motion="true"] .v3-ring-arc,
   :root[data-reduced-motion="true"] .v3-bead,
-  :root[data-reduced-motion="true"] .v3-ping::after,
-  :root[data-reduced-motion="true"] .v3-led[data-state],
-  :root[data-reduced-motion="true"] .v3-led[data-state]::after {
+  :root[data-reduced-motion="true"] .v3-ping::after {
     animation: none;
   }
 
   :root[data-reduced-motion="true"] .v3-tint::before,
   :root[data-reduced-motion="true"] .v3-ring-arc,
-  :root[data-reduced-motion="true"] .v3-bead,
-  :root[data-reduced-motion="true"] .v3-progress,
-  :root[data-reduced-motion="true"] .v3-specimen,
-  :root[data-reduced-motion="true"] .v3-chip {
+  :root[data-reduced-motion="true"] .v3-bead {
     transition: none;
-  }
-
-  :root[data-reduced-motion="true"] .v3-specimen:hover,
-  :root[data-reduced-motion="true"] .v3-specimen:focus-within,
-  :root[data-reduced-motion="true"] .v3-chip:focus-visible {
-    transform: none;
   }
 }

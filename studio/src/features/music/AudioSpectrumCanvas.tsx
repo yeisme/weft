@@ -201,7 +201,7 @@ export function AudioSpectrumCanvas({
       data-testid="audio-spectrum-visualizer"
       data-mode={mode}
       data-source={analyser ? 'analyser' : 'peaks'}
-      className="flex w-full items-center gap-2 rounded-2xl bg-[var(--bg-well)] px-3 py-2"
+      className="flex w-full items-center gap-2"
     >
       <canvas
         ref={canvasRef}
@@ -216,7 +216,8 @@ export function AudioSpectrumCanvas({
           data-testid="visualizer-mode-toggle"
           aria-label={`${t('visualizerMode')}: ${nextLabel}`}
           onClick={toggleMode}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+          className="weft-icon-btn"
+          data-size="sm"
         >
           {mode === 'bars' ? <Activity className="h-4 w-4" /> : <BarChart3 className="h-4 w-4" />}
         </button>

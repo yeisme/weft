@@ -213,8 +213,9 @@ describe('Design system studio selection and drafts', () => {
   it('keeps a pick made the instant the list appears, and swaps board and editor together', async () => {
     wrap(<DesignSystemStudio />)
     fireEvent.click(await screen.findByTestId('ds-card-night'))
-    // Same tick: no window in which one system's spec sits under another's name.
     expect(screen.getByTestId('ds-specimen-preview')).toHaveTextContent('Nocturne')
+    // Same tick: no window in which one system's text stands under another's name.
+    fireEvent.click(screen.getByTestId('ds-tab-md'))
     expect(editor().value).toBe('# Nocturne')
     // A deferred sync used to put the first system back here.
     await new Promise((r) => window.setTimeout(r, 30))
@@ -225,11 +226,14 @@ describe('Design system studio selection and drafts', () => {
   it('files a draft under the system it was typed for', async () => {
     wrap(<DesignSystemStudio />)
     await screen.findByTestId('ds-card-atelier')
+    fireEvent.click(screen.getByTestId('ds-tab-md'))
     fireEvent.change(editor(), { target: { value: '# Atelier, edited' } })
     fireEvent.click(screen.getByTestId('ds-card-night'))
     expect(editor().value).toBe('# Nocturne')
-    fireEvent.click(screen.getByRole('button', { name: 'Save Spec' }))
-    await waitFor(() => expect(protoApi.updateDesignSystem).toHaveBeenCalledWith('ds_2', { design_md: '# Nocturne', tokens_css: ':root { --n: 1 }' }))
+    expect(screen.queryByTestId('ds-save')).toBeNull()
+    fireEvent.change(editor(), { target: { value: '# Nocturne, edited' } })
+    fireEvent.click(screen.getByTestId('ds-save'))
+    await waitFor(() => expect(protoApi.updateDesignSystem).toHaveBeenCalledWith('ds_2', { design_md: '# Nocturne, edited', tokens_css: ':root { --n: 1 }' }))
     fireEvent.click(screen.getByTestId('ds-card-atelier'))
     expect(editor().value).toBe('# Atelier, edited')
   })
@@ -268,7 +272,6 @@ describe('DTCG / BrandKit live feedback', () => {
     const summary = await screen.findByTestId('ds-dtcg-summary')
     expect(summary).toHaveTextContent('Tokens · 2')
     expect(summary).toHaveTextContent('color 2')
-    expect(summary.querySelectorAll('.v3-swatch')).toHaveLength(2)
   })
 })
 

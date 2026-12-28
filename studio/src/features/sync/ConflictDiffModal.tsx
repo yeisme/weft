@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { X } from 'lucide-react'
 import { resolveConflict, type Resolution, type SyncConflictDTO } from '../../api/endpoints/sync'
 import { Button } from '../../components/ui/Button'
 import { Disclosure } from '../../components/ui/Disclosure'
-import { Textarea } from '../../components/ui/Input'
+import { Field, Textarea } from '../../components/ui/Input'
 import { useI18n, type TranslatorFn, type TranslationKey } from '../../i18n'
-import { cardClass, metaClass, useSyncAction } from './syncControls'
+import { useSyncAction } from './syncControls'
 
 const labels: Record<string, TranslationKey | undefined> = {
   asset: 'sync.asset', task: 'sync.task', project: 'sync.project', topic: 'sync.topic', canvas_node: 'sync.canvasNode',
@@ -38,18 +37,22 @@ function FieldDiff({ field, conflict }: { field: string; conflict: SyncConflictD
   const cell = (side: string[], line: number) => line < rows - end
     ? (line < side.length - end ? side[line] : undefined)
     : side[line - rows + side.length]
-  return <div>
-    <h4 className="border-y border-[var(--line)] bg-[var(--bg-well)] px-2 py-1 text-xs font-medium">{diffLabel(field, t)}</h4>
-    {Array.from({ length: rows }, (_, i) => {
-      const left = cell(local, i)
-      const right = cell(remote, i)
-      const changed = left !== right
-      return <div key={i} className="grid grid-cols-2 divide-x divide-[var(--line)] font-mono text-xs">
-        <div className={`min-w-0 whitespace-pre-wrap break-words px-2 py-0.5 ${changed && left !== undefined ? 'bg-[var(--danger-bg)]' : ''}`}>{left ?? '—'}</div>
-        <div className={`min-w-0 whitespace-pre-wrap break-words px-2 py-0.5 ${changed && right !== undefined ? 'bg-[var(--ok-bg)]' : ''}`}>{right ?? '—'}</div>
-      </div>
-    })}
-  </div>
+  return (
+    <div className="weft-versions-field">
+      <h4>{diffLabel(field, t)}</h4>
+      {Array.from({ length: rows }, (_, i) => {
+        const left = cell(local, i)
+        const right = cell(remote, i)
+        const changed = left !== right
+        return (
+          <div key={i} className="weft-versions-row">
+            <div data-changed={(changed && left !== undefined) || undefined}>{left ?? '—'}</div>
+            <div data-changed={(changed && right !== undefined) || undefined}>{right ?? '—'}</div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 export function ConflictDiffModal({ conflict, readOnly, onClose }: {
@@ -65,8 +68,6 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
       Object.fromEntries(Object.entries(snapshot).filter(([key]) => conflict.field_names.includes(key)))
     return JSON.stringify(fields, null, 2)
   })
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [])
   const [invalid, setInvalid] = useState(false)
   const title = conflict.entity_title || conflict.entity_id
   const submit = (strategy: Resolution) => {
@@ -99,50 +100,29 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
   const changedFields = allFields.filter(isDiffField)
   const unchangedFields = allFields.filter(field => !isDiffField(field))
   const primaryFields = changedFields.length > 0 ? changedFields : allFields
-  return <section aria-label={t('sync.compare')} className={cardClass}>
-    <div className="flex items-start justify-between gap-2">
-      <div>
-        <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold">{title}</h2>
-        <p className={metaClass}>{diffLabel(conflict.entity_kind, t)}</p>
+  const device = conflict.remote_device_name || conflict.remote_device_id
+  return (
+    <section aria-label={t('sync.compare')} className="weft-versions">
+      <header className="weft-versions-row">
+        <div><h3>{t('sync.localVersion')}</h3><p>{conflict.local_snapshot === null ? t('sync.deleted') : conflict.local_hlc}</p></div>
+        <div><h3>{t('sync.remoteVersion')}</h3><p>{device} · {conflict.remote_snapshot === null ? t('sync.deleted') : conflict.remote_hlc}</p></div>
+      </header>
+      {primaryFields.map((field) => <FieldDiff key={field} field={field} conflict={conflict} />)}
+      {unchangedFields.length > 0 && changedFields.length > 0 && (
+        <Disclosure variant="line" label={t('sync.unchangedFields', { count: unchangedFields.length })}>
+          {unchangedFields.map((field) => <FieldDiff key={field} field={field} conflict={conflict} />)}
+        </Disclosure>
+      )}
+      {editing && (
+        <Field label={t('sync.mergedFields')} error={invalid ? t('sync.invalidFields') : undefined}>
+          <Textarea rows={7} mono autoFocus invalid={invalid} value={draft} onChange={(e) => { setDraft(e.target.value); setInvalid(false) }} />
+        </Field>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(['keep_local', 'keep_remote', 'keep_both', 'manual_merge'] as const).map((strategy) => (
+          <Button key={strategy} disabled={readOnly || action.isPending} variant={editing && strategy === 'manual_merge' ? 'primary' : 'secondary'} onClick={() => submit(strategy)}>{t(`sync.${strategy}`)}</Button>
+        ))}
       </div>
-      <Button variant="ghost" aria-label={t('common.close')} onClick={onClose} disabled={action.isPending}><X size={14} /></Button>
-    </div>
-    <div className="flex flex-wrap gap-1">{conflict.field_names.map(field => <span key={field}
-      className="rounded-full bg-[var(--star-bg)] px-2 py-0.5 text-xs text-[var(--star)]">{diffLabel(field, t)}</span>)}</div>
-    <div className="overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)]">
-      <div className="grid grid-cols-2 divide-x divide-[var(--line)]">
-        <div className="p-2"><h3 className="text-xs font-semibold">{t('sync.localVersion')}</h3><p className="break-all text-xs">{conflict.local_hlc}</p>{conflict.local_snapshot === null && <p className={metaClass}>{t('sync.deleted')}</p>}</div>
-        <div className="p-2"><h3 className="text-xs font-semibold">{t('sync.remoteVersion')}</h3><p className="break-all text-xs">{conflict.remote_device_name || conflict.remote_device_id} · {conflict.remote_hlc}</p>{conflict.remote_snapshot === null && <p className={metaClass}>{t('sync.deleted')}</p>}</div>
-      </div>
-      {primaryFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
-    </div>
-    {unchangedFields.length > 0 && changedFields.length > 0 && (
-      <Disclosure
-        variant="card"
-        label={t('sync.unchangedFields', { count: unchangedFields.length })}
-        contentClassName="!p-0"
-      >
-        {unchangedFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
-      </Disclosure>
-    )}
-    {editing && (
-      <label className="grid gap-1.5 text-xs font-medium text-[var(--ink-2)]">
-        {t('sync.mergedFields')}
-        <Textarea
-          rows={7}
-          mono
-          invalid={invalid}
-          value={draft}
-          onChange={e => { setDraft(e.target.value); setInvalid(false) }}
-        />
-        {invalid && <span role="alert" className="text-[11px] text-[var(--danger)]">{t('sync.invalidFields')}</span>}
-      </label>
-    )}
-    <div className="flex flex-wrap gap-2">
-      {(['keep_local', 'keep_remote', 'keep_both', 'manual_merge'] as const).map(strategy =>
-        <Button key={strategy} disabled={readOnly || action.isPending}
-          variant={editing && strategy === 'manual_merge' ? 'primary' : 'secondary'}
-          onClick={() => submit(strategy)}>{t(`sync.${strategy}`)}</Button>)}
-    </div>
-  </section>
+    </section>
+  )
 }

@@ -2,11 +2,17 @@ package research
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/domain"
@@ -15,6 +21,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/internal/webpage"
 )
 
 const maxFetchConcurrency = 2
@@ -82,13 +89,23 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 
 	isZH := shouldUseChineseDigest(locale, watch)
 	started := time.Now().UTC()
-	_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusRunning, "", "", "", 0)
+	// What a run finds out is kept even when whoever asked for it has gone away.
+	wctx := context.WithoutCancel(ctx)
+	_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusRunning, "", "", "", 0)
 
 	// 1. Fetch watch URLs with bounded concurrency <= 2.
-	sources, fetchedPages := r.fetchAllURLs(ctx, watch.URLs)
+	say := words{zh: isZH}
+	sources, fetchedPages := r.fetchAllURLs(ctx, watch.URLs, say)
+	if ctx.Err() != nil {
+		return RunResult{}, r.cutOff(wctx, ctx.Err(), watch.ID, isZH)
+	}
+	if len(watch.URLs) > 0 && len(fetchedPages) == 0 {
+		return r.readNothing(wctx, watch, sources, say)
+	}
 
 	// 2. Load previous digest for diff highlights.
 	prevDigest, hasPrev, _ := r.store.GetLatestResearchDigest(ctx, watch.ID)
+	hasPrev = hasPrev && prevDigest.ProviderMode != domain.ResearchDigestSample
 	diffs := computeDiffHighlights(watch, sources, fetchedPages, prevDigest, hasPrev, isZH)
 
 	// 3. Persist fetched sources as deduplicated Vault assets and link to target Topic/Asset.
@@ -100,9 +117,12 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 
 	// 4. Invoke bound Agent (if configured & available) or synthesize structured offline_digest.
 	summaryMD, providerMode := r.synthesizeDigest(ctx, watch, sources, fetchedPages, diffs, attachedAssets, isZH)
+	if ctx.Err() != nil {
+		return RunResult{}, r.cutOff(wctx, ctx.Err(), watch.ID, isZH)
+	}
 	digestTitle := fmt.Sprintf("%s — %s", watch.Name, started.Format("2006-01-02 15:04 UTC"))
 
-	digest, err := r.store.CreateResearchDigest(ctx, domain.ResearchDigest{
+	digest, err := r.store.CreateResearchDigest(wctx, domain.ResearchDigest{
 		WatchID:          watch.ID,
 		TargetKind:       string(watch.TargetKind),
 		TargetID:         watch.TargetID,
@@ -116,17 +136,17 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 		CreatedAt:        time.Now().UTC(),
 	})
 	if err != nil {
-		_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusFailed, domain.RedactSensitiveText(err.Error()), started.Format(time.RFC3339Nano), store.ComputeNextResearchRun(watch.Schedule, time.Now().UTC()), 0)
+		_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusFailed, domain.RedactSensitiveText(err.Error()), started.Format(time.RFC3339Nano), store.ComputeNextResearchRun(watch.Schedule, time.Now().UTC()), 0)
 		return RunResult{}, err
 	}
 
 	finished := time.Now().UTC()
 	nextRun := store.ComputeNextResearchRun(watch.Schedule, finished)
-	_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusSucceeded, "", finished.Format(time.RFC3339Nano), nextRun, 1)
-	updatedWatch, _ := r.store.GetResearchWatch(ctx, watch.ID)
+	_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusSucceeded, "", finished.Format(time.RFC3339Nano), nextRun, 1)
+	updatedWatch, _ := r.store.GetResearchWatch(wctx, watch.ID)
 
 	if r.hub != nil {
-		_, _ = r.hub.Publish(ctx, domain.EventResearchDigest, map[string]any{
+		_, _ = r.hub.Publish(wctx, domain.EventResearchDigest, map[string]any{
 			"watch_id":       updatedWatch.ID,
 			"digest_id":      digest.ID,
 			"target_kind":    digest.TargetKind,
@@ -144,7 +164,42 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 	}, nil
 }
 
-func (r *Runner) fetchAllURLs(ctx context.Context, urls []string) ([]domain.ResearchSource, []FetchedPage) {
+// cutOff stores a run that was stopped as failed. Its next run stays where it was, so it is due again.
+func (r *Runner) cutOff(ctx context.Context, cause error, watchID string, isZH bool) error {
+	reason := "the run was cut off before it finished"
+	if isZH {
+		reason = "还没跑完就被中断了"
+	}
+	return errors.Join(cause, r.store.MarkResearchWatchStatus(ctx, watchID, domain.ResearchStatusFailed, reason, "", "", 0))
+}
+
+// readNothing stores a run in which no page could be read as failed. It makes no digest, so the last one stays and
+// nothing new is unread. The next try is at the usual time.
+func (r *Runner) readNothing(ctx context.Context, watch domain.ResearchWatch, sources []domain.ResearchSource, say words) (RunResult, error) {
+	var why []string
+	for _, s := range sources {
+		if s.Error != "" && !slices.Contains(why, s.Error) {
+			why = append(why, s.Error)
+		}
+	}
+	reason := say.pick("监测的页面一个都没读到", "None of the watched pages could be read")
+	if len(why) > 0 {
+		reason += say.pick("：", ": ") + strings.Join(why[:min(len(why), 3)], say.pick("；", "; "))
+	}
+	now := time.Now().UTC()
+	err := r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusFailed, reason, now.Format(time.RFC3339Nano),
+		store.ComputeNextResearchRun(watch.Schedule, now), 0)
+	if err != nil {
+		return RunResult{}, err
+	}
+	updated, err := r.store.GetResearchWatch(ctx, watch.ID)
+	if err != nil {
+		return RunResult{}, err
+	}
+	return RunResult{Watch: updated}, domain.NewError(domain.ErrValidationFailed, reason)
+}
+
+func (r *Runner) fetchAllURLs(ctx context.Context, urls []string, say words) ([]domain.ResearchSource, []FetchedPage) {
 	if len(urls) == 0 {
 		return []domain.ResearchSource{}, nil
 	}
@@ -172,7 +227,7 @@ func (r *Runner) fetchAllURLs(ctx context.Context, urls []string) ([]domain.Rese
 					Title:   target,
 					Excerpt: "",
 					Status:  "offline",
-					Error:   domain.RedactSensitiveText(err.Error()),
+					Error:   say.whyNot(err),
 				}
 				return
 			}
@@ -277,10 +332,16 @@ func computeDiffHighlights(watch domain.ResearchWatch, sources []domain.Research
 			}
 		}
 		if old.Excerpt != s.Excerpt && s.Excerpt != "" {
-			if isZH {
-				highlights = append(highlights, fmt.Sprintf("「%s」内容已更新：%s", s.Title, truncateRunes(s.Excerpt, 110)))
-			} else {
-				highlights = append(highlights, fmt.Sprintf("Content updated on %s: %s", s.Title, truncateRunes(s.Excerpt, 110)))
+			fresh := truncateRunes(whatIsNew(old.Excerpt, s.Excerpt), 110)
+			switch {
+			case isZH && fresh != "":
+				highlights = append(highlights, fmt.Sprintf("「%s」内容已更新：%s", s.Title, fresh))
+			case isZH:
+				highlights = append(highlights, fmt.Sprintf("「%s」删掉了一些内容", s.Title))
+			case fresh != "":
+				highlights = append(highlights, fmt.Sprintf("Content updated on %s: %s", s.Title, fresh))
+			default:
+				highlights = append(highlights, fmt.Sprintf("Something was taken out of %s", s.Title))
 			}
 		}
 	}
@@ -311,6 +372,18 @@ func computeDiffHighlights(watch domain.ResearchWatch, sources []domain.Research
 		}
 	}
 	return highlights
+}
+
+var sentences = regexp.MustCompile(`[^.!?。！？]+[.!?。！？]*`)
+
+// whatIsNew is the first sentence of a page that was not there the last time. Empty when words have only gone.
+func whatIsNew(before, now string) string {
+	for _, s := range sentences.FindAllString(now, -1) {
+		if s = strings.TrimSpace(s); utf8.RuneCountInString(s) >= 8 && !strings.Contains(before, s) {
+			return s
+		}
+	}
+	return ""
 }
 
 func (r *Runner) captureAndLinkAssets(ctx context.Context, watch domain.ResearchWatch, pages []FetchedPage) []domain.Asset {
@@ -352,22 +425,8 @@ func (r *Runner) captureAndLinkAssets(ctx context.Context, watch domain.Research
 	attached := make([]domain.Asset, 0, len(pages))
 	seenAssetIDs := map[string]bool{}
 	for _, p := range pages {
-		var md strings.Builder
-		md.WriteString("# " + p.Title + "\n\n")
-		md.WriteString("Source: " + p.URL + "\n\n")
-		if p.MetaDescription != "" {
-			md.WriteString("> " + p.MetaDescription + "\n\n")
-		}
-		if p.Excerpt != "" {
-			md.WriteString(p.Excerpt + "\n\n")
-		}
-		if len(p.KeyLinks) > 0 {
-			md.WriteString("## Key Links\n")
-			for _, lnk := range p.KeyLinks {
-				md.WriteString("- " + lnk + "\n")
-			}
-		}
-		content := md.String()
+		text := strings.TrimSpace(strings.TrimPrefix(p.Text, "# "+p.Title+"\n"))
+		content := "# " + p.Title + "\n\nSource: " + p.URL + "\n\n" + text + "\n"
 
 		// Deduplicate if an existing Vault asset with the exact URL and excerpt already exists.
 		if prev, ok := existingByURL[p.URL]; ok && strings.TrimSpace(prev.Note) == strings.TrimSpace(p.MetaDescription) && strings.Contains(prev.Summary, truncateRunes(p.Excerpt, 60)) {
@@ -389,7 +448,7 @@ func (r *Runner) captureAndLinkAssets(ctx context.Context, watch domain.Research
 			Stage:        domain.StageSpark,
 			SourceType:   domain.SourceWeb,
 			SourceURL:    p.URL,
-			SourceLabel:  "research_watch",
+			SourceLabel:  siteOf(p.URL),
 			Rights:       domain.RightsPublicEval,
 			Sensitivity:  domain.SensitivityNormal,
 			Tags:         tags,
@@ -462,7 +521,7 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		}
 		prompt.WriteString("\nSources:\n")
 		for _, s := range sources {
-			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 1600)))
+			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, maxExcerptRunes)))
 		}
 		out, mode, err := r.acpMgr.CompleteWithAgent(ctx, agentID, sys, prompt.String())
 		if err == nil && strings.TrimSpace(out) != "" && mode != "offline_fallback" {
@@ -505,6 +564,10 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		b.WriteString("\n")
 	}
 	if len(sources) > 0 {
+		about := map[string]string{} // what a page says about itself, by its address
+		for _, p := range pages {
+			about[p.URL] = p.MetaDescription
+		}
 		if isZH {
 			b.WriteString("### 已核查来源\n")
 		} else {
@@ -512,11 +575,9 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		}
 		for _, s := range sources {
 			if s.Status == "ok" {
-				b.WriteString(fmt.Sprintf("- **%s** (%s) — %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 180)))
-			} else if isZH {
-				b.WriteString(fmt.Sprintf("- %s — *当前离线或暂不可达*\n", s.URL))
+				b.WriteString(fmt.Sprintf("- **%s** — %s\n", webpage.MarkdownLink(s.Title, s.URL), truncateRunes(cmp.Or(about[s.URL], s.Excerpt), 180)))
 			} else {
-				b.WriteString(fmt.Sprintf("- %s — *unavailable offline (%s)*\n", s.URL, s.Error))
+				b.WriteString(fmt.Sprintf("- %s — *%s*\n", webpage.MarkdownLink(siteOf(s.URL), s.URL), s.Error))
 			}
 		}
 		b.WriteString("\n")
@@ -537,6 +598,15 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		b.WriteString("\n")
 	}
 	return b.String(), "offline_digest"
+}
+
+// siteOf names the site of an address, or gives the address back when it has none.
+func siteOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" {
+		return address
+	}
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
 
 func sanitizeFileSlug(s string) string {

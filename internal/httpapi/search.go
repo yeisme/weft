@@ -369,6 +369,18 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 		}
 	}
 
+	// 5b. Reports of research from links, found in the same scope.
+	if !assetOnlyFilters && stage == "" && tagFilter == "" {
+		for _, hit := range researchReportHits(ctx, st, terms) {
+			counts.Digests++
+			score := 88
+			if hasAnyTitleMatch(terms, hit.Title) {
+				score += 40
+			}
+			digestHits = append(digestHits, scoredHit{score: score, hit: hit})
+		}
+	}
+
 	// 6. Tags
 	if !assetOnlyFilters && stage == "" && idx != nil {
 		tagCounts, _ := idx.TagCounts()

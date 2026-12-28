@@ -9,7 +9,13 @@ import { createStudioQueryClient } from '../../state/queryClient'
 import { useUndoStore } from '../../state/undoStore'
 import { useUIStore } from '../../state/ui'
 import { PAPER_SWATCHES } from '../../design/swatches'
-import { TagPreviewDrawer } from './TagPreviewDrawer'
+import { TagPanel } from './TagPanel'
+
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [] }
 
 const MOCK_TAGS_RESPONSE = {
   untagged_count: 2,
@@ -137,6 +143,7 @@ function createMockDataTransfer() {
 }
 
 beforeEach(() => {
+  localStorage.removeItem('weft-tags-view')
   setStudioLocale('zh-CN')
   useUndoStore.getState().clear()
   useUIStore.setState({
@@ -158,64 +165,34 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('TagsPage M11 2x usability (localized collage badges, orphan filter, preview drawer & drag-to-merge)', () => {
-  it('renders localized zh-CN media badges with zero uppercase English leaks and filters single-use orphan tags', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/tags')) {
-        return new Response(JSON.stringify(MOCK_TAGS_RESPONSE), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
+/** The menu of a tag, opened from its button, and one line of it pressed. */
+function onTag(key: string, act: string) {
+  fireEvent.click(screen.getByTestId(`tag-more-${key}`))
+  fireEvent.click(within(screen.getByTestId('tag-menu')).getByTestId(`context-menu-item-${act}`))
+}
 
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/tags']}>
-          <StudioRoutes />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
+describe('Tags: the wall, the details and merging', () => {
+  it('names the things that have a tag where they cannot be shown, and finds the tags that are used once', async () => {
+    installTagApiMock()
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
 
-    await waitFor(() => {
-      expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument()
-      expect(screen.getByTestId('tag-gallery-card-draft-note')).toBeInTheDocument()
-    })
+    const names = screen.getByTestId('tag-names-design')
+    for (const title of ['排版规范说明', '悬浮卡片原型', '提示音效', '动效演示']) expect(names).toHaveTextContent(title)
+    const wall = screen.getByTestId('tags-gallery-grid')
+    expect(wall.textContent).not.toMatch(/DOCUMENT|INTERACTIVE|AUDIO/)
+    expect(screen.getByTestId('tag-gallery-card-design')).toHaveTextContent('4 个素材 · 视觉风格')
+    expect(screen.getByTestId('tag-gallery-card-draft-note')).toHaveTextContent('1 个素材')
 
-    // Localized Chinese media kind badges — zero raw English DOCUMENT/INTERACTIVE/AUDIO
-    expect(screen.getByTestId('tag-preview-kind-ast_doc_1')).toHaveTextContent('文档')
-    expect(screen.getByTestId('tag-preview-kind-ast_html_2')).toHaveTextContent('交互')
-    expect(screen.getByTestId('tag-preview-kind-ast_aud_3')).toHaveTextContent('音频')
-    expect(screen.getByTestId('tag-preview-kind-ast_vid_4')).toHaveTextContent('视频')
-    expect(screen.getByTestId('tag-preview-kind-ast_code_5')).toHaveTextContent('代码')
-
-    const galleryText = screen.getByTestId('tags-gallery-grid').textContent ?? ''
-    expect(galleryText).not.toContain('DOCUMENT')
-    expect(galleryText).not.toContain('INTERACTIVE')
-    expect(galleryText).not.toContain('AUDIO')
-
-    // PageFrame body enforces pb-24 bottom clearance for Floating Agent Island
+    // Room at the end of the page for the bar that floats over it.
     expect(screen.getByTestId('tags-page-body').className).toContain('pb-24')
 
-    // Single-use (=1) orphan filter tab
     fireEvent.click(screen.getByTestId('tags-tab-orphans'))
     expect(screen.queryByTestId('tag-gallery-card-design')).not.toBeInTheDocument()
     expect(screen.getByTestId('tag-gallery-card-draft-note')).toBeInTheDocument()
   })
 
-  it('opens TagPreviewDrawer in-place on card click and loads tagged assets', async () => {
+  it('opens the details of a tag beside the wall, with the assets that have it', async () => {
     const assetRequests: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -238,7 +215,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -257,9 +234,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
       expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument()
     })
 
-    // Click tag title inside card to open TagPreviewDrawer in-place (stays on /tags).
-    // The cloud also renders #design, so scope the query to the gallery card.
-    fireEvent.click(within(screen.getByTestId('tag-gallery-card-design')).getByText('#design'))
+    fireEvent.click(screen.getByTestId('tag-open-design'))
 
     await waitFor(() => {
       expect(screen.getByTestId('tag-preview-drawer')).toBeInTheDocument()
@@ -270,7 +245,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
     expect(assetRequests.some((u) => u.includes('q=tag%3Adesign') && u.includes('limit=24'))).toBe(
       true,
     )
-    expect(screen.getByTestId('tag-drawer-open-library')).toHaveTextContent('在素材库打开完整筛选')
+    expect(screen.getByTestId('tag-drawer-open-library')).toHaveTextContent('在素材库里看')
 
     // Close drawer cleanly
     fireEvent.click(screen.getByTestId('tag-drawer-close'))
@@ -284,22 +259,12 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
     render(
       <QueryClientProvider client={createStudioQueryClient()}>
         <MemoryRouter>
-          <TagPreviewDrawer
-            tag={MOCK_TAGS_RESPONSE.items[0] as TagWithPreviewDTO}
-            readOnly
-            onClose={vi.fn()}
-            onOpenLibrary={vi.fn()}
-            onOpenAssetLightbox={vi.fn()}
-            onTogglePin={vi.fn(async () => undefined)}
-            onRename={vi.fn(async () => undefined)}
-            onMerge={vi.fn(async () => undefined)}
-            onDelete={vi.fn(async () => undefined)}
-          />
+          <TagPanel tag={MOCK_TAGS_RESPONSE.items[0] as TagWithPreviewDTO} onFind={vi.fn()} onAsset={vi.fn()} onMenu={vi.fn()} onClose={vi.fn()} />
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    expect(await screen.findByTestId('tag-drawer-assets-error')).toHaveTextContent('标签关联资产暂时不可用。')
-    expect(screen.getByTestId('tag-drawer-assets-retry')).toHaveTextContent('重试标签关联资产')
+    expect(await screen.findByTestId('tag-drawer-assets-error')).toHaveTextContent('没能读出它的素材。')
+    expect(screen.getByTestId('tag-drawer-assets-retry')).toHaveTextContent('再试一次')
   })
 
   it('supports drag-to-merge across tag cards with highlighted drop overlay and Cmd+Z undo banner', async () => {
@@ -325,7 +290,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -352,7 +317,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
     fireEvent.dragStart(sourceCard, { dataTransfer })
     fireEvent.dragOver(targetCard, { dataTransfer })
 
-    expect(screen.getByTestId('tag-drop-overlay-design')).toHaveTextContent('松开合并至 #design')
+    expect(screen.getByTestId('tag-drop-overlay-design')).toHaveTextContent('松开合并到 design')
 
     fireEvent.drop(targetCard, { dataTransfer })
 
@@ -361,8 +326,7 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
       expect(screen.getByTestId('tag-merge-confirm')).toBeInTheDocument()
     })
     expect(mergePayloads).toEqual([])
-    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('#draft-note')
-    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('#design')
+    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('1 个素材上的「draft-note」会换成「design」')
 
     fireEvent.click(screen.getByTestId('tag-merge-confirm-btn'))
     await waitFor(() => {
@@ -474,11 +438,15 @@ function installTagApiMock(options: {
       const res = options.apply ? options.apply(body) : { status: 500, json: {} }
       return json(res.json, res.status)
     }
+    if (method !== 'GET' && url.startsWith('/api/v1/tag')) {
+      record()
+      return json({ affected: 1 })
+    }
     if (url.startsWith('/api/v1/tags')) {
       tagsFetches += 1
       return json(MOCK_TAGS_RESPONSE)
     }
-    return json({ items: [] })
+    return json(usual(url))
   })
   return { requests, tagsFetchCount: () => tagsFetches }
 }
@@ -494,81 +462,114 @@ function renderTagsPage() {
   )
 }
 
-describe('Tags visual craft polish (M19 §2.3.3)', () => {
-  it('renders the tag cloud with weight tiers, muted counts, pinned star indicator and no stray separator glyph', async () => {
+describe('Tags: the index and changing a tag', () => {
+  const toIndex = async () => {
+    await waitFor(() => expect(screen.getByTestId('tags-gallery-grid')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('tags-view'))
+    fireEvent.click(screen.getByTestId('context-menu-item-table'))
+  }
+
+  it('sets the same tags under the names of their groups, and keeps that view', async () => {
     installTagApiMock()
     renderTagsPage()
-    await waitFor(() => expect(screen.getByTestId('tag-cloud-item-design')).toBeInTheDocument())
-
-    const design = screen.getByTestId('tag-cloud-item-design')
-    const draftNote = screen.getByTestId('tag-cloud-item-draft-note')
-    // Highest-usage tier is larger + semibold + tight; the long tail is visibly lighter.
-    expect(design.className).toContain('font-semibold')
-    expect(design.className).toContain('tracking-tight')
-    expect(draftNote.className).not.toContain('font-semibold')
-    expect(parseFloat((design as HTMLElement).style.fontSize)).toBeGreaterThan(
-      parseFloat((draftNote as HTMLElement).style.fontSize),
-    )
-    // Pinned tags carry a filled star indicator, not just a colour change.
-    expect(design.getAttribute('data-pinned')).toBe('true')
-    expect(design.querySelector('svg.lucide-star')).toBeInTheDocument()
-    expect(draftNote.getAttribute('data-pinned')).toBeNull()
-    // Counts remain visible for screen readers but are aria-hidden decoration inside the pill.
-    expect(design).toHaveTextContent('#design4')
-    expect(design).not.toHaveTextContent('·')
-    expect(screen.getByTestId('tag-cloud-item-design')).toHaveAccessibleName('#design，4 项')
-    // The toggle and pills expose focus rings for keyboard users across every theme.
-    expect(screen.getByTestId('tags-cloud-toggle').className).toContain('focus-visible:outline-[var(--focus-ring)]')
-    expect(design.className).toContain('focus-visible:outline-[var(--focus-ring)]')
+    await toIndex()
+    expect(within(screen.getByTestId('tags-part-grp_1')).getByTestId('tag-row-design')).toHaveTextContent('4')
+    expect(within(screen.getByTestId('tags-part-none')).getByTestId('tag-row-draft-note')).toHaveTextContent('1')
+    cleanup()
+    renderTagsPage()
+    expect(await screen.findByTestId('tags-index')).toBeInTheDocument()
   })
 
-  it('shows a crisp group badge with its colour dot on gallery cards and a quiet asset count when ungrouped', async () => {
-    installTagApiMock()
+  it('puts a tag into the group it is dropped on, as one step to undo', async () => {
+    const { requests } = installTagApiMock()
+    renderTagsPage()
+    await toIndex()
+    const dataTransfer = createMockDataTransfer()
+    const group = screen.getByTestId('tags-part-grp_1')
+    fireEvent.dragStart(screen.getByTestId('tag-row-draft-note'), { dataTransfer })
+    fireEvent.dragOver(group, { dataTransfer })
+    expect(group).toHaveAttribute('data-drag-over', 'true')
+    fireEvent.drop(group, { dataTransfer })
+    await waitFor(() => expect(requests).toContainEqual({ url: '/api/v1/tags/draft-note', method: 'PATCH', body: { group_id: 'grp_1' } }))
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    // Where it is already it does not have to go.
+    fireEvent.drop(screen.getByTestId('tags-part-none'), { dataTransfer })
+    expect(requests.filter((r) => r.method === 'PATCH')).toHaveLength(1)
+  })
+
+  it('changes the name, the colour and the group of a tag in one dialog', async () => {
+    const { requests } = installTagApiMock()
     renderTagsPage()
     await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
-
-    const designCard = screen.getByTestId('tag-gallery-card-design')
-    expect(designCard.className).toContain('weft-card-interactive')
-    expect(designCard.getAttribute('data-group')).toBe('视觉风格')
-    const groupBadge = screen.getByTestId('tag-card-group-design')
-    expect(groupBadge).toHaveTextContent('视觉风格')
-    expect(groupBadge.className).toContain('rounded-full')
-    const dot = groupBadge.querySelector('[style*="background-color"]') as HTMLElement
-    expect(dot.style.backgroundColor).toBe('rgb(37, 99, 235)')
-    // Tag colour indicator is a crisp ringed dot, not a flat smudge.
-    expect(screen.getByTestId('tag-card-color-design').className).toContain('ring-1')
-    // Title is a 13px semibold tracking-tight label with the pinned star.
-    const titleButton = within(designCard).getByText('#design').closest('button') as HTMLElement
-    expect(titleButton.className).toContain('tracking-tight')
-    expect(titleButton.className).toContain('text-[13px]')
-    expect(designCard.querySelector('svg.lucide-star')).toBeInTheDocument()
-
-    // Ungrouped card: no badge, quiet asset count instead.
-    const draftCard = screen.getByTestId('tag-gallery-card-draft-note')
-    expect(screen.queryByTestId('tag-card-group-draft-note')).not.toBeInTheDocument()
-    expect(draftCard).toHaveTextContent('1 项素材')
+    onTag('draft-note', 'edit')
+    const form = screen.getByTestId('tag-form')
+    // The twelve colours of things and none; one that somebody chose elsewhere is offered as well.
+    for (const swatch of PAPER_SWATCHES) expect(within(form).getByTestId(`tag-form-color-${swatch.id}`)).toBeInTheDocument()
+    expect(within(form).getAllByRole('radio')).toHaveLength(PAPER_SWATCHES.length + 1)
+    fireEvent.click(within(form).getByRole('radio', { name: '陶土' }))
+    fireEvent.change(screen.getByTestId('tag-form-name'), { target: { value: '#notes' } })
+    fireEvent.submit(form)
+    await waitFor(() => expect(screen.queryByTestId('tag-form')).not.toBeInTheDocument())
+    expect(requests.map(({ url, body }) => [url, body])).toEqual([
+      ['/api/v1/tags/draft-note', { color: '#ab5a4a' }],
+      ['/api/v1/tags:rename', { from: 'draft-note', to: 'notes' }],
+    ])
   })
 
-  it('uses a borderless 2x2 collage with one palette strip underneath', async () => {
-    installTagApiMock()
+  it('keeps a colour from before the twelve, and asks to merge when the new name is taken', async () => {
+    const { requests } = installTagApiMock()
     renderTagsPage()
-    await waitFor(() => expect(screen.getByTestId('tag-collage-design')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+    onTag('design', 'edit')
+    expect(screen.getByTestId('tag-form-color-custom')).toHaveAttribute('aria-checked', 'true')
+    fireEvent.change(screen.getByTestId('tag-form-name'), { target: { value: 'Draft-Note' } })
+    expect(screen.getByTestId('tag-form-taken')).toHaveTextContent('已经有「draft-note」了')
+    fireEvent.submit(screen.getByTestId('tag-form'))
+    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('4 个素材上的「design」会换成「draft-note」')
+    expect(requests).toEqual([])
+  })
 
-    const collage = screen.getByTestId('tag-collage-design')
-    expect(collage.className).toContain('grid-cols-2')
-    expect(collage.className).toContain('grid-rows-2')
-    // Borderless rhythm: no hairline grid gap + no divider background between tiles.
-    expect(collage.className).not.toContain('gap-px')
-    expect(collage.className).not.toContain('bg-[var(--line)]')
-    expect(collage.children).toHaveLength(4)
-    // Media badges are still localized.
-    expect(screen.getByTestId('tag-preview-kind-ast_doc_1')).toHaveTextContent('文档')
-    expect(screen.getByTestId('tag-preview-kind-ast_vid_4')).toHaveTextContent('视频')
-    // Palette strip sits directly under the collage without a border-top hairline.
-    const strip = collage.parentElement?.nextElementSibling as HTMLElement
-    expect(strip.className).toContain('h-[3px]')
-    expect(strip.className).not.toContain('border-t')
-    expect(strip.querySelectorAll('span')).toHaveLength(2)
+  it('makes a group with a name and a colour, and asks before one is deleted', async () => {
+    const { requests } = installTagApiMock()
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '新建分组' }))
+    expect(within(screen.getByRole('radiogroup', { name: '颜色' })).getAllByRole('radio')).toHaveLength(PAPER_SWATCHES.length)
+    fireEvent.change(screen.getByTestId('tag-group-name'), { target: { value: '媒介' } })
+    fireEvent.submit(screen.getByTestId('tag-group-form'))
+    await waitFor(() => expect(requests).toContainEqual({ url: '/api/v1/tag-groups', method: 'POST', body: { name: '媒介', color: '#5e6fb5' } }))
+
+    fireEvent.click(screen.getByTestId('tags-tab-grp_1'))
+    fireEvent.click(screen.getByTestId('tags-group-menu'))
+    fireEvent.click(screen.getByTestId('context-menu-item-delete-group'))
+    expect(screen.getByTestId('tag-group-delete')).toHaveTextContent('里面的标签都会留下')
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(0)
+    fireEvent.click(screen.getByTestId('tag-group-delete-yes'))
+    await waitFor(() => expect(requests).toContainEqual({ url: '/api/v1/tag-groups/grp_1', method: 'DELETE', body: undefined }))
+  })
+
+  it('merges into a tag that is chosen from the list, and does nothing when it is cancelled', async () => {
+    const { requests } = installTagApiMock()
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+    onTag('draft-note', 'merge')
+    const choices = screen.getByTestId('tag-merge-choose')
+    expect(within(choices).queryByTestId('pick-draft-note')).not.toBeInTheDocument()
+    fireEvent.click(within(choices).getByTestId('pick-design'))
+    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('「draft-note」就没有了')
+    fireEvent.click(screen.getByTestId('tag-merge-cancel'))
+    expect(screen.queryByTestId('tag-merge-confirm')).not.toBeInTheDocument()
+    expect(requests).toEqual([])
+  })
+
+  it('offers nothing to change where nothing may be changed', async () => {
+    useUIStore.setState({ daemonReadonly: true })
+    installTagApiMock({ readonly: true })
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+    expect(screen.queryByTestId('tags-new-group')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('tag-more-design'))
+    expect(within(screen.getByTestId('tag-menu')).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['在素材库里看'])
   })
 })
 
@@ -579,9 +580,8 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
 
     const primary = screen.getByTestId('tags-auto-organize')
-    expect(primary).toHaveTextContent('AI 智能整理')
+    expect(primary).toHaveTextContent('整理标签')
     expect(primary.querySelector('svg.lucide-sparkles')).toBeInTheDocument()
-    expect(screen.queryByTestId('tags-toolbar-auto-organize')).not.toBeInTheDocument()
     // Drawer is not mounted until opened.
     expect(screen.queryByTestId('tag-auto-classify-drawer')).not.toBeInTheDocument()
   })
@@ -604,39 +604,37 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     expect(classifyCalls[0].body).toEqual({ locale: 'zh-CN' })
 
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText('AI 智能整理')).toBeInTheDocument()
-    expect(within(dialog).getByText('Local 已参与语义聚类')).toBeInTheDocument()
-    expect(screen.getByTestId('tag-auto-classify-mode')).toHaveTextContent('AI 增强')
+    expect(within(dialog).getByText('整理标签')).toBeInTheDocument()
+    expect(within(dialog).getByText('看过 9 个标签和 2 个没有标签的素材。 Local 也帮了忙。')).toBeInTheDocument()
 
-    // Section 1: groups with swatch, member tag pills, reuse hint.
-    expect(screen.getByTestId('tag-auto-classify-groups-count')).toHaveTextContent('2 个分组 · 3 个标签')
+    // Groups: what goes into them, and whether they are new.
+    expect(screen.getByTestId('tag-auto-classify-groups-count')).toHaveTextContent('2 个分组，3 个标签')
     const grp = screen.getByTestId('tag-auto-classify-group-grp_visual')
     expect(grp.getAttribute('data-checked')).toBe('true')
     expect(grp).toHaveTextContent('视觉与设计')
-    expect(grp).toHaveTextContent('#design')
-    expect(grp).toHaveTextContent('5 项素材')
-    expect(screen.getByTestId('tag-auto-classify-group-grp_llm_1')).toHaveTextContent('归入已有分组「视觉风格」')
+    expect(grp).toHaveTextContent('design')
+    expect(grp).toHaveTextContent('5 个素材')
+    expect(screen.getByTestId('tag-auto-classify-group-grp_llm_1')).toHaveTextContent('放进已有的「视觉风格」')
     const checkbox = within(grp).getByRole('checkbox')
     expect(checkbox).toBeChecked()
     expect(checkbox).toHaveAccessibleName('选择分组 视觉与设计')
 
-    // Section 2: merges with strike-through sources, target, kind badge.
-    expect(screen.getByTestId('tag-auto-classify-merges-count')).toHaveTextContent('1 组合并 · 影响 3 项素材')
+    // Merges: what goes, what stays, and why.
+    expect(screen.getByTestId('tag-auto-classify-merges-count')).toHaveTextContent('1 组，关系到 3 个素材')
     const merge = screen.getByTestId('tag-auto-classify-merge-merge:design<-designs')
-    expect(merge).toHaveTextContent('#designs')
-    expect(merge).toHaveTextContent('#design')
-    expect(merge).toHaveTextContent('单复数')
+    expect(merge).toHaveTextContent('designs→design')
+    expect(merge).toHaveTextContent('只是单复数不同')
 
-    // Section 3: untagged assets with +tag chips and an open-in-library action.
-    expect(screen.getByTestId('tag-auto-classify-assets-count')).toHaveTextContent('1 项素材 · 2 个标签')
+    // Assets without a tag, with the way to look at them.
+    expect(screen.getByTestId('tag-auto-classify-assets-count')).toHaveTextContent('1 个素材，2 个标签')
     const asset = screen.getByTestId('tag-auto-classify-asset-ast_untagged_1')
     expect(asset).toHaveTextContent('未打标的排版笔记')
-    expect(asset).toHaveTextContent('+#typography')
-    expect(asset).toHaveTextContent('+#grid')
-    expect(within(asset.parentElement!).getByRole('button', { name: '在素材库查看' })).toBeInTheDocument()
+    expect(asset).toHaveTextContent('+ typography')
+    expect(asset).toHaveTextContent('+ grid')
+    expect(within(asset.parentElement!).getByRole('button', { name: '在素材库里看' })).toBeInTheDocument()
 
     // Everything is selected by default → apply enabled with a 4-item summary.
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 4 项')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 4 项')
     expect(screen.getByTestId('tag-auto-classify-apply')).toBeEnabled()
   })
 
@@ -649,39 +647,39 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
 
     // Uncheck one group → 3 selected; a partially-selected section offers "select all".
     fireEvent.click(within(screen.getByTestId('tag-auto-classify-group-grp_visual')).getByRole('checkbox'))
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 3 项')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 3 项')
     expect(screen.getByTestId('tag-auto-classify-group-grp_visual').getAttribute('data-checked')).toBe('false')
     expect(screen.getByTestId('tag-auto-classify-groups-toggle-all')).toHaveTextContent('全选')
 
     // Section toggle on a fully-selected section clears it → 2.
     fireEvent.click(screen.getByTestId('tag-auto-classify-merges-toggle-all'))
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 2 项')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 2 项')
     expect(screen.getByTestId('tag-auto-classify-merges-toggle-all')).toHaveTextContent('全选')
 
     // Section toggle on a partially-selected section completes it → 3, then clears → 1.
     fireEvent.click(screen.getByTestId('tag-auto-classify-groups-toggle-all'))
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 3 项')
-    expect(screen.getByTestId('tag-auto-classify-groups-toggle-all')).toHaveTextContent('清空')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 3 项')
+    expect(screen.getByTestId('tag-auto-classify-groups-toggle-all')).toHaveTextContent('全不选')
     fireEvent.click(screen.getByTestId('tag-auto-classify-groups-toggle-all'))
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 1 项')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 1 项')
 
     // Clear assets → 0 → Apply disabled with a hint.
     fireEvent.click(screen.getByTestId('tag-auto-classify-assets-toggle-all'))
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 0 项')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 0 项')
     const apply = screen.getByTestId('tag-auto-classify-apply')
     expect(apply).toBeDisabled()
-    expect(apply.getAttribute('title')).toBe('请先勾选至少一项')
+    expect(apply.getAttribute('title')).toBe('先勾选至少一项')
 
     // Re-select the merge via its section toggle → enabled again; undo hint shown.
     fireEvent.click(screen.getByTestId('tag-auto-classify-merges-toggle-all'))
     expect(apply).toBeEnabled()
-    expect(apply.getAttribute('title')).toBe('已写入撤销记录，可按 ⌘Z 撤销')
+    expect(apply.getAttribute('title')).toBe('应用以后可以撤销')
 
     // Re-analyze posts again and resets selection to "all selected".
     fireEvent.click(screen.getByTestId('tag-auto-classify-reanalyze'))
     await waitFor(() => {
       expect(requests.filter((r) => r.url === '/api/v1/tags:auto-classify')).toHaveLength(2)
-      expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 4 项')
+      expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 4 项')
     })
   })
 
@@ -708,7 +706,7 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     // Keep only the visual group and the merge; drop the LLM group and the asset proposal.
     fireEvent.click(within(screen.getByTestId('tag-auto-classify-group-grp_llm_1')).getByRole('checkbox'))
     fireEvent.click(within(screen.getByTestId('tag-auto-classify-asset-ast_untagged_1')).getByRole('checkbox'))
-    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 2 项')
+    expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('选了 2 项')
 
     fireEvent.click(screen.getByTestId('tag-auto-classify-apply'))
     // Apply is a two-step commit: an explicit confirmation summary appears first.
@@ -730,18 +728,18 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     // Tag queries were invalidated and refetched after the mutation.
     await waitFor(() => expect(tagsFetchCount()).toBeGreaterThan(fetchesBefore))
     const state = useUIStore.getState()
-    expect(state.undoBanner).toEqual({ changeId: 'chg_merge_9', summary: 'AI 整理：1 组 · 1 合并 · 0 补标' })
+    expect(state.undoBanner).toEqual({ changeId: 'chg_merge_9', summary: '整理标签：1 个分组，1 组合并，0 个素材' })
     // Every applied change is registered in the global undo store for one ⌘Z revert.
     const past = useUndoStore.getState().past
     expect(past).toHaveLength(1)
     expect(past[0]).toMatchObject({
       serverChangeId: 'chg_merge_9',
-      label: 'AI 整理：1 组 · 1 合并 · 0 补标',
+      label: '整理标签：1 个分组，1 组合并，0 个素材',
     })
-    const toast = state.toasts.find((x) => x.title === '智能整理已应用')
+    const toast = state.toasts.find((x) => x.title === '标签整理好了')
     expect(toast?.tone).toBe('success')
-    expect(toast?.description).toContain('1 个分组 · 1 组合并 · 0 项素材补标')
-    expect(toast?.description).toContain('1 项被跳过')
+    expect(toast?.description).toContain('1 个分组，1 组合并，0 个素材补了标签')
+    expect(toast?.description).toContain('1 项没有做')
   })
 
   it('surfaces an analysis error with a working Retry, and an empty plan with a tidy empty state', async () => {
@@ -759,14 +757,14 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('tags-auto-organize'))
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('分析失败，请重试'))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('没能看完，请再试一次'))
     expect(screen.queryByTestId('tag-auto-classify-skeleton')).not.toBeInTheDocument()
 
     failing = false
-    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '重试' }))
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '再试一次' }))
     await waitFor(() => {
       expect(requests.filter((r) => r.url === '/api/v1/tags:auto-classify')).toHaveLength(2)
-      expect(screen.getByTestId('tag-auto-classify-empty')).toHaveTextContent('当前标签结构已经很整洁')
+      expect(screen.getByTestId('tag-auto-classify-empty')).toHaveTextContent('标签已经很整齐')
     })
     expect(screen.getByTestId('tag-auto-classify-apply')).toBeDisabled()
   })
@@ -795,119 +793,5 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByTestId('tag-auto-classify-drawer')).not.toBeInTheDocument()
     expect(requests.filter((r) => r.url === '/api/v1/tags:apply-classify')).toHaveLength(0)
-  })
-})
-
-describe('Tags shared palette, governance parity & merge confirmation (M21 §3B)', () => {
-  it('offers exactly the 12 PAPER_SWATCHES with bilingual labels in both group and tag colour pickers', async () => {
-    installTagApiMock()
-    renderTagsPage()
-    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
-
-    // Group colour picker (toolbar "New Group") exposes exactly the shared paper swatches.
-    fireEvent.click(screen.getByRole('button', { name: '新建分组' }))
-    const groupPalette = screen.getByRole('radiogroup', { name: '纸感色板' })
-    const groupSwatches = within(groupPalette).getAllByRole('radio')
-    expect(groupSwatches).toHaveLength(PAPER_SWATCHES.length)
-    expect(
-      groupSwatches.some((btn) => btn.getAttribute('aria-label') === '颜色：陶土'),
-    ).toBe(true)
-  })
-
-  it('renders stored legacy tag colours as-is alongside the shared swatches', async () => {
-    installTagApiMock()
-    renderTagsPage()
-    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
-
-    fireEvent.click(screen.getByTestId('tag-card-palette-trigger-design'))
-    const palette = screen.getByRole('radiogroup', { name: '纸感色板' })
-
-    // Twelve shared swatches, each with a bilingual swatch label.
-    for (const swatch of PAPER_SWATCHES) {
-      expect(screen.getByTestId(`tag-palette-card-design-${swatch.id}`)).toBeInTheDocument()
-    }
-    expect(
-      within(palette).getAllByRole('radio').some((b) => b.getAttribute('aria-label') === '颜色：陶土'),
-    ).toBe(true)
-    // The legacy #2563eb is not in PAPER_SWATCHES, so it is surfaced verbatim as "as-is".
-    expect(screen.getByTestId('tag-palette-card-design-custom')).toHaveAttribute(
-      'aria-label',
-      '颜色：#2563eb',
-    )
-  })
-
-  it('shows the same tags and counts in the gallery and the governance table', async () => {
-    installTagApiMock()
-    renderTagsPage()
-    await waitFor(() => expect(screen.getByTestId('tags-gallery-grid')).toBeInTheDocument())
-
-    const readCounts = (selector: string) => {
-      const map = new Map<string, string | null>()
-      document.querySelectorAll(selector).forEach((el) => {
-        // Only the card/row containers carry data-count; inner controls share the prefix.
-        if (!el.hasAttribute('data-count')) return
-        const key = (el.getAttribute('data-testid') ?? '').replace(/^tag-(gallery-card|row)-/, '')
-        map.set(key, el.getAttribute('data-count'))
-      })
-      return map
-    }
-
-    const gallery = readCounts('[data-testid^="tag-gallery-card-"]')
-    expect([...gallery.keys()].sort()).toEqual(['design', 'draft-note'])
-    expect(gallery.get('design')).toBe('4')
-    expect(gallery.get('draft-note')).toBe('1')
-
-    fireEvent.click(screen.getByTestId('tags-view-table'))
-    const table = readCounts('[data-testid^="tag-row-"]')
-    expect([...table.keys()].sort()).toEqual([...gallery.keys()].sort())
-    for (const [key, count] of gallery) expect(table.get(key)).toBe(count)
-  })
-
-  it('cancels a merge from the governance row without calling /tags:merge', async () => {
-    const mergePayloads: unknown[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url === '/api/v1/tags:merge' && init?.method === 'POST') {
-        mergePayloads.push(JSON.parse(String(init.body ?? '{}')))
-        return new Response(JSON.stringify({ affected: 1, change_id: 'chg_merge_x' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/tags')) {
-        return new Response(JSON.stringify(MOCK_TAGS_RESPONSE), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
-
-    renderTagsPage()
-    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('tags-view-table'))
-    await waitFor(() => expect(screen.getByTestId('tag-row-draft-note')).toBeInTheDocument())
-
-    // Open the inline merge editor on the draft-note row.
-    fireEvent.click(screen.getByTestId('tag-row-merge-draft-note'))
-    fireEvent.change(screen.getByTestId('tag-row-merge-input-draft-note'), {
-      target: { value: 'design' },
-    })
-    fireEvent.click(screen.getByTestId('tag-row-merge-submit-draft-note'))
-
-    await waitFor(() => expect(screen.getByTestId('tag-merge-confirm')).toBeInTheDocument())
-    expect(mergePayloads).toEqual([])
-    fireEvent.click(screen.getByTestId('tag-merge-cancel'))
-    expect(screen.queryByTestId('tag-merge-confirm')).not.toBeInTheDocument()
-    expect(mergePayloads).toEqual([])
   })
 })

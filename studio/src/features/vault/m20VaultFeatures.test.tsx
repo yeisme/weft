@@ -1,6 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import JSZip from 'jszip'
+import { StudioRoutes } from '../../app/AppRoutes'
+import { asset, daemon, renderAt } from '../../test/library'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO } from '../../api/types.gen'
@@ -8,16 +11,12 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
-import { AssetInspectorSpecCard } from './AssetInspectorSpecCard'
 import { AssetShareQrModal } from './AssetShareQrModal'
 import { AssetSimilarSection } from './AssetSimilarSection'
 import { buildVaultExportZip } from './batchExportZip'
-import { LibraryStatsStrip } from './LibraryStatsStrip'
-import { LibraryToolbarControls, VaultKeyboardHintBar } from './LibraryToolbarControls'
 import { QuickCaptureModal } from './QuickCaptureModal'
 import { SmartFolderRuleBuilder } from './SmartFolderRuleBuilder'
 import { useLibraryKeyboard } from './useLibraryKeyboard'
-import { WelcomePinnedSpaces } from './WelcomePinnedSpaces'
 
 function makeAsset(overrides: Partial<AssetDTO> = {}): AssetDTO {
   return {
@@ -95,62 +94,36 @@ describe('M20 Lane 2 Vault Features', () => {
     expect(manifestText).toContain('Track B')
   })
 
-  it('#18 AssetShareQrModal renders SVG QR code', async () => {
-    render(
-      <AssetShareQrModal open onClose={() => {}} assetId="ast_qr_1" title="QR Asset" />,
-    )
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-share-qr-svg')).toBeInTheDocument()
-    })
-    expect(screen.getByTestId('asset-share-qr-svg').innerHTML).toContain('<svg')
+  it('#18 draws a code for an address that others can reach, and says so when only this computer can', async () => {
+    const show = (origin: string) => render(<MemoryRouter><AssetShareQrModal open onClose={() => {}} assetId="ast_qr_1" title="QR Asset" origin={origin} /></MemoryRouter>)
+    show('http://192.168.1.20:17788')
+    expect((await screen.findByTestId('asset-share-qr-svg')).innerHTML).toContain('<svg')
+    expect(screen.queryByTestId('asset-share-qr-here')).toBeNull()
+    cleanup()
+    show('http://127.0.0.1:17788')
+    expect(screen.getByTestId('asset-share-qr-here')).toHaveTextContent('Only this computer can open this address')
+    expect(screen.queryByTestId('asset-share-qr-svg')).toBeNull()
+    expect(screen.getByTestId('qr-copy-link-btn')).toBeInTheDocument()
   })
 
-  it('#19 LibraryToolbarControls switches unified 5-view modes and opens Display popover for timeline/frameless/shortcuts', () => {
-    const onToggleFrameless = vi.fn()
-    const onToggleKbdHint = vi.fn()
-    const onChangeViewMode = vi.fn()
-    render(
-      <>
-        <LibraryToolbarControls
-          viewMode="justified"
-          onChangeViewMode={onChangeViewMode}
-          frameless={false}
-          onToggleFrameless={onToggleFrameless}
-          kbdHintOpen
-          onToggleKbdHint={onToggleKbdHint}
-        />
-        <VaultKeyboardHintBar />
-      </>,
-    )
-
-    fireEvent.click(screen.getByTestId('layout-btn-grid'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('grid')
-
-    fireEvent.click(screen.getByTestId('layout-btn-deck'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('deck')
-
-    fireEvent.click(screen.getByTestId('layout-btn-list'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('list')
-
-    fireEvent.click(screen.getByTestId('layout-btn-ledger'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('ledger')
+  it('#19 shows the library as a timeline from the view menu, and its keys in one line when asked', async () => {
+    daemon({ assets: [asset('a1'), asset('a2')] })
+    renderAt('/library', <StudioRoutes />, createStudioQueryClient())
+    await screen.findByTestId('asset-tile-a1')
+    expect(screen.queryByTestId('vault-kbd-hint-pill')).toBeNull()
 
     fireEvent.click(screen.getByTestId('top-display-btn'))
-    fireEvent.click(screen.getByTestId('library-frameless-toggle'))
-    expect(onToggleFrameless).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('vault-kbd-hint-pill')).toBeInTheDocument()
+    expect(screen.getByTestId('library-names-toggle')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('vault-kbd-hint-toggle'))
+    expect(screen.getByTestId('vault-kbd-hint-pill')).toHaveTextContent('j / k')
 
-    fireEvent.click(screen.getByTestId('view-mode-timeline'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-timeline'))
     expect(useUIStore.getState().viewMode).toBe('timeline')
-    expect(screen.queryByTestId('library-frameless-toggle')).toBeNull()
-  })
-
-  it('#21 AssetInspectorSpecCard displays dimensions, size, and truncated SHA-256', () => {
-    const asset = makeAsset()
-    render(<AssetInspectorSpecCard asset={asset} />)
-    expect(screen.getByTestId('spec-dimensions')).toHaveTextContent('1920 × 1080')
-    expect(screen.getByTestId('spec-size')).toHaveTextContent('2.0 MB')
-    expect(screen.getByTestId('spec-sha256')).toHaveTextContent('abcdef12…567890')
+    expect(screen.queryByTestId('library-virtual-canvas')).toBeNull()
+    // Names under pictures belong to the wall.
+    fireEvent.click(screen.getByTestId('top-display-btn'))
+    expect(screen.queryByTestId('library-names-toggle')).toBeNull()
   })
 
   it('#23 AssetSimilarSection renders side-by-side comparison and syncs missing tags', async () => {
@@ -206,23 +179,21 @@ describe('M20 Lane 2 Vault Features', () => {
     })
   })
 
-  it('#24 SmartFolderRuleBuilder visually composes query predicates', () => {
-    let query = ''
-    const onChange = (next: string) => {
-      query = next
+  it('#24 the lines of a smart folder write its conditions, and take them back', () => {
+    function Rules() {
+      const [query, setQuery] = useState('tag:poster')
+      return <><SmartFolderRuleBuilder queryExpr={query} onChangeQuery={setQuery} /><output data-testid="rules">{query}</output></>
     }
-    const { rerender } = render(<SmartFolderRuleBuilder queryExpr={query} onChangeQuery={onChange} />)
-
+    render(<QueryClientProvider client={createStudioQueryClient()}><Rules /></QueryClientProvider>)
+    const rules = screen.getByTestId('rules')
     fireEvent.click(screen.getByTestId('rule-type-image'))
-    expect(query).toContain('type:image')
-    rerender(<SmartFolderRuleBuilder queryExpr={query} onChangeQuery={onChange} />)
-
     fireEvent.click(screen.getByTestId('rule-stage-curated'))
-    expect(query).toContain('stage:curated')
-    rerender(<SmartFolderRuleBuilder queryExpr={query} onChangeQuery={onChange} />)
-
-    fireEvent.click(screen.getByTestId('rule-rating-4'))
-    expect(query).toContain('rating:>=4')
+    fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }))
+    expect(rules).toHaveTextContent('tag:poster type:image stage:curated rating:>=4')
+    fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kind' })).getByRole('button', { name: 'Any' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove poster' }))
+    expect(rules).toHaveTextContent(/^stage:curated$/)
   })
 
   it('#26 useLibraryKeyboard supports j/k focus, x selection, and ? hint toggle', () => {
@@ -240,7 +211,7 @@ describe('M20 Lane 2 Vault Features', () => {
         readOnly: false,
         onSelectAsset: onSelect,
         onOpenQuickLook: () => {},
-        onRateAsset: () => {},
+        onRate: () => {},
         onToggleCheck,
         onToggleHint,
       })
@@ -258,46 +229,19 @@ describe('M20 Lane 2 Vault Features', () => {
     expect(onToggleHint).toHaveBeenCalledTimes(1)
   })
 
-  it('#27 QuickCaptureModal supports preset tag chips', () => {
+  it('#27 capture offers the tags of the library that are used most, and takes them back', async () => {
+    const tags = [{ ns: 'tag', value: 'poster', count: 9 }, { ns: 'tag', value: 'grid', count: 12 }, { ns: 'lang', value: 'ts', count: 40 }]
+    daemon({ answer: ({ url }) => (/\/tags(\?|$)/.test(url) ? Response.json({ items: tags }) : undefined) })
     useUIStore.setState({ captureModalOpen: true, captureModalTab: 'local' })
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <QuickCaptureModal />
-      </QueryClientProvider>,
-    )
+    render(<QueryClientProvider client={createStudioQueryClient()}><QuickCaptureModal /></QueryClientProvider>)
 
     fireEvent.click(screen.getByTestId('capture-tab-url'))
-    expect(screen.getByPlaceholderText('https://linear.app/method')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('capture-preset-tag-inspiration'))
-    expect(screen.getByPlaceholderText(/tags/i)).toHaveValue('inspiration')
-  })
-
-  it('#28 WelcomePinnedSpaces reorders, unpins, and restores defaults', () => {
-    render(
-      <MemoryRouter>
-        <WelcomePinnedSpaces />
-      </MemoryRouter>,
-    )
-
-    fireEvent.click(screen.getByTestId('pinned-unpin-search'))
-    expect(screen.queryByTestId('pinned-item-search')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('pinned-restore-btn'))
-    expect(screen.getByTestId('pinned-item-search')).toBeInTheDocument()
-  })
-
-  it('#29 LibraryStatsStrip summarizes loaded media counts and MB', () => {
-    const items = [
-      makeAsset({ id: 'i1' }),
-      makeAsset({
-        id: 'd1',
-        blob: { sha256: 'ddd', size: 512 * 1024, mime: 'text/markdown', media_kind: 'document', created_at: '2026-12-10T10:00:00Z' },
-      }),
-    ]
-    render(<LibraryStatsStrip items={items} />)
-    fireEvent.click(screen.getByTestId('library-stats-toggle'))
-    expect(screen.getByTestId('library-stats-breakdown')).toHaveTextContent('2 loaded')
-    expect(screen.getByTestId('library-stats-breakdown')).toHaveTextContent('2.5 MB total')
+    expect(screen.getByTestId('capture-omnibox')).toHaveAttribute('placeholder', 'https://linear.app/method')
+    fireEvent.click(await screen.findByTestId('capture-often-grid'))
+    fireEvent.click(screen.getByTestId('capture-often-poster'))
+    expect(screen.getByTestId('capture-tags')).toHaveValue('grid, poster')
+    fireEvent.click(screen.getByTestId('capture-often-grid'))
+    expect(screen.getByTestId('capture-tags')).toHaveValue('poster')
+    expect(screen.queryByTestId('capture-often-lang:ts')).toBeNull()
   })
 })

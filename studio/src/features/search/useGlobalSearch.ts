@@ -12,7 +12,7 @@ import {
   countActiveSearchFilters,
   EMPTY_SEARCH_FILTERS,
   type SearchFilterState,
-} from './SearchFilterPopover'
+} from './searchFilters'
 
 export const RECENT_STORAGE_KEY = 'weft-recent-searches'
 export const MAX_RECENT = 8
@@ -45,6 +45,7 @@ export function parseScope(raw: string | null): SearchScope {
     'tasks',
     'topics',
     'projects',
+    'prototypes',
     'digests',
     'tags',
   ]

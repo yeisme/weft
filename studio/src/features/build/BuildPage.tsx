@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { FolderPlus, Plus } from 'lucide-react'
 import {
   createProject,
   deleteProject,
@@ -9,19 +8,20 @@ import {
   listProjects,
 } from '../../api/endpoints/projects'
 import { buildBuildUrl } from '../../app/router'
-import { Button } from '../../components/ui/Button'
+import { DocsIcon } from '../../components/icons/places'
+import { Question } from '../../components/page/Question'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
-import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { BuildProjectSwitcher } from './BuildProjectSwitcher'
+import { closeDocSheets, useDocSheets } from './docSheets'
+import { NewDocumentModal } from './NewDocumentModal'
 import { ProjectEditor } from './ProjectEditor'
 
 export function BuildPage() {
   const { locale, t } = useI18n()
-  const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { id: routeProjectId } = useParams()
@@ -30,8 +30,8 @@ export function BuildPage() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
-  const [switcherOpen, setSwitcherOpen] = useState(false)
-  const [creating, setCreating] = useState(false)
+  const { making, deleting } = useDocSheets()
+  useEffect(() => closeDocSheets, [])
 
   const projectsQuery = useQuery({
     queryKey: queryKeys.projectsAll,
@@ -77,16 +77,24 @@ export function BuildPage() {
     try {
       await deleteProject(id)
       invalidate()
-      navigate('/build')
+      if (id === activeId) navigate('/build')
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
-  const openQuickCreate = () => {
-    setSwitcherOpen(true)
-    setCreating(true)
-  }
+  const make = () => useDocSheets.setState({ making: true })
+  const zh = locale === 'zh-CN'
+  const sheets = (
+    <>
+      {making && !daemonReadonly && <NewDocumentModal onClose={() => useDocSheets.setState({ making: false })} onCreate={async (title, summary) => { await handleCreateProject(title, summary); useDocSheets.setState({ making: false }) }} />}
+      {deleting && (
+        <Question testId="build-delete" title={zh ? `删除「${deleting.title}」？` : `Delete “${deleting.title}”?`} yes={t('common.delete')} onNo={() => useDocSheets.setState({ deleting: null })}
+          body={zh ? '文档和它的历史版本都会删掉，不能撤销。里面引用的素材会留下。' : 'The document and its earlier versions are deleted. This cannot be undone. The assets it uses stay.'}
+          onYes={() => { const { id } = deleting; useDocSheets.setState({ deleting: null }); void handleDelete(id) }} />
+      )}
+    </>
+  )
 
   if (detailQuery.data) {
     return (
@@ -99,16 +107,12 @@ export function BuildPage() {
           project={detailQuery.data}
           projects={projects}
           readOnly={daemonReadonly}
-          switcherOpen={switcherOpen}
-          onSwitcherOpenChange={setSwitcherOpen}
-          creating={creating}
-          onCreatingChange={setCreating}
           onSelectProject={(projectId) => navigate(buildBuildUrl(projectId))}
-          onCreateProject={handleCreateProject}
-          onOpenQuickCreate={openQuickCreate}
+          onNew={daemonReadonly ? undefined : make}
           onUpdated={invalidate}
-          onDelete={() => void handleDelete(detailQuery.data.id)}
+          onDelete={() => useDocSheets.setState({ deleting: detailQuery.data })}
         />
+        {sheets}
       </div>
     )
   }
@@ -119,77 +123,18 @@ export function BuildPage() {
       if (detailQuery.isError) void detailQuery.refetch()
     }
     return (
-      <PageFrame
-        testId="build-page"
-        noPadding
-        scrollBody={false}
-        bottomClearance={false}
-        title={t('build.title')}
-        subtitle={ct('build.subtitle')}
-      >
-        <EmptyState
-          variant="error"
-          testId="build-query-error"
-          title={t('build.dataUnavailable')}
-          action={{ label: t('build.retryData'), onClick: retry }}
-          className="h-full"
-        />
+      <PageFrame testId="build-page" title={t('build.title')}>
+        <EmptyState variant="error" testId="build-query-error" title={t('build.dataUnavailable')} action={{ label: t('build.retryData'), onClick: retry }} />
       </PageFrame>
     )
   }
 
   return (
-    <PageFrame
-      testId="build-page"
-      noPadding
-      scrollBody={false}
-      bottomClearance={false}
-      title={t('build.title')}
-      subtitle={ct('build.subtitle')}
-      leading={
-        <BuildProjectSwitcher
-          projects={projects}
-          activeId={activeId}
-          readOnly={daemonReadonly}
-          open={switcherOpen}
-          onOpenChange={(next) => {
-            setSwitcherOpen(next)
-            if (!next) setCreating(false)
-          }}
-          creating={creating}
-          onCreatingChange={setCreating}
-          onSelectProject={(projectId) => navigate(buildBuildUrl(projectId))}
-          onCreateProject={handleCreateProject}
-        />
-      }
-      actions={
-        !daemonReadonly ? (
-          <Button
-            size="sm"
-            variant="primary"
-            data-testid="build-header-new-project"
-            onClick={openQuickCreate}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t('build.newProject')}</span>
-          </Button>
-        ) : undefined
-      }
-    >
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 pb-24 text-center">
-        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] bg-[var(--bg-well)] text-[var(--ink-3)]">
-          <FolderPlus className="h-5 w-5" />
-        </div>
-        <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-2)]">
-          {projects.length === 0 ? t('build.emptyList') : t('build.selectProject')}
-        </p>
-        {!daemonReadonly && (
-          <Button size="sm" variant="primary" onClick={openQuickCreate}>
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t('build.newProject')}</span>
-          </Button>
-        )}
-      </div>
+    <PageFrame testId="build-page" title={t('build.title')} main={daemonReadonly ? undefined : { label: t('build.newProject'), onClick: make, testId: 'build-header-new-project' }}>
+      <AsyncState isLoading={projectsQuery.isPending || Boolean(activeId)}>
+        <EmptyState variant="region" testId="build-empty" icon={<DocsIcon size={30} />} title={t('build.emptyList')} body={t('build.emptyBody')} action={daemonReadonly ? undefined : { label: t('build.newProject'), onClick: make }} />
+      </AsyncState>
+      {sheets}
     </PageFrame>
   )
 }

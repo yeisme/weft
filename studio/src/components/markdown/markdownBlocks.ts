@@ -1,4 +1,5 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
+import { readList, type MdListItem } from './listSyntax'
 import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
 import { isMdxUiRootLine } from './mdxGenerativeUi'
 import { sourceAt, isUiLanguage } from './uiSource'
@@ -7,6 +8,8 @@ import { parseAlertMarker, slugifyHeading, type AlertKind } from './markdownToke
 import { findFrontmatterEnd, HIDDEN_FRONTMATTER_KEYS, listFrontmatterEntries } from './yamlFrontmatter'
 
 export { HIDDEN_FRONTMATTER_KEYS }
+export { readDocFrontmatter, writeDocFrontmatterValue, type DocFrontmatterValue } from './docPresentation'
+export type { MdListItem }
 
 export interface FrontmatterEntry {
   key: string
@@ -15,11 +18,8 @@ export interface FrontmatterEntry {
 
 export type CalloutKind = 'note' | 'tip' | 'warn'
 
-export interface MdListItem {
-  text: string
-  checked?: boolean
-  lineIndex: number
-}
+/** How a table column is set, when its source says so. */
+export type MdAlign = 'left' | 'center' | 'right' | undefined
 
 export type MdBlock =
   | { type: 'frontmatter'; entries: FrontmatterEntry[] }
@@ -41,7 +41,7 @@ export type MdBlock =
   | { type: 'callout'; kind: CalloutKind; title?: string; body: string }
   | { type: 'details'; summary: string; body: string }
   | { type: 'asset_card'; assetId: string; label?: string }
-  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'table'; headers: string[]; rows: string[][]; aligns?: MdAlign[] }
   | { type: 'list'; ordered: boolean; start?: number; items: MdListItem[] }
   | { type: 'toc' }
   | { type: 'footnotes'; items: Array<{ id: string; text: string }> }
@@ -60,7 +60,7 @@ const STANDALONE_ASSET_RE = /^weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+
 const STANDALONE_READABLE_ASSET_RE =
   /^@\[([^\]]+)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
 const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
-const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
+const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>(?:\s*<summary>.*)?$/i
 const TOC_MARKER_RE = /^\[(?:\[toc\]|toc)\]$/i
 const FOOTNOTE_DEF_RE = /^\[\^([a-zA-Z0-9_-]+)\]:\s*(.+)$/
 
@@ -266,13 +266,17 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
     // GFM Table
     if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       const headers = splitTableRow(line)
+      const aligns = splitTableRow(lines[i + 1]).map((cell): MdAlign => {
+        const [left, right] = [cell.trim().startsWith(':'), cell.trim().endsWith(':')]
+        return left && right ? 'center' : right ? 'right' : left ? 'left' : undefined
+      })
       i += 2
       const rows: string[][] = []
       while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
         rows.push(splitTableRow(lines[i]))
         i += 1
       }
-      blocks.push({ type: 'table', headers, rows })
+      blocks.push({ type: 'table', headers, rows, ...(aligns.some(Boolean) ? { aligns } : {}) })
       continue
     }
 
@@ -299,40 +303,12 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       continue
     }
 
-    // Unordered or task list (preserves original 0-based lineIndex)
-    if (/^[-*+]\s+/.test(trimmed)) {
-      const items: MdListItem[] = []
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
-        const body = lines[i].trim().replace(/^[-*+]\s+/, '')
-        const task = /^\[(x|X| )\](?:\s+(.*))?$/.exec(body)
-        if (task) {
-          items.push({
-            text: task[2] ?? '',
-            checked: task[1].toLowerCase() === 'x',
-            lineIndex: lineOffset + i,
-          })
-        } else {
-          items.push({ text: body, lineIndex: lineOffset + i })
-        }
-        i += 1
-      }
-      blocks.push({ type: 'list', ordered: false, items })
-      continue
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const startMatch = /^(\d+)\.\s+/.exec(trimmed)
-      const start = startMatch ? Number.parseInt(startMatch[1], 10) : 1
-      const items: MdListItem[] = []
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push({
-          text: lines[i].trim().replace(/^\d+\.\s+/, ''),
-          lineIndex: lineOffset + i,
-        })
-        i += 1
-      }
-      blocks.push({ type: 'list', ordered: true, start: Number.isFinite(start) ? start : 1, items })
+    // List: bullets, tasks (they keep their original 0-based lineIndex) or numbers, with what is set in under them
+    const list = readList(lines, i, lineOffset)
+    if (list) {
+      const { end, ...rest } = list
+      blocks.push({ type: 'list', ...rest })
+      i = end
       continue
     }
 
@@ -347,65 +323,6 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
   }
 
   return blocks
-}
-
-export interface DocFrontmatterValue {
-  icon?: string
-  coverY?: number
-}
-
-/** Reads the page-presentation keys (#25) from leading YAML frontmatter; missing → `undefined`. */
-export function readDocFrontmatter(markdown: string): DocFrontmatterValue {
-  if (!markdown.startsWith('---')) return {}
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
-  const out: DocFrontmatterValue = {}
-  for (let i = 1; i < lines.length; i += 1) {
-    const trimmed = lines[i].trim()
-    if (trimmed === '---') break
-    if (trimmed.startsWith('#') || !trimmed) continue
-    const m = /^([a-zA-Z0-9_.\u4e00-\u9fff-]+)\s*:\s*(.*)$/.exec(trimmed)
-    if (!m) continue
-    if (m[1].trim() === 'icon') out.icon = m[2].trim().replace(/^["']|["']$/g, '')
-    if (m[1].trim() === 'cover_y') {
-      const n = Number.parseInt(m[2].trim(), 10)
-      if (!Number.isNaN(n)) out.coverY = Math.min(100, Math.max(0, n))
-    }
-  }
-  return out
-}
-
-/**
- * Sets (or removes, with `undefined`) one page-presentation key. Creates frontmatter when the
- * document has none and preserves every other key, line ending and ordering. Translation flows
- * already protect frontmatter keys, so bilingual editions keep `icon` / `cover_y` untouched.
- */
-export function writeDocFrontmatterValue(
-  markdown: string,
-  key: 'icon' | 'cover_y',
-  value: string | number | undefined,
-): string {
-  const hasCRLF = markdown.includes('\r\n')
-  const nl = hasCRLF ? '\r\n' : '\n'
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
-  const rendered = value === undefined ? undefined : `${key}: ${String(value)}`
-  if (lines[0]?.trim() !== '---') {
-    if (rendered === undefined) return markdown
-    return ['---', rendered, '---', '', ...lines].join(nl)
-  }
-  const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---')
-  if (end === -1) {
-    if (rendered === undefined) return markdown
-    return ['---', rendered, '---', '', ...lines].join(nl)
-  }
-  const body = lines.slice(1, end)
-  const keyRe = new RegExp(`^\\s*${key}\\s*:`)
-  const at = body.findIndex((l) => keyRe.test(l))
-  if (rendered === undefined) {
-    if (at === -1) return markdown
-    body.splice(at, 1)
-  } else if (at === -1) body.push(rendered)
-  else body[at] = rendered
-  return ['---', ...body, '---', ...lines.slice(end + 1)].join(nl)
 }
 
 export function toggleMarkdownTaskAtLine(

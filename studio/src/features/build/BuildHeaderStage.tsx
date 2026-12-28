@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Loader2 } from 'lucide-react'
+import { Check, Loader2, PackageCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { ProjectStage } from '../../api/types.gen'
 import { getStageColor } from '../../design/stageColors'
@@ -20,48 +20,22 @@ export function StageDot({ stage }: { stage: ProjectStage }) {
   )
 }
 
-/**
- * The single next-step action of the Build header: once a project is *realized* (or already
- * monetized) the work is publishable, so the row points at `/monetize`. Nothing else in the row
- * competes with it, and it stays out of the header while the work is still being built.
- */
+/** Once the work is real there is one thing left to do with it: hand it over. While it is still being written nothing is said. */
 export function PublishNextStep({ stage, label }: { stage: ProjectStage; label: string }) {
   if (stage !== 'realized' && stage !== 'monetized') return null
   return (
-    <Link
-      to="/monetize"
-      data-testid="build-publish-cta"
-      data-stage={stage}
-      title={label}
-      aria-label={label}
-      className="hidden h-7 w-7 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-control)] bg-[var(--ink)] px-0 text-[11px] font-semibold whitespace-nowrap text-[var(--bg-surface)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:inline-flex min-[1840px]:w-auto min-[1840px]:px-2.5"
-    >
-      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span className="hidden min-[1840px]:inline">{label}</span>
-    </Link>
+    <Link to="/share" data-testid="build-publish-cta" data-stage={stage} title={label} aria-label={label} className="weft-tool hidden !gap-1.5 !px-2.5 md:@min-[600px]:inline-flex"><PackageCheck size={15} />{label}</Link>
   )
 }
 
-/** Save state of the document: saving spinner, amber unsaved dot, or a quiet saved check. */
+/** Whether the document is on the disk, in a word. It stays quiet unless there is something to save. */
 export function SaveStatusBadge({ state }: { state: SaveState }) {
   const { ct } = useCraftT()
   const label = state === 'saving' ? ct('build.statusSaving') : state === 'dirty' ? ct('build.statusUnsaved') : ct('build.statusSaved')
   return (
-    <span
-      data-testid="build-save-status"
-      data-state={state}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap ${
-        state === 'dirty' ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]' : 'border-transparent bg-transparent text-[var(--ink-2)]'
-      }`}
-    >
-      {state === 'saving' ? (
-        <Loader2 className="h-3 w-3 animate-spin" />
-      ) : state === 'dirty' ? (
-        <span className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" />
-      ) : (
-        <Check className="h-3 w-3 text-[var(--ok)]" />
-      )}
-      <span>{label}</span>
+    <span data-testid="build-save-status" data-state={state} role="status" className={`inline-flex items-center gap-1.5 whitespace-nowrap ${state === 'dirty' ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'}`}>
+      {state === 'saving' ? <Loader2 size={14} className="motion-safe:animate-spin" /> : state === 'dirty' ? <i className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" /> : <Check size={14} />}
+      <span className="hidden @min-[760px]:inline">{label}</span>
     </span>
   )
 }

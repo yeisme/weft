@@ -82,7 +82,8 @@ export function extractMdxRootTagName(trimmedLine: string): string | null {
 }
 
 const TONES = new Set<UiTone>(['signal', 'ok', 'star', 'danger', 'ink'])
-const CHART_CYCLE: readonly UiTone[] = ['signal', 'ok', 'star', 'ink', 'danger']
+/** One series, one colour, as in `generativeUiSpec.ts`. */
+const CHART_TONE: UiTone = 'signal'
 
 function asStr(v: unknown, max = 240): string {
   if (typeof v === 'string') return v.trim().slice(0, max)
@@ -399,7 +400,7 @@ function nodeToBar(node: MdxNode, index: number): UiBar | null {
     label,
     value,
     display,
-    tone: asTone(node.props.tone ?? node.props.color, CHART_CYCLE[index % CHART_CYCLE.length]),
+    tone: asTone(node.props.tone ?? node.props.color, CHART_TONE),
   }
 }
 

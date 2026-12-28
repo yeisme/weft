@@ -10,7 +10,14 @@ Weft shares are portable archives. Extract an archive to a static host or send t
 
 ## Export
 
-The Studio `/share` workspace performs a readiness audit before enabling export. It keeps share series and versions in the local ledger, supports labeled recipient codes, revocation, copyable fragment links, QR codes and a metadata-only recipient CSV. Existing recipient secrets are never returned by history queries.
+Everything that goes out of Weft is on one page, **Deliver** (`/share`):
+
+- **Works** lists what is ready, with what is still missing. **Export** asks who may see it, checks what goes along and writes the file. If an access code was made, it is shown then.
+- **Sent** keeps every share: its versions and, for sealed ones, who has a code. Add somebody, copy their link or show it as a QR code, revoke a code, or save the list of names as CSV. A code can be read again until Weft is closed; the ledger never returns it.
+- **Publish** puts works on a website. See [Vercel and Cloudflare](deploy-vercel-cloudflare.md).
+- **Open a share** reads what somebody sent you, a file or a link. It asks for a code only if the share is locked, and shows what would be imported before anything is written.
+
+On the command line:
 
 ```sh
 weft share export --project PROJECT_ID --visibility public --out project.weftpack

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useRef, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,17 +13,19 @@ import { setStudioLocale } from '../../i18n'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
-import { AudioCardPreview } from '../vault/AudioCardPreview'
+import { AudioObject } from '../vault/objects/sounds'
 import { AudioSpectrumCanvas } from './AudioSpectrumCanvas'
 import { FloatingMiniPlayer } from './FloatingMiniPlayer'
 import { GlobalAudioEngine } from './GlobalAudioEngine'
 import {
   LIBRARY,
   LRC,
+  Music,
   TRACKS,
   installMatchMedia,
   installMediaStub,
   mockAudioApi,
+  onTrack,
   renderMusic,
   resetWorld,
   zIndexOf,
@@ -50,31 +53,31 @@ afterEach(() => {
   document.body.style.overflow = ''
 })
 
-describe('MusicPage · Sosu-style library', () => {
-  it('shows Songs / Albums / Artists / Playlists pill tabs with live counts', async () => {
+describe('the music page', () => {
+  it('has songs, albums, people and every playlist in the side bar, and one name for the page', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />)
+    renderMusic(<Music />)
 
-    expect(await screen.findByTestId('music-tab-songs')).toHaveTextContent(/Songs\s*5/)
-    expect(screen.getByTestId('music-tab-albums')).toHaveTextContent(/Albums\s*2/)
-    expect(screen.getByTestId('music-tab-artists')).toHaveTextContent(/Artists\s*2/)
-    expect(screen.getByTestId('music-tab-playlists')).toHaveTextContent(/Playlists\s*1/)
-    expect(screen.getByTestId('music-tab-songs')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('heading', { level: 1, name: 'Music' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('music-rail-songs')).toHaveTextContent(/Songs\s*5/))
+    expect(screen.getByTestId('music-rail-albums')).toHaveTextContent(/Albums\s*2/)
+    expect(screen.getByTestId('music-rail-artists')).toHaveTextContent(/Artists\s*2/)
+    expect(screen.getByTestId('music-rail-pl_1')).toHaveTextContent(/Late Night\s*2/)
+    expect(screen.getByTestId('music-rail-songs')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('heading', { level: 1, name: /Songs/ })).toBeInTheDocument()
   })
 
-  it('never renders a native <select> (CustomSelect / SegmentedPill only)', async () => {
+  it('never renders a native <select>', async () => {
     mockAudioApi()
-    const { container } = renderMusic(<MusicPage />)
-    await screen.findByTestId('music-tab-songs')
+    const { container } = renderMusic(<Music />)
+    await screen.findByTestId('track-row-trk_1')
     fireEvent.click(screen.getByTestId('music-new-playlist'))
     await screen.findByTestId('playlist-form')
     expect(container.ownerDocument.querySelector('select')).toBeNull()
   })
 
-  it('Shuffle pill starts the whole library shuffled', async () => {
+  it('Shuffle starts the whole library shuffled', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />)
+    renderMusic(<Music />)
     fireEvent.click(await screen.findByTestId('music-shuffle'))
 
     expect(queueIds()).toEqual(TRACKS.map((track) => track.asset_id))
@@ -82,134 +85,128 @@ describe('MusicPage · Sosu-style library', () => {
     expect(player().playing).toBe(true)
   })
 
-  it('Hi-Res filter narrows every tab and the shuffle queue consistently', async () => {
+  it('Hi-Res narrows songs, albums and the shuffled queue alike', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />)
+    renderMusic(<Music />)
     const toggle = await screen.findByTestId('music-hires-toggle')
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(toggle).toHaveTextContent('Hi-Res2')
 
     fireEvent.click(toggle)
-
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(rowIds()).toEqual(['track-row-trk_1', 'track-row-trk_3'])
-    expect(screen.getByTestId('music-tab-songs')).toHaveTextContent(/Songs\s*2/)
-    expect(screen.getByTestId('music-tab-albums')).toHaveTextContent(/Albums\s*1/)
-    expect(screen.getByTestId('music-tab-artists')).toHaveTextContent(/Artists\s*1/)
-    expect(screen.getByTestId('music-tab-playlists')).toHaveTextContent(/Playlists\s*1/)
-
     fireEvent.click(screen.getByTestId('music-shuffle'))
     expect(queueIds()).toEqual(['trk_1', 'trk_3'])
+
+    fireEvent.click(screen.getByTestId('music-rail-albums'))
+    expect(await screen.findByTestId('music-card-alb_1')).toBeInTheDocument()
+    expect(screen.queryByTestId('music-card-alb_2')).toBeNull()
   })
 
-  it('renders albums as 2-col paper-mounted artwork cards with a bottom tonal scrim', async () => {
+  it('finds songs by title, artist or album while somebody types', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />)
-    fireEvent.click(await screen.findByTestId('music-tab-albums'))
+    renderMusic(<Music />)
+    fireEvent.change(await screen.findByTestId('music-search'), { target: { value: 'low tide' } })
+    expect(rowIds()).toEqual(['track-row-trk_2'])
+    fireEvent.change(screen.getByTestId('music-search'), { target: { value: 'nobody plays this' } })
+    fireEvent.click(within(screen.getByTestId('music-no-match')).getByRole('button'))
+    expect(rowIds()).toHaveLength(5)
+  })
 
-    const grid = await screen.findByTestId('music-card-grid')
-    expect(grid.className).toContain('grid-cols-2')
-    // Columns follow the page column (container query), not the window: 4 cards from 650px of content.
-    expect(grid.className).toContain('@min-[650px]:grid-cols-4')
+  it('hangs albums as covers with their names under them, and nothing written on the picture', async () => {
+    mockAudioApi()
+    renderMusic(<Music />)
+    fireEvent.click(await screen.findByTestId('music-rail-albums'))
+
+    const wall = await screen.findByTestId('music-card-grid')
+    expect(wall).toHaveClass('weft-wall')
     expect(screen.getByTestId('location')).toHaveTextContent('/music?tab=albums')
+    const [first, second] = within(wall).getAllByRole('article')
+    expect(within(first).getByTestId('music-card-alb_1')).toHaveTextContent('Night Signals')
+    expect(first).toHaveTextContent('Aurora Vale · 2024 · Hi-Res')
+    expect(second).not.toHaveTextContent('Hi-Res')
+    expect(first.querySelector('.weft-plate-face')).toHaveTextContent('')
 
-    const card = screen.getByTestId('music-card-alb_1')
-    expect(within(card).getByText('Night Signals')).toBeInTheDocument()
-    expect(within(card).getByText('Aurora Vale · 2024')).toBeInTheDocument()
-    expect(card.querySelector('.music-cover')).toHaveClass('at-card', 'at-mat')
-    expect(card.querySelector('.music-card-scrim')).not.toBeNull()
-    expect(within(card).getByText('HI-RES')).toBeInTheDocument()
-    expect(within(screen.getByTestId('music-card-alb_2')).queryByText('HI-RES')).toBeNull()
+    fireEvent.click(within(first).getByRole('button', { name: 'Play Night Signals' }))
+    expect(queueIds()).toEqual(['trk_1', 'trk_2', 'trk_3'])
   })
 
-  it('opens an immersive hero with the [Shuffle] · [Play] · [More] cluster and grouped discs', async () => {
+  it('opens a record: its cover and facts beside its songs, disc by disc', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />)
-    fireEvent.click(await screen.findByTestId('music-tab-albums'))
+    renderMusic(<Music />)
+    fireEvent.click(await screen.findByTestId('music-rail-albums'))
     fireEvent.click(await screen.findByTestId('music-card-alb_1'))
 
     const detail = await screen.findByTestId('music-detail')
     expect(screen.getByTestId('location')).toHaveTextContent('/music?tab=albums&item=alb_1')
-    expect(within(detail).getByRole('heading', { level: 1, name: 'Night Signals' })).toBeInTheDocument()
-    expect(within(detail).getByText('Aurora Vale · 2024 · 3 tracks · 10 min')).toBeInTheDocument()
-
-    const hero = screen.getByTestId('music-hero')
-    expect(hero.className).toContain('music-tonal-hero')
-    expect(hero.style.getPropertyValue('--music-accent')).toMatch(/^#[0-9a-f]{6}$/)
-    expect(hero.style.getPropertyValue('--music-tint-strong')).toBe('28%')
-
-    const [shuffle, play, more] = ['hero-shuffle', 'hero-play', 'hero-more'].map((id) =>
-      screen.getByTestId(id),
-    )
-    expect(shuffle.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(play.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(play.className).toContain('rounded-full')
-    expect(play.className).toContain('h-14')
+    expect(screen.getByRole('heading', { level: 1, name: /Night Signals/ })).toBeInTheDocument()
+    for (const fact of ['Aurora Vale', '2024', '3 tracks · 10 min']) expect(within(detail).getAllByText(fact).length).toBeGreaterThan(0)
 
     expect(screen.getByTestId('disc-group-1')).toHaveTextContent('Disc 1')
     expect(screen.getByTestId('disc-group-2')).toHaveTextContent('Disc 2')
     expect(within(screen.getByTestId('disc-group-2')).getByText('Paper Lanterns')).toBeInTheDocument()
     expect(within(screen.getByTestId('disc-group-1')).queryByText('Paper Lanterns')).toBeNull()
 
-    fireEvent.click(play)
+    fireEvent.click(screen.getByTestId('hero-play'))
     expect(queueIds()).toEqual(['trk_1', 'trk_2', 'trk_3'])
     expect(player().currentTrack()?.asset_id).toBe('trk_1')
     expect(player().shuffle).toBe(false)
 
-    fireEvent.click(shuffle)
+    fireEvent.click(screen.getByTestId('hero-shuffle'))
     expect(player().shuffle).toBe(true)
   })
 
   it('back closes the detail through history, and a deep link falls back to the list', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />)
-    fireEvent.click(await screen.findByTestId('music-tab-albums'))
+    renderMusic(<Music />)
+    fireEvent.click(await screen.findByTestId('music-rail-albums'))
     fireEvent.click(await screen.findByTestId('music-card-alb_2'))
     await screen.findByTestId('music-detail')
 
-    fireEvent.click(screen.getByTestId('music-back'))
+    fireEvent.click(screen.getByTestId('page-step-music'))
     await screen.findByTestId('music-card-grid')
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/music\?tab=albums$/)
 
     cleanup()
     mockAudioApi()
-    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=alb_2' })
-    expect(await screen.findByRole('heading', { level: 1, name: 'Field Notes' })).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('music-back'))
+    renderMusic(<Music />, { route: '/music?tab=albums&item=alb_2' })
+    expect(await screen.findByRole('heading', { level: 1, name: /Field Notes/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('page-step-music'))
     await screen.findByTestId('music-card-grid')
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/music\?tab=albums$/)
   })
 
   it('keeps playlist order (not library order) and offers edit / delete only for playlists', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
-    await screen.findByRole('heading', { level: 1, name: 'Late Night' })
+    renderMusic(<Music />, { route: '/music?tab=playlists&item=pl_1' })
+    await screen.findByRole('heading', { level: 1, name: /Late Night/ })
     expect(rowIds()).toEqual(['track-row-trk_3', 'track-row-trk_1'])
-    expect(screen.getByText('After-hours rotation · 2 tracks · 7 min')).toBeInTheDocument()
+    expect(screen.getByText('After-hours rotation')).toBeInTheDocument()
+    expect(screen.getByText('2 tracks · 7 min')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('hero-more'))
-    const menu = await screen.findByTestId('music-more-menu')
+    fireEvent.click(screen.getByTestId('page-title-menu'))
+    const menu = await screen.findByTestId('page-title-menu-items')
     for (const id of ['play-next', 'add-queue', 'edit-playlist', 'delete-playlist']) {
       expect(within(menu).getByTestId(`context-menu-item-${id}`)).toBeInTheDocument()
     }
 
     cleanup()
     mockAudioApi()
-    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=alb_1' })
+    renderMusic(<Music />, { route: '/music?tab=albums&item=alb_1' })
     await screen.findByTestId('music-detail')
-    fireEvent.click(screen.getByTestId('hero-more'))
-    const albumMenu = await screen.findByTestId('music-more-menu')
+    fireEvent.click(screen.getByTestId('page-title-menu'))
+    const albumMenu = await screen.findByTestId('page-title-menu-items')
     expect(within(albumMenu).queryByTestId('context-menu-item-edit-playlist')).toBeNull()
     expect(within(albumMenu).queryByTestId('context-menu-item-delete-playlist')).toBeNull()
   })
 
-  it('hero "Play next" slots the whole album behind the current track', async () => {
+  it('"Play next" slots the whole album behind the current track', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=alb_1' })
+    renderMusic(<Music />, { route: '/music?tab=albums&item=alb_1' })
     await screen.findByTestId('music-detail')
     act(() => player().playQueue([TRACKS[3], TRACKS[4]], 0, false))
 
-    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(screen.getByTestId('page-title-menu'))
     fireEvent.click(await screen.findByTestId('context-menu-item-play-next'))
 
     expect(queueIds()).toEqual(['trk_4', 'trk_1', 'trk_2', 'trk_3', 'trk_5'])
@@ -219,7 +216,7 @@ describe('MusicPage · Sosu-style library', () => {
 
   it('shows loading, error (with retry) and empty states', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => undefined))
-    renderMusic(<MusicPage />)
+    renderMusic(<Music />)
     expect(await screen.findByTestId('music-loading')).toBeInTheDocument()
 
     cleanup()
@@ -232,39 +229,39 @@ describe('MusicPage · Sosu-style library', () => {
         return attempts === 1 ? new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } }) : undefined
       },
     })
-    renderMusic(<MusicPage />)
+    renderMusic(<Music />)
     expect(await screen.findByTestId('music-error')).toHaveTextContent('Music library is unavailable')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByTestId('music-tab-songs')).toBeInTheDocument()
+    expect(await screen.findByTestId('track-row-trk_1')).toBeInTheDocument()
 
     cleanup()
     vi.restoreAllMocks()
     mockAudioApi({ library: { ...LIBRARY, tracks: [], albums: [], artists: [], playlists: [], hires_count: 0 } })
-    renderMusic(<MusicPage />)
+    renderMusic(<Music />)
     expect(await screen.findByTestId('music-empty')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open Library' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/library?q=type%3Aaudio')
   })
 
-  it('reports a stale deep link instead of rendering an empty hero', async () => {
+  it('reports a stale deep link instead of an empty record', async () => {
     mockAudioApi()
-    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=gone' })
+    renderMusic(<Music />, { route: '/music?tab=albums&item=gone' })
     expect(await screen.findByTestId('music-not-found')).toHaveTextContent('no longer in your library')
   })
 })
 
-describe('MusicTrackList', () => {
-  it('shows HI-RES pills, durations and the multi-device sync indicator', async () => {
+describe('the table of songs', () => {
+  it('shows the format, the length and which device has it', async () => {
     mockAudioApi()
     renderMusic(<MusicPage />)
     const row = await screen.findByTestId('track-row-trk_1')
 
-    expect(within(row).getByText('HI-RES')).toBeInTheDocument()
+    expect(within(row).getByText('Hi-Res · 24-bit / 96 kHz')).toBeInTheDocument()
     expect(within(row).getByText('3:20')).toBeInTheDocument()
     expect(within(row).getByTestId('sync-indicator')).toHaveTextContent('Synced to DESKTOP')
 
     const plain = screen.getByTestId('track-row-trk_2')
-    expect(within(plain).queryByText('HI-RES')).toBeNull()
+    expect(plain).not.toHaveTextContent('Hi-Res')
     expect(within(plain).queryByTestId('sync-indicator')).toBeNull()
   })
 
@@ -301,26 +298,24 @@ describe('MusicTrackList', () => {
     await screen.findByTestId('track-row-trk_2')
     act(() => player().playQueue([TRACKS[3]], 0, false))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add to queue: Low Tide Radio' }))
+    await onTrack('Low Tide Radio', 'Add to queue')
     expect(queueIds()).toEqual(['trk_4', 'trk_2'])
     expect(toastTitles()).toContain('Added to queue')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add to queue: Low Tide Radio' }))
+    await onTrack('Low Tide Radio', 'Add to queue')
     expect(queueIds()).toEqual(['trk_4', 'trk_2'])
     expect(toastTitles()).toContain('Already in the queue')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect in Library: Glass Harbor' }))
+    await onTrack('Glass Harbor', 'Show in the library')
     expect(screen.getByTestId('location')).toHaveTextContent('/library?asset=trk_1')
   })
 
-  it('on a phone, row actions live in a bottom sheet instead of hover icons', async () => {
+  it('on a phone, what can be done with a song is in a sheet from below', async () => {
     installMatchMedia(true)
     mockAudioApi()
     renderMusic(<MusicPage />)
     await screen.findByTestId('track-row-trk_2')
     act(() => player().playQueue([TRACKS[3]], 0, false))
-    expect(screen.queryByRole('button', { name: /^Add to queue:/ })).toBeNull()
-
     fireEvent.click(screen.getByRole('button', { name: 'Track actions: Low Tide Radio' }))
     const sheet = await screen.findByTestId('track-actions-sheet')
     expect(sheet).toHaveAttribute('aria-modal', 'true')
@@ -590,25 +585,23 @@ describe('NowPlayingSheet', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet()
     const bar = screen.getByTestId('ab-loop-bar')
-    const toggle = screen.getByTestId('ab-loop-toggle')
     expect(bar).toHaveAttribute('data-loop-state', 'idle')
-    expect(toggle).toHaveTextContent('Set A')
+    expect(screen.queryByTestId('ab-clear')).toBeNull()
 
     act(() => player().setTime(10))
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByTestId('ab-set-a'))
     expect(player().loopA).toBe(10)
     expect(bar).toHaveAttribute('data-loop-state', 'armed')
-    expect(bar).toHaveTextContent('A set at 0:10')
-    expect(toggle).toHaveTextContent('Set B')
+    expect(bar).toHaveTextContent('From 0:10')
 
     act(() => player().setTime(25))
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByTestId('ab-set-b'))
     expect(player().loopB).toBe(25)
     expect(bar).toHaveAttribute('data-loop-state', 'active')
-    expect(bar).toHaveTextContent('Looping 0:10 → 0:25')
+    expect(bar).toHaveTextContent('0:10 to 0:25, over and over')
     expect(screen.getByTestId('scrubber-loop-band')).toBeInTheDocument()
 
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByTestId('ab-clear'))
     expect(player().loopA).toBeNull()
     expect(player().loopB).toBeNull()
     expect(screen.queryByTestId('scrubber-loop-band')).toBeNull()
@@ -1137,7 +1130,7 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
     fireEvent.click(await screen.findByTestId('music-new-playlist'))
     await screen.findByTestId('playlist-form')
 
-    const save = screen.getByTestId('playlist-save')
+    const save = screen.getByTestId('playlist-save-btn')
     expect(save).toBeDisabled()
     fireEvent.change(screen.getByTestId('playlist-name'), { target: { value: '  Focus  ' } })
     expect(save).toBeEnabled()
@@ -1175,14 +1168,14 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
     const calls = mockAudioApi()
     renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
     await screen.findByTestId('music-detail')
-    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(screen.getByTestId('page-title-menu'))
     fireEvent.click(await screen.findByTestId('context-menu-item-edit-playlist'))
     await screen.findByTestId('playlist-form')
 
-    expect(screen.getByTestId('playlist-save')).toBeDisabled()
+    expect(screen.getByTestId('playlist-save-btn')).toBeDisabled()
     expect((screen.getByTestId('playlist-name') as HTMLInputElement).value).toBe('Late Night')
     fireEvent.change(screen.getByTestId('playlist-name'), { target: { value: 'Late Night II' } })
-    fireEvent.click(screen.getByTestId('playlist-save'))
+    fireEvent.click(screen.getByTestId('playlist-save-btn'))
 
     await waitFor(() => expect(screen.queryByTestId('playlist-form')).toBeNull())
     expect(writes(calls)).toEqual([
@@ -1200,7 +1193,7 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
     const calls = mockAudioApi()
     renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
     await screen.findByTestId('music-detail')
-    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(screen.getByTestId('page-title-menu'))
     fireEvent.click(await screen.findByTestId('context-menu-item-edit-playlist'))
     await screen.findByTestId('playlist-form')
 
@@ -1219,10 +1212,10 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
     fireEvent.dragOver(screen.getByTestId('playlist-item-trk_3'))
     fireEvent.drop(screen.getByTestId('playlist-item-trk_3'))
     expect(order()).toEqual(['playlist-item-trk_3', 'playlist-item-trk_1'])
-    expect(screen.getByTestId('playlist-save')).toBeDisabled()
+    expect(screen.getByTestId('playlist-save-btn')).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove: Paper Lanterns' }))
-    fireEvent.click(screen.getByTestId('playlist-save'))
+    fireEvent.click(screen.getByTestId('playlist-save-btn'))
     await waitFor(() => expect(screen.queryByTestId('playlist-form')).toBeNull())
     expect(writes(calls)).toEqual([
       expect.objectContaining({
@@ -1252,11 +1245,11 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
     const calls = mockAudioApi()
     renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
     await screen.findByTestId('music-detail')
-    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(screen.getByTestId('page-title-menu'))
     fireEvent.click(await screen.findByTestId('context-menu-item-delete-playlist'))
     expect(writes(calls)).toHaveLength(0)
 
-    fireEvent.click(await screen.findByTestId('confirm-delete-playlist'))
+    fireEvent.click(await screen.findByTestId('delete-playlist-yes'))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/music\?tab=playlists$/))
     expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', url: '/api/v1/audio/playlists/pl_1' })
     expect(toastTitles()).toContain('Deleted playlist “Late Night”')
@@ -1272,7 +1265,7 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
   it('"Add to playlist" appends to an existing playlist, and refuses duplicates', async () => {
     const calls = mockAudioApi()
     renderMusic(<MusicPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Add to playlist: Low Tide Radio' }))
+    await onTrack('Low Tide Radio', 'Add to playlist')
     const picker = await screen.findByTestId('playlist-picker')
     expect(within(picker).getByTestId('picker-new-playlist')).toHaveTextContent('New playlist…')
 
@@ -1287,7 +1280,7 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
     ])
     expect(toastTitles()).toContain('Added to “Late Night”')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add to playlist: Glass Harbor' }))
+    await onTrack('Glass Harbor', 'Add to playlist')
     fireEvent.click(within(await screen.findByTestId('playlist-picker')).getByTestId('picker-playlist-pl_1'))
     await waitFor(() => expect(toastTitles()).toContain('Already in “Late Night”'))
     expect(writes(calls)).toHaveLength(1)
@@ -1296,7 +1289,7 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
   it('"New playlist…" from a track opens the editor with that track pre-selected', async () => {
     mockAudioApi()
     renderMusic(<MusicPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Add to playlist: Low Tide Radio' }))
+    await onTrack('Low Tide Radio', 'Add to playlist')
     fireEvent.click(await screen.findByTestId('picker-new-playlist'))
 
     await screen.findByTestId('playlist-form')
@@ -1326,10 +1319,10 @@ describe('MobileBottomNav', () => {
     expect(nav.className).toContain('md:hidden')
     expect(nav.className).toContain('safe-area-inset-bottom')
 
-    expect(within(nav).getByRole('link', { name: 'All' })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('link', { name: 'Library' })).not.toHaveAttribute('aria-current')
     expect(within(nav).getByRole('link', { name: 'Build' })).not.toHaveAttribute('aria-current')
     expect(within(nav).getByRole('link', { name: 'Tasks' })).not.toHaveAttribute('aria-current')
-    expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/sync')
+    expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/settings')
 
     fireEvent.click(within(nav).getByTestId('mobile-create'))
     expect(useUIStore.getState().captureModalOpen).toBe(true)
@@ -1337,11 +1330,11 @@ describe('MobileBottomNav', () => {
   })
 
   it.each([
-    ['/', 'All'],
-    ['/library?q=type%3Aaudio', 'All'],
+    ['/', 'Library'],
+    ['/library?q=type%3Aaudio', 'Library'],
     ['/build/example', 'Build'],
     ['/tasks', 'Tasks'],
-    ['/sync', 'Me'],
+    ['/settings', 'Me'],
   ])('highlights the right tab for %s', (route, label) => {
     renderMusic(<MobileBottomNav />, { route })
     expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
@@ -1365,7 +1358,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     installMatchMedia(true)
     mockAudioApi()
     renderShell()
-    await screen.findByTestId('music-tab-songs')
+    await screen.findByTestId('track-row-trk_1')
 
     const shell = screen.getByTestId('weft-shell')
     expect(shell.className).toContain('h-dvh')
@@ -1380,15 +1373,17 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     const bar = screen.getByTestId('top-query-bar')
     expect(within(bar).getByTestId('mobile-menu-btn')).toBeInTheDocument()
     expect(within(bar).queryByTestId('theme-switcher-btn')).toBeNull()
-    const capture = within(bar).getByRole('button', { name: 'Capture' })
-    expect(capture.textContent).toBe('')
+    // Capturing is in the bar at the bottom, so the top bar has no button of its own for it.
+    expect(within(bar).queryByRole('button', { name: 'Capture' })).toBeNull()
+    fireEvent.click(within(screen.getByTestId('mobile-bottom-nav')).getByRole('button', { name: 'Create' }))
+    expect(useUIStore.getState().captureModalOpen).toBe(true)
   })
 
   it('phone: the hamburger opens the full navigation as a drawer that closes on Escape, scrim and navigation', async () => {
     installMatchMedia(true)
     mockAudioApi()
     renderShell()
-    await screen.findByTestId('music-tab-songs')
+    await screen.findByTestId('track-row-trk_1')
 
     fireEvent.click(screen.getByTestId('mobile-menu-btn'))
     const drawer = await screen.findByTestId('mobile-nav-drawer')
@@ -1405,18 +1400,19 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     expect(screen.queryByTestId('mobile-nav-drawer')).toBeNull()
 
     fireEvent.click(screen.getByTestId('mobile-menu-btn'))
-    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByText('All'))
+    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByRole('button', { name: 'Library' }))
     await waitFor(() => expect(screen.queryByTestId('mobile-nav-drawer')).toBeNull())
     expect(screen.getByTestId('location')).toHaveTextContent('/library')
   })
 
-  it('phone: the Creator Flow "Music" row leads to /music', async () => {
+  it('phone: the drawer\'s More pages leads to /music', async () => {
     installMatchMedia(true)
     mockAudioApi()
     renderShell('/library')
     fireEvent.click(await screen.findByTestId('mobile-menu-btn'))
-    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByText('Music'))
-    expect(await screen.findByTestId('music-tab-songs')).toBeInTheDocument()
+    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByRole('button', { name: 'More pages' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Music/ }))
+    expect(await screen.findByTestId('track-row-trk_1')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/music')
   })
 
@@ -1424,7 +1420,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     const viewport = installMatchMedia(false)
     mockAudioApi()
     renderShell()
-    await screen.findByTestId('music-tab-songs')
+    await screen.findByTestId('track-row-trk_1')
     expect(screen.queryByTestId('mobile-bottom-nav')).toBeNull()
     expect(screen.getByTestId('left-rail')).toBeInTheDocument()
 
@@ -1441,7 +1437,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     installMatchMedia(true)
     mockAudioApi()
     renderShell()
-    await screen.findByTestId('music-tab-songs')
+    await screen.findByTestId('track-row-trk_1')
     expect(screen.queryByTestId('floating-agent-bar')).toBeNull()
     expect(screen.queryByTestId('mobile-right-drawer')).toBeNull()
 
@@ -1459,31 +1455,35 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
   it('mounts the engine and a mini-player that sits in the stage, lifted above the agent bar', async () => {
     mockAudioApi()
     renderShell()
-    await screen.findByTestId('music-tab-songs')
+    await screen.findByTestId('track-row-trk_1')
     expect(screen.getByTestId('global-audio-engine')).toBeInTheDocument()
 
     act(() => player().playQueue([TRACKS[0]], 0, false))
     const mini = screen.getByTestId('floating-mini-player')
     expect(screen.getByTestId('weft-center-stage').contains(mini)).toBe(true)
     expect(mini.className).toContain('md:bottom-[5.5rem]')
-    const agentBar = await screen.findByTestId('floating-agent-bar')
-    expect(zIndexOf(mini)).toBeLessThan(zIndexOf(agentBar.parentElement as Element))
+    // The Agent sheet lies over it. jsdom applies no stylesheet, so the sheet's layer is read from the token it uses.
+    const sheet = (await screen.findByTestId('floating-agent-bar')).parentElement!
+    const layer = /--z-agent-layer:\s*(\d+)/.exec(readFileSync('src/styles/paperTokens.css', 'utf8'))![1]
+    expect(sheet).toHaveClass('agent-layer')
+    expect(readFileSync('src/features/ai/layer/agentLayer.css', 'utf8')).toMatch(/\.agent-layer \{[^}]*z-index: var\(--z-agent-layer\)/)
+    expect(zIndexOf(mini)).toBeLessThan(Number(layer))
   })
 
   it('keeps the mini-player alive across route changes (the engine is not tied to /music)', async () => {
     mockAudioApi()
     renderShell('/music')
-    await screen.findByTestId('music-tab-songs')
+    await screen.findByTestId('track-row-trk_1')
     act(() => player().playQueue([TRACKS[0]], 0, false))
     const engine = screen.getByTestId('global-audio-engine')
 
-    fireEvent.click(within(screen.getByTestId('left-rail')).getByText('All'))
+    fireEvent.click(within(screen.getByTestId('left-rail')).getByRole('button', { name: 'Library' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/library'))
     expect(screen.getByTestId('global-audio-engine')).toBe(engine)
     expect(screen.getByTestId('floating-mini-player')).toHaveTextContent('Glass Harbor')
   })
 
-  it('desktop: uses edge-to-edge docked shell, plus a localised Music row and title', async () => {
+  it('desktop: uses edge-to-edge docked shell, plus a localised Music page and title', async () => {
     mockAudioApi()
     renderShell('/library')
 
@@ -1495,16 +1495,20 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
       expect(screen.queryByTestId(id), id).toBeNull()
     }
 
-    fireEvent.click(within(rail).getByText('Music'))
-    await screen.findByTestId('music-tab-songs')
+    fireEvent.click(within(rail).getByRole('button', { name: 'More pages' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Music/ }))
+    await screen.findByTestId('track-row-trk_1')
     expect(screen.getByTestId('location')).toHaveTextContent('/music')
-    expect(within(screen.getByTestId('top-query-bar')).getByText('Music')).toBeInTheDocument()
-    expect(within(screen.getByTestId('top-query-bar')).getByTestId('theme-switcher-btn')).toBeInTheDocument()
+    expect(within(screen.getByTestId('top-query-bar')).getByText('Songs')).toBeInTheDocument()
+    // Appearance and language moved from the top bar to the foot of the side bar.
+    expect(within(screen.getByTestId('top-query-bar')).queryByTestId('theme-switcher-btn')).toBeNull()
+    expect(within(screen.getByTestId('left-rail')).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
 
     cleanup()
     setStudioLocale('zh-CN')
     renderShell('/library')
-    expect(await within(await screen.findByTestId('left-rail')).findByText('音乐')).toBeInTheDocument()
+    fireEvent.click(within(await screen.findByTestId('left-rail')).getByRole('button', { name: '更多页面' }))
+    expect(screen.getByRole('menuitem', { name: /^音乐/ })).toBeInTheDocument()
   })
 
   it('keeps <meta name="theme-color"> in step with the active theme on phones', async () => {
@@ -1528,7 +1532,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
   })
 })
 
-describe('Library audio card (AudioCardPreview) → global player', () => {
+describe('A sound on the wall of the library → global player', () => {
   const ASSET = {
     id: 'trk_1',
     blob_sha256: 'a'.repeat(64),
@@ -1555,87 +1559,61 @@ describe('Library audio card (AudioCardPreview) → global player', () => {
   const PEAKS = Array.from({ length: 96 }, (_, i) => (i < 48 ? 0.9 : 0.18))
   const withPeaks = { ...LIBRARY, tracks: [{ ...TRACKS[0], waveform_peaks: PEAKS }, ...TRACKS.slice(1)] }
 
-  const card = (props: Partial<ComponentProps<typeof AudioCardPreview>> = {}, asset = ASSET) =>
-    renderMusic(<AudioCardPreview asset={asset} stageColor="#c26a3d" topTags={[]} cardScale="md" {...props} />)
-  const bars = () => screen.getByTestId('audio-tile-wave-trk_1').querySelectorAll('rect')
+  const tile = (asset = ASSET) => renderMusic(<AudioObject asset={asset} height={120} />)
+  const bars = () => document.querySelectorAll('.obj-audio rect')
+  const button = () => screen.getByRole('button')
 
-  it('draws the real 48-bar peaks once the audio library is cached (decorative bars before)', async () => {
+  it('draws the real peaks once the audio library is known, and a shape of its own before', async () => {
     mockAudioApi({ library: withPeaks })
-    card()
-    expect(bars()).toHaveLength(32)
-    await waitFor(() => expect(bars()).toHaveLength(48))
-    const heights = [...bars()].map((rect) => Number(rect.getAttribute('height')))
-    expect(heights[0]).toBe(30)
-    expect(heights[47]).toBeLessThan(10)
-  })
-
-  it('uses 24 bars on compact cards and falls back when the endpoint is unavailable', async () => {
-    mockAudioApi({ override: (call) => (call.url.includes('/audio/') ? new Response('{}', { status: 500 }) : undefined) })
-    card({ cardScale: 'sm' })
-    await act(async () => undefined)
-    expect(bars()).toHaveLength(24)
+    tile()
+    expect(bars()).toHaveLength(48)
+    // The loud half fills the tile, the quiet half stands a fifth as high.
+    await waitFor(() => expect(Number(bars()[47].getAttribute('height'))).toBeCloseTo(38 / 5))
+    expect(Number(bars()[0].getAttribute('height'))).toBe(38)
   })
 
   it('has no <audio> of its own: Play hands the library track to the global player', async () => {
     mockAudioApi({ library: withPeaks })
-    const { container } = card()
-    await waitFor(() => expect(bars()).toHaveLength(48))
+    const { container } = tile()
+    await waitFor(() => expect(Number(bars()[47].getAttribute('height'))).toBeCloseTo(38 / 5))
     expect(container.querySelector('audio')).toBeNull()
-
-    const toggle = screen.getByTestId('audio-play-toggle-trk_1')
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(toggle)
+    expect(button()).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(button())
     expect(player().currentTrack()?.asset_id).toBe('trk_1')
     expect(player().currentTrack()?.audio_url).toBe('/media/trk_1.flac')
     expect(player().playing).toBe(true)
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(button()).toHaveAttribute('aria-pressed', 'true')
 
-    fireEvent.click(toggle)
+    fireEvent.click(button())
     expect(player().playing).toBe(false)
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(button()).toHaveAttribute('aria-pressed', 'false')
     expect(queueIds()).toEqual(['trk_1'])
   })
 
   it('still plays an asset the audio library does not know, straight from the vault', async () => {
     mockAudioApi({ library: { ...LIBRARY, tracks: [] } })
-    card({}, { ...ASSET, id: 'ast_loose', title: 'Loose take' } as AssetDTO)
-    fireEvent.click(screen.getByTestId('audio-play-toggle-ast_loose'))
+    tile({ ...ASSET, id: 'ast_loose', title: 'Loose take' } as AssetDTO)
+    fireEvent.click(button())
     expect(player().currentTrack()).toMatchObject({
       asset_id: 'ast_loose',
       title: 'Loose take',
       audio_url: resolveAssetMediaUrl('ast_loose', 'original'),
       duration_ms: 200_000,
     })
+    await act(async () => undefined)
   })
 
-  it('mirrors global progress, and clicking the waveform seeks (starting playback if needed)', async () => {
+  it('fills its bars as far as the player is, and only for its own track', async () => {
     mockAudioApi({ library: withPeaks })
-    card()
-    await waitFor(() => expect(bars()).toHaveLength(48))
-    expect(screen.getByTestId('audio-progress-trk_1').style.width).toBe('0%')
-
-    act(() => {
-      player().playQueue([TRACKS[0]], 0, false)
-      player().setTime(100, 200)
-    })
-    expect(screen.getByTestId('audio-progress-trk_1').style.width).toBe('50%')
-    expect(screen.getByText('1:40 / 3:20')).toBeInTheDocument()
-
-    act(() => player().stopAndClear())
-    const wave = screen.getByTestId('audio-tile-wave-trk_1')
-    wave.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 36 }) as DOMRect
-    fireEvent.click(wave, { clientX: 50 })
-    expect(player().currentTrack()?.asset_id).toBe('trk_1')
-    expect(player().currentTimeSec).toBe(50)
-    expect(player().pendingSeekSec).toBe(50)
-  })
-
-  it('does not light up for a different track', async () => {
-    mockAudioApi({ library: withPeaks })
-    card()
+    tile()
+    const heard = () => document.querySelectorAll('.obj-audio rect[data-heard]').length
+    expect(heard()).toBe(0)
+    act(() => { player().playQueue([TRACKS[0]], 0, false); player().setTime(100, 200) })
+    expect(heard()).toBe(24)
     act(() => player().playQueue([TRACKS[3]], 0, false))
-    expect(screen.getByTestId('audio-play-toggle-trk_1')).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByTestId('audio-progress-trk_1').style.width).toBe('0%')
+    expect(heard()).toBe(0)
+    expect(button()).toHaveAttribute('aria-pressed', 'false')
+    await act(async () => undefined)
   })
 })
 
@@ -1744,61 +1722,6 @@ describe('useGlobalUndoRedo · behaviour preserved from AppShell', () => {
   })
 })
 
-describe('Phase 2B · Listen Now hero', () => {
-  it('leads /music with one accent-filled play control and a 48-point waveform scrubber', async () => {
-    mockAudioApi()
-    const { container } = renderMusic(<MusicPage />)
-    const hero = await screen.findByTestId('music-listen-now')
-    expect(hero).toBeInTheDocument()
-
-    const play = screen.getByTestId('listen-now-play')
-    expect(play.className).toContain('bg-[var(--accent)]')
-    expect(play.className).toContain('h-9')
-
-    // The hero play button is the only --accent-filled surface on the first screen.
-    const accentFills = [...container.querySelectorAll('[class*="bg-[var(--accent)]"]')]
-    expect(accentFills).toHaveLength(1)
-    expect(accentFills[0]).toBe(play)
-
-    const scrubber = within(hero).getByTestId('listen-now-scrubber')
-    expect(scrubber).toHaveAttribute('data-points', '48')
-    expect(scrubber).toHaveAttribute('role', 'slider')
-    expect(scrubber.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(48)
-    expect(scrubber).toHaveAttribute('aria-valuemin', '0')
-    expect(scrubber.getAttribute('aria-label')).toContain('Seek')
-  })
-
-  it('starts the featured queue from the hero and seeks with the keyboard', async () => {
-    installMediaStub()
-    mockAudioApi()
-    renderMusic(<MusicPage />)
-    await screen.findByTestId('music-listen-now')
-
-    fireEvent.click(screen.getByTestId('listen-now-play'))
-    expect(player().playing).toBe(true)
-    expect(queueIds()).toEqual(['trk_1', 'trk_2', 'trk_3'])
-    expect(player().currentTrack()?.asset_id).toBe('trk_1')
-
-    // Now that the featured track is current, the scrubber drives the real transport.
-    const scrubber = screen.getByTestId('listen-now-scrubber')
-    act(() => player().setTime(50, 200))
-    fireEvent.keyDown(scrubber, { key: 'ArrowRight' })
-    expect(player().currentTimeSec).toBe(55)
-    fireEvent.keyDown(scrubber, { key: 'Home' })
-    expect(player().currentTimeSec).toBe(0)
-    fireEvent.keyDown(scrubber, { key: 'End' })
-    expect(player().currentTimeSec).toBe(200)
-    fireEvent.keyDown(scrubber, { key: 'ArrowRight', shiftKey: true })
-    expect(player().currentTimeSec).toBe(200)
-
-    // The hero play turns into a pause affordance for the current track.
-    const heroPlay = screen.getByTestId('listen-now-play')
-    expect(heroPlay).toHaveAttribute('aria-label', 'Pause Night Signals')
-    fireEvent.click(heroPlay)
-    expect(player().playing).toBe(false)
-  })
-})
-
 describe('Phase 2B · track row metadata', () => {
   const played = TRACKS.map((track) =>
     track.asset_id === 'trk_1'
@@ -1818,9 +1741,6 @@ describe('Phase 2B · track row metadata', () => {
     expect(within(row).getByTestId('track-meta')).toHaveTextContent('12 plays · 2 d ago')
     expect(row).toHaveTextContent('Ambient · 2024')
     expect(row).toHaveTextContent('FLAC · 2800 kbps')
-    expect(within(row).getByText('HI-RES')).toBeInTheDocument()
-    // Hi-Res badge is tinted with the signal token, never a default blue.
-    expect(within(row).getByText('HI-RES').className).toContain('text-[var(--signal)]')
   })
 
   it('localizes the play history line in zh-CN', async () => {

@@ -71,7 +71,7 @@ afterEach(() => {
 
 const SAMPLE_MD = [
   '## 设计规范',
-  '核心变量 {{theme_name}} 使用暖白纸感，参考视觉资产 weft://asset/ast_ui_01。',
+  '核心变量 {{theme_name}} 使用暖白纸感，参考视觉素材 weft://asset/ast_ui_01。',
   '',
   '> [!TIP] 保持 1px 细线分隔与克制的单强调色。',
   '',
@@ -478,7 +478,7 @@ describe('Obsidian syntax: ==highlight==, [[wikilink]] and collapsible callouts'
     await waitFor(() => {
       const preview = screen.getByTestId('weft-wikilink-preview')
       expect(preview).toHaveTextContent('暖纸排版与网格系统')
-      expect(preview).toHaveTextContent('项目')
+      expect(preview).toHaveTextContent('文档')
     })
     fireEvent.mouseLeave(screen.getByTestId('weft-wikilink-设计规范'))
     expect(screen.queryByTestId('weft-wikilink-preview')).toBeNull()
@@ -827,6 +827,21 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
     expect(ui.agentContextPrompt).toContain('hello')
     expect(ui.agentContextPrompt).toContain('润色')
     expect(screen.queryByTestId('md-bubble')).toBeNull()
+  })
+
+  it('keeps the edited block menu open, returns focus on Escape, and changes its heading type', () => {
+    renderLive('paragraph')
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    fireEvent.click(screen.getByTestId('md-block-handle-0'))
+    expect(screen.getByTestId('md-block-menu')).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('md-block-menu')).toBeNull()
+    expect(screen.getByTestId('live-md-active-0')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('md-block-handle-0'))
+    fireEvent.click(screen.getByTestId('md-block-turn-h2'))
+    expect(docOf()).toBe('## paragraph')
   })
 
   it('runs gutter actions (turn into / move / duplicate / delete / add below) as separate markdown undo steps', async () => {
@@ -2094,13 +2109,13 @@ describe('LiveMarkdownEditor · LaTeX and prices through the rich surface', () =
     expect(useUndoStore.getState().past).toHaveLength(0)
   })
 
-  it('preserves ordered list start attribute across interrupted items and keeps code header badges nowrap', () => {
+  it('preserves ordered list start attribute across interrupted items and names the wrap switch', () => {
     const md = ['1. First', '', '- sub', '', '2. Second', '', '```json', '{"a": 1}', '```'].join('\n')
     render(<WeftMarkdown content={md} />)
     const ols = Array.from(document.querySelectorAll('ol'))
     expect(ols).toHaveLength(2)
     expect(ols[0]).not.toHaveAttribute('start')
     expect(ols[1]).toHaveAttribute('start', '2')
-    expect(screen.getByTestId('weft-code-wrap-btn').className).toContain('whitespace-nowrap')
+    expect(screen.getByTestId('weft-code-wrap-btn')).toHaveAccessibleName(/换行|wrap/i)
   })
 })

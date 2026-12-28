@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, PencilLine } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Kinds } from '../../components/page/PageBar'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useSwipeDismiss } from '../../components/ui/useSwipeDismiss'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
@@ -121,14 +121,14 @@ export function NowPlayingSheet() {
             data-testid="now-playing-close"
             aria-label={t('closeSheet')}
             onClick={closeSheet}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+            className="weft-player-key"
           >
             <ChevronDown className="h-6 w-6" />
           </button>
         </Tooltip>
-        <span className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ink-2)]">
-          {t('nowPlaying')}
-        </span>
+        <div className="weft-player-tabs">
+          <Kinds<NowPlayingSheetTab> label={t('nowPlaying')} value={tab} onChange={setSheetTab} options={(['player', 'vinyl', 'lyrics', 'queue'] as const).map((value) => ({ value, label: tabLabels[value], testId: `sheet-tab-${value}` }))} />
+        </div>
         <div className="flex items-center gap-1">
           <MusicSleepTimer popoverAlign="top-right" />
           <Tooltip label={t('editLyrics')}>
@@ -137,26 +137,13 @@ export function NowPlayingSheet() {
               data-testid="edit-lyrics-btn"
               aria-label={t('editLyrics')}
               onClick={() => setEditingTrack(track)}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+              className="weft-player-key"
             >
               <PencilLine className="h-5 w-5" />
             </button>
           </Tooltip>
         </div>
       </header>
-
-      <div className="relative z-10 flex shrink-0 justify-center px-4 pb-3 pt-1">
-        <SegmentedPill
-          value={tab}
-          onChange={setSheetTab}
-          ariaLabel={t('nowPlaying')}
-          options={(['player', 'vinyl', 'lyrics', 'queue'] as const).map((value) => ({
-            value,
-            label: tabLabels[value],
-            testId: `sheet-tab-${value}`,
-          }))}
-        />
-      </div>
 
       <main
         ref={mainRef}
@@ -180,12 +167,12 @@ export function NowPlayingSheet() {
       )}
 
       {(tab === 'lyrics' || tab === 'queue') && (
-        <footer className="relative z-10 shrink-0 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-10">
+        <footer className="relative z-10 shrink-0 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-10 md:hidden">
           <button
             type="button"
             data-testid="now-playing-close-pill"
             onClick={() => setSheetTab('player')}
-            className="mx-auto flex h-12 w-full max-w-md items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-float)] transition-transform active:scale-[0.98]"
+            className="mx-auto flex h-12 w-full max-w-md items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.98]"
           >
             {tab === 'lyrics' ? t('closeLyrics') : t('closeQueue')}
           </button>

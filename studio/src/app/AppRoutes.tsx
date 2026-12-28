@@ -1,10 +1,14 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Skeleton } from '../components/ui/Skeleton'
+import { movedSettingsUrl } from '../features/settings/sections'
 import { AppShell } from './AppShell'
 
 const LibraryPage = lazy(() =>
   import('../features/vault/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+)
+const TrashPage = lazy(() =>
+  import('../features/vault/trash/TrashPage').then((m) => ({ default: m.TrashPage })),
 )
 const TagsPage = lazy(() =>
   import('../features/tags/TagsPage').then((m) => ({ default: m.TagsPage })),
@@ -27,11 +31,9 @@ const MonetizePage = lazy(() =>
 const InsightsPage = lazy(() =>
   import('../features/insights/InsightsPage').then((m) => ({ default: m.InsightsPage })),
 )
-const AiHubPage = lazy(() =>
-  import('../features/ai/AiHubPage').then((m) => ({ default: m.AiHubPage })),
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
-
-const SyncCenterPage = lazy(() => import('../features/sync/SyncCenterPage'))
 const MusicPage = lazy(() => import('../features/music/MusicPage').then((m) => ({ default: m.MusicPage })))
 const SharedDocumentPage = lazy(() =>
   import('../features/share/SharedDocumentPage').then((m) => ({ default: m.SharedDocumentPage })),
@@ -66,6 +68,20 @@ function RouteFallback() {
   )
 }
 
+/** The settings used to be two pages with tabs. Links to them still arrive. */
+function MovedSettings() {
+  const { pathname, search } = useLocation()
+  return <Navigate to={movedSettingsUrl(pathname, search)} replace />
+}
+
+/** Delivery was two addresses before it was one page. Links to the old one still arrive. */
+function MovedDelivery() {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  if (params.get('tab') === 'deploy') params.set('tab', 'publish')
+  return <Navigate to={{ pathname: '/share', search: params.toString() ? `?${params}` : '', hash }} replace />
+}
+
 export function StudioRoutes() {
   return (
     <Routes>
@@ -91,6 +107,14 @@ export function StudioRoutes() {
           element={
             <Suspense fallback={<RouteFallback />}>
               <LibraryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/trash"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <TrashPage />
             </Suspense>
           }
         />
@@ -142,14 +166,7 @@ export function StudioRoutes() {
             </Suspense>
           }
         />
-        <Route
-          path="/monetize"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <MonetizePage />
-            </Suspense>
-          }
-        />
+        <Route path="/monetize" element={<MovedDelivery />} />
         <Route
           path="/share"
           element={
@@ -166,18 +183,11 @@ export function StudioRoutes() {
             </Suspense>
           }
         />
-        <Route
-          path="/ai"
-          element={
-            <Suspense fallback={<RouteFallback />}>
-              <AiHubPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/sync"
-          element={<Suspense fallback={<RouteFallback />}><SyncCenterPage /></Suspense>}
-        />
+        {['/settings', '/settings/:section'].map((path) => (
+          <Route key={path} path={path} element={<Suspense fallback={<RouteFallback />}><SettingsPage /></Suspense>} />
+        ))}
+        <Route path="/ai" element={<MovedSettings />} />
+        <Route path="/sync" element={<MovedSettings />} />
         <Route
           path="/music"
           element={<Suspense fallback={<RouteFallback />}><MusicPage /></Suspense>}

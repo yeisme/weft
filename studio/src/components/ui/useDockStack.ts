@@ -31,6 +31,8 @@ export interface DockStackLayout {
   }
   toastViewport: {
     className: string
+    /** The edge the messages come in from. */
+    from: 'top' | 'bottom'
   }
 }
 
@@ -46,6 +48,8 @@ export interface DockStackCalculationInput {
   hasTrack: boolean
   sheetOpen: boolean
   floatingAgentVisible?: boolean
+  /** The conversation covers the whole phone, with its box at the bottom. */
+  agentSheetOpen?: boolean
 }
 
 /**
@@ -60,6 +64,7 @@ export function calculateDockStack({
   hasTrack,
   sheetOpen,
   floatingAgentVisible,
+  agentSheetOpen = false,
 }: DockStackCalculationInput): DockStackLayout {
   const agentVisible = floatingAgentVisible ?? (!isMobile && !inspectorPinned)
   const batchVisible = selectedCount > 0
@@ -86,19 +91,16 @@ export function calculateDockStack({
     ? 'bottom-[4.5rem] md:bottom-[5.5rem] z-[55]'
     : 'bottom-3 md:bottom-4 z-[55]'
 
-  const toastClassName = isMobile
-    ? miniPlayerVisible
-      ? 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+96px)] inset-x-4 z-[85]'
-      : 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+12px)] inset-x-4 z-[85]'
-    : compactDesktop && miniPlayerVisible
-      ? 'bottom-[12rem] right-4 z-[85]'
-      : miniPlayerVisible && agentVisible
-        ? 'bottom-[10.5rem] right-4 z-[85]'
-        : miniPlayerVisible
-          ? 'bottom-24 right-4 z-[85]'
-        : agentVisible
-          ? 'bottom-[5.5rem] right-4 z-[85]'
-          : 'bottom-4 right-4 z-[85]'
+  // The bottom of a desk belongs to the Agent, the player and what is ticked, so messages come in at the top right, as on
+  // a Mac. On a phone they stay near the thumb, unless the box of the conversation is there.
+  const toastFrom = !isMobile || agentSheetOpen ? 'top' : 'bottom'
+  const toastClassName = !isMobile
+    ? 'top-16 right-4 z-[85]'
+    : agentSheetOpen
+      ? 'top-[calc(env(safe-area-inset-top)+4rem)] inset-x-4 z-[85]'
+      : miniPlayerVisible
+        ? 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+96px)] inset-x-4 z-[85]'
+        : 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+12px)] inset-x-4 z-[85]'
 
   return {
     isMobile,
@@ -120,6 +122,7 @@ export function calculateDockStack({
     },
     toastViewport: {
       className: toastClassName,
+      from: toastFrom,
     },
   }
 }
@@ -129,6 +132,7 @@ export function useDockStack(options: UseDockStackOptions = {}): DockStackLayout
   const isMobile = useIsMobile()
   const selectedCount = useUIStore((s) => s.selectedAssetIds.length)
   const inspectorPinned = useUIStore((s) => s.inspectorOpen && s.rightDrawerMode === 'pinned')
+  const agentSheetOpen = useUIStore((s) => s.agentPanel !== null)
   const hasTrack = useAudioPlayerStore((s) => Boolean(s.currentTrack()))
   const sheetOpen = useAudioPlayerStore((s) => s.sheetOpen)
 
@@ -157,5 +161,6 @@ export function useDockStack(options: UseDockStackOptions = {}): DockStackLayout
     hasTrack,
     sheetOpen,
     floatingAgentVisible,
+    agentSheetOpen,
   })
 }

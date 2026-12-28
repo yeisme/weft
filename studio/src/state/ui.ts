@@ -8,22 +8,11 @@ export type LibraryViewMode = 'justified' | 'grid' | 'deck' | 'list' | 'ledger' 
 export type CardScale = 'sm' | 'md' | 'lg'
 export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
+/** The conversation, or everything the Agents did and do. */
+export type AgentPanelView = 'thread' | 'activity'
 export type AiDockTab = 'thread' | 'skills' | 'jobs'
 export type CaptureTab = 'local' | 'url' | 'thought'
-export type AuthModalTab = 'login' | 'headless'
-export interface AuthModalState {
-  open: boolean
-  tab: AuthModalTab
-  reasonFeature?: string
-}
-export type QuickCreateActionId =
-  | 'menu'
-  | 'local'
-  | 'url'
-  | 'task'
-  | 'topic'
-  | 'project'
-  | 'smart_folder'
+export type QuickCreateActionId = 'menu' | 'url' | 'task' | 'topic' | 'project'
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
 export const STUDIO_THEMES: readonly StudioTheme[] = ['light', 'dark', 'sage', 'sand', 'midnight']
@@ -34,6 +23,8 @@ export interface ToastItem {
   tone: ToastTone
   title: string
   description?: string
+  /** One thing that can be done about it, as long as it is on screen. */
+  action?: { label: string; run: () => void }
   createdAt: number
 }
 
@@ -116,8 +107,8 @@ const RIGHT_DRAWER_WIDTH_KEY = 'weft-right-drawer-width'
 const LEFT_DRAWER_WIDTH_KEY = 'weft-left-drawer-width'
 const ACTIVE_AGENT_KEY = 'weft-active-agent-id'
 
-export const LEFT_DRAWER_WIDTH_DEFAULT = 216
-export const LEFT_DRAWER_WIDTH_MIN = 180
+export const LEFT_DRAWER_WIDTH_DEFAULT = 240
+export const LEFT_DRAWER_WIDTH_MIN = 200
 export const LEFT_DRAWER_WIDTH_MAX = 340
 
 export const RIGHT_DRAWER_WIDTH_DEFAULT = 340
@@ -284,20 +275,16 @@ function loadInitialReducedMotion(): boolean {
   return safeGetStorage(REDUCED_MOTION_STORAGE_KEY) === 'true'
 }
 
+export const FONT_STACKS: Record<FontPairing, string> = {
+  sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif',
+  serif: 'ui-serif, Georgia, "Noto Serif SC", serif',
+  system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+}
+
 export function applyFontPairingToDocument(pairing: FontPairing): void {
   if (typeof document === 'undefined') return
   document.documentElement.dataset.fontPairing = pairing
-  const stack =
-    pairing === 'serif'
-      ? 'ui-serif, Georgia, "Noto Serif SC", serif'
-      : pairing === 'system'
-        ? 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-        : '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif'
-  if (stack) {
-    document.documentElement.style.setProperty('--font-sans', stack)
-  } else {
-    document.documentElement.style.removeProperty('--font-sans')
-  }
+  document.documentElement.style.setProperty('--font-sans', FONT_STACKS[pairing])
 }
 
 export function applyReducedMotionToDocument(reduced: boolean): void {
@@ -351,6 +338,8 @@ export interface UIState {
   inspectorOpen: boolean
   inspectorTab: InspectorTab
   agentLocked: boolean
+  /** What was taken out of the message. Both composers read it, so it stays out when the conversation moves. */
+  agentScopeOff: string | null
   rightDrawerMode: RightDrawerMode
   rightDrawerPeeking: boolean
   rightDrawerWidth: number
@@ -368,7 +357,6 @@ export interface UIState {
   selectedAssetIds: string[]
   captureModalOpen: boolean
   captureModalTab: CaptureTab
-  authModal: AuthModalState
   quickCreateOpen: boolean
   quickCreateAction: QuickCreateActionId
   smartFolderModal: SmartFolderModalState
@@ -380,7 +368,6 @@ export interface UIState {
   daemonReadonly: boolean
   authLocked: boolean
   zenMode: boolean
-  topBarSlotMounted: boolean
   toasts: ToastItem[]
   toastHistory: ToastItem[]
   unreadToastCount: number
@@ -410,9 +397,17 @@ export interface UIState {
   toggleRightDrawerMode: () => void
   openAiDock: () => void
   revealAiDrawer: (tab?: AiDockTab) => void
+  /** What is unfolded above the Agent's box, over the page. */
+  agentPanel: AgentPanelView | null
+  /** The conversation lives in the right drawer instead. Remembered. */
+  agentDocked: boolean
+  setAgentPanel: (view: AgentPanelView | null) => void
+  dockAgent: (docked: boolean) => void
   setFloatingComposerOpen: (open: boolean) => void
   toggleFloatingComposer: () => void
   setAgentContextPrompt: (prompt: string | null) => void
+  /** Puts words into the Agent's box, and the keyboard with them. Sending is up to the person. */
+  writeToAgent: (words: string) => void
   sendAssetToAgent: (assetId: string, prompt?: string) => void
   setActiveAgentId: (id: string) => void
   setActiveSessionId: (id: string | null) => void
@@ -427,8 +422,6 @@ export interface UIState {
   clearSelection: () => void
   openCaptureModal: (tab?: CaptureTab) => void
   closeCaptureModal: () => void
-  openAuthModal: (tab?: AuthModalTab, reasonFeature?: string) => void
-  closeAuthModal: () => void
   openQuickCreate: (action?: QuickCreateActionId) => void
   closeQuickCreate: () => void
   openSmartFolderModal: (opts?: Partial<Omit<SmartFolderModalState, 'open'>>) => void
@@ -442,7 +435,6 @@ export interface UIState {
   setAuthLocked: (locked: boolean) => void
   setZenMode: (zen: boolean) => void
   toggleZenMode: () => void
-  setTopBarSlotMounted: (mounted: boolean) => void
   setActiveBuildDocument: (doc: ActiveBuildDocument | null) => void
   setActivePrototypeContext: (ctx: ActivePrototypeContext | null) => void
   setActiveCanvasBoardId: (boardId: string | null) => void
@@ -457,15 +449,19 @@ export interface UIState {
 let toastSeq = 0
 const initialRightMode = loadInitialRightDrawerMode()
 
+const AGENT_DOCKED_KEY = 'weft-agent-docked'
+const AGENT_SESSION_KEY = 'weft-agent-session'
+/** A phone has no box on the page. What puts something into it opens the conversation instead. */
+const onPhone = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 767px)').matches)
+const stored = (key: string): string | null => { try { return localStorage.getItem(key) } catch { return null } }
+
 export const useUIStore = create<UIState>((set, get) => ({
   stagedDispatch: null,
   dispatchingTaskId: null,
   stageTaskDispatch: (payload) => {
     if (get().dispatchingTaskId) return
     set({ stagedDispatch: payload, aiDockTab: 'thread' })
-    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches) {
-      get().revealAiDrawer('thread')
-    }
+    if (onPhone()) get().revealAiDrawer('thread')
   },
   clearStagedDispatch: () => set({ stagedDispatch: null }),
   theme: loadInitialTheme(),
@@ -477,6 +473,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   inspectorOpen: initialRightMode === 'pinned',
   inspectorTab: 'details',
   agentLocked: false,
+  agentScopeOff: null,
   comparisonChoices: null,
   openAssetComparison: assets => {
     if (get().daemonReadonly) return
@@ -490,7 +487,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   agentContextPrompt: null,
   agentFocusNonce: 0,
   activeAgentId: loadInitialActiveAgentId(),
-  activeSessionId: null,
+  activeSessionId: stored(AGENT_SESSION_KEY),
   aiDockTab: 'thread',
   agentStreaming: false,
   filterStripOpen: false,
@@ -500,7 +497,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectedAssetIds: [],
   captureModalOpen: false,
   captureModalTab: 'local',
-  authModal: { open: false, tab: 'login' },
   quickCreateOpen: false,
   quickCreateAction: 'menu',
   smartFolderModal: { open: false, kind: 'smart' },
@@ -512,7 +508,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   daemonReadonly: false,
   authLocked: false,
   zenMode: false,
-  topBarSlotMounted: false,
   toasts: [],
   toastHistory: [],
   unreadToastCount: 0,
@@ -622,7 +617,25 @@ export const useUIStore = create<UIState>((set, get) => ({
       }
     }),
 
+  agentPanel: null,
+  agentDocked: stored(AGENT_DOCKED_KEY) === 'true',
+  setAgentPanel: (view) => set({ agentPanel: view }),
+  dockAgent: (docked) => {
+    safeSetStorage(AGENT_DOCKED_KEY, String(docked))
+    set({ agentDocked: docked })
+    if (docked) get().revealAiDrawer('thread')
+    else {
+      if (get().inspectorTab === 'ai') get().setRightDrawerMode('collapsed')
+      set({ agentPanel: 'thread', agentFocusNonce: get().agentFocusNonce + 1 })
+    }
+  },
+
+  // Every "open the conversation" in Studio comes through here.
   revealAiDrawer: (tab = 'thread') => {
+    if (tab === 'thread' && !get().agentDocked) {
+      set({ agentPanel: 'thread', aiDockTab: 'thread' })
+      return
+    }
     safeSetStorage(RIGHT_DRAWER_MODE_KEY, 'pinned')
     set({
       inspectorTab: 'ai',
@@ -637,13 +650,20 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleFloatingComposer: () => set((s) => ({ floatingComposerOpen: !s.floatingComposerOpen })),
   setAgentContextPrompt: (prompt) => set({ agentContextPrompt: prompt }),
 
-  sendAssetToAgent: (assetId, prompt) =>
+  writeToAgent: (words) => {
+    set((s) => ({ floatingComposerOpen: true, agentContextPrompt: words, agentFocusNonce: s.agentFocusNonce + 1 }))
+    if (onPhone()) get().revealAiDrawer('thread')
+  },
+  sendAssetToAgent: (assetId, prompt) => {
     set((s) => ({
       selectedAssetId: assetId,
+      agentScopeOff: null,
       floatingComposerOpen: true,
       agentContextPrompt: prompt !== undefined ? prompt : s.agentContextPrompt,
       agentFocusNonce: s.agentFocusNonce + 1,
-    })),
+    }))
+    if (onPhone()) get().revealAiDrawer('thread')
+  },
 
   setActiveAgentId: (id) => {
     const next = id.trim() || 'weft-byok'
@@ -652,7 +672,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   setActiveSessionId: (id) => {
-    if (id !== get().activeSessionId) set({ activeSessionId: id, agentStreaming: false })
+    if (id === get().activeSessionId) return
+    try { if (id) localStorage.setItem(AGENT_SESSION_KEY, id); else localStorage.removeItem(AGENT_SESSION_KEY) } catch { /* only this window remembers it then */ }
+    set({ activeSessionId: id, agentStreaming: false })
   },
   setAiDockTab: (tab) => set({ aiDockTab: tab }),
   setAgentStreaming: (streaming) => set({ agentStreaming: streaming }),
@@ -682,7 +704,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       const next = exists
         ? s.selectedAssetIds.filter((item) => item !== id)
         : [...s.selectedAssetIds, id]
-      return { selectedAssetIds: next }
+      // One thing that is ticked is the thing the details are about.
+      return next.length === 1 ? { selectedAssetIds: next, selectedAssetId: next[0] } : { selectedAssetIds: next }
     }),
 
   setSelectedAssetIds: (ids) => set({ selectedAssetIds: ids }),
@@ -690,11 +713,6 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   openCaptureModal: (tab = 'local') => set({ captureModalOpen: true, captureModalTab: tab }),
   closeCaptureModal: () => set({ captureModalOpen: false }),
-
-  openAuthModal: (tab = 'login', reasonFeature) =>
-    set({ authModal: { open: true, tab, reasonFeature } }),
-  closeAuthModal: () =>
-    set((s) => ({ authModal: { ...s.authModal, open: false, reasonFeature: undefined } })),
 
   openQuickCreate: (action = 'menu') => set({ quickCreateOpen: true, quickCreateAction: action }),
   closeQuickCreate: () => set({ quickCreateOpen: false }),
@@ -724,7 +742,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   setAuthLocked: (locked) => set({ authLocked: locked }),
   setZenMode: (zen) => set({ zenMode: zen }),
   toggleZenMode: () => set((s) => ({ zenMode: !s.zenMode })),
-  setTopBarSlotMounted: (mounted) => set({ topBarSlotMounted: mounted }),
   // Value-compared so per-keystroke republishing is a no-op until a published field really changes.
   setActiveBuildDocument: (doc) =>
     set((s) => (sameBuildDocument(s.activeBuildDocument, doc) ? s : { activeBuildDocument: doc })),

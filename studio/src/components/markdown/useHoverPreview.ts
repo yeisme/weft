@@ -8,8 +8,10 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
  */
 export const HOVER_PREVIEW_DELAY_MS = 420
 
+/** Above a word it is held by its foot, so however high it is, it never lies over the word itself. */
 export interface HoverPreviewPlacement {
-  top: number
+  top?: number
+  bottom?: number
   left: number
   width: number
 }
@@ -53,9 +55,8 @@ export function computePlacement(
   if (!rect || typeof window === 'undefined') return { top: 12, left: 12, width }
   const centeredLeft = rect.left + rect.width / 2 - width / 2
   const left = Math.max(12, Math.min(centeredLeft, window.innerWidth - width - 12))
-  const aboveTop = rect.top - estimatedHeight - 8
-  const top = aboveTop >= 12 ? aboveTop : Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - estimatedHeight - 12))
-  return { top: Math.max(12, top), left, width }
+  if (rect.top - estimatedHeight - 8 >= 12) return { bottom: window.innerHeight - rect.top + 8, left, width }
+  return { top: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - estimatedHeight - 12)), left, width }
 }
 
 export function useHoverPreview({

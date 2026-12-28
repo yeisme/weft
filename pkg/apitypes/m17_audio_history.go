@@ -126,31 +126,6 @@ type ChangesRedoResponse struct {
 	RestoredCount int    `json:"restored_count"`
 }
 
-type TrashAssetDTO struct {
-	ID                string   `json:"id"`
-	Title             string   `json:"title"`
-	MediaKind         string   `json:"media_kind"`
-	Stage             string   `json:"stage"`
-	ThumbURL          string   `json:"thumb_url,omitempty"`
-	Tags              []string `json:"tags"`
-	DeletedAt         string   `json:"deleted_at"`
-	RetentionDaysLeft int      `json:"retention_days_left"`
-}
-
-type ListTrashResponse struct {
-	Items []TrashAssetDTO `json:"items"`
-	Total int             `json:"total"`
-}
-
-type RestoreTrashRequest struct {
-	AssetIDs []string `json:"asset_ids"`
-}
-
-type RestoreTrashResponse struct {
-	RestoredIDs   []string `json:"restored_ids"`
-	RestoredCount int      `json:"restored_count"`
-}
-
 type ProjectRevisionDTO struct {
 	ID          string `json:"id"`
 	ProjectID   string `json:"project_id"`

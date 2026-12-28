@@ -603,6 +603,10 @@ export function applyAgentSSEToRunStore(
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
   const agentName = evt.agent_name || evt.agent_slug
+  const known = store.runsBySession[sid]
+  const ends = evt.kind === 'done' || evt.kind === 'cancelled' || evt.kind === 'error'
+  // What comes late about a run that has ended does not start it again. Only its status can say that it goes on.
+  if (!isStatusEvent && evt.kind !== 'status' && !ends && evt.run_id && evt.run_id === known?.runId && isAgentRunTerminal(known.phase)) return
   const phaseMeta = { runId: evt.run_id, goal: evt.goal, agentId: evt.agent_id, agentName }
 
   const ensureFreshRun = (phase: AgentRunPhase) => {

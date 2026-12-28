@@ -4,6 +4,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { deterministicPeaks, resamplePeaks, trackFromAsset } from '../music/audioPeaks'
+import { givenName } from '../music/trackWords'
 
 export interface CanvasAudioNodeBodyProps {
   asset: AssetDTO
@@ -107,7 +108,7 @@ export function CanvasAudioNodeBody({ asset }: CanvasAudioNodeBodyProps) {
         <div className="min-w-0 flex-1">
           <div className="truncate text-[11.5px] font-semibold text-[var(--ink)]">{asset.title}</div>
           <div className="truncate text-[10px] text-[var(--ink-3)]">
-            {[track.artist, track.album].filter(Boolean).join(' · ')}
+            {[track.artist, track.album].map(givenName).filter(Boolean).join(' · ')}
           </div>
         </div>
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">

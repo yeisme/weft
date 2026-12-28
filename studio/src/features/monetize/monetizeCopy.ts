@@ -1,6 +1,6 @@
-import type { CreatorProjectDTO, LicenseTier } from '../../api/types.gen'
+import type { CreatorProjectDTO, LicenseTier, PackAuditResponse } from '../../api/types.gen'
 import type { StudioLocale } from '../../i18n'
-import { formatCraftCopy } from '../../i18n/craftCopy'
+import { formatCraftCopy, type CraftCopyKey } from '../../i18n/craftCopy'
 
 export type CommercialLicenseTab = 'personal' | 'commercial' | 'team' | 'mit'
 
@@ -34,6 +34,60 @@ export function projectItemCount(prj: CreatorProjectDTO): number {
     return Object.values(prj.asset_counts).reduce((sum, n) => sum + (Number(n) || 0), 0)
   }
   return 0
+}
+
+export type PackReadinessCheckId = 'cover' | 'summary' | 'blueprint' | 'assets'
+
+export interface PackReadinessCheck {
+  id: PackReadinessCheckId
+  labelKey: CraftCopyKey
+  passed: boolean
+  fixTarget: 'build'
+}
+
+/** What a work still needs before it is worth handing over. */
+export function evaluatePackReadiness(project: CreatorProjectDTO, audit?: PackAuditResponse): PackReadinessCheck[] {
+  const hasCover = Boolean(audit?.has_cover ?? (project.cover_url || project.cover_asset_id))
+  const hasSummary = Boolean(audit?.has_summary ?? project.summary?.trim())
+  const hasBlueprint = Boolean(project.markdown_doc && project.markdown_doc.trim().length >= 16)
+  const hasNonPrivateAssets = Boolean(audit ? audit.eligible_count > 0 : projectItemCount(project) > 0)
+  return [
+    { id: 'cover', labelKey: 'monetize.checkCover', passed: hasCover, fixTarget: 'build' },
+    { id: 'summary', labelKey: 'monetize.checkSummary', passed: hasSummary, fixTarget: 'build' },
+    { id: 'blueprint', labelKey: 'monetize.checkBlueprint', passed: hasBlueprint, fixTarget: 'build' },
+    { id: 'assets', labelKey: 'monetize.checkLicense', passed: hasNonPrivateAssets, fixTarget: 'build' },
+  ]
+}
+
+/** The write-up of a work as Markdown, to paste where it is announced. */
+export function buildReleaseSummaryMarkdown(prj: CreatorProjectDTO, locale: StudioLocale): string {
+  const count = projectItemCount(prj)
+  const isZh = locale === 'zh-CN'
+  const assetBullets = (prj.assets ?? [])
+    .slice(0, 8)
+    .map((link) => `- ${link.asset?.title || link.asset_id} (${link.role})`)
+  return [
+    `# ${prj.title}`,
+    '',
+    prj.summary || (isZh ? '基于 Weft 整理并打包的创作者作品交付包。' : 'Curated creator pack packaged with Weft.'),
+    '',
+    isZh ? '## 交付清单' : '## Deliverables',
+    count > 0
+      ? isZh
+        ? `- 包含 **${count} 项关联素材**，封装于带 SHA-256 校验的 \`.weftpack\` 档案`
+        : `- Includes **${count} linked assets** inside a verified \`.weftpack\` archive`
+      : isZh
+        ? '- 便携式 `.weftpack` 作品包，内置 SHA-256 内容完整性校验'
+        : '- Portable `.weftpack` archive with SHA-256 content verification',
+    isZh
+      ? '- 隐私安全导出（自动排除私密素材，不含本机路径）'
+      : '- Privacy-safe export (private assets excluded, zero local host paths)',
+    ...assetBullets,
+    prj.showcase_url ? `\n- **${isZh ? '分享链接' : 'Share Link'}**：${prj.showcase_url}` : '',
+    prj.markdown_doc ? `\n## ${isZh ? '正文文档' : 'Notes'}\n\n${prj.markdown_doc.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export function resolveCommercialTab(prj: CreatorProjectDTO): CommercialLicenseTab | 'private' {

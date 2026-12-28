@@ -273,6 +273,12 @@ function setupM14FetchMock(calls: RecordedCall[], failHydration = false) {
         headers: { 'Content-Type': 'application/json' },
       })
     }
+    if (url === '/api/v1/research/settings') {
+      return new Response(
+        JSON.stringify({ auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
     if (url.startsWith('/api/v1/topics')) {
       return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
         status: 200,
@@ -343,15 +349,13 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     // Zero native <select>
     expect(document.querySelectorAll('select').length).toBe(0)
 
-    // Open board selector popover — verify solid opaque surface + topic & custom board entries
+    // The other boards are behind the name of this one: one for each topic, and the own ones
     fireEvent.click(screen.getByTestId('canvas-board-selector-btn'))
     const popover = screen.getByTestId('canvas-board-selector-popover')
-    expect(popover.className).toContain('weft-popover')
-    expect(popover.className).toContain('z-[82]')
+    expect(popover).toHaveClass('weft-popover')
     // The board counts and topic list load independently in the header.
     const topic = await screen.findByTestId('canvas-board-option-topic:top_swiss')
     expect(topic).toHaveTextContent('瑞士暖纸设计体系')
-    expect(topic).toHaveTextContent('1 个模块')
     expect(await screen.findByTestId('canvas-board-option-q1-launch')).toBeInTheDocument()
 
     // Select unhydrated Topic board -> auto-hydrates via :hydrate-topic
@@ -492,11 +496,12 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     )
 
     await waitFor(() => {
-      expect(screen.getByTestId('canvas-auto-layout-btn')).toBeInTheDocument()
+      expect(screen.getByTestId('canvas-tidy-btn')).toBeInTheDocument()
       expect(screen.getByTestId('canvas-node-cn_note_1')).toHaveStyle({ left: '420px', top: '160px' })
     })
 
-    fireEvent.click(screen.getByTestId('canvas-auto-layout-btn'))
+    fireEvent.click(screen.getByTestId('canvas-tidy-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-auto'))
 
     await waitFor(() => {
       expect(
@@ -598,13 +603,8 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
 
     // 1. Copy Structured Markdown
     fireEvent.click(screen.getByTestId('canvas-export-btn'))
-    const menu = screen.getByTestId('canvas-export-menu')
-    expect(menu.className).toContain('weft-popover')
-    expect(menu.className).toContain('z-[82]')
-    expect(menu.className).toContain('top-full')
-    expect(menu.className).toContain('mt-2')
-
-    fireEvent.click(screen.getByTestId('canvas-export-markdown-btn'))
+    expect(screen.getByTestId('canvas-export-menu')).toHaveClass('weft-popover')
+    fireEvent.click(screen.getByTestId('context-menu-item-export-markdown'))
     await waitFor(() => {
       expect(
         calls.some(
@@ -616,7 +616,7 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
 
     // 2. Create Build Blueprint Project -> toast + navigate to /build?project=prj_canvas_1
     fireEvent.click(screen.getByTestId('canvas-export-btn'))
-    fireEvent.click(screen.getByTestId('canvas-export-project-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-export-project'))
 
     await waitFor(() => {
       expect(

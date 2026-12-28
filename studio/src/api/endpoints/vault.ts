@@ -42,12 +42,16 @@ export interface ListAssetsParams {
   source?: SourceType | string
   tag?: string
   collection_id?: string
+  /** With a folder: everything below it as well. */
+  deep?: boolean
   project_id?: string
   color?: string
   aspect?: string
   qa?: QAStatus | string
   rating_min?: number
   sort?: AssetSortMode
+  /** The same order from the other end. */
+  reverse?: boolean
   cursor?: string
   limit?: number
 }
@@ -93,6 +97,7 @@ export function listAssets(
   if (params?.source) sp.set('source', params.source)
   if (params?.tag) sp.set('tag', params.tag)
   if (params?.collection_id) sp.set('collection_id', params.collection_id)
+  if (params?.deep) sp.set('deep', '1')
   if (params?.project_id) sp.set('project_id', params.project_id)
   if (params?.color) sp.set('color', params.color)
   if (params?.aspect) sp.set('aspect', params.aspect)
@@ -101,6 +106,7 @@ export function listAssets(
     sp.set('rating_min', String(params.rating_min))
   }
   if (params?.sort) sp.set('sort', params.sort)
+  if (params?.reverse) sp.set('reverse', '1')
   if (params?.cursor) sp.set('cursor', params.cursor)
   if (params?.limit !== undefined) sp.set('limit', String(params.limit))
   const qs = sp.toString()

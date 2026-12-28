@@ -29,18 +29,19 @@ function katexWoff2Only(): Plugin {
   }
 }
 
+/** React's names, answered by Preact. The tests use the same list. */
+export const onPreact = [
+  { find: /^react$/, replacement: 'preact/compat' },
+  { find: /^react-dom$/, replacement: 'preact/compat' },
+  { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },
+  { find: /^react-dom\/test-utils$/, replacement: 'preact/test-utils' },
+  { find: /^react\/jsx-runtime$/, replacement: 'preact/jsx-runtime' },
+  { find: /^react\/jsx-dev-runtime$/, replacement: 'preact/jsx-dev-runtime' },
+]
+
 export default defineConfig({
   plugins: [katexWoff2Only(), react(), tailwindcss()],
-  resolve: {
-    alias: [
-      { find: /^react$/, replacement: 'preact/compat' },
-      { find: /^react-dom$/, replacement: 'preact/compat' },
-      { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },
-      { find: /^react-dom\/test-utils$/, replacement: 'preact/test-utils' },
-      { find: /^react\/jsx-runtime$/, replacement: 'preact/jsx-runtime' },
-      { find: /^react\/jsx-dev-runtime$/, replacement: 'preact/jsx-dev-runtime' },
-    ],
-  },
+  resolve: { alias: onPreact },
   build: {
     // The app CSP has no `data:` in `font-src` (it falls back to `default-src 'self'`), and the smallest
     // KaTeX face (Size3, 3.6 KB) is under Vite's 4 KB inline threshold: fonts must always be emitted as files.

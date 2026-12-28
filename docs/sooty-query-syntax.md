@@ -31,7 +31,7 @@ Adjacency means AND. Negation binds first, adjacency next and OR last. Use `NOT 
 | `shape` | Alias for aspect | `shape:portrait` |
 | `size` | Inclusive blob byte range. `b`, `kb`, `mb`, `gb` use powers of 1024. | `size:>=1.5mb`, `size:4kb..2mb` |
 | `added` | UTC creation time. Accepts relative time, calendar day/month/year or two full dates. | `added:today`, `added:yesterday`, `added:24h`, `added:7d`, `added:2026-12-01..2026-12-07` |
-| `has` | Field presence. Accepts `tag/tags`, `note/notes`, `url`, `summary`, `text` (extracted text) or `preview` (a picture). | `-has:tag`, `has:url` |
+| `has` | Field presence. Accepts `tag/tags`, `note/notes`, `url`, `summary`, `text` (extracted text), `preview` (a picture) or `folder` (filed in a folder). | `-has:tag`, `-has:folder` |
 | `title` | Case-insensitive title substring | `title:"paper grid"` |
 | `note` | Case-insensitive note substring | `note:contrast` |
 | `url` | Case-insensitive source URL substring | `url:github.com` |

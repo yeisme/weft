@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, RefreshCw, Sparkles } from 'lucide-react'
 import {
   applyTagClassify,
   autoClassifyTags,
@@ -11,6 +10,7 @@ import {
   type TagMergeSuggestionDTO,
 } from '../../api/endpoints/tags'
 import { buildLibraryUrl } from '../../app/router'
+import { Say } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -59,11 +59,8 @@ const kindLabelOf = (t: TagsAiT, kind: string) => {
 }
 
 /**
- * AI auto-classify drawer (M19 §3.4). On open it calls
- * `POST /api/v1/tags:auto-classify` and renders three individually selectable
- * proposal sections; "Apply selected" posts the chosen subset to
- * `POST /api/v1/tags:apply-classify`, invalidates tag/asset queries, toasts,
- * arms the undo banner with the returned change_id and closes.
+ * Looks through all tags once and proposes what could be grouped, merged and added. Everything is ticked at first; only what stays
+ * ticked is done, and each step of it can be undone.
  */
 export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerProps) {
   const t = useTagsAiT()
@@ -117,9 +114,6 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
   const selGroups = useMemo(() => groups.filter((g) => isChecked(g.id)), [groups, isChecked])
   const selMerges = useMemo(() => merges.filter((m) => isChecked(m.id)), [merges, isChecked])
   const selAssets = useMemo(() => assets.filter((a) => isChecked(a.id)), [assets, isChecked])
-  const groupIds = useMemo(() => groups.map((g) => g.id), [groups])
-  const mergeIds = useMemo(() => merges.map((m) => m.id), [merges])
-  const assetIds = useMemo(() => assets.map((a) => a.id), [assets])
 
   const selectedCount = selGroups.length + selMerges.length + selAssets.length
   const hasAnything = groups.length + merges.length + assets.length > 0
@@ -192,143 +186,27 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
     }
   }
 
-  const subtitle = data
-    ? data.summary.mode === 'live_llm' && data.summary.provider
-      ? t('tagsAi.drawerSubtitleLLM', { provider: data.summary.provider })
-      : t('tagsAi.drawerSubtitleLocal')
-    : undefined
+  const choosing = { isChecked, onToggle: toggle, onToggleAll: toggleAll, t }
+  const subtitle = !data ? undefined : [
+    data.summary.untagged_assets > 0 ? t('tagsAi.looked', { tags: data.summary.total_tags, assets: data.summary.untagged_assets }) : t('tagsAi.lookedTags', { tags: data.summary.total_tags }),
+    data.summary.mode === 'live_llm' && data.summary.provider ? t('tagsAi.byModel', { provider: data.summary.provider }) : t('tagsAi.byRule'),
+  ].join(' ')
 
   return (
-    <Modal
-      open={open}
-      onClose={close}
-      title={
-        <span className="inline-flex items-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 text-[var(--signal)]" />
-          {t('tagsAi.drawerTitle')}
-        </span>
-      }
-      subtitle={subtitle}
-      widthClass="max-w-2xl"
-    >
-      <div data-testid="tag-auto-classify-drawer" className="flex flex-col gap-4">
-        {/* Summary chips + re-analyze */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--ink-2)]">
-            {data && (
-              <>
-                <span
-                  data-testid="tag-auto-classify-mode"
-                  className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-px"
-                >
-                  {data.summary.mode === 'live_llm' ? t('tagsAi.modeLLM') : t('tagsAi.modeLocal')}
-                </span>
-                <span className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-px tabular-nums">
-                  {t('tagsAi.summaryTags', { count: data.summary.total_tags })}
-                </span>
-                {data.summary.ungrouped_tags > 0 && (
-                  <span className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-px tabular-nums">
-                    {t('tagsAi.summaryUngrouped', { count: data.summary.ungrouped_tags })}
-                  </span>
-                )}
-                {data.summary.untagged_assets > 0 && (
-                  <span className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-px tabular-nums">
-                    {t('tagsAi.summaryUntagged', { count: data.summary.untagged_assets })}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-          <Button
-            size="xs"
-            variant="secondary"
-            onClick={reanalyze}
-            loading={isRefreshing}
-            data-testid="tag-auto-classify-reanalyze"
-          >
-            {!isRefreshing && <RefreshCw className="h-3 w-3" />}
-            {t('tagsAi.reanalyze')}
-          </Button>
+    <Modal open={open} onClose={close} title={t('tagsAi.drawerTitle')} subtitle={subtitle} widthClass="max-w-2xl">
+      <div data-testid="tag-auto-classify-drawer">
+        <div className="weft-tidy">
+          {query.isLoading && (
+            <div data-testid="tag-auto-classify-skeleton" role="status" aria-busy="true" aria-label={t('tagsAi.analyzing')} className="grid gap-3 py-3">{[0, 1, 2, 3].map((row) => <Skeleton key={row} shape="block" h={44} />)}</div>
+          )}
+          {query.isError && (
+            <Say tone="bad" role="alert">{t('tagsAi.loadError')} <Button size="xs" onClick={() => void query.refetch()}>{t('tagsAi.retry')}</Button></Say>
+          )}
+          {isEmpty && <p data-testid="tag-auto-classify-empty" className="weft-part-none">{t('tagsAi.emptyAll')}</p>}
+          <GroupSection {...choosing} items={groups} />
+          <MergeSection {...choosing} items={merges} kindLabel={(kind) => kindLabelOf(t, kind)} />
+          <AssetSection {...choosing} items={assets} onOpenAsset={(assetId) => navigate(buildLibraryUrl({ q: '-has:tag', asset: assetId }))} />
         </div>
-
-        {query.isLoading && (
-          <div
-            data-testid="tag-auto-classify-skeleton"
-            className="flex flex-col gap-4"
-            aria-busy="true"
-          >
-            <span className="sr-only">{t('tagsAi.analyzing')}</span>
-            {[
-              { key: 'groups', w: 180 },
-              { key: 'merges', w: 140 },
-              { key: 'assets', w: 160 },
-            ].map((s) => (
-              <div key={s.key} className="flex flex-col gap-2" aria-hidden="true">
-                <Skeleton shape="line" w={s.w} h={12} />
-                <Skeleton shape="block" h={72} radius={10} />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {query.isError && (
-          <div
-            role="alert"
-            className="flex flex-col items-center gap-2 at-card at-card-sm px-4 py-6 text-center"
-          >
-            <AlertTriangle className="h-4 w-4 text-[var(--star)]" />
-            <p className="text-xs text-[var(--ink-2)]">{t('tagsAi.loadError')}</p>
-            <Button size="xs" variant="secondary" onClick={() => void query.refetch()}>
-              {t('tagsAi.retry')}
-            </Button>
-          </div>
-        )}
-
-        {isEmpty && (
-          <p
-            data-testid="tag-auto-classify-empty"
-            className="at-card at-card-sm px-4 py-6 text-center text-xs text-[var(--ink-2)]"
-          >
-            {t('tagsAi.emptyAll')}
-          </p>
-        )}
-
-        {groups.length > 0 && (
-          <GroupSection
-            groups={groups}
-            selectedCount={selGroups.length}
-            isChecked={isChecked}
-            onToggle={toggle}
-            onToggleAll={() => toggleAll(groupIds, selGroups.length === groups.length)}
-            t={t}
-          />
-        )}
-
-        {merges.length > 0 && (
-          <MergeSection
-            merges={merges}
-            selectedCount={selMerges.length}
-            isChecked={isChecked}
-            onToggle={toggle}
-            onToggleAll={() => toggleAll(mergeIds, selMerges.length === merges.length)}
-            kindLabel={(kind) => kindLabelOf(t, kind)}
-            t={t}
-          />
-        )}
-
-        {assets.length > 0 && (
-          <AssetSection
-            assets={assets}
-            selectedCount={selAssets.length}
-            isChecked={isChecked}
-            onToggle={toggle}
-            onToggleAll={() => toggleAll(assetIds, selAssets.length === assets.length)}
-            onOpenAsset={(assetId) => navigate(buildLibraryUrl({ q: '-has:tag', asset: assetId }))}
-            t={t}
-          />
-        )}
-
-        {/* Footer: two-step Apply → explicit per-item confirmation */}
         <TagAutoClassifyFooter
           selectedCount={selectedCount}
           groups={selGroups.length}
@@ -337,7 +215,9 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
           confirming={confirming}
           applying={applying}
           readOnly={daemonReadonly}
+          analyzing={isRefreshing}
           t={t}
+          onReanalyze={reanalyze}
           onCancel={close}
           onStartConfirm={() => setConfirming(true)}
           onBack={() => setConfirming(false)}

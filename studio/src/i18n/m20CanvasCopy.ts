@@ -151,8 +151,8 @@ const zhCN: Record<M20CanvasKey, string> = {
   // Feature 34
   'canvas.exportSvg': '导出 SVG 快照',
   'canvas.exportSvgToast': '已下载 {name}.svg',
-  'canvas.saveSvgVault': '存入资产库',
-  'canvas.saveSvgVaultToast': '已将画布快照存入资产库',
+  'canvas.saveSvgVault': '存入素材库',
+  'canvas.saveSvgVaultToast': '已将画布快照存入素材库',
   'canvas.savingSvg': '正在保存 SVG…',
   'canvas.jsonShowSource': '源码',
   'canvas.jsonShowCard': '卡片',
@@ -185,7 +185,7 @@ const zhCN: Record<M20CanvasKey, string> = {
   'topics.cadenceDaily': '每日',
   'topics.cadenceWeekly': '每周',
   'topics.cadenceUpdatedToast': '追踪频率已切换为{cadence}',
-  'topics.linkedSummary': '{assets} 资产 · {tasks} 任务',
+  'topics.linkedSummary': '{assets} 素材 · {tasks} 任务',
   'topics.digestCount': '{count} 条摘要',
 
   // Feature 38
@@ -199,18 +199,18 @@ const zhCN: Record<M20CanvasKey, string> = {
 
   // Feature 39
   'insights.heatmapSelectedDay': '{date} 活动明细',
-  'insights.heatmapIngested': '收录资产',
+  'insights.heatmapIngested': '收录素材',
   'insights.heatmapTasksDone': '完成任务',
   'insights.heatmapBuildsUpdated': '项目更新',
   'insights.heatmapClearDay': '收起',
   'insights.heatmapClickHint': '点击任意日期格查看当日活动明细',
 
   // Feature 40
-  'insights.cooccurrenceOpenLibrary': '在资产库查看 ({count})',
+  'insights.cooccurrenceOpenLibrary': '在素材库查看 ({count})',
 
   // Feature 41
   'insights.goalTitle': '每周创作目标',
-  'insights.goalProgressLabel': '本周已完成 {done} / {target} 项资产',
+  'insights.goalProgressLabel': '本周已完成 {done} / {target} 项素材',
   'insights.goalRemaining': '距离目标还差 {remaining} 项',
   'insights.goalReached': '本周目标已达成！继续保持创作节奏。',
   'insights.goalTargetLabel': '每周目标',

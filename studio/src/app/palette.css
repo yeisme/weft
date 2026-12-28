@@ -1,0 +1,31 @@
+/* Everything by its name: one line to write in, what was found under it, and beside that the chosen one as it looks. */
+.weft-palette { display: flex; flex-direction: column; min-height: 0; color: var(--ink); }
+.weft-palette-field { display: flex; flex: none; align-items: center; gap: 13px; height: 56px; padding: 0 14px 0 19px; border-bottom: 1px solid var(--line); color: var(--ink-3); cursor: text; }
+.weft-palette-field > input { flex: 1; min-width: 0; color: var(--ink); background: transparent; font-size: 17px; line-height: 24px; letter-spacing: -0.005em; outline: none; }
+.weft-palette-field > input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.weft-palette-field > input::placeholder { color: var(--ink-3); }
+.weft-palette-lost { flex: none; padding: 9px 20px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13px; line-height: 20px; }
+.weft-palette-lost > button { margin-left: 10px; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* As tall whatever was found, so the lines stay where the eye is. */
+.weft-palette-body { display: flex; min-height: 0; height: min(436px, 60dvh); }
+.weft-palette-body > .weft-picker-list { flex: 1; min-width: 0; max-height: none; padding: 4px 10px 12px; }
+.weft-palette-body > .weft-picker-list p { padding: 12px 9px 5px; }
+.weft-palette-body .weft-picker-row { min-height: 36px; padding-inline: 9px; scroll-margin-block: 34px 12px; }
+.weft-palette-body .weft-picker-row[data-active] > em { --ground: var(--bg-hover); }
+.weft-palette-body .weft-picker-row > i { max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weft-palette-body [data-last] { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+
+.weft-palette-look { flex: none; width: 269px; padding: 20px; border-left: 1px solid var(--line); overflow: hidden; }
+.weft-palette-look > svg { display: block; margin: 2px 0 12px -2px; color: var(--ink-2); --ground: var(--bg-elevated); }
+.weft-palette-thing { position: relative; margin-bottom: 14px; overflow: hidden; border-radius: 6px; }
+.weft-palette-thing[data-square] { width: 172px; aspect-ratio: 1; }
+.weft-palette-look > strong { display: -webkit-box; overflow: hidden; font-size: 14px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.weft-palette-look > small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.weft-palette-look > p { display: -webkit-box; overflow: hidden; margin-top: 8px; color: var(--ink-2); font-size: 13px; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+
+.weft-palette-keys { display: flex; flex: none; gap: 20px; padding: 9px 20px 10px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.weft-palette-keys kbd { margin-right: 6px; color: var(--ink-2); font: inherit; }
+
+@media (max-width: 767px) { .weft-palette-look { display: none; } }
+@media (pointer: coarse) { .weft-palette-keys { display: none; } .weft-palette-body .weft-picker-row { min-height: 44px; } }

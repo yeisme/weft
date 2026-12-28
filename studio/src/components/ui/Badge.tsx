@@ -11,13 +11,14 @@ interface BadgeProps {
 }
 
 const TONE_STYLES: Record<BadgeTone, string> = {
-  neutral: 'bg-[var(--bg-well)] text-[var(--ink-2)]',
-  ok: 'bg-[var(--ok-bg)] text-[var(--ok)]',
-  star: 'bg-[var(--star-bg)] text-[var(--star)]',
-  danger: 'bg-[var(--danger-bg)] text-[var(--danger)]',
-  signal: 'bg-[var(--signal-bg)] text-[var(--signal)]',
+  neutral: 'text-[var(--ink-3)]',
+  ok: 'text-[var(--ok)]',
+  star: 'text-[var(--star)]',
+  danger: 'text-[var(--danger)]',
+  signal: 'text-[var(--signal)]',
 }
 
+/** A state or a kind, said in one word in its colour. It has no ground of its own: a page of pills says nothing any more. */
 export function Badge({
   tone = 'neutral',
   dot = false,
@@ -28,7 +29,7 @@ export function Badge({
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium leading-tight tabular-nums ${TONE_STYLES[tone]} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 text-[12px] leading-[18px] font-medium whitespace-nowrap tabular-nums ${TONE_STYLES[tone]} ${className}`}
     >
       {dot && (
         <span

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sign in to Atelier</title>
+  <meta property="og:site_name" content="Atelier">
+  <link rel="icon" href="/favicon.ico">
+</head>
+<body class="auth">
+  <header>
+    <a href="/">Atelier</a>
+  </header>
+  <main>
+    <h1>Sign in to Atelier</h1>
+    <p>Welcome back. Use your work email.</p>
+    <form method="post" action="/session">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password">
+      <label><input type="checkbox" name="remember"> Keep me signed in</label>
+      <button type="submit">Sign in</button>
+    </form>
+    <div class="providers">
+      <p>Or continue with</p>
+      <a href="/auth/github">GitHub</a>
+      <a href="/auth/google">Google</a>
+    </div>
+    <p><a href="/password/reset">Forgot your password?</a></p>
+    <p>New here? <a href="/signup">Create an account</a></p>
+  </main>
+  <footer>
+    <a href="/terms">Terms</a>
+    <a href="/privacy">Privacy</a>
+    <p>Copyright Atelier</p>
+  </footer>
+  <script src="/auth.js"></script>
+</body>
+</html>

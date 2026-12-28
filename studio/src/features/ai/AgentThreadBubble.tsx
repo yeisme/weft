@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BookMarked, Check, Code2, Copy, FilePlus2, Layers, LayoutGrid, StickyNote, Wrench } from 'lucide-react'
+import { BookMarked, Check, Code2, Copy, FilePlus2, Layers, LayoutGrid, RotateCcw, StickyNote, Wrench } from 'lucide-react'
 import type { AgentMessageDTO } from '../../api/endpoints/acp'
 import { createPatternCard } from '../../api/endpoints/playbook'
 import { createPrototype } from '../../api/endpoints/prototypes'
@@ -17,16 +17,15 @@ import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useAgentT } from '../../i18n/m18AgentCopy'
 import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
 import { useUIStore } from '../../state/ui'
-import { cleanAgentMarkdown, splitEntityText } from './agentEntities'
+import { cleanAgentMarkdown } from './agentEntities'
 import { AgentExecutionCaption } from './AgentExecutionCaption'
 import { agentTimeoutLabel, formatProviderMode } from './agentLabels'
 import type { StreamTurn } from './agentStream'
 import { AgentStepTimeline } from './AgentStreamTimeline'
 import { replyHeadline, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
-import { OutputFormatBadge, splitUserPromptOutputFormat } from './OutputFormatChips'
+import { AgentAsk } from './layer/AgentAsk'
 import { ProposalBatchGroup } from './ProposalDiffCard'
 import { replyBlockActions, stripFencedBlocks } from './replyBlockExtractor'
-import { EntityPill } from './RichMentionComposer'
 
 const ACTION_RESET_MS = 1800
 
@@ -64,12 +63,16 @@ interface AgentThreadBubbleProps {
   insertDocTitle?: string
   onApplyProposal: (runId: string, proposalId: string) => void
   onApplyProposals?: (runId: string, proposalIds: string[]) => void
+  /** Takes a question back into the box, to change it and send it again. */
+  onEdit?: () => void
+  /** Asks the same question once more. */
+  onAgain?: () => void
 }
 
 export function AgentThreadBubble({
   msg, turn, daemonReadonly, applyingId, copied, savedToCanvas = false, wide, hideStepTimeline = false, runDetails,
   onCopy, onSaveToCanvas, onInsertToDoc, insertedToDoc = false, insertDocTitle = '',
-  onApplyProposal, onApplyProposals,
+  onApplyProposal, onApplyProposals, onEdit, onAgain,
 }: AgentThreadBubbleProps) {
   const { locale, t } = useI18n()
   const agentT = useAgentT()
@@ -131,25 +134,7 @@ export function AgentThreadBubble({
     [content, msg.role, running],
   )
 
-  if (msg.role === 'user') {
-    const parsedUser = splitUserPromptOutputFormat(content)
-    return (
-      <div
-        data-testid="agent-user-message"
-        data-wide={isWide ? 'true' : 'false'}
-        className="weft-turn-question"
-      >
-        {parsedUser.body && (
-          <div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">
-            {splitEntityText(parsedUser.body).map((part, i) =>
-              typeof part === 'string' ? part : <EntityPill key={i} entity={part} />,
-            )}
-          </div>
-        )}
-        {parsedUser.format && <OutputFormatBadge format={parsedUser.format} />}
-      </div>
-    )
-  }
+  if (msg.role === 'user') return <AgentAsk markdown={msg.content_markdown || ''} onEdit={onEdit} />
 
   if (msg.role === 'tool') {
     return (
@@ -240,21 +225,26 @@ export function AgentThreadBubble({
           }}
         />
       )}
-      {runDetails}
+      {!(msg.content_markdown && !running) && runDetails}
       {msg.content_markdown && !running ? (
         <div data-comparison-only={comparisonOnly || undefined} className="weft-reply-actions">
-          {steps}
+          {steps}{runDetails}
           <button type="button" data-testid={`thread-copy-${msg.id}`} data-saved={copied || undefined}
             aria-label={t('dock.copyReply')} onClick={() => onCopy({ ...msg, content_markdown: plainUiMarkdown(savedResult().content_markdown, locale) })}>
             <ActionIcon saved={copied}><Copy size={13} /></ActionIcon>
-            {locale === 'zh-CN' ? '复制' : 'Copy'}
+            <span>{locale === 'zh-CN' ? '复制' : 'Copy'}</span>
           </button>
           {!daemonReadonly && onSaveToCanvas && (
             <button type="button" data-testid={`thread-save-canvas-${msg.id}`} data-canvas-primary={comparisonOnly || undefined}
               data-saved={savedToCanvas || undefined} aria-label={t('dock.saveToCanvas')} title={agentT('saveToCanvasHint')}
               onClick={() => onSaveToCanvas(savedResult())}>
               <ActionIcon saved={savedToCanvas}><LayoutGrid size={13} /></ActionIcon>
-              {locale === 'zh-CN' ? '存到画布' : 'Save to canvas'}
+              <span>{locale === 'zh-CN' ? '存到画布' : 'Save to canvas'}</span>
+            </button>
+          )}
+          {onAgain && (
+            <button type="button" data-testid={`thread-again-${msg.id}`} aria-label={locale === 'zh-CN' ? '重新回答' : 'Answer again'} title={locale === 'zh-CN' ? '重新回答，这一条会去掉' : 'Answer again. This answer goes away'} onClick={onAgain}>
+              <RotateCcw size={13} /><span>{locale === 'zh-CN' ? '重新回答' : 'Answer again'}</span>
             </button>
           )}
           <ReplyMore id={msg.id}>

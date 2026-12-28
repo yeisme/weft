@@ -3,19 +3,27 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
 )
 
-// DefaultBlobGCRetention is the 30-day grace period before unreferenced blobs
+// DefaultBlobGCRetention is the 30-day grace period before blobs that no asset uses
 // are swept from SQLite and CAS storage.
 const DefaultBlobGCRetention = 30 * 24 * time.Hour
 
-// SweepUnreferencedBlobs performs mark-and-sweep GC for blobs with zero active
-// asset references whose last soft-delete (or creation, if orphaned) occurred
-// at least retention ago (defaults to 30 days). Blobs still pinned by immutable
-// render_evidence lineage records are never deleted.
+// contentKeptElsewhere is true for content that something other than an asset still shows: a screen of a prototype, an
+// earlier revision of one, or the snippet of a pattern card. They keep their HTML in the same files as the assets, by
+// the same hash, so an asset with the same content must not take the file along. %s stands for the hash.
+const contentKeptElsewhere = `(EXISTS(SELECT 1 FROM prototype_screens k WHERE k.html_blob_sha256=%[1]s)
+  OR EXISTS(SELECT 1 FROM prototype_revisions k WHERE k.html_blob_sha256=%[1]s)
+  OR EXISTS(SELECT 1 FROM pattern_cards k WHERE k.snippet_html_blob_sha256=%[1]s))`
+
+// SweepUnreferencedBlobs performs mark-and-sweep GC for blobs that no asset uses and that
+// were stored at least retention ago (defaults to 30 days). What lies in the trash uses its
+// blob like everything else: only the person, or the period they chose, empties the trash.
+// Blobs shown by a prototype or a pattern card are never deleted either.
 // After committing SQLite deletions, deleteBlob is invoked for each swept SHA.
 func (s *Store) SweepUnreferencedBlobs(
 	ctx context.Context,
@@ -33,31 +41,13 @@ func (s *Store) SweepUnreferencedBlobs(
 
 	var swept []string
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		// Candidate blobs:
-		// 1. No active (non-deleted) asset references this blob.
-		// 2. No render_evidence record references any asset backed by this blob.
-		// 3. Either every soft-deleted asset for this blob was deleted <= cutoff,
-		//    or no assets reference it and the blob itself was created <= cutoff.
 		rows, err := conn.QueryContext(ctx, `
 			SELECT b.sha256
 			FROM blobs b
-			WHERE NOT EXISTS (
-				SELECT 1 FROM assets a
-				WHERE a.blob_sha256 = b.sha256 AND a.deleted_at IS NULL
-			)
-			AND NOT EXISTS (
-				SELECT 1 FROM assets a
-				JOIN render_evidence e ON e.output_asset_id = a.id
-				WHERE a.blob_sha256 = b.sha256
-			)
-			AND (
-				(EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256 = b.sha256)
-				 AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256 = b.sha256 AND a.deleted_at > ?))
-				OR
-				(NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256 = b.sha256)
-				 AND b.created_at <= ?)
-			)
-			ORDER BY b.sha256 ASC`, cutoff, cutoff)
+			WHERE NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha256 = b.sha256)
+			AND NOT `+fmt.Sprintf(contentKeptElsewhere, "b.sha256")+`
+			AND b.created_at <= ?
+			ORDER BY b.sha256 ASC`, cutoff)
 		if err != nil {
 			return domain.WrapError(domain.ErrInternal, "failed to scan GC candidate blobs", err)
 		}
@@ -78,21 +68,6 @@ func (s *Store) SweepUnreferencedBlobs(
 		_ = rows.Close()
 
 		for _, sha := range candidates {
-			// Remove expired soft-deleted asset references (links/collection_items cascade/cleanup).
-			if _, err := conn.ExecContext(ctx, `
-				DELETE FROM collection_items
-				WHERE asset_id IN (SELECT id FROM assets WHERE blob_sha256 = ? AND deleted_at IS NOT NULL)`, sha); err != nil {
-				return domain.WrapError(domain.ErrInternal, "failed to clean expired collection items during GC", err)
-			}
-			if _, err := conn.ExecContext(ctx, `
-				DELETE FROM template_asset_links
-				WHERE asset_id IN (SELECT id FROM assets WHERE blob_sha256 = ? AND deleted_at IS NOT NULL)`, sha); err != nil {
-				return domain.WrapError(domain.ErrInternal, "failed to clean expired template links during GC", err)
-			}
-			if _, err := conn.ExecContext(ctx, `
-				DELETE FROM assets WHERE blob_sha256 = ? AND deleted_at IS NOT NULL`, sha); err != nil {
-				return domain.WrapError(domain.ErrInternal, "failed to purge expired soft-deleted assets during GC", err)
-			}
 			if _, err := conn.ExecContext(ctx, `DELETE FROM blob_text WHERE rowid=(SELECT text_rowid FROM blob_facts WHERE blob_sha256=?)`, sha); err != nil {
 				return err
 			}

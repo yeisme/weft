@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -10,11 +10,13 @@ import type {
   AudioPlaylistDTO,
   AudioTrackDTO,
 } from '../../api/endpoints/audio'
+import { MusicRail } from '../../app/rail/MusicRail'
 import { setStudioLocale } from '../../i18n'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
+import { MusicPage } from './MusicPage'
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -195,6 +197,8 @@ export function mockAudioApi({ library = LIBRARY, override }: MockApiOptions = {
       const base = library.playlists.find((candidate) => candidate.id === playlist[1]) ?? PLAYLIST
       return json({ ...base, ...body })
     }
+    // The Agent sheet lies over every page and asks for these.
+    if (url === '/api/v1/research/settings') return json({ auto: true, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] })
     return json({ items: [] })
   })
   return calls
@@ -206,6 +210,17 @@ export function mockAudioApi({ library = LIBRARY, override }: MockApiOptions = {
 function LocationProbe() {
   const location = useLocation()
   return <output data-testid="location">{`${location.pathname}${location.search}`}</output>
+}
+
+/** The page with its side bar, as the shell shows them. */
+export function Music() {
+  return <><MusicRail /><MusicPage /></>
+}
+
+/** Does to a song what its menu offers. */
+export async function onTrack(title: string, what: string) {
+  fireEvent.click(await screen.findByRole('button', { name: `Track actions: ${title}` }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: what }))
 }
 
 export function renderMusic(

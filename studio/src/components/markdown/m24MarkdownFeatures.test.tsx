@@ -7,7 +7,6 @@ import { formatTranslation, useI18nStore } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { AssetRefChip } from './AssetRefChip'
 import { LiveMarkdownEditor } from './LiveMarkdownEditor'
-import { MarkdownBacklinksBar } from './MarkdownBacklinksBar'
 import { MarkdownOutlineRail } from './MarkdownOutlineRail'
 import { WeftMarkdown } from './WeftMarkdown'
 import { splitMarkdownIntoSourceBlocks } from './liveMarkdownBlocks'
@@ -248,52 +247,6 @@ describe('M24 Markdown Pro Upgrades', () => {
     expect(payload.sectionMarkdown).toContain('Alpha body line')
   })
 
-  it('3b. MarkdownBacklinksBar rows are draggable with application/x-weft-entity JSON', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          total: 2,
-          items: [
-            {
-              source_kind: 'project',
-              source_id: 'prj_99',
-              title: '声景设计规范',
-              relation: 'wikilink',
-              route: '/build/prj_99',
-            },
-            {
-              source_kind: 'topic',
-              source_id: 'top_12',
-              title: '环境声学',
-              relation: 'mention',
-              route: '/topics?topic=top_12',
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    )
-
-    render(
-      <QueryClientProvider client={createStudioQueryClient()}>
-        <MemoryRouter>
-          <MarkdownBacklinksBar projectId="prj_1" />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
-    const projRow = await screen.findByTestId('md-backlink-project-prj_99')
-    expect(projRow).toHaveAttribute('draggable', 'true')
-
-    const setData = vi.fn()
-    fireEvent.dragStart(projRow, { dataTransfer: { setData, effectAllowed: '' } })
-    expect(setData).toHaveBeenCalledWith(
-      'application/x-weft-entity',
-      JSON.stringify({ kind: 'project', id: 'prj_99', title: '声景设计规范' }),
-    )
-  })
-
   it('4. splits TOC & footnotes cleanly, edits footnotes inline, previews on hover, highlights on click, and adds /footnote slash & syntax highlight', () => {
     vi.useFakeTimers()
     const raw = [
@@ -365,7 +318,7 @@ describe('M24 Markdown Pro Upgrades', () => {
     expect(screen.getByTestId('m24-live-doc')).toHaveTextContent('[^2]: 新增补充说明')
   })
 
-  it('5. parses prototype refs, navigates on click, and opens HoverDwellPreview on EntityRefChip hover dwell', async () => {
+  it('5. parses prototype refs, navigates on click, and opens a look at it when the pointer rests there', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(

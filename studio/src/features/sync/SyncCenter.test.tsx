@@ -1,12 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OAuthKind } from '../../api/endpoints/auth'
-import { setStudioLocale } from '../../i18n'
+import { SettingsRail } from '../../app/rail/SettingsRail'
 import { host } from '../../host'
+import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import SyncCenterPage from './SyncCenterPage'
+import { SettingsPage } from '../settings/SettingsPage'
 
 const local = { id: 'alice', display_name: 'Alice', auth_kind: 'local' }
 const otherLocal = { id: 'lin', display_name: 'Lin', auth_kind: 'local' }
@@ -126,7 +128,7 @@ function mount(handler?: Handler) {
   })
   render(
     <QueryClientProvider client={createStudioQueryClient()}>
-      <SyncCenterPage />
+      <MemoryRouter initialEntries={['/settings/account']}><SettingsRail /><SettingsPage /></MemoryRouter>
     </QueryClientProvider>,
   )
   return calls
@@ -138,7 +140,6 @@ beforeEach(() => {
     daemonReadonly: false,
     authLocked: false,
     toasts: [],
-    authModal: { open: false, tab: 'login' },
   })
 })
 afterEach(() => {
@@ -148,7 +149,7 @@ afterEach(() => {
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 
 describe('Account & Sync', () => {
-  it('offers four sections and configures OIDC without echoing or overwriting a stored secret', async () => {
+  it('has its parts in the side bar and configures OIDC without echoing or overwriting a stored secret', async () => {
     const authURL =
       'https://id.test/authorize?state=s1&code_challenge=test&code_challenge_method=S256'
     const calls = mount((path, method, body) => {
@@ -162,20 +163,20 @@ describe('Account & Sync', () => {
           code_challenge_method: 'S256',
         }
     })
-    expect(
-      within(screen.getByRole('group', { name: 'Account & Sync' })).getAllByRole('button'),
-    ).toHaveLength(4)
+    for (const part of ['Account', 'Devices & sync', 'Running & diagnostics']) expect(button(part)).toBeVisible()
+    expect(await screen.findByRole('button', { name: /^Sync conflicts\s*1$/ })).toBeVisible()
     for (const name of ['GitHub', 'Google', 'Feishu', 'Generic OIDC'])
       expect(await screen.findByRole('region', { name })).toBeVisible()
-    const oidc = within(screen.getByRole('region', { name: 'Generic OIDC' }))
-    fireEvent.click(oidc.getByText('Configure'))
+    const row = within(screen.getByRole('region', { name: 'Generic OIDC' }))
+    fireEvent.click(row.getByText('Configure'))
+    const oidc = within(screen.getByRole('dialog', { name: 'Generic OIDC' }))
     const secret = oidc.getByLabelText('Client secret')
     expect(secret).toHaveAttribute('type', 'password')
     expect(secret).toHaveValue('')
-    expect(secret).toHaveAttribute('placeholder', 'Saved in the 0600 credential store')
+    expect(secret).toHaveAttribute('placeholder', 'Saved. Leave empty to keep it.')
     fireEvent.change(oidc.getByLabelText('Client ID'), { target: { value: 'weft-client' } })
-    fireEvent.change(oidc.getByLabelText('Issuer URL'), { target: { value: 'https://id.test' } })
-    fireEvent.change(oidc.getByLabelText('Redirect URI'), {
+    fireEvent.change(oidc.getByLabelText('Issuer address'), { target: { value: 'https://id.test' } })
+    fireEvent.change(oidc.getByLabelText('Callback address'), {
       target: { value: 'https://app.test/callback' },
     })
     const save = oidc.getByRole('button', { name: 'Save' })
@@ -199,11 +200,10 @@ describe('Account & Sync', () => {
     expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body.client_secret).toBe(
       'new-test-value',
     )
-    await waitFor(() =>
-      expect(oidc.getByRole('button', { name: 'Sign in with OAuth' })).toBeEnabled(),
-    )
-    fireEvent.click(oidc.getByRole('button', { name: 'Sign in with OAuth' }))
-    expect(await oidc.findByRole('link', { name: 'Continue to Generic OIDC' })).toHaveAttribute(
+    fireEvent.click(oidc.getByRole('button', { name: 'Close modal' }))
+    await waitFor(() => expect(row.getByRole('button', { name: 'Sign in' })).toBeEnabled())
+    fireEvent.click(row.getByRole('button', { name: 'Sign in' }))
+    expect(await row.findByRole('link', { name: 'Continue to Generic OIDC' })).toHaveAttribute(
       'href',
       authURL,
     )
@@ -211,16 +211,21 @@ describe('Account & Sync', () => {
 
   it('creates local profiles and workspaces, switches the active context and signs out', async () => {
     const calls = mount()
-    const form = (await screen.findByLabelText('New profile name')).closest('form')!
-    fireEvent.change(screen.getByLabelText('New profile name'), { target: { value: 'Lin' } })
-    fireEvent.submit(form)
+    const name = (what: string, value: string) => {
+      fireEvent.click(button(what))
+      const dialog = within(screen.getByRole('dialog', { name: what }))
+      fireEvent.change(dialog.getByLabelText(what), { target: { value } })
+      fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    }
+    await screen.findByRole('button', { name: 'New profile' })
+    name('New profile', 'Lin')
     await waitFor(() =>
       expect(calls.some((c) => c.path === '/auth/users' && c.body.display_name === 'Lin')).toBe(
         true,
       ),
     )
-    fireEvent.change(screen.getByLabelText('New workspace name'), { target: { value: 'Print' } })
-    fireEvent.submit(screen.getByLabelText('New workspace name').closest('form')!)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    name('New workspace', 'Print')
     await waitFor(() =>
       expect(calls.some((c) => c.path === '/auth/workspaces' && c.body.name === 'Print')).toBe(
         true,
@@ -249,32 +254,41 @@ describe('Account & Sync', () => {
     )
   })
 
+  it('offers what was collected before signing in to the account, and only then', async () => {
+    let waiting = true
+    const calls = mount((path, method) => {
+      if (path === '/auth/me') return { user: signedIn, workspace, users: [local, signedIn], workspaces: [workspace], has_unclaimed_local: waiting }
+      if (path === '/auth/claim-local' && method === 'POST') { waiting = false; return { claim: { migrated_workspaces: 1, migrated_devices: 1, migrated_oplog: 4 } } }
+    })
+    fireEvent.click(await screen.findByTestId('claim-local-btn'))
+    await waitFor(() => expect(calls.some((c) => c.path === '/auth/claim-local')).toBe(true))
+    await waitFor(() => expect(screen.queryByTestId('claim-local-btn')).toBeNull())
+  })
 
   it('saves LAN settings and pairs using the returned code, expiry and discovered endpoint', async () => {
     const calls = mount()
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     const name = await screen.findByLabelText('Device name')
     expect(screen.getByText('dev-book')).toBeVisible()
     expect(screen.getByText('001-book')).toBeVisible()
-    expect(screen.getByLabelText('LAN port')).toHaveValue(18999)
+    expect(screen.getByLabelText('Port')).toHaveValue(18999)
+    // Each of them is saved as soon as it is left.
+    const saved = (body: object) => waitFor(() => expect(calls).toContainEqual({ path: '/runtime/sync-config', method: 'PUT', body }))
     fireEvent.change(name, { target: { value: 'Air' } })
-    fireEvent.click(screen.getByLabelText('LAN sync'))
-    fireEvent.click(button('Save'))
-    await waitFor(() =>
-      expect(calls).toContainEqual({
-        path: '/runtime/sync-config',
-        method: 'PUT',
-        body: { device_name: 'Air', lan_sync_enabled: true, lan_port: 18999 },
-      }),
-    )
-    fireEvent.click(button('Generate 6-digit code'))
+    fireEvent.blur(name)
+    await saved({ device_name: 'Air' })
+    const lan = screen.getByRole('switch', { name: 'Sync on the local network' })
+    await waitFor(() => expect(lan).toBeEnabled())
+    fireEvent.click(lan)
+    await saved({ lan_sync_enabled: true })
+    fireEvent.click(button('Make a code'))
     expect(await screen.findByText('012345')).toBeVisible()
     expect(screen.getByText(/Expires in 4:\d\d · http:\/\/book.test:18990/)).toBeVisible()
     fireEvent.click(button('Studio mini'))
-    expect(screen.getByLabelText('Peer address')).toHaveValue('http://mini.test')
-    expect(button('Pair now')).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('6-digit pairing code'), { target: { value: '001234' } })
-    fireEvent.click(button('Pair now'))
+    expect(screen.getByLabelText('Address of the other one')).toHaveValue('http://mini.test')
+    expect(button('Pair')).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('6-digit code'), { target: { value: '001234' } })
+    fireEvent.click(button('Pair'))
     await waitFor(() =>
       expect(calls).toContainEqual({
         path: '/sync/pairing:claim',
@@ -287,12 +301,12 @@ describe('Account & Sync', () => {
 
   it('registers the headless hub using the identity from its pairing handshake', async () => {
     const calls = mount()
-    fireEvent.click(button('Devices & LAN'))
-    fireEvent.change(await screen.findByLabelText('Headless hub URL'), {
+    fireEvent.click(button('Devices & sync'))
+    fireEvent.change(await screen.findByLabelText('Server address'), {
       target: { value: peer.endpoint_url },
     })
-    fireEvent.change(screen.getByLabelText('Hub pairing code'), { target: { value: '012345' } })
-    fireEvent.click(button('Connect hub'))
+    fireEvent.change(screen.getByLabelText('Code of the server'), { target: { value: '012345' } })
+    fireEvent.click(button('Connect'))
     await waitFor(() =>
       expect(calls.filter((c) => c.method === 'POST')).toEqual([
         {
@@ -316,30 +330,32 @@ describe('Account & Sync', () => {
 
   it('reports sync counts from the server and refreshes the peer list after revocation', async () => {
     const calls = mount()
-    fireEvent.click(button('Devices & LAN'))
+    fireEvent.click(button('Devices & sync'))
     fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
     await waitFor(() =>
       expect(useUIStore.getState().toasts.at(-1)?.title).toBe(
         'Pushed 2 · Pulled 3 · Auto-merged 1 · New conflicts 0',
       ),
     )
-    fireEvent.click(button('Unpair & revoke'))
+    fireEvent.click(button('More · NAS'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unpair' }))
+    fireEvent.click(screen.getByTestId('peer-revoke-yes'))
     expect(await screen.findByText('No paired devices yet.')).toBeVisible()
     expect(calls).toContainEqual({ path: '/sync/peers/p1', method: 'DELETE', body: {} })
   })
 
   it.each([
-    ['Keep local', 'keep_local'],
-    ['Use remote', 'keep_remote'],
-    ['Keep both copies', 'keep_both'],
-    ['Edit and save merge', 'manual_merge'],
+    ['Keep this one', 'keep_local'],
+    ['Take the other one', 'keep_remote'],
+    ['Keep both', 'keep_both'],
+    ['Merge by hand', 'manual_merge'],
   ])('compares aligned lines and resolves using %s', async (label, strategy) => {
     const calls = mount()
-    fireEvent.click(button(/Conflicts/))
+    fireEvent.click(button(/^Sync conflicts/))
     fireEvent.click(await screen.findByRole('button', { name: /Cover/ }))
     const diff = within(screen.getByRole('region', { name: 'Compare versions' }))
-    expect(diff.getByText('Local version')).toBeVisible()
-    expect(diff.getByText('Remote version')).toBeVisible()
+    expect(diff.getByText('This device')).toBeVisible()
+    expect(diff.getByText('The other one')).toBeVisible()
     expect(diff.getByText('NAS · 002-nas')).toBeVisible()
     expect(diff.getByText('mine').parentElement).toHaveTextContent('theirs')
     expect(diff.getAllByText('last')[0].parentElement).toHaveTextContent('lastlast')
@@ -365,16 +381,16 @@ describe('Account & Sync', () => {
   it('shows active runtime, saves the hub, probes without local credentials, and copies both launch commands', async () => {
     const copy = vi.spyOn(host, 'copyText').mockResolvedValue()
     const calls = mount((path) => (path.includes('nas.test') ? { ok: true, api: 1 } : undefined))
-    fireEvent.click(button('Runtime mode'))
-    expect(await screen.findByText('Currently running')).toBeVisible()
-    const embedded = within(screen.getByRole('region', { name: 'Embedded backend' }))
-    expect(embedded.getByText('Currently running')).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Independent headless service' })).toBeVisible()
-    fireEvent.change(screen.getByLabelText('Headless hub URL'), {
+    fireEvent.click(button('Running & diagnostics'))
+    expect(await screen.findByText('How it runs now')).toBeVisible()
+    const embedded = within(screen.getByRole('region', { name: 'On this computer' }))
+    expect(embedded.getByText('How it runs now')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'On a server or NAS' })).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Server address'), {
       target: { value: 'http://nas.test:18990' },
     })
-    fireEvent.click(button('Test connection'))
-    expect(await screen.findByText('Weft API v1 is reachable.')).toBeVisible()
+    fireEvent.click(button('Try the connection'))
+    expect(await screen.findByText('Connected. It is Weft.')).toBeVisible()
     expect(fetch).toHaveBeenCalledWith(
       new URL('http://nas.test:18990/api/v1/health'),
       expect.objectContaining({ credentials: 'omit' }),
@@ -399,12 +415,12 @@ describe('Account & Sync', () => {
   it('reports a desktop adapter without target switching and leaves hub configuration available', async () => {
     vi.spyOn(host, 'kind', 'get').mockReturnValue('mygo')
     mount()
-    fireEvent.click(button('Runtime mode'))
+    fireEvent.click(button('Running & diagnostics'))
     expect(
-      await screen.findByText('This desktop build does not expose backend switching.'),
+      await screen.findByText('This desktop version cannot run anywhere else yet.'),
     ).toBeVisible()
-    expect(screen.getByLabelText('Headless hub URL')).toBeEnabled()
-    expect(screen.queryByRole('button', { name: 'Switch to remote service' })).toBeNull()
+    expect(screen.getByLabelText('Server address')).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Use the server' })).toBeNull()
   })
 
   it('preserves local state when the native target switch fails', async () => {
@@ -413,11 +429,11 @@ describe('Account & Sync', () => {
     Object.defineProperty(host, 'setServerTarget', { value: switchTarget, configurable: true })
     try {
       mount()
-      fireEvent.click(button('Runtime mode'))
-      const url = await screen.findByLabelText('Headless hub URL')
-      expect(button('Switch to remote service')).toBeDisabled()
+      fireEvent.click(button('Running & diagnostics'))
+      const url = await screen.findByLabelText('Server address')
+      expect(button('Use the server')).toBeDisabled()
       fireEvent.change(url, { target: { value: 'https://nas.test' } })
-      fireEvent.click(button('Switch to remote service'))
+      fireEvent.click(button('Use the server'))
       await waitFor(() =>
         expect(switchTarget).toHaveBeenCalledWith('headless', 'https://nas.test', 'nas.test', ''),
       )
@@ -427,8 +443,8 @@ describe('Account & Sync', () => {
         ),
       )
       expect(
-        within(screen.getByRole('region', { name: 'Embedded backend' })).getByText(
-          'Currently running',
+        within(screen.getByRole('region', { name: 'On this computer' })).getByText(
+          'How it runs now',
         ),
       ).toBeVisible()
     } finally {
@@ -446,8 +462,8 @@ describe('Account & Sync', () => {
           }
         : undefined,
     )
-    fireEvent.click(button('Devices & LAN'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate 6-digit code' }))
+    fireEvent.click(button('Devices & sync'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a code' }))
     expect(await screen.findByText('Code expired. Generate a new one to pair.')).toBeVisible()
     expect(screen.queryByText('012345')).toBeNull()
   })
@@ -458,51 +474,24 @@ describe('Account & Sync', () => {
         ? Response.json({ error: { message: 'Vault unavailable' } }, { status: 503 })
         : undefined,
     )
-    fireEvent.click(button(/Conflicts/))
+    fireEvent.click(button(/^Sync conflicts/))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sync data is unavailable. Retry to load it again.',
     )
     expect(screen.queryByText('No open conflicts.')).toBeNull()
   })
 
-  it('uses a single-column hairline OAuth list and scopes diagnostics strictly to the runtime tab', async () => {
+  it('keeps what this browser stores to the part about running, and draws no cards', async () => {
     mount((path) => (path === '/health' ? { ok: true } : undefined))
-
-    // Account tab: identity summary has hairline bottom divider (no nested well banner),
-    // OAuth providers live in one hairline-divided single-column container, and diagnostics stay absent.
-    const identitySummary = await screen.findByTestId('sync-identity-summary')
-    expect(identitySummary.className).toContain('border-b')
-    expect(identitySummary.className).not.toContain('bg-[var(--bg-well)]')
-
-    const providerList = await screen.findByTestId('sync-oauth-provider-list')
-    expect(providerList.className).toContain('divide-y')
-    expect(providerList.className).not.toContain('sm:grid-cols-2')
-    expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
-
-    // Expanding Configure reveals a flat inline hairline form (no nested rounded bordered box)
-    fireEvent.click(screen.getByTestId('oauth-configure-github'))
-    const form = screen.getByTestId('oauth-form-github')
-    expect(form.className).toContain('border-t')
-    expect(form.className).not.toContain('rounded-[var(--radius-control')
-
-    // Devices & Conflicts tabs also stay free of diagnostics clutter
-    fireEvent.click(button('Devices & LAN'))
-    expect(await screen.findByLabelText('Device name')).toBeVisible()
-    expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
-
-    fireEvent.click(button(/Conflicts/))
-    expect(await screen.findByRole('button', { name: /Cover/ })).toBeVisible()
-    expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
-
-    // Runtime tab hosts LocalCacheDiagnosticsPanel as a flat typographic ledger with all test hooks
-    fireEvent.click(button('Runtime mode'))
+    await screen.findByTestId('sync-identity-summary')
+    for (const part of ['Account', 'Devices & sync', 'Sync conflicts']) {
+      fireEvent.click(button(new RegExp(`^${part}`)))
+      expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
+      expect(document.querySelector('.at-card')).toBeNull()
+    }
+    fireEvent.click(button('Running & diagnostics'))
     const diag = await screen.findByTestId('sync-diagnostics-panel')
-    expect(diag).toBeVisible()
-    expect(screen.getByTestId('diag-query-count')).toBeVisible()
-    expect(screen.getByTestId('diag-refresh-btn')).toBeVisible()
-    expect(screen.getByTestId('diag-clear-media-btn')).toBeVisible()
-    expect(diag.querySelectorAll('.bg-\\[var\\(--bg-well\\)\\]').length).toBe(0)
-
+    for (const id of ['diag-query-count', 'diag-refresh-btn', 'diag-clear-media-btn']) expect(within(diag).getByTestId(id)).toBeVisible()
     fireEvent.click(screen.getByTestId('diag-ping-btn'))
     await waitFor(() => expect(screen.getByTestId('diag-ping-result').textContent).toContain('OK'))
   })

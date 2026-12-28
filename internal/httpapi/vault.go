@@ -1,11 +1,12 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -19,20 +20,26 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
+// assetFilter turns the parameters of GET /vault/assets into what the index reads. The list and the summary share it,
+// so the two always mean the same thing.
+func assetFilter(q url.Values) index.SearchRequest {
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	ratingMin, _ := strconv.Atoi(q.Get("rating_min"))
+	return index.SearchRequest{
+		Query: q.Get("q"), Stage: q.Get("stage"), MediaKind: q.Get("type"), SourceType: q.Get("source"),
+		Tag: q.Get("tag"), CollectionID: q.Get("collection_id"), ProjectID: q.Get("project_id"),
+		Color: q.Get("color"), Aspect: q.Get("aspect"), QAStatus: q.Get("qa"), RatingMin: ratingMin,
+		Sort: q.Get("sort"), Cursor: q.Get("cursor"), Limit: limit, IncludeRestricted: true, IncludeUserPrivate: true,
+		Deep: q.Get("deep") == "1", Reverse: q.Get("reverse") == "1",
+	}
+}
+
 func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	if s.index == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "vault index unavailable", nil)
 		return
 	}
-	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	ratingMin, _ := strconv.Atoi(q.Get("rating_min"))
-	res := s.index.Search(index.SearchRequest{
-		Query: q.Get("q"), Stage: q.Get("stage"), MediaKind: q.Get("type"), SourceType: q.Get("source"),
-		Tag: q.Get("tag"), CollectionID: q.Get("collection_id"), ProjectID: q.Get("project_id"),
-		Color: q.Get("color"), Aspect: q.Get("aspect"), QAStatus: q.Get("qa"), RatingMin: ratingMin,
-		Sort: q.Get("sort"), Cursor: q.Get("cursor"), Limit: limit, IncludeRestricted: true, IncludeUserPrivate: true,
-	})
+	res := s.index.Search(assetFilter(r.URL.Query()))
 	items := make([]apitypes.AssetDTO, len(res.Items))
 	for i, a := range res.Items {
 		items[i] = s.assetDTO(a)
@@ -49,8 +56,17 @@ func (s *Server) handleVaultFacets(w http.ResponseWriter, r *http.Request) {
 	}
 	// The index memoises the facets snapshot per generation; this cache memoises
 	// the HTTP representation so repeated drawer switches collapse to a 304.
+	// The trash is not in the index: its count comes from the database here, and every trash call invalidates this cache.
 	entry, ok := s.readThroughHotCache(cacheDomainFacets, func() []byte {
 		_, raw := s.index.Facets()
+		var dto struct {
+			apitypes.VaultFacetsResponse
+			ByFamily map[string]int `json:"by_family"`
+		}
+		if json.Unmarshal(raw, &dto) == nil {
+			dto.TrashCount = s.trashCount()
+			raw, _ = json.Marshal(dto)
+		}
 		return raw
 	})
 	if !ok {
@@ -58,6 +74,17 @@ func (s *Server) handleVaultFacets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeCachedJSON(w, r, entry)
+}
+
+// trashCount is what lies in the trash on its own: assets that went alone and folders that lead a group.
+func (s *Server) trashCount() int {
+	st, err := s.metadataStore()
+	if err != nil {
+		return 0
+	}
+	var lone, leads int
+	_ = st.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM assets WHERE deleted_at IS NOT NULL AND trash_root=''), (SELECT COUNT(*) FROM collections WHERE deleted_at!='' AND trash_root=id)`).Scan(&lone, &leads)
+	return lone + leads
 }
 
 func (s *Server) handleIngestAsset(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +162,17 @@ func (s *Server) handleGetAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.vaultSvc == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "vault unavailable", nil)
+		return
+	}
+	// An asset in the trash answers only to an address that says so; its addresses carry trashed=1.
+	if isTrashedAddress(r) {
+		a, err := s.vaultSvc.GetTrashedAsset(r.Context(), id)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.Header().Set("ETag", fmt.Sprintf(`W/"%d"`, a.Revision))
+		WriteJSON(w, http.StatusOK, s.trashedAssetDTO(a))
 		return
 	}
 	a, err := s.vaultSvc.GetAsset(r.Context(), id)
@@ -305,13 +343,16 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, fetchErr)
 			return
 		}
+		if full, filled := s.capture.Fill(r.Context(), asset, refreshed); filled {
+			asset = full
+		}
 		patch := kernel.UpdateAssetPatch{}
 		if refreshed.Fetched {
 			title := strings.TrimSpace(asset.Title)
 			fallback := title == "" || title == asset.SourceURL || title == strings.TrimPrefix(strings.TrimPrefix(asset.SourceURL, "https://"), "http://")
 			if parsed, parseErr := capture.ValidatePublicURL(asset.SourceURL); parseErr == nil {
-				hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + parsed.Path
-				fallback = fallback || strings.EqualFold(title, hostPath)
+				hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + strings.TrimSuffix(parsed.Path, "/")
+				fallback = fallback || strings.EqualFold(strings.TrimSuffix(title, "/"), hostPath)
 			}
 			if fallback && refreshed.Title != "" {
 				patch.Title = &refreshed.Title
@@ -334,6 +375,11 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 		if updateErr != nil {
 			WriteError(w, updateErr)
 			return
+		}
+		if s.capture.RefreshCover(r.Context(), updated, refreshed) {
+			if fresh, err := s.vaultSvc.GetAsset(r.Context(), asset.ID); err == nil {
+				updated = fresh
+			}
 		}
 		WriteJSON(w, http.StatusOK, apitypes.AssetRefreshURLResponse{Asset: s.assetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote})
 	case "auto-tag":
@@ -408,7 +454,17 @@ func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, domain.ErrDaemonRequired, "vault unavailable", nil)
 		return
 	}
-	rsc, meta, err := s.vaultSvc.OpenContent(r.Context(), strings.TrimSpace(r.PathValue("id")), r.URL.Query().Get("variant"))
+	id, variant := strings.TrimSpace(r.PathValue("id")), r.URL.Query().Get("variant")
+	var (
+		rsc  io.ReadSeekCloser
+		meta ingest.ContentMeta
+		err  error
+	)
+	if isTrashedAddress(r) {
+		rsc, meta, err = s.vaultSvc.OpenTrashedContent(r.Context(), id, variant)
+	} else {
+		rsc, meta, err = s.vaultSvc.OpenContent(r.Context(), id, variant)
+	}
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -465,12 +521,20 @@ func (s *Server) handleMediaCap(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, capInfo)
 }
 
+// collectionDTO describes a folder. Its numbers come from the index, which knows what is in use: item_count is what
+// lies directly in it, deep_count the same for it and everything below it, each asset once.
 func (s *Server) collectionDTO(c domain.Collection) apitypes.CollectionDTO {
-	liveCnt := c.ItemCount
-	if c.Kind == domain.CollectionSmart && s.index != nil {
-		liveCnt = s.index.EvalCount(c.QueryExpr)
+	liveCnt, deep := c.ItemCount, 0
+	if s.index != nil {
+		if c.Kind == domain.CollectionSmart {
+			liveCnt = s.index.EvalCount(c.QueryExpr)
+			deep = liveCnt
+		} else {
+			liveCnt, deep = s.index.FolderCounts(c.ID)
+		}
 	}
 	dto := toCollectionDTO(c, liveCnt)
+	dto.DeepCount = deep
 	dto.PreviewAssetIDs = s.collectionPreviewAssetIDs(c)
 	return dto
 }
@@ -487,26 +551,7 @@ func (s *Server) collectionPreviewAssetIDs(c domain.Collection) []string {
 			IncludeRestricted: true, IncludeUserPrivate: true,
 		}).Items
 	} else {
-		items = s.index.Search(index.SearchRequest{
-			CollectionID: c.ID, Sort: "newest", Limit: 60,
-			IncludeRestricted: true, IncludeUserPrivate: true,
-		}).Items
-		if len(items) == 0 && len(c.Items) > 0 {
-			for _, it := range c.Items {
-				if a, ok := s.index.GetAsset(it.AssetID); ok && isVisualPreviewAsset(a) {
-					items = append(items, a)
-				}
-			}
-			sort.Slice(items, func(i, j int) bool {
-				if !items[i].CreatedAt.Equal(items[j].CreatedAt) {
-					return items[i].CreatedAt.After(items[j].CreatedAt)
-				}
-				return items[i].ID > items[j].ID
-			})
-			if len(items) > maxPreviewAssets {
-				items = items[:maxPreviewAssets]
-			}
-		}
+		return s.index.FolderPreviewIDs(c.ID, maxPreviewAssets)
 	}
 	if len(items) == 0 {
 		return nil
@@ -599,7 +644,7 @@ func (s *Server) handlePatchCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	col, err := st.UpdateCollection(r.Context(), r.PathValue("id"), rev, kernel.UpdateCollectionPatch{
-		Name: req.Name, ParentID: req.ParentID, QueryExpr: req.QueryExpr, Icon: req.Icon, Color: req.Color,
+		Name: req.Name, ParentID: req.ParentID, QueryExpr: req.QueryExpr, Icon: req.Icon, Color: req.Color, Note: req.Note,
 	})
 	if err != nil {
 		WriteError(w, err)
@@ -624,11 +669,10 @@ func (s *Server) handleDeleteCollection(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, err)
 		return
 	}
-	if s.index != nil {
-		s.index.SyncCollections(r.Context(), st)
-	}
+	// The subfolders that moved up are in use at another place now, so the folder list is read again.
+	s.syncTrashIndex(r, st, nil, []string{id})
 	s.invalidateCacheDomains(assetMutationDomains...)
-	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "deleted", "id": id})
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "trashed", "id": id})
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id, "change_id": changeID})
 }
 

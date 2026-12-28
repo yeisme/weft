@@ -1,312 +1,113 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileJson2, Plus, Sparkles, Trash2 } from 'lucide-react'
-import {
-  deleteDesignSystem,
-  extractDesignSystem,
-  listDesignSystems,
-  prototypeQueryKeys,
-  updateDesignSystem,
-  type DesignSystemDTO,
-} from '../../api/endpoints/prototypes'
-import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
-import { Modal } from '../../components/ui/Modal'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Check, Copy, FileJson2, Trash2 } from 'lucide-react'
+import { deleteDesignSystem, listDesignSystems, prototypeQueryKeys, updateDesignSystem, type DesignSystemDTO } from '../../api/endpoints/prototypes'
+import { formatActionError } from '../../api/errorMessage'
+import { Kinds } from '../../components/page/PageBar'
+import { Question } from '../../components/page/Question'
+import { AsyncState } from '../../components/ui/AsyncState'
+import type { ContextMenuItem } from '../../components/ui/ContextMenu'
+import { PageFrame } from '../../components/ui/PageFrame'
+import { host } from '../../host'
 import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
-import { useV3InteropT, type V3InteropT } from '../../i18n/v3InteropCopy'
+import { useV3InteropT } from '../../i18n/v3InteropCopy'
 import { useUIStore } from '../../state/ui'
-import { CopyButton } from '../ai/V3Primitives'
 import '../ai/v3InteropCraft.css'
 import { DesignSpecimenBoard } from './DesignSpecimenBoard'
-import { systemMetaLabels } from './designSpecimenModel'
 import { DtcgBrandModal } from './DtcgBrandModal'
 import { DtcgTokensPane } from './DtcgTokensPane'
+import { NewDesignSystemModal } from './NewDesignSystemModal'
 
-const FIELD =
-  'weft-field w-full rounded-[var(--radius-control)] text-xs outline-none placeholder:text-[var(--ink-3)]'
+interface Draft { md: string; css: string }
+type View = 'look' | 'md' | 'css' | 'dtcg'
 
-/** Up to this many systems the list fits beside the board and stays in view while the board scrolls. */
-const STICKY_LIST_MAX = 6
-
-/** Edited spec text, tagged with the system and revision it belongs to. */
-interface SpecDraft {
-  key: string
-  md: string
-  css: string
+/** Its ground, its ink and its colours, as they lie on each other. */
+function SystemPicture({ ds }: { ds: DesignSystemDTO }) {
+  const c = ds.tokens?.colors ?? {}
+  const strip = [c.primary, c.accent !== c.primary ? c.accent : undefined, c.surface, c.ink_muted].filter(Boolean)
+  return (
+    <span className="weft-system" style={{ color: c.ink, background: c.bg, fontFamily: ds.tokens?.typography?.display_font }} aria-hidden="true">
+      <b>Aa</b><span>{strip.map((hex, i) => <i key={i} style={{ background: hex }} />)}</span>
+    </span>
+  )
 }
 
-/**
- * `/prototypes` → Design systems: pick a system on the left and its live specimen board swaps at once
- * (everything is in the cached list), with DESIGN.md / tokens.css editing and the DTCG export below.
- */
-export function DesignSystemStudio() {
+/** The design systems side by side; the one that is chosen is shown below, as a specimen and as the files behind it. */
+export function DesignSystemStudio({ onBack }: { onBack?: () => void }) {
   const t = useProtoPlaybookT()
   const tv = useV3InteropT()
-  const locale = useI18nStore((s) => s.locale)
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
   const pushToast = useUIStore((s) => s.pushToast)
+  const readOnly = useUIStore((s) => s.daemonReadonly)
   const qc = useQueryClient()
+  const query = useQuery({ queryKey: prototypeQueryKeys.designSystems, queryFn: ({ signal }) => listDesignSystems(signal) })
+  const systems = query.data?.items ?? []
+  const [chosenId, setChosenId] = useState('')
+  const [view, setView] = useState<View>('look')
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [making, setMaking] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
-  const { data } = useQuery({
-    queryKey: prototypeQueryKeys.designSystems,
-    queryFn: ({ signal }) => listDesignSystems(signal),
+  const chosen = systems.find((s) => s.id === chosenId) ?? systems[0] ?? null
+  // The first one is held on to, so a list that comes back in another order does not swap it away.
+  if (!chosenId && chosen) setChosenId(chosen.id)
+
+  // A draft belongs to the system and the revision it was typed for, so no text ever lands under another one.
+  const key = chosen ? `${chosen.id}@${chosen.revision}` : ''
+  const { md, css } = drafts[key] ?? { md: chosen?.design_md ?? '', css: chosen?.tokens_css ?? '' }
+  const changed = Boolean(chosen) && (md !== (chosen!.design_md ?? '') || css !== (chosen!.tokens_css ?? ''))
+  const type = (part: Partial<Draft>) => setDrafts((was) => ({ ...was, [key]: { md, css, ...part } }))
+  const fail = (err: unknown) => pushToast({ tone: 'error', ...formatActionError(err, zh ? '没有成功，请再试一次。' : 'That did not work. Try again.') })
+  const refresh = () => qc.invalidateQueries({ queryKey: prototypeQueryKeys.designSystems })
+
+  const save = useMutation({
+    mutationFn: () => updateDesignSystem(chosen!.id, { design_md: md, tokens_css: css }),
+    onSuccess: () => { void refresh(); pushToast({ tone: 'success', title: zh ? '已保存' : 'Saved' }) },
+    onError: fail,
   })
-  const systems = data?.items ?? []
+  const remove = useMutation({ mutationFn: (id: string) => deleteDesignSystem(id), onSuccess: () => { void refresh(); setChosenId('') }, onError: fail })
+  const copy = (text: string) => void host.copyText(text).then(() => pushToast({ tone: 'success', title: t('proto.copied') }), fail)
 
-  const [selectedId, setSelectedId] = useState<string>('')
-  const [codeTab, setCodeTab] = useState<'md' | 'css' | 'dtcg'>('md')
-  const [draft, setDraft] = useState<SpecDraft | null>(null)
-  const [extractOpen, setExtractOpen] = useState(false)
-  const [dtcgOpen, setDtcgOpen] = useState(false)
-  const [extractName, setExtractName] = useState('')
-  const [extractQuery, setExtractQuery] = useState('')
-  const [importMd, setImportMd] = useState('')
-
-  const selected = systems.find((s) => s.id === selectedId) ?? systems[0] ?? null
-
-  // The first system on the board is pinned, so a refetch that reorders the list never swaps it away.
-  if (!selectedId && selected) setSelectedId(selected.id)
-
-  // Derived, not synced in an effect: a draft only counts for the system and revision it was typed for, so
-  // the editor can never show (or save) one system's spec under another, and a fresh revision starts clean.
-  const draftKey = selected ? `${selected.id}@${selected.revision}` : ''
-  const draftMd = draft?.key === draftKey ? draft.md : (selected?.design_md ?? '')
-  const draftCss = draft?.key === draftKey ? draft.css : (selected?.tokens_css ?? '')
-  const editDraft = (patch: Partial<Pick<SpecDraft, 'md' | 'css'>>) => setDraft({ key: draftKey, md: draftMd, css: draftCss, ...patch })
-
-  const saveMut = useMutation({
-    mutationFn: () =>
-      selected
-        ? updateDesignSystem(selected.id, { design_md: draftMd, tokens_css: draftCss })
-        : Promise.reject(new Error('No system selected')),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.designSystems })
-      pushToast({ tone: 'success', title: locale === 'zh-CN' ? '已保存设计系统规范' : 'Design System saved' })
-    },
-  })
-
-  const extractMut = useMutation({
-    mutationFn: () =>
-      extractDesignSystem({
-        name: extractName.trim() || undefined,
-        query: extractQuery.trim() || undefined,
-        design_md: importMd.trim() || undefined,
-        locale,
-      }),
-    onSuccess: (created) => {
-      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.designSystems })
-      setSelectedId(created.id)
-      setExtractOpen(false)
-      setExtractName('')
-      setExtractQuery('')
-      setImportMd('')
-      pushToast({ tone: 'success', title: created.name })
-    },
-  })
-
-  const deleteMut = useMutation({
-    mutationFn: (id: string) => deleteDesignSystem(id),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.designSystems })
-      setSelectedId('')
-    },
-  })
+  const menu: ContextMenuItem[] = chosen ? [
+    { id: 'md', label: t('ds.copyMd'), icon: <Copy size={16} />, onSelect: () => copy(md) },
+    { id: 'css', label: t('ds.copyCss'), icon: <Copy size={16} />, onSelect: () => copy(css) },
+    ...(readOnly || chosen.source_kind === 'builtin' ? [] : [{ id: 'line', divider: true }, { id: 'delete', label: tv('spec.delete', { name: chosen.name }), icon: <Trash2 size={16} />, danger: true, onSelect: () => setDeleting(true) }]),
+  ] : []
 
   return (
-    // pb-28: like the AI hub, the end of the page scrolls fully clear of the floating Agent dock.
-    <div className="@container pb-28">
-      <div data-testid="design-system-studio" className="grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-        <div
-          className={`min-w-0 space-y-3 @3xl:col-span-4 ${
-            systems.length <= STICKY_LIST_MAX ? '@3xl:sticky @3xl:top-1 @3xl:self-start' : ''
-          }`}
-        >
-          {/* The tab above already names and counts the list; here are only the two ways to add to it. They
-              wrap as whole buttons, so neither label breaks or clips in a narrow column. */}
-          <div className="flex flex-wrap gap-1.5">
-            <Button size="xs" variant="primary" data-testid="ds-open-extract-btn" onClick={() => setExtractOpen(true)}>
-              <Plus className="h-3 w-3" />
-              <span className="whitespace-nowrap">{t('ds.extractBtn')}</span>
-            </Button>
-            <Button size="xs" data-testid="ds-open-dtcg-btn" onClick={() => setDtcgOpen(true)}>
-              <FileJson2 className="h-3 w-3" />
-              <span className="whitespace-nowrap">{tv('dtcg.button')}</span>
-            </Button>
-          </div>
-
-          <ul className="space-y-2">
-            {systems.map((ds, idx) => (
-              <SystemCard
-                key={ds.id}
-                ds={ds}
-                index={idx}
-                active={selected?.id === ds.id}
-                tv={tv}
-                onSelect={() => setSelectedId(ds.id)}
-                onDelete={ds.source_kind !== 'builtin' ? () => deleteMut.mutate(ds.id) : undefined}
-              />
-            ))}
-          </ul>
-        </div>
-
-        <div className="min-w-0 space-y-4 @3xl:col-span-8">
-          {selected && (
-            <>
-              <div className="at-card at-bound space-y-3 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="at-title">{t('ds.specimenTitle')}</h2>
-                  <div className="flex items-center gap-1.5">
-                    <CopyButton text={draftMd} label={t('ds.copyMd')} />
-                    <CopyButton text={draftCss} label={t('ds.copyCss')} />
-                  </div>
-                </div>
-                <DesignSpecimenBoard ds={selected} />
-              </div>
-
-              <div className="at-card at-bound space-y-3 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <SegmentedPill
-                    size="xs"
-                    value={codeTab}
-                    onChange={setCodeTab}
-                    options={[
-                      { value: 'md', label: 'DESIGN.md' },
-                      { value: 'css', label: 'tokens.css' },
-                      { value: 'dtcg', label: 'tokens.json', testId: 'ds-code-tab-dtcg' },
-                    ]}
-                  />
-                  {codeTab !== 'dtcg' && (
-                    <Button size="xs" variant="primary" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
-                      {locale === 'zh-CN' ? '保存规范' : 'Save Spec'}
-                    </Button>
-                  )}
-                </div>
-                {codeTab === 'dtcg' ? (
-                  <DtcgTokensPane designSystemId={selected.id} revision={selected.revision} />
-                ) : (
-                  <textarea
-                    rows={12}
-                    value={codeTab === 'md' ? draftMd : draftCss}
-                    spellCheck={false}
-                    aria-label={codeTab === 'md' ? 'DESIGN.md' : 'tokens.css'}
-                    onChange={(e) => editDraft(codeTab === 'md' ? { md: e.target.value } : { css: e.target.value })}
-                    className={`${FIELD} p-3 font-mono text-[11px] leading-relaxed`}
-                  />
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        <DtcgBrandModal open={dtcgOpen} onClose={() => setDtcgOpen(false)} onCreated={(ds) => setSelectedId(ds.id)} />
-
-        <Modal open={extractOpen} onClose={() => setExtractOpen(false)} title={t('ds.extractModalTitle')}>
-          <div className="space-y-3">
-            <label className="block space-y-1">
-              <span className="block text-xs font-medium text-[var(--ink-2)]">{t('proto.fieldTitle')}</span>
-              <input
-                type="text"
-                data-testid="ds-extract-name-input"
-                value={extractName}
-                onChange={(e) => setExtractName(e.target.value)}
-                placeholder={locale === 'zh-CN' ? '例如：暖纸 SaaS 规范' : 'e.g. Warm SaaS Tokens'}
-                className={`${FIELD} h-8 px-2.5`}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="block text-xs font-medium text-[var(--ink-2)]">{t('ds.extractQuery')}</span>
-              <input
-                type="text"
-                data-testid="ds-extract-query-input"
-                value={extractQuery}
-                onChange={(e) => setExtractQuery(e.target.value)}
-                placeholder="tag:style:minimal"
-                className={`${FIELD} h-8 px-2.5`}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="block text-xs font-medium text-[var(--ink-2)]">{t('ds.importBtn')}</span>
-              <textarea
-                rows={5}
-                data-testid="ds-import-md-input"
-                value={importMd}
-                onChange={(e) => setImportMd(e.target.value)}
-                placeholder={t('ds.importMdPlaceholder')}
-                className={`${FIELD} p-2.5 font-mono text-[11px]`}
-              />
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="ghost" onClick={() => setExtractOpen(false)}>
-                {locale === 'zh-CN' ? '取消' : 'Cancel'}
-              </Button>
-              <Button variant="primary" data-testid="ds-extract-submit-btn" loading={extractMut.isPending} onClick={() => extractMut.mutate()}>
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>{t('ds.extractSubmit')}</span>
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      </div>
-    </div>
-  )
-}
-
-/** A design system in the list: its palette as a printed strip, name, summary and mode, on the shared small card. */
-function SystemCard({
-  ds,
-  index,
-  active,
-  tv,
-  onSelect,
-  onDelete,
-}: {
-  ds: DesignSystemDTO
-  index: number
-  active: boolean
-  tv: V3InteropT
-  onSelect: () => void
-  onDelete?: () => void
-}) {
-  const c = ds.tokens?.colors ?? {}
-  const strip = [c.bg, c.surface, c.primary, c.accent && c.accent !== c.primary ? c.accent : undefined, c.ink].filter(
-    (hex): hex is string => Boolean(hex),
-  )
-  return (
-    <li className="group relative v3-rise" style={{ '--v3-i': index } as CSSProperties}>
-      <button
-        type="button"
-        aria-pressed={active}
-        data-testid={`ds-card-${ds.slug}`}
-        onClick={onSelect}
-        className="v3-lift at-card at-card-sm at-card-link at-press flex w-full cursor-pointer gap-3 p-3 text-left"
-      >
-        <span aria-hidden="true" className="flex h-[52px] w-9 shrink-0 flex-col overflow-hidden rounded-[var(--radius-chip)] shadow-[0_0_0_1px_var(--line)]">
-          {strip.map((hex, i) => (
-            <span key={`${hex}-${i}`} className="block flex-1" style={{ backgroundColor: hex }} />
+    <PageFrame testId="design-system-studio" title={chosen?.name ?? t('proto.tabDesignSystems')} menu={menu}
+      way={onBack ? [{ id: 'prototypes', label: t('proto.title'), onClick: onBack }] : []}
+      main={readOnly ? undefined : { label: t('ds.extractModalTitle'), onClick: () => setMaking(true), testId: 'ds-open-extract-btn' }}
+      toolbar={<Kinds<View> label={zh ? '看什么' : 'What to see'} value={view} onChange={setView} options={[
+        { value: 'look', label: t('ds.specimenTitle'), testId: 'ds-tab-look' }, { value: 'md', label: 'DESIGN.md', testId: 'ds-tab-md' }, { value: 'css', label: 'tokens.css', testId: 'ds-tab-css' }, { value: 'dtcg', label: 'tokens.json', testId: 'ds-code-tab-dtcg' },
+      ]} />}
+      actions={
+        <>
+          {changed && !readOnly && <button type="button" className="weft-tool" data-testid="ds-save" disabled={save.isPending} onClick={() => save.mutate()}><Check size={16} strokeWidth={2} /><span>{zh ? '保存修改' : 'Save changes'}</span></button>}
+          {!readOnly && <button type="button" className="weft-tool" data-testid="ds-open-dtcg-btn" onClick={() => setImporting(true)}><FileJson2 size={16} strokeWidth={1.8} /><span>{zh ? '导入' : 'Import'}</span></button>}
+        </>
+      }>
+      <AsyncState isLoading={query.isPending} error={query.isError ? query.error : undefined} onRetry={() => void query.refetch()}>
+        <div role="group" aria-label={t('proto.tabDesignSystems')} className="weft-samples weft-systems">
+          {systems.map((ds) => (
+            <button key={ds.id} type="button" className="weft-sample" aria-pressed={ds.id === chosen?.id} data-testid={`ds-card-${ds.slug}`} title={ds.summary || ds.category} onClick={() => setChosenId(ds.id)}>
+              <SystemPicture ds={ds} />
+              <span className="weft-sample-name"><span className="truncate">{ds.name}</span>{ds.is_default && <small>{tv('spec.default')}</small>}</span>
+            </button>
           ))}
-        </span>
-        <span className="min-w-0 flex-1 space-y-0.5 pr-6">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[12.5px] font-semibold text-[var(--ink)]">{ds.name}</span>
-            {ds.is_default && <Badge tone="signal">{tv('spec.default')}</Badge>}
-          </span>
-          <span className="line-clamp-2 text-[11px] leading-snug text-[var(--ink-2)]">{ds.summary || ds.category}</span>
-          <span className="block text-[10px] text-[var(--ink-3)]">
-            {[...systemMetaLabels(ds, tv), tv('lint.revision', { rev: ds.revision })].join(' · ')}
-          </span>
-        </span>
-      </button>
-      {onDelete && (
-        <button
-          type="button"
-          aria-label={tv('spec.delete', { name: ds.name })}
-          onClick={onDelete}
-          className="absolute right-2 top-2 cursor-pointer rounded-[6px] p-1 text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] hover:text-[var(--danger)] focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        </div>
+        {chosen && (view === 'look' ? <DesignSpecimenBoard ds={chosen} /> : view === 'dtcg' ? <DtcgTokensPane designSystemId={chosen.id} revision={chosen.revision} /> : (
+          <textarea className="weft-source" spellCheck={false} readOnly={readOnly} aria-label={view === 'md' ? 'DESIGN.md' : 'tokens.css'} value={view === 'md' ? md : css} onChange={(e) => type(view === 'md' ? { md: e.target.value } : { css: e.target.value })} />
+        ))}
+      </AsyncState>
+      <DtcgBrandModal open={importing} onClose={() => setImporting(false)} onCreated={(ds) => setChosenId(ds.id)} />
+      {making && <NewDesignSystemModal onClose={() => setMaking(false)} onMade={(ds) => { setMaking(false); setChosenId(ds.id) }} />}
+      {deleting && chosen && (
+        <Question testId="ds-delete" title={zh ? `删除「${chosen.name}」？` : `Delete “${chosen.name}”?`} yes={zh ? '删除' : 'Delete'} onNo={() => setDeleting(false)}
+          body={zh ? '用它做的原型还在，只是不能再换回这套设计。' : 'Prototypes made with it stay, but they cannot go back to it.'} onYes={() => { setDeleting(false); remove.mutate(chosen.id) }} />
       )}
-    </li>
+    </PageFrame>
   )
 }

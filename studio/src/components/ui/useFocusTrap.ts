@@ -17,16 +17,19 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   )
 }
 
-export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElement | null>): void {
+/** `opener` had the focus before anything in the sheet took it by itself, and gets it back. */
+export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElement | null>, opener?: Element | null): void {
   useEffect(() => {
     if (!active) return
-    const previousFocus = document.activeElement as HTMLElement | null
+    const previousFocus = (opener ?? document.activeElement) as HTMLElement | null
     const container = containerRef.current
     if (container) {
       const activeInside = container.contains(document.activeElement)
       if (!activeInside) {
-        const firstInput = container.querySelector<HTMLElement>(INPUT_SELECTOR)
-        const target = firstInput ?? getFocusableElements(container)[0] ?? container
+        // What is marked to be used first, then a field, then whatever can be pressed.
+        const first = container.querySelector<HTMLElement>('[autofocus]') ?? container.querySelector<HTMLElement>(INPUT_SELECTOR)
+        // The sheet itself rather than the button that closes it, so that nobody begins at the way out.
+        const target = first ?? (container.hasAttribute('tabindex') ? container : (getFocusableElements(container)[0] ?? container))
         target.focus?.()
       }
     }
@@ -57,5 +60,5 @@ export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElemen
       window.removeEventListener('keydown', onKeyDown)
       previousFocus?.focus?.()
     }
-  }, [active, containerRef])
+  }, [active, containerRef, opener])
 }

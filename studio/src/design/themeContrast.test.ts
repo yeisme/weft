@@ -59,7 +59,7 @@ function parseColor(raw: string): RGBA {
       ]
     }
   }
-  const rgbaMatch = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i)
+  const rgbaMatch = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i)
   if (rgbaMatch) {
     return [
       Number(rgbaMatch[1]) / 255,
@@ -140,7 +140,7 @@ describe('M18 5-theme token & WCAG 2.1 contrast gates', () => {
     }
   })
 
-  it('enforces 5-level surface luminance monotonicity for all 5 themes', () => {
+  it('tells the side bar from the page, and what lies higher is never darker', () => {
     for (const name of THEME_NAMES) {
       const t = PARSED_THEMES[name]
       const shell = luminance(toRGB(t['--bg-shell']))
@@ -149,24 +149,24 @@ describe('M18 5-theme token & WCAG 2.1 contrast gates', () => {
       const surface = luminance(toRGB(t['--bg-surface']))
       const elevated = luminance(toRGB(t['--bg-elevated']))
 
+      expect(shell, `${name}: the shell goes on into the side bar`).toBe(rail)
+      expect(rail, `${name}: side bar and page`).not.toBe(canvas)
+      expect(canvas, `${name}: canvas <= surface`).toBeLessThanOrEqual(surface)
+      expect(surface, `${name}: surface <= elevated`).toBeLessThanOrEqual(elevated)
+      // In the dark a shadow hardly shows, so what floats has to be lighter than what it lies on.
       if (name === 'dark' || name === 'midnight') {
-        expect(shell, `${name}: shell < canvas`).toBeLessThan(canvas)
-        expect(canvas, `${name}: canvas < rail`).toBeLessThan(rail)
-        expect(rail, `${name}: rail < surface`).toBeLessThan(surface)
-        expect(surface, `${name}: surface < elevated`).toBeLessThan(elevated)
-      } else {
-        expect(shell, `${name}: shell < rail`).toBeLessThan(rail)
-        expect(rail, `${name}: rail < canvas`).toBeLessThan(canvas)
         expect(canvas, `${name}: canvas < surface`).toBeLessThan(surface)
-        expect(surface, `${name}: surface <= elevated`).toBeLessThanOrEqual(elevated)
+        expect(surface, `${name}: surface < elevated`).toBeLessThan(elevated)
       }
+      const tile = luminance(toRGB(t['--bg-tile']))
+      expect(Math.abs(tile - canvas), `${name}: a tile of words stands out from the page`).toBeGreaterThan(0.004)
     }
   })
 
   it('passes primary/secondary/muted ink and button foreground contrast (>= 4.5:1)', () => {
     for (const name of THEME_NAMES) {
       const t = PARSED_THEMES[name]
-      const bgs = ['--bg-canvas', '--bg-surface', '--bg-elevated'] as const
+      const bgs = ['--bg-canvas', '--bg-surface', '--bg-elevated', '--bg-rail', '--bg-tile'] as const
       for (const inkKey of ['--ink', '--ink-2', '--ink-3'] as const) {
         const ink = toRGB(t[inkKey])
         for (const bgKey of bgs) {
@@ -240,15 +240,13 @@ describe('M18 5-theme token & WCAG 2.1 contrast gates', () => {
     }
   })
 
-  it('passes worst-case glass-strong and paper-grain ink contrast', () => {
+  it('keeps ink readable on glass, whatever shines through', () => {
     const black: RGB = [0, 0, 0]
     const white: RGB = [1, 1, 1]
 
     for (const name of THEME_NAMES) {
       const t = PARSED_THEMES[name]
       const canvas = toRGB(t['--bg-canvas'])
-      const grainAlpha = Number(t['--grain-opacity'])
-      expect(grainAlpha).toBeGreaterThan(0)
 
       for (const inkKey of ['--ink', '--ink-2', '--ink-3'] as const) {
         const ink = toRGB(t[inkKey])
@@ -257,16 +255,6 @@ describe('M18 5-theme token & WCAG 2.1 contrast gates', () => {
           expect(
             contrastRatio(ink, glassBg),
             `${name} ${inkKey} on --bg-glass-strong`,
-          ).toBeGreaterThanOrEqual(4.5)
-        }
-
-        for (const bgKey of ['--bg-canvas', '--bg-surface', '--bg-elevated'] as const) {
-          const base = toRGB(t[bgKey])
-          const worstGrain = compositeOver([0, 0, 0, grainAlpha], base)
-          const worstGrainLight = compositeOver([1, 1, 1, grainAlpha], base)
-          expect(
-            Math.min(contrastRatio(ink, worstGrain), contrastRatio(ink, worstGrainLight)),
-            `${name} ${inkKey} on ${bgKey} + grain`,
           ).toBeGreaterThanOrEqual(4.5)
         }
       }

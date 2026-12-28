@@ -1,323 +1,158 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import {
-  AlertTriangle,
-  Command,
-  FileText,
-  FolderSearch,
-  Hammer,
-  Image as ImageIcon,
-  Music,
-  Search,
-  Tag,
-} from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { audioLibraryQuery } from '../api/endpoints/audio'
 import { listProjects } from '../api/endpoints/projects'
+import { globalSearch, searchQueryKeys } from '../api/endpoints/search'
 import { getVaultFacets, listAssets, listCollections } from '../api/endpoints/vault'
 import { formatActionError } from '../api/errorMessage'
+import { useMakeNew } from '../components/page/newThings'
 import { Modal } from '../components/ui/Modal'
+import { KindMark } from '../features/vault/objects/KindMark'
+import { pictureUrl } from '../features/vault/media/mediaKind'
 import { host } from '../host'
 import { useI18n } from '../i18n'
-import { useShellT } from '../i18n/m18ShellCopy'
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { buildCommandItems, type CommandItem, type PaletteSection } from './commandPaletteItems'
 import { CommandPalettePreview } from './CommandPalettePreview'
+import { usePlatformInfo } from './platform'
+import '../components/ui/picker.css'
+import './palette.css'
 
-export function CommandPalette() {
-  const { t, toggleLocale } = useI18n()
-  const st = useShellT()
+const NAMES: Record<Exclude<PaletteSection, 'everywhere'>, { zh: string; en: string }> = {
+  assets: { zh: '素材', en: 'Library' }, documents: { zh: '文档', en: 'Documents' }, tasks: { zh: '任务', en: 'Tasks' }, topics: { zh: '话题', en: 'Topics' }, prototypes: { zh: '原型', en: 'Prototypes' },
+  tracks: { zh: '音乐', en: 'Music' }, folders: { zh: '文件夹', en: 'Folders' }, tags: { zh: '标签', en: 'Tags' }, pages: { zh: '去', en: 'Go to' }, actions: { zh: '做', en: 'Do' },
+}
+
+function Row({ item, id, active, onPoint, onRun }: { item: CommandItem; id: string; active: boolean; onPoint: () => void; onRun: () => void }) {
+  const { asset, track, Sign, color } = item
+  const picture = asset ? pictureUrl(asset) : track?.cover_url
+  return (
+    <button type="button" id={id} role="option" tabIndex={-1} aria-selected={active} data-active={active || undefined} data-testid={`palette-item-${item.id}`} className="weft-picker-row"
+      onPointerMove={() => { if (!active) onPoint() }} onMouseDown={(e) => e.preventDefault()} onClick={onRun}>
+      <em aria-hidden="true">{picture ? <img src={picture} alt="" /> : asset ? <KindMark asset={asset} size={17} /> : Sign && <Sign size={18} {...(color && { color })} />}</em>
+      <span><b>{item.label}</b></span>
+      {item.hint && <i>{item.hint}</i>}
+    </button>
+  )
+}
+
+/** ⌘K: everything by its name. Mounted while it is open, so it always begins with an empty line. */
+function PaletteSheet({ onClose }: { onClose: () => void }) {
+  const { locale, t, toggleLocale } = useI18n()
+  const zh = locale === 'zh-CN'
   const navigate = useNavigate()
-  const listboxId = useId()
-  const open = useUIStore((s) => s.commandPaletteOpen)
-  const setOpen = useUIStore((s) => s.setCommandPaletteOpen)
-  const openCaptureModal = useUIStore((s) => s.openCaptureModal)
-  const openAiDock = useUIStore((s) => s.openAiDock)
+  const listId = useId()
+  const { platform } = usePlatformInfo()
+  const openCapture = useUIStore((s) => s.openCaptureModal)
+  const askAgent = useUIStore((s) => s.openAiDock)
   const setTheme = useUIStore((s) => s.setTheme)
-  const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
+  const selectAsset = useUIStore((s) => s.setSelectedAssetId)
+  const readOnly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
-  const playTrack = useAudioPlayerStore((s) => s.playTrack)
+  const play = useAudioPlayerStore((s) => s.playTrack)
+  const make = useMakeNew()
 
   const [search, setSearch] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [asked, setAsked] = useState('')
+  const [at, setAt] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const id = setTimeout(() => setDebounced(search.trim()), 120)
+    const id = setTimeout(() => setAsked(search.trim()), 120)
     return () => clearTimeout(id)
   }, [search])
 
-  const assetsQuery = useQuery({
-    queryKey: queryKeys.vaultAssets({ q: debounced, limit: 6 }),
-    queryFn: ({ signal }) => listAssets({ q: debounced, limit: 6 }, signal),
-    enabled: open && debounced.length > 0,
-    staleTime: 10_000,
-    retry: false,
-  })
-  const audioQuery = useQuery({ ...audioLibraryQuery, enabled: open, retry: false })
-  const projectsQuery = useQuery({
-    queryKey: queryKeys.projectsAll,
-    queryFn: ({ signal }) => listProjects(undefined, signal),
-    enabled: open,
-    staleTime: 20_000,
-    retry: false,
-  })
-  const collectionsQuery = useQuery({
-    queryKey: queryKeys.vaultCollectionsAll,
-    queryFn: ({ signal }) => listCollections(undefined, signal),
-    enabled: open,
-    staleTime: 20_000,
-    retry: false,
-  })
-  const facetsQuery = useQuery({
-    queryKey: queryKeys.vaultFacets,
-    queryFn: ({ signal }) => getVaultFacets(signal),
-    enabled: open,
-    staleTime: 15_000,
-    retry: false,
-  })
+  const looking = asked.length > 0
+  const still = { staleTime: 20_000, retry: false } as const
+  // What was found for the last letters stays until the next answer is there, so the list does not blink.
+  const assets = useQuery({ queryKey: queryKeys.vaultAssets({ q: asked, limit: 6 }), queryFn: ({ signal }) => listAssets({ q: asked, limit: 6 }, signal), enabled: looking, placeholderData: keepPreviousData, ...still })
+  const hits = useQuery({ queryKey: searchQueryKeys.query({ q: asked, limit: 12 }), queryFn: ({ signal }) => globalSearch({ q: asked, limit: 12 }, signal), enabled: looking, placeholderData: keepPreviousData, ...still })
+  const audio = useQuery({ ...audioLibraryQuery, retry: false })
+  const projects = useQuery({ queryKey: queryKeys.projectsAll, queryFn: ({ signal }) => listProjects(undefined, signal), ...still })
+  const collections = useQuery({ queryKey: queryKeys.vaultCollectionsAll, queryFn: ({ signal }) => listCollections(undefined, signal), ...still })
+  const facets = useQuery({ queryKey: queryKeys.vaultFacets, queryFn: ({ signal }) => getVaultFacets(signal), ...still })
+  const lost = [audio, projects, collections, facets, ...(looking ? [assets, hits] : [])].filter((query) => query.isError)
 
   const items = useMemo(
-    () =>
-      buildCommandItems({
-        search,
-        debounced,
-        assets: assetsQuery.data?.items ?? [],
-        tracks: audioQuery.data?.tracks ?? [],
-        projects: projectsQuery.data?.items ?? [],
-        collections: collectionsQuery.data?.items ?? [],
-        facets: facetsQuery.data,
-        t,
-        navigate,
-        setSelectedAssetId,
-        playTrack,
-        openCaptureModal,
-        openAiDock,
-        setTheme,
-        toggleLocale,
-      }),
-    [
-      assetsQuery.data?.items,
-      audioQuery.data?.tracks,
-      collectionsQuery.data?.items,
-      debounced,
-      facetsQuery.data,
-      navigate,
-      openAiDock,
-      openCaptureModal,
-      playTrack,
-      projectsQuery.data?.items,
-      search,
-      setSelectedAssetId,
-      setTheme,
-      t,
-      toggleLocale,
-    ],
+    () => buildCommandItems(
+      {
+        search, asked, assets: assets.data?.items ?? [], hits: hits.data?.hits ?? [], tracks: audio.data?.tracks ?? [], projects: projects.data?.items ?? [],
+        collections: collections.data?.items ?? [], facets: facets.data, zh, platform, readOnly, t,
+      },
+      { navigate, selectAsset, play, make, setTheme, toggleLocale, askAgent: () => askAgent(), writeNote: () => openCapture('thought') },
+    ),
+    [askAgent, asked, assets.data, audio.data, collections.data, facets.data, hits.data, make, navigate, openCapture, platform, play, projects.data, readOnly, search, selectAsset, setTheme, t, toggleLocale, zh],
   )
+  const now = Math.min(at, items.length - 1)
+  const chosen: CommandItem | undefined = items[now]
+  const option = (item: CommandItem) => `palette-opt-${item.id}`
 
-  const clampedIndex = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1)
-  const activeItem = items[clampedIndex]
-  const hasQueryError = [
-    assetsQuery.isError && debounced.length > 0,
-    audioQuery.isError,
-    projectsQuery.isError,
-    collectionsQuery.isError,
-    facetsQuery.isError,
-  ].some(Boolean)
+  useEffect(() => { listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [now, search])
 
-  const retryQueries = () => {
-    void Promise.all([
-      ...(debounced.length > 0 ? [assetsQuery.refetch()] : []),
-      audioQuery.refetch(),
-      projectsQuery.refetch(),
-      collectionsQuery.refetch(),
-      facetsQuery.refetch(),
-    ])
-  }
-
-  const runItem = (item?: CommandItem, primary = false) => {
+  const run = (item: CommandItem | undefined, staying = false) => {
     if (!item) return
-    setOpen(false)
-    setSearch('')
-    setActiveIndex(0)
-    if (primary && item.primaryRun) item.primaryRun()
-    else item.run()
+    onClose()
+    ;(staying && item.staying ? item.staying : item.run)()
   }
-
-  const copyRef = (item?: CommandItem) => {
-    const val = item?.copyRef ?? item?.hint
-    if (!val) return
-    void host.copyText(val).then(
-      () =>
-        pushToast({
-          tone: 'success',
-          title: st('paletteCopiedRef', { value: val }),
-        }),
+  const copyReference = (item: CommandItem | undefined) => {
+    if (!item?.copyRef) return
+    void host.copyText(item.copyRef).then(
+      () => pushToast({ tone: 'success', title: zh ? `已复制「${item.label}」的引用，可以贴进文档` : `Copied a reference to “${item.label}”. Paste it into a document.` }),
       (err) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }),
     )
   }
-
-  const sectionLabel = (sec: PaletteSection) => {
-    if (sec === 'assets') return t('palette.sectionAssets')
-    if (sec === 'tracks') return st('paletteTracksGroup')
-    if (sec === 'projects') return t('palette.sectionProjects')
-    if (sec === 'smartFolders') return t('palette.sectionSmartFolders')
-    if (sec === 'tags') return t('palette.sectionTags')
-    return t('palette.sectionActions')
-  }
-
-  const renderIcon = (kind: CommandItem['icon']) => {
-    const cls = 'h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]'
-    if (kind === 'asset-img') return <ImageIcon className={cls} />
-    if (kind === 'asset-doc') return <FileText className={cls} />
-    if (kind === 'track') return <Music className={cls} />
-    if (kind === 'project') return <Hammer className={cls} />
-    if (kind === 'smart') return <FolderSearch className={cls} />
-    if (kind === 'tag') return <Tag className={cls} />
-    return <Command className={cls} />
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Enter that ends a word in an input method is not meant for the list.
+    if (e.nativeEvent.isComposing) return
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (step) { e.preventDefault(); setAt((now + step + items.length) % items.length) }
+    else if (e.key === 'Enter') { e.preventDefault(); run(chosen, e.metaKey || e.ctrlKey) }
+    else if (e.altKey && e.code === 'KeyC') { e.preventDefault(); copyReference(chosen) }
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={() => setOpen(false)}
-      title={t('shortcuts.palette')}
-      widthClass="max-w-[640px]"
-    >
-      <div
-        data-testid="command-palette"
-        className="weft-field mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] px-2.5 py-1.5"
-      >
-        <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-        <input
-          autoFocus
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={listboxId}
-          aria-activedescendant={activeItem ? `palette-opt-${activeItem.id}` : undefined}
-          data-testid="command-palette-input"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value)
-            setActiveIndex(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              setActiveIndex((i) => (items.length ? (i + 1) % items.length : 0))
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault()
-              setActiveIndex((i) => (items.length ? (i - 1 + items.length) % items.length : 0))
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              runItem(activeItem, e.metaKey || e.ctrlKey)
-            } else if (e.altKey && e.key.toLowerCase() === 'c') {
-              e.preventDefault()
-              copyRef(activeItem)
-            }
-          }}
-          placeholder={t('palette.placeholder')}
-          className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-        />
-        <kbd className="weft-kbd">esc</kbd>
-      </div>
-
-      {hasQueryError && (
-        <div
-          data-testid="command-palette-query-error"
-          role="status"
-          className="mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-left text-[11px] text-[var(--danger)]"
-        >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 flex-1">{t('palette.dataUnavailable')}</span>
-          <button
-            type="button"
-            className="font-medium underline underline-offset-2 hover:no-underline cursor-pointer"
-            onClick={retryQueries}
-          >
-            {t('palette.retryData')}
-          </button>
-        </div>
+    <div data-testid="command-palette" className="weft-palette" data-looking={search.trim() ? '' : undefined}>
+      <label className="weft-palette-field">
+        <Search size={18} strokeWidth={1.9} aria-hidden="true" />
+        <input autoFocus role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list" aria-activedescendant={chosen && option(chosen)} aria-label={t('palette.placeholder')} data-testid="command-palette-input"
+          value={search} placeholder={t('palette.placeholder')} spellCheck={false} onChange={(e) => { setSearch(e.target.value); setAt(0) }} onKeyDown={onKeyDown} />
+        {search && <button type="button" className="weft-icon-btn" data-size="sm" aria-label={t('query.clearAll')} onClick={() => { setSearch(''); setAt(0) }}><X size={15} /></button>}
+      </label>
+      {lost.length > 0 && (
+        <p data-testid="command-palette-query-error" role="status" className="weft-palette-lost">
+          {t('palette.dataUnavailable')}<button type="button" onClick={() => lost.forEach((query) => void query.refetch())}>{t('palette.retryData')}</button>
+        </p>
       )}
-
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.15fr_0.85fr]">
-        <div
-          ref={listRef}
-          id={listboxId}
-          role="listbox"
-          className="max-h-80 space-y-0.5 overflow-y-auto pr-1"
-        >
-          {items.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[var(--ink-3)]">
-              {t('palette.empty')}
+      <div className="weft-palette-body">
+        <div ref={listRef} id={listId} role="listbox" aria-label={t('shortcuts.palette')} className="weft-picker-list">
+          {items[0]?.section === 'everywhere' && <p role="presentation">{zh ? '这里没有找到' : 'Nothing found here'}</p>}
+          {items.map((item, i) => (
+            <div key={item.id} role="presentation" data-last={(item.section === 'everywhere' && i > 0) || undefined}>
+              {item.section !== 'everywhere' && item.section !== items[i - 1]?.section && <p>{zh ? NAMES[item.section].zh : NAMES[item.section].en}</p>}
+              <Row item={item} id={option(item)} active={i === now} onPoint={() => setAt(i)} onRun={() => run(item)} />
             </div>
-          ) : (
-            items.map((cmd, idx) => {
-              const showHeader = idx === 0 || items[idx - 1].section !== cmd.section
-              const active = idx === clampedIndex
-              return (
-                <div key={cmd.id}>
-                  {showHeader && (
-                    <div className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)] first:pt-0.5">
-                      {sectionLabel(cmd.section)}
-                    </div>
-                  )}
-                  <button
-                    id={`palette-opt-${cmd.id}`}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    data-testid={`palette-item-${cmd.id}`}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => runItem(cmd)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-chip,6px)] px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--signal-bg)] font-medium text-[var(--ink)]'
-                        : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      {renderIcon(cmd.icon)}
-                      <span className="truncate">{cmd.label}</span>
-                    </span>
-                    {cmd.hint && (
-                      <span className="max-w-[40%] shrink-0 truncate font-mono text-[10px] text-[var(--ink-3)]">
-                        {cmd.hint}
-                      </span>
-                    )}
-                  </button>
-                </div>
-              )
-            })
-          )}
+          ))}
         </div>
-
-        <div className="hidden rounded-[var(--radius-card,14px)] bg-[var(--bg-well)] md:block">
-          <CommandPalettePreview item={activeItem} />
-        </div>
+        {search.trim() && items[0]?.section !== 'everywhere' && <CommandPalettePreview item={chosen} />}
       </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-2.5 text-[11px] text-[var(--ink-3)]">
-        <span className="inline-flex items-center gap-1">
-          <kbd className="weft-kbd">↵</kbd>
-          <span>{st('paletteHintOpen')}</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd className="weft-kbd">⌘↵</kbd>
-          <span>{st('paletteHintPrimary')}</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd className="weft-kbd">⌥C</kbd>
-          <span>{st('paletteHintCopyRef')}</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd className="weft-kbd">↑↓</kbd>
-          <span>{st('paletteHintNavigate')}</span>
-        </span>
-      </div>
-    </Modal>
+      <footer className="weft-palette-keys" aria-hidden="true">
+        <span><kbd>↵</kbd>{zh ? '打开' : 'Open'}</span>
+        {chosen?.staying && <span><kbd>⌘↵</kbd>{zh ? '播放，留在这里' : 'Play and stay here'}</span>}
+        {chosen?.copyRef && <span><kbd>⌥C</kbd>{zh ? '复制引用' : 'Copy a reference'}</span>}
+        <span><kbd>esc</kbd>{zh ? '关闭' : 'Close'}</span>
+      </footer>
+    </div>
   )
+}
+
+export function CommandPalette() {
+  const { t } = useI18n()
+  const open = useUIStore((s) => s.commandPaletteOpen)
+  const setOpen = useUIStore((s) => s.setCommandPaletteOpen)
+  const close = () => setOpen(false)
+  return <Modal bare open={open} onClose={close} title={t('shortcuts.palette')} widthClass="max-w-[720px]"><PaletteSheet onClose={close} /></Modal>
 }

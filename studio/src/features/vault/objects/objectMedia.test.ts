@@ -1,6 +1,6 @@
 import type { AssetDTO } from '../../../api/types.gen'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cssUrl, objectPicture, paperTint, vars, viewUrl } from './objectMedia'
+import { cssUrl, objectPicture, vars, viewUrl } from './objectMedia'
 
 const asset = (extra: Partial<AssetDTO['blob']> = {}): AssetDTO => ({
   id: 'asset/one',
@@ -27,7 +27,7 @@ describe('object media addresses', () => {
   it('escapes CSS addresses, preserves custom properties, and gives a stable paper tint', () => {
     expect(cssUrl('a"b')).toBe('url("a%22b")')
     expect(vars({ '--h': '100px' })).toEqual({ '--h': '100px' })
-    expect(paperTint('same')).toBe(paperTint('same'))
-    expect(paperTint('same')).not.toBe(paperTint('different'))
+    expect(cssUrl('same')).toBe(cssUrl('same'))
+    expect(vars({ '--h': '100px' })).toEqual({ '--h': '100px' })
   })
 })

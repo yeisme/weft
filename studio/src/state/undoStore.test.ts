@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_UNDO_ENTRIES,
+  StepGone,
   WEFT_REGISTER_UNDO_EVENT,
   useUndoStore,
 } from './undoStore'
@@ -114,6 +115,21 @@ describe('Global Undo/Redo Store & weft:register-undo bridge', () => {
     expect(val).toBe('a')
     await useUndoStore.getState().redo()
     expect(val).toBe('abc')
+  })
+
+  it('lets go of a step that has nothing left to take back, and keeps one that only failed', async () => {
+    const before = vi.fn()
+    const { push } = useUndoStore.getState()
+    push({ label: 'before', undo: before, redo: vi.fn() })
+    push({ label: 'gone', undo: () => { throw new StepGone('nothing left') }, redo: vi.fn() })
+    await expect(useUndoStore.getState().undo()).rejects.toThrow('nothing left')
+    expect(useUndoStore.getState()).toMatchObject({ busy: false, future: [], past: [{ label: 'before' }] })
+    await useUndoStore.getState().undo()
+    expect(before).toHaveBeenCalledTimes(1)
+
+    const id = push({ label: 'offline', undo: () => { throw new Error('offline') }, redo: vi.fn() })
+    await expect(useUndoStore.getState().undoStep(id)).rejects.toThrow('offline')
+    expect(useUndoStore.getState().past.map((step) => step.label)).toEqual(['offline'])
   })
 
   it('captures CustomEvent("weft:register-undo") dispatched from decoupled lanes', async () => {

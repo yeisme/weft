@@ -17,6 +17,6 @@ describe('tagsAiCopy', () => {
     expect(translateTagsAi('en', 'tagsAi.confirmBack')).toBe('Back to edit')
     expect(
       translateTagsAi('en', 'tagsAi.confirmBody', { groups: 1, merges: 1, assets: 0 }),
-    ).toContain('Creates 1 groups')
+    ).toContain('Sorts 1 groups')
   })
 })

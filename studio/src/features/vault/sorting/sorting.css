@@ -1,0 +1,40 @@
+/* Sorting what is loose: the thing on the left, where it can go on the right, what else can happen to it below. */
+.weft-sorting { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 0 28px; margin: 4px -20px -20px; padding-inline: 20px; outline: none; }
+.weft-sorting kbd { margin-left: 2px; color: inherit; font: inherit; font-size: 12px; font-weight: 400; opacity: .6; }
+.weft-sorting-stage { display: grid; place-items: center; min-width: 0; padding-block: 8px 24px; overflow: hidden; }
+.weft-sorting-thing { position: relative; max-width: 100%; border-radius: var(--radius-plate); }
+.weft-sorting-thing > video { width: 100%; height: 100%; border-radius: var(--radius-plate); object-fit: contain; background: #0d0d0c; }
+.weft-sorting-side { display: flex; flex-direction: column; min-height: 0; padding-top: 8px; }
+.weft-sorting-side > h3 { display: -webkit-box; overflow: hidden; color: var(--ink); font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -.012em; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.weft-sorting-side > p { margin-top: 2px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.weft-sorting-side > .weft-stars { margin-block: 8px 6px; }
+.weft-sorting-side > .weft-words { color: var(--ink-2); font-size: 13px; line-height: 26px; }
+.weft-sorting-side .weft-sorting-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
+.weft-sorting-folders { display: flex; flex: 1 1 0; flex-direction: column; min-height: 168px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* Only where the keyboard is, one of them is the next to be taken. */
+.weft-sorting-folders:not(:focus-within) .weft-picker-row[data-active]:not(:hover) { background: none; }
+.weft-sorting-folders > .weft-picker-list { flex: 1; max-height: none; margin-inline: -8px; }
+.weft-sorting > footer { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline: -20px; padding: 12px 20px 14px; border-top: 1px solid var(--line); }
+.weft-sorting-end { grid-column: 1 / -1; padding: 72px 0 84px; color: var(--ink-2); font-size: 14px; line-height: 22px; text-align: center; }
+.weft-sorting-end > h3 { color: var(--ink); font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.015em; }
+.weft-sorting-end > p { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.weft-sorting-end > div { display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
+@media (max-width: 767px) {
+  .weft-sorting { grid-template-columns: minmax(0, 1fr); }
+  .weft-sorting-stage { padding-bottom: 12px; }
+  .weft-sorting kbd { display: none; }
+  .weft-sorting-folders { flex: none; height: 214px; min-height: 0; }
+  .weft-sorting > footer .weft-button:not([data-testid="sorting-keep"]) { padding-inline: 10px; }
+  .weft-sorting > footer .weft-button:not([data-testid="sorting-keep"]) > svg { display: none; }
+  .weft-sorting > footer { flex-wrap: nowrap; gap: 0; position: sticky; bottom: -20px; z-index: 1; margin-bottom: 0; background: var(--bg-elevated); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) {
+    & .weft-sorting-thing { animation: weft-sorting-in var(--dur-popover) var(--ease-spring) backwards; transition: transform .15s var(--ease-spring), opacity .15s linear; }
+    & .weft-sorting-thing[data-leaving] { opacity: 0; }
+    & .weft-sorting-thing:is([data-leaving="filed"], [data-leaving="kept"]) { transform: translateX(28px); }
+    & .weft-sorting-thing[data-leaving="skipped"] { transform: translateX(-28px); }
+    & .weft-sorting-thing[data-leaving="trashed"] { transform: translateY(24px); }
+  }
+}
+@keyframes weft-sorting-in { from { opacity: 0; transform: translateY(8px); } }

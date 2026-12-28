@@ -1,15 +1,18 @@
-import { useState, type CSSProperties } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Plus, RefreshCw, ShieldCheck } from 'lucide-react'
-import type { ExternalMcpClientDTO, ExternalMcpPresetDTO } from '../../api/endpoints/mcpClients'
+import { Activity, AlertTriangle, Check, Ellipsis, Plus, RefreshCw, Trash2, Wrench, X } from 'lucide-react'
+import type { ExternalMcpClientDTO, ExternalMcpPresetDTO, ExternalMcpTestReportDTO } from '../../api/endpoints/mcpClients'
 import { hostCheckAllMcpClients, hostCheckMcpClient, type HostCheckResultDTO } from '../../api/endpoints/v3Interop'
 import { formatActionError } from '../../api/errorMessage'
-import { Button } from '../../components/ui/Button'
-import { useV3InteropT, type V3InteropKey, type V3InteropT } from '../../i18n/v3InteropCopy'
+import { Part, Say } from '../../components/page/Part'
+import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
+import { Switch } from '../../components/ui/Switch'
+import { useI18nStore } from '../../i18n'
+import { useV3InteropT, type V3InteropKey } from '../../i18n/v3InteropCopy'
 import { useUIStore } from '../../state/ui'
-import { StatusLed } from './V3Primitives'
-import { groupConnectorPresets, ledStateForStatus, type LedState } from './v3InteropModel'
-import './v3InteropCraft.css'
+import { serviceName } from './hostWords'
+import { groupConnectorPresets } from './v3InteropModel'
+import './connectPages.css'
 
 const STATUS_KEY: Record<string, V3InteropKey> = {
   online: 'eco.statusOnline',
@@ -17,270 +20,139 @@ const STATUS_KEY: Record<string, V3InteropKey> = {
   error: 'eco.statusError',
   disabled: 'eco.statusDisabled',
 }
+const STATUS_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { online: 'ok', offline: 'warn', error: 'bad' }
 
 interface EcosystemConnectorsStripProps {
   presets: ExternalMcpPresetDTO[]
   clients: ExternalMcpClientDTO[]
+  loading?: boolean
+  error?: boolean
+  onRetry?: () => void
   adding: boolean
+  testingId?: string
+  reports: Record<string, ExternalMcpTestReportDTO>
   onAddPreset: (preset: ExternalMcpPresetDTO) => void
-}
-
-/** What one connector shows and does; the peer card and the ledger row are two layouts of it. */
-interface ConnectorView {
-  preset: ExternalMcpPresetDTO
-  /** Every preset is an MCP server, so the " MCP" suffix is dropped from the visible name. */
-  title: string
-  index: number
-  led: LedState
-  label: string
-  configured: boolean
-  checking: boolean
-  adding: boolean
-  result?: HostCheckResultDTO
-  t: V3InteropT
-  onAdd: () => void
-  onCheck: () => void
+  onAddByHand: () => void
+  onToggle: (client: ExternalMcpClientDTO, enabled: boolean) => void
+  onTest: (id: string) => void
+  onRemove: (client: ExternalMcpClientDTO) => void
 }
 
 /**
- * The curated external MCP presets. The Yeisme ecosystem is drawn as what it is, a bus: Weft at the head
- * of one wire with the five sibling apps hanging from their own nodes (in a narrow column the wire goes and
- * each lamp moves into its card). Design & engineering tools sit in a denser ledger. During a check a light
- * runs along the wire and the lamps breathe. Every check is the redacted `:host-check`: status, tool count
- * and latency only, never a token, token path or local path.
+ * Other services: the connected ones, then the ones that can be. A check is the redacted `:host-check`:
+ * status, how many tools and how long it took, never a token, a token path or a local path.
  */
-export function EcosystemConnectorsStrip({ presets, clients, adding, onAddPreset }: EcosystemConnectorsStripProps) {
+export function EcosystemConnectorsStrip({ presets, clients, loading = false, error = false, onRetry, adding, testingId, reports, onAddPreset, onAddByHand, onToggle, onTest, onRemove }: EcosystemConnectorsStripProps) {
   const t = useV3InteropT()
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
   const pushToast = useUIStore((s) => s.pushToast)
+  const menu = useContextMenu<ExternalMcpClientDTO>()
   const [results, setResults] = useState<Record<string, HostCheckResultDTO>>({})
-  const { ecosystem, design } = groupConnectorPresets(presets)
-  const configured = new Set(clients.map((c) => c.id))
-  const configuredPresets = presets.filter((p) => configured.has(p.id))
-  const checked = configuredPresets.filter((p) => results[p.id])
-  const online = checked.filter((p) => results[p.id]?.status === 'online').length
+  const connected = new Set(clients.map((c) => c.id))
+  const { ecosystem, design } = groupConnectorPresets(presets.filter((p) => !connected.has(p.id)))
+  const checked = clients.filter((c) => results[c.id])
+  const online = checked.filter((c) => results[c.id].status === 'online').length
+  const chosen = menu.menu.data
+  const toolCount = (n: number) => (zh ? `${n} 个工具` : `${n} ${n === 1 ? 'tool' : 'tools'}`)
 
-  const merge = (items: HostCheckResultDTO[]) =>
-    setResults((prev) => ({ ...prev, ...Object.fromEntries(items.map((r) => [r.server_id, r])) }))
+  const merge = (items: HostCheckResultDTO[]) => setResults((prev) => ({ ...prev, ...Object.fromEntries(items.map((r) => [r.server_id, r])) }))
   const fail = (err: unknown) => pushToast({ tone: 'error', ...formatActionError(err, t('eco.checkFailed')) })
-  const checkAllMut = useMutation({
-    mutationFn: () => hostCheckAllMcpClients(),
-    onSuccess: (res) => merge(res.items ?? []),
-    onError: fail,
-  })
-  const checkOneMut = useMutation({
-    mutationFn: (id: string) => hostCheckMcpClient(id),
-    onSuccess: (r) => merge([r]),
-    onError: fail,
-  })
+  const checkAllMut = useMutation({ mutationFn: () => hostCheckAllMcpClients(), onSuccess: (res) => merge(res.items ?? []), onError: fail })
+  const checkOneMut = useMutation({ mutationFn: (id: string) => hostCheckMcpClient(id), onSuccess: (r) => merge([r]), onError: fail })
+  const checking = (id: string) => checkAllMut.isPending || (checkOneMut.isPending && checkOneMut.variables === id)
 
-  const viewOf = (preset: ExternalMcpPresetDTO, index: number): ConnectorView => {
-    const isConfigured = configured.has(preset.id)
-    const checking = (checkOneMut.isPending && checkOneMut.variables === preset.id) || (checkAllMut.isPending && isConfigured)
-    const result = results[preset.id]
-    return {
-      preset,
-      index,
-      title: preset.name.replace(/\s+MCP$/, ''),
-      configured: isConfigured,
-      checking,
-      adding,
-      result,
-      led: checking ? 'checking' : isConfigured ? ledStateForStatus(result?.status) : 'idle',
-      label: !isConfigured ? t('eco.statusAbsent') : result ? t(STATUS_KEY[result.status] ?? 'eco.statusError') : t('eco.statusIdle'),
-      t,
-      onAdd: () => onAddPreset(preset),
-      onCheck: () => checkOneMut.mutate(preset.id),
-    }
+  const stateOf = (client: ExternalMcpClientDTO) => {
+    if (checking(client.id)) return { word: zh ? '检查中…' : 'Checking…' }
+    if (testingId === client.id) return { word: zh ? '测试中…' : 'Testing…' }
+    const status = results[client.id]?.status
+    if (status) return { word: t(STATUS_KEY[status] ?? 'eco.statusError'), tone: STATUS_TONE[status] }
+    return { word: t(client.enabled ? 'eco.statusIdle' : 'eco.statusDisabled') }
   }
 
+  const offer = (preset: ExternalMcpPresetDTO) => (
+    <div key={preset.id} className="weft-line" data-tall="" data-still="" data-testid={`external-mcp-preset-${preset.id}`}>
+      <div className="weft-line-words"><b title={preset.name}>{serviceName(preset.name)}</b><small data-wrap="">{preset.description}</small></div>
+      <div className="weft-line-facts"><span>{preset.transport === 'http' ? (zh ? '网址' : 'Address') : (zh ? '本机命令' : 'Command')}</span></div>
+      <button type="button" className="weft-tool" data-testid={`eco-add-${preset.id}`} disabled={adding} onClick={() => onAddPreset(preset)}>
+        <Plus size={14} /><span>{zh ? '连接' : 'Connect'}</span>
+      </button>
+    </div>
+  )
+
   return (
-    <div data-testid="ecosystem-connectors" className="@container space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="at-kicker">{t('eco.title')}</div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            data-testid="eco-redacted"
-            title={t('eco.redactedHint')}
-            className="inline-flex items-center gap-1 text-[10px] font-medium text-[var(--ok)]"
-          >
-            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-            {t('eco.redacted')}
-          </span>
-          {checked.length > 0 && (
-            <span data-testid="eco-summary" className="at-folio">
-              {t('eco.summary', { online, total: configuredPresets.length })}
-            </span>
+    <>
+      <Part name={zh ? '别的服务' : 'Other services'} count={clients.length || undefined}
+        note={zh ? '接进来以后，内置 Agent 能用它们的工具。设成「先问我」时，改东西之前会先问你。' : 'The built-in Agent can use their tools. Set to “Ask first”, it asks before anything is changed.'}>
+        {error ? (
+          <Say tone="bad" role="alert" testId="external-mcp-error" icon={<AlertTriangle size={15} aria-hidden="true" />}>
+            <span>{zh ? '读不到已接入的服务。' : 'The connected services could not be read.'}</span>
+            <button type="button" className="weft-tool" onClick={onRetry}>{t('common.retry')}</button>
+          </Say>
+        ) : loading ? <p className="weft-part-none" aria-busy="true">{t('common.loading')}</p>
+          : clients.length === 0 && <p className="weft-part-none">{zh ? '还没有接入别的服务。' : 'No other service is connected yet.'}</p>}
+        {clients.map((client) => {
+          const state = stateOf(client)
+          const result = results[client.id]
+          const report = reports[client.id]
+          const title = serviceName(client.name)
+          return (
+            <Fragment key={client.id}>
+              <div className="weft-line" data-tall="" data-testid={`external-mcp-row-${client.id}`} data-off={!client.enabled || undefined}
+                onContextMenu={(e) => menu.openMenu(e, client)}>
+                <div className="weft-line-words">
+                  <b>{title}<em data-testid={`eco-status-${client.id}`} data-tone={state.tone}>{state.word}</em>{client.has_secret && <em>{zh ? '已存密钥' : 'Key saved'}</em>}</b>
+                  <small>{client.transport === 'http' ? client.url : [client.command, ...(client.args ?? [])].join(' ')}</small>
+                  {result?.status === 'online' && (
+                    <small>{toolCount(result.tool_count)} · <span data-testid={`eco-latency-${client.id}`}>{result.latency_ms} ms</span></small>
+                  )}
+                  {result?.message && result.status !== 'online' && <small data-wrap="" data-tone="bad">{result.message}</small>}
+                </div>
+                <div className="weft-line-acts">
+                  <button type="button" className="weft-icon-btn" data-testid={`external-mcp-more-${client.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${title}`}
+                    onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.right - 208, box.bottom + 4, client) }}><Ellipsis size={16} /></button>
+                </div>
+                <Switch checked={client.enabled} ariaLabel={zh ? `开关 · ${title}` : `Toggle ${title}`} onCheckedChange={(enabled) => onToggle(client, enabled)} />
+              </div>
+              {report && (
+                <div className="weft-opened" data-testid={`external-mcp-report-${client.id}`}>
+                  <Say tone={report.ok ? 'good' : 'bad'} icon={report.ok ? <Check size={15} /> : <X size={15} />}>
+                    <span>{report.ok ? `${toolCount(report.tool_count)} · ${report.latency_ms} ms` : report.error}</span>
+                  </Say>
+                  {report.tools?.length > 0 && (
+                    <p className="mt-1.5 font-mono text-[12px] leading-5 text-[var(--ink-3)]">
+                      {report.tools.slice(0, 8).map((tool) => (tool.read_only ? tool.name : `${tool.name}${zh ? '（会改数据）' : ' (writes)'}`)).join(' · ')}
+                    </p>
+                  )}
+                </div>
+              )}
+            </Fragment>
+          )
+        })}
+        <div className="weft-tail-line">
+          <button type="button" className="weft-more" data-testid="external-mcp-add-btn" onClick={onAddByHand}><Plus size={14} />{zh ? '手动添加' : 'Add by hand'}</button>
+          {clients.length > 0 && (
+            <button type="button" className="weft-more" data-testid="eco-check-all" disabled={checkAllMut.isPending} onClick={() => checkAllMut.mutate()}>
+              <RefreshCw size={14} className={checkAllMut.isPending ? 'motion-safe:animate-spin' : ''} />{zh ? '全部检查一遍' : 'Check all'}
+            </button>
           )}
-          <Button
-            size="xs"
-            data-testid="eco-check-all"
-            disabled={checkAllMut.isPending || configuredPresets.length === 0}
-            onClick={() => checkAllMut.mutate()}
-          >
-            <RefreshCw className={`h-3 w-3 ${checkAllMut.isPending ? 'motion-safe:animate-spin' : ''}`} />
-            <span>{t('eco.checkAll')}</span>
-          </Button>
+          {checked.length > 0 && <span data-testid="eco-summary">{t('eco.summary', { online, total: clients.length })}</span>}
+          {clients.length > 0 && <span data-testid="eco-redacted">{t('eco.redacted')}</span>}
         </div>
-      </div>
+      </Part>
 
       {ecosystem.length > 0 && (
-        <div data-testid="eco-group-ecosystem" className="space-y-3">
-          <GroupHead label={t('eco.groupEcosystem')} count={ecosystem.length} hint={t('eco.peersHint')} />
-          {/* One wire from 900px of this column; two or one plain columns below that. */}
-          <div className="relative @min-[900px]:pl-12">
-            <span
-              aria-hidden="true"
-              data-lit="true"
-              className="v3-keycap absolute left-0 top-0 hidden h-8 w-8 items-center justify-center rounded-[8px] font-mono text-[11px] font-semibold @min-[900px]:flex"
-            >
-              W
-            </span>
-            <div
-              className="relative grid grid-cols-1 gap-2 @min-[520px]:grid-cols-2 @min-[900px]:grid-cols-[repeat(var(--v3-n),minmax(0,1fr))]"
-              style={{ '--v3-n': ecosystem.length } as CSSProperties}
-            >
-              {/* Runs from the hub key (16px to the left) to the last node, 19px into the last column. */}
-              <span
-                aria-hidden="true"
-                data-active={checkAllMut.isPending || checkOneMut.isPending}
-                className="v3-sweep absolute -left-4 top-[15px] hidden h-px bg-[var(--line-strong)] @min-[900px]:block"
-                style={{ right: `calc((100% - ${(ecosystem.length - 1) * 8}px) / ${ecosystem.length} - 19px)` }}
-              />
-              {ecosystem.map((p, idx) => (
-                <PeerCard key={p.id} {...viewOf(p, idx)} wide={ecosystem.length % 2 === 1 && idx === ecosystem.length - 1} />
-              ))}
-            </div>
-          </div>
-        </div>
+        <Part name={t('eco.groupEcosystem')} count={ecosystem.length} note={t('eco.peersHint')} testId="eco-group-ecosystem">{ecosystem.map(offer)}</Part>
       )}
-
       {design.length > 0 && (
-        <div data-testid="eco-group-design" className="space-y-2">
-          <GroupHead label={t('eco.groupDesign')} count={design.length} hint={t('eco.toolsHint')} />
-          <div className="grid grid-cols-1 gap-x-6 @md:grid-cols-2 @3xl:grid-cols-3">
-            {design.map((p, idx) => (
-              <ToolRow key={p.id} {...viewOf(p, idx)} />
-            ))}
-          </div>
-        </div>
+        <Part name={t('eco.groupDesign')} count={design.length} note={t('eco.toolsHint')} testId="eco-group-design">{design.map(offer)}</Part>
       )}
-    </div>
-  )
-}
 
-function GroupHead({ label, count, hint }: { label: string; count: number; hint: string }) {
-  return (
-    <div className="space-y-0.5">
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-semibold text-[var(--ink)]">{label}</span>
-        <span className="at-folio">{count}</span>
-        <span aria-hidden="true" className="at-rule min-w-6 flex-1" />
-      </div>
-      <p className="at-caption">{hint}</p>
-    </div>
-  )
-}
-
-/** A sibling app hanging from its node on the bus; `wide` lets the last of an odd set fill the two-column row. */
-function PeerCard({ wide, ...v }: ConnectorView & { wide: boolean }) {
-  return (
-    <div
-      data-testid={`external-mcp-preset-${v.preset.id}`}
-      data-configured={v.configured}
-      style={{ '--v3-i': v.index } as CSSProperties}
-      className={`v3-rise at-card at-card-sm relative flex min-w-0 flex-col gap-2 p-3 @min-[900px]:mt-9 ${
-        v.configured ? 'border-[var(--line-strong)]' : ''
-      } ${wide ? '@min-[520px]:col-span-2 @min-[900px]:col-span-1' : ''}`}
-    >
-      <span aria-hidden="true" className="absolute -top-[21px] left-[19px] hidden h-[20px] w-px bg-[var(--line-strong)] @min-[900px]:block" />
-      <span className="v3-node absolute left-2 top-[17px] @min-[900px]:-top-[29px] @min-[900px]:left-3">
-        <StatusLed state={v.led} label={v.label} replayKey={v.result?.checked_at} />
-      </span>
-      <div className="min-w-0 space-y-1 pl-4 @min-[900px]:pl-0">
-        <div className="at-title truncate text-[14px]" title={v.preset.name}>
-          {v.title}
-        </div>
-        <ConnectorMeta {...v} />
-      </div>
-      <p className="at-caption line-clamp-3">{v.preset.description}</p>
-      <CheckMessage {...v} />
-      <div className="mt-auto pt-0.5">
-        <ConnectorAction {...v} />
-      </div>
-    </div>
-  )
-}
-
-/** A design or engineering tool as one ledger line. */
-function ToolRow(v: ConnectorView) {
-  return (
-    <div
-      data-testid={`external-mcp-preset-${v.preset.id}`}
-      data-configured={v.configured}
-      style={{ '--v3-i': v.index } as CSSProperties}
-      className="v3-rise flex min-w-0 items-start gap-2 border-b border-[var(--line)] py-2.5"
-    >
-      <span className="flex h-[18px] w-[15px] shrink-0 items-center justify-center">
-        <StatusLed state={v.led} label={v.label} replayKey={v.result?.checked_at} />
-      </span>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="truncate text-[12px] font-semibold leading-[18px] text-[var(--ink)]" title={v.preset.name}>
-          {v.title}
-        </div>
-        <ConnectorMeta {...v} />
-        <p className="at-caption line-clamp-1" title={v.preset.description}>
-          {v.preset.description}
-        </p>
-        <CheckMessage {...v} />
-      </div>
-      <ConnectorAction {...v} quiet />
-    </div>
-  )
-}
-
-/** Transport and status; an online connector adds its redacted readout (a failed one has no figures worth reading). */
-function ConnectorMeta({ preset, label, configured, result, t }: ConnectorView) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-[var(--ink-3)]">
-      <span className="font-mono uppercase tracking-[0.06em]">{preset.transport}</span>
-      <span aria-hidden="true">·</span>
-      <span data-testid={`eco-status-${preset.id}`} className={configured ? 'font-medium text-[var(--ink-2)]' : ''}>
-        {label}
-      </span>
-      {configured && result?.status === 'online' && (
-        <>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{t('eco.tools', { count: result.tool_count })}</span>
-          <span aria-hidden="true">·</span>
-          <span data-testid={`eco-latency-${preset.id}`} className="font-mono tabular-nums">
-            {result.latency_ms} ms
-          </span>
-          <ShieldCheck role="img" aria-label={t('eco.redacted')} className="h-3 w-3 text-[var(--ok)]" />
-        </>
-      )}
-    </div>
-  )
-}
-
-function CheckMessage({ configured, result }: ConnectorView) {
-  if (!configured || !result?.message || result.status === 'online') return null
-  return (
-    <p className="truncate font-mono text-[10px] text-[var(--ink-3)]" title={result.message}>
-      {result.message}
-    </p>
-  )
-}
-
-function ConnectorAction({ preset, configured, checking, adding, t, onAdd, onCheck, quiet = false }: ConnectorView & { quiet?: boolean }) {
-  const variant = quiet ? 'ghost' : 'secondary'
-  return configured ? (
-    <Button size="xs" variant={variant} data-testid={`eco-check-${preset.id}`} disabled={checking} onClick={onCheck}>
-      {t('eco.check')}
-    </Button>
-  ) : (
-    <Button size="xs" variant={variant} data-testid={`eco-add-${preset.id}`} disabled={adding} onClick={onAdd}>
-      <Plus className="h-3 w-3" />
-      <span>{t('eco.connect')}</span>
-    </Button>
+      <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={chosen && serviceName(chosen.name)} testId="external-mcp-menu" items={chosen ? [
+        { id: 'check', label: zh ? '检查在不在线' : 'Check it', icon: <Activity size={16} />, disabled: checking(chosen.id), onSelect: () => checkOneMut.mutate(chosen.id) },
+        { id: 'test', label: zh ? '看看有哪些工具' : 'List its tools', icon: <Wrench size={16} />, disabled: testingId === chosen.id, onSelect: () => onTest(chosen.id) },
+        { id: 'line', divider: true },
+        { id: 'remove', label: zh ? '移除' : 'Remove', icon: <Trash2 size={16} />, danger: true, onSelect: () => onRemove(chosen) },
+      ] : []} />
+    </>
   )
 }

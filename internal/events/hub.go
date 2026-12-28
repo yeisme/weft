@@ -1,5 +1,6 @@
 // Package events implements Weft's in-process sequenced event hub with a 1024-event
 // ring buffer, Last-Event-ID replay, overflow resync signaling, and non-blocking fan-out.
+// Ids go on from the clock, so they keep growing over a restart of the daemon.
 package events
 
 import (
@@ -26,6 +27,8 @@ type Publisher interface {
 type Subscription struct {
 	Events <-chan domain.Event
 	Cancel func()
+	// After is the id this stream goes on from: whoever loses it before the first event arrives asks again with it.
+	After uint64
 }
 
 type subscriber struct {
@@ -51,6 +54,7 @@ func NewHub(bufferSize int) *Hub {
 	return &Hub{
 		bufSize: bufferSize,
 		ring:    make([]domain.Event, 0, bufferSize),
+		nextID:  uint64(max(time.Now().UnixMilli(), 0)),
 		subs:    make(map[int]*subscriber),
 	}
 }
@@ -123,35 +127,31 @@ func (h *Hub) Publish(_ context.Context, eventType domain.EventType, payload any
 
 // Subscribe opens a sequenced event stream. When lastEventID > 0:
 //   - If missed events remain in the ring buffer, they are replayed in order.
-//   - If lastEventID fell behind the ring buffer, a domain.EventResync event is emitted first.
+//   - If some of them are gone, or the id was not given out by this hub, a domain.EventResync event comes first.
 func (h *Hub) Subscribe(ctx context.Context, lastEventID uint64) (Subscription, error) {
 	h.mu.Lock()
 
+	after := lastEventID
+	if after == 0 {
+		after = h.nextID
+	}
+	oldestID := h.nextID - uint64(len(h.ring)) + 1 // ids have no holes
 	var backlog []domain.Event
-	if lastEventID > 0 && len(h.ring) > 0 {
-		oldestID := h.ring[0].ID
-		latestID := h.ring[len(h.ring)-1].ID
-		if lastEventID < latestID {
-			if lastEventID+1 < oldestID {
-				resyncData, _ := json.Marshal(domain.ResyncPayload{
-					Reason:        "event_buffer_overflow",
-					OldestEventID: oldestID,
-					LatestEventID: latestID,
-				})
-				backlog = append(backlog, domain.Event{
-					ID:        latestID,
-					Type:      domain.EventResync,
-					Timestamp: time.Now().UTC(),
-					Data:      resyncData,
-				})
-			} else {
-				for _, ev := range h.ring {
-					if ev.ID > lastEventID {
-						backlog = append(backlog, ev)
-					}
-				}
-			}
-		}
+	switch {
+	case after > h.nextID || after+1 < oldestID:
+		resyncData, _ := json.Marshal(domain.ResyncPayload{
+			Reason:        "event_buffer_overflow",
+			OldestEventID: oldestID,
+			LatestEventID: h.nextID,
+		})
+		backlog = append(backlog, domain.Event{
+			ID:        h.nextID,
+			Type:      domain.EventResync,
+			Timestamp: time.Now().UTC(),
+			Data:      resyncData,
+		})
+	case after < h.nextID:
+		backlog = append(backlog, h.ring[after+1-oldestID:]...)
 	}
 
 	chCap := subscriberChanCap
@@ -190,6 +190,7 @@ func (h *Hub) Subscribe(ctx context.Context, lastEventID uint64) (Subscription, 
 	return Subscription{
 		Events: subCh,
 		Cancel: cancel,
+		After:  after,
 	}, nil
 }
 

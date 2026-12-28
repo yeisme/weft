@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Image as ImageIcon } from 'lucide-react'
 import { AssetRefChip } from './AssetRefChip'
 import { EntityRefChip, TagRefChip } from './EntityRefChip'
 import { parseInlineMath } from './mathSyntax'
@@ -7,6 +8,7 @@ import { MarkdownMath } from './MarkdownMath'
 import { scanInlineFormats } from './richBlockModel'
 import { WikilinkChip } from './WikilinkChip'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { useI18nStore } from '../../i18n'
 
 /** Only http(s) and in-app `/…` targets become links; everything else stays literal text. */
 export function isSafeHref(url: string): boolean {
@@ -132,6 +134,17 @@ function InlineAssetImage({ assetId, alt }: { assetId: string; alt: string }) {
   return <img src={resolveAssetMediaUrl(assetId, 'preview1024')} alt={alt} onError={() => setFailed(true)} className="my-1 inline-block max-h-64 max-w-full rounded-[8px] object-contain align-middle shadow-xs" />
 }
 
+/** A picture on a website. Reading a page you have saved does not ask that site for anything: the picture opens when you want to see it. */
+function PictureElsewhere({ address, alt }: { address: string; alt: string }) {
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
+  return (
+    <a href={address} target="_blank" rel="noopener noreferrer" data-testid="md-picture-elsewhere" onClick={(e) => e.stopPropagation()}>
+      <ImageIcon aria-hidden="true" className="mr-1 inline-block h-[1em] w-[1em] align-[-0.14em]" />
+      {alt || (zh ? '图片' : 'Picture')}
+    </a>
+  )
+}
+
 function renderWeftTokens(
   text: string,
   keyPrefix: string,
@@ -248,8 +261,11 @@ export function renderInlineMarkdown(
       )
     } else if (raw.startsWith('![')) {
       const imageMatch = /^!\[([^\]]*)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/.exec(raw)
-      if (imageMatch) out.push(<InlineAssetImage key={`${keyPrefix}-img-${seq++}`} assetId={imageMatch[2]} alt={imageMatch[1]} />)
-      else out.push(<span key={`${keyPrefix}-img-text-${seq++}`}>{raw}</span>)
+      const elsewhere = /^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/.exec(raw)
+      const key = `${keyPrefix}-img-${seq++}`
+      if (imageMatch) out.push(<InlineAssetImage key={key} assetId={imageMatch[2]} alt={imageMatch[1]} />)
+      else if (elsewhere) out.push(asAtom(handlers, raw, <PictureElsewhere key={key} address={elsewhere[2]} alt={elsewhere[1]} />, key))
+      else out.push(<span key={key}>{raw}</span>)
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
       out.push(
         <strong key={`${keyPrefix}-b-${seq++}`}>
@@ -268,6 +284,11 @@ export function renderInlineMarkdown(
           {renderWeftTokens(raw.slice(1, -1), `${keyPrefix}-i-${seq}`, handlers)}
         </em>,
       )
+    } else if (raw.startsWith('[![')) { // a picture that leads somewhere, such as a badge
+      const badge = /^\[!\[([^\]]*)\]\([^\s)]+\)\]\(([^)]+)\)$/.exec(raw)
+      const key = `${keyPrefix}-lp-${seq++}`
+      if (badge && isSafeHref(badge[2].trim())) out.push(asAtom(handlers, raw, <PictureElsewhere key={key} address={badge[2].trim()} alt={badge[1]} />, key))
+      else out.push(<span key={key}>{raw}</span>)
     } else if (raw.startsWith('[')) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(raw)
       if (linkMatch && isSafeHref(linkMatch[2].trim())) {

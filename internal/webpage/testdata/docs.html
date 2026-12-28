@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Installing the CLI | Plainbook Docs</title>
+<meta property="og:site_name" content="Plainbook Docs">
+<meta property="og:description" content="Install the command line tool and read your first notebook.">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="topbar">
+  <a href="/">Plainbook Docs</a>
+  <nav><a href="/guide">Guide</a> <a href="/api">API</a> <a href="/changelog">Changelog</a></nav>
+  <button class="search-button">Search docs</button>
+</header>
+<div class="layout">
+  <nav class="sidebar">
+    <ul>
+      <li><a href="/guide/start">Getting started</a></li>
+      <li><a href="/guide/install">Installing the CLI</a></li>
+      <li><a href="/guide/sync">Sync</a></li>
+    </ul>
+  </nav>
+  <main>
+    <h1>Installing the CLI<a class="headerlink" href="#installing-the-cli">¶</a></h1>
+    <p>The CLI ships as <strong>one binary</strong>. It needs no runtime and keeps its data in <code>~/.plainbook</code>.</p>
+    <h2 id="requirements">Requirements<a class="headerlink" href="#requirements">¶</a></h2>
+    <table>
+      <thead>
+        <tr><th>System</th><th>Minimum</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>macOS</td><td>13</td><td>Apple silicon and Intel</td></tr>
+        <tr><td>Linux</td><td>kernel 5.4</td><td>static build | glibc not needed</td></tr>
+        <tr><td>Windows</td><td>10</td><td></td></tr>
+      </tbody>
+    </table>
+    <h2 id="install">Install</h2>
+    <p>Run the script, then check the version:</p>
+    <div class="highlight-source-shell"><pre><code class="language-bash">curl -fsSL https://get.plainbook.example | sh
+plainbook version
+</code></pre></div>
+    <div class="admonition note"><p><strong>Note:</strong> the script never asks for root.</p></div>
+    <h3>Configure</h3>
+    <p>Settings live in a YAML file:</p>
+    <pre class="language-yaml"><code># ~/.plainbook/config.yaml
+notebooks:
+  - name: research
+    path: ~/Notes/research
+      # deeper indentation stays
+sync: false
+</code></pre>
+    <h3>Options</h3>
+    <dl>
+      <dt><code>--home</code></dt>
+      <dd>Where the data is kept.</dd>
+      <dt><code>--quiet</code></dt>
+      <dd>Print errors only.</dd>
+    </dl>
+    <ol start="3">
+      <li>Open a notebook:
+        <pre><code>plainbook open research</code></pre>
+      </li>
+      <li>Add a page.
+        <ul>
+          <li>Text works.</li>
+          <li>So do pictures.
+            <ul><li>PNG and JPEG</li></ul>
+          </li>
+        </ul>
+      </li>
+    </ol>
+    <hr>
+    <p class="pagination-nav"><a href="/guide/start">Previous: Getting started</a> <a href="/guide/sync">Next: Sync</a></p>
+    <div class="feedback"><p>Was this helpful?</p><button>Yes</button><button>No</button></div>
+  </main>
+  <aside class="toc">
+    <p>On this page</p>
+    <ul><li><a href="#requirements">Requirements</a></li><li><a href="#install">Install</a></li></ul>
+  </aside>
+</div>
+<footer>Built with a static site generator. <a href="https://github.example/plainbook">Source</a></footer>
+</body>
+</html>

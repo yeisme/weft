@@ -36,7 +36,8 @@ import {
 export interface TaskDetailModalProps {
   open: boolean
   task: TaskDTO | null
-  initialStatus?: TaskStatus
+  /** What a new one is to begin with. */
+  initial?: Partial<CreateTaskRequest>
   topics: readonly TopicDTO[]
   agents: readonly AcpAgentDTO[]
   projects?: readonly CreatorProjectDTO[]
@@ -52,7 +53,7 @@ export interface TaskDetailModalProps {
 }
 
 export function TaskDetailModal({
-  open, task, projects = [], assets = [], initialStatus = 'todo', topics, agents, readOnly, runningAgent = false,
+  open, task, projects = [], assets = [], initial: fresh = {}, topics, agents, readOnly, runningAgent = false,
   onClose, onCreate, onUpdate, onDelete, onStageDispatch, onOpenProject,
 }: TaskDetailModalProps) {
   const { t, locale } = useI18n()
@@ -65,15 +66,15 @@ export function TaskDetailModal({
 
   const [title, setTitle] = useState(task?.title ?? '')
   const [description, setDescription] = useState(task?.description_md ?? '')
-  const [status, setStatus] = useState<TaskStatus>(task?.status ?? initialStatus)
-  const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'p2')
-  const [dueAt, setDueAt] = useState(normalizeDateInput(task?.due_at))
-  const [topicId, setTopicId] = useState(task?.topic_id ?? '')
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? fresh.status ?? 'todo')
+  const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? fresh.priority ?? 'p2')
+  const [dueAt, setDueAt] = useState(normalizeDateInput(task ? task.due_at : fresh.due_at))
+  const [topicId, setTopicId] = useState((task ? task.topic_id : fresh.topic_id) ?? '')
   const [moduleId, setModuleId] = useState(task?.module_id ?? '')
-  const [assigneeKind, setAssigneeKind] = useState<TaskAssigneeKind>(task?.assignee_kind ?? 'user')
+  const [assigneeKind, setAssigneeKind] = useState<TaskAssigneeKind>(task?.assignee_kind ?? fresh.assignee_kind ?? 'user')
   const [agentId, setAgentId] = useState(task?.assignee_agent_id || 'weft-byok')
   const [tagsRaw, setTagsRaw] = useState((task?.tags ?? []).join(', '))
-  const [projectId, setProjectId] = useState(task?.project_id ?? '')
+  const [projectId, setProjectId] = useState((task ? task.project_id : fresh.project_id) ?? '')
   const [assetIds, setAssetIds] = useState(task?.asset_ids ?? [])
   const [error, setError] = useState(false)
   const [saving, setSaving] = useState(false)

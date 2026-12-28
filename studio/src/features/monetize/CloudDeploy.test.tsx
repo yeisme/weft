@@ -10,6 +10,12 @@ import { useUIStore } from '../../state/ui'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { BrandingControlsCard } from './BrandingControlsCard'
 
+/** What the daemon says when a test has nothing to say about it. The Agent sheet asks for its research limits on every page. */
+const usual = (url: string) =>
+  url === '/api/v1/research/settings'
+    ? { auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }
+    : { items: [] }
+
 const MOCK_PROJECTS = [
   {
     id: 'prj_01',
@@ -96,8 +102,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, live SSE & PackProductCard shortcut)', () => {
-  it('supports Monetize tab switching, Vercel browser OAuth, Cloudflare token connect, live SSE deploy progress, and offline ZIP download', async () => {
+describe('Publishing (the old /monetize address, Vercel/Cloudflare fast auth, live SSE & the shortcut of a work)', () => {
+  it('supports switching views, Vercel browser OAuth, Cloudflare token connect, live SSE deploy progress, and offline ZIP download', async () => {
     const calls: Array<{ method: string; url: string; body?: unknown }> = []
 
     if (!URL.createObjectURL) {
@@ -207,7 +213,7 @@ describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, 
           headers: { 'Content-Type': 'application/zip' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify(usual(url)), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -222,14 +228,12 @@ describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, 
       </QueryClientProvider>,
     )
 
-    // Product Shelf renders first with 1-Click Deploy shortcut button on PackProductCard
-    await waitFor(() => {
-      expect(screen.getByTestId('monetize-row-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('monetize-deploy-prj_01')).toBeInTheDocument()
-    })
+    // The old address leads to the index of works
+    await waitFor(() => expect(screen.getByTestId('monetize-row-prj_01')).toBeInTheDocument())
 
-    // Click PackProductCard quick deploy shortcut -> opens DeployQuickModal
-    fireEvent.click(screen.getByTestId('monetize-deploy-prj_01'))
+    // Publishing one work is behind its ⋯ -> opens DeployQuickModal
+    fireEvent.click(screen.getByTestId('monetize-more-prj_01'))
+    fireEvent.click(screen.getByTestId('context-menu-item-deploy'))
     await waitFor(() => {
       expect(screen.getByTestId('deploy-quick-modal')).toBeInTheDocument()
     })

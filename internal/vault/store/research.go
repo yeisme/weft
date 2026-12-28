@@ -195,7 +195,7 @@ func (s *Store) CreateResearchWatch(ctx context.Context, w domain.ResearchWatch)
 	}
 	w.UpdatedAt = now
 	if w.Enabled && w.Schedule != domain.ResearchScheduleManual && strings.TrimSpace(w.NextRunAt) == "" {
-		w.NextRunAt = ComputeNextResearchRun(w.Schedule, now)
+		w.NextRunAt = formatTime(now) // the first run is at the next tick, not a whole interval away
 	}
 
 	urlsJSON, _ := json.Marshal(w.URLs)
@@ -250,15 +250,15 @@ func (s *Store) UpdateResearchWatch(ctx context.Context, id string, patch Resear
 			return domain.ResearchWatch{}, domain.NewError(domain.ErrInvalidArgument, "invalid research schedule")
 		}
 		cur.Schedule = *patch.Schedule
-		cur.NextRunAt = ComputeNextResearchRun(cur.Schedule, now)
+		cur.NextRunAt = nextAfterChange(cur, now)
 	}
 	if patch.AgentID != nil {
 		cur.AgentID = strings.TrimSpace(*patch.AgentID)
 	}
 	if patch.Enabled != nil {
 		cur.Enabled = *patch.Enabled
-		if cur.Enabled && cur.Schedule != domain.ResearchScheduleManual && cur.NextRunAt == "" {
-			cur.NextRunAt = ComputeNextResearchRun(cur.Schedule, now)
+		if cur.Enabled && cur.NextRunAt == "" {
+			cur.NextRunAt = nextAfterChange(cur, now)
 		}
 	}
 	cur.UpdatedAt = now
@@ -291,6 +291,27 @@ func (s *Store) DeleteResearchWatch(ctx context.Context, id string) error {
 			return domain.NewError(domain.ErrNotFound, "research watch not found")
 		}
 		return nil
+	})
+}
+
+// nextAfterChange is when a watch whose schedule or state was changed runs next. One that never ran does not wait.
+func nextAfterChange(w domain.ResearchWatch, now time.Time) string {
+	if w.Schedule == domain.ResearchScheduleManual {
+		return ""
+	}
+	if w.LastRunAt == "" && w.Enabled {
+		return formatTime(now)
+	}
+	return ComputeNextResearchRun(w.Schedule, now)
+}
+
+// FailRunningResearchWatches closes runs that the last stop cut off. Their next_run_at is in the past, so they are due
+// again.
+func (s *Store) FailRunningResearchWatches(ctx context.Context, reason string) error {
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		_, err := conn.ExecContext(ctx, `UPDATE research_watches SET last_status='failed', last_error=?, updated_at=? WHERE last_status='running'`,
+			reason, formatTime(time.Now().UTC()))
+		return err
 	})
 }
 

@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { Check } from 'lucide-react'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { HeaderIconBtn, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
@@ -12,19 +11,19 @@ import {
   type DocTypography,
 } from './docTypography'
 
-type Group<T extends string | number> = { value: T; labelKey: Parameters<ReturnType<typeof useDocsT>>[0]; label?: string }
+type Option<T extends string | number> = { value: T; labelKey: Parameters<ReturnType<typeof useDocsT>>[0] }
 
-const FAMILY_GROUP: Group<DocFamily>[] = [
+const FAMILIES: readonly Option<DocFamily>[] = [
   { value: 'sans', labelKey: 'typographyFamilySans' },
   { value: 'serif', labelKey: 'typographyFamilySerif' },
   { value: 'mono', labelKey: 'typographyFamilyMono' },
 ]
-const SIZE_GROUP: Group<DocSize>[] = [
+const SIZES: readonly Option<DocSize>[] = [
   { value: 'compact', labelKey: 'typographySizeCompact' },
   { value: 'comfortable', labelKey: 'typographySizeComfortable' },
   { value: 'generous', labelKey: 'typographySizeGenerous' },
 ]
-const MEASURE_GROUP: Group<DocMeasure>[] = [
+const MEASURES: readonly Option<DocMeasure>[] = [
   { value: 680, labelKey: 'typographyMeasureNarrow' },
   { value: 820, labelKey: 'typographyMeasureWide' },
   { value: 100, labelKey: 'typographyMeasureFull' },
@@ -32,61 +31,35 @@ const MEASURE_GROUP: Group<DocMeasure>[] = [
 
 const FONT_CLASS: Record<DocFamily, string> = { sans: 'font-sans', serif: 'font-serif', mono: 'font-mono' }
 
-function RadioRow<T extends string | number>({
-  name,
-  label,
-  options,
-  value,
-  onChange,
-  sampleClass,
-}: {
+function RadioRow<T extends string | number>({ name, label, options, value, onChange, faceOf }: {
   name: string
   label: string
-  options: readonly Group<T>[]
+  options: readonly Option<T>[]
   value: T
   onChange: (next: T) => void
-  /** Optional per-option font class so each family option previews in its own face. */
-  sampleClass?: (opt: Group<T>) => string
+  /** Each family previews in its own face. */
+  faceOf?: (value: T) => string
 }) {
   const dt = useDocsT()
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-9 shrink-0 text-[10px] font-medium uppercase tracking-wide text-[var(--ink-3)]">{label}</span>
-      <div role="radiogroup" aria-label={label} data-testid={`doc-typography-${name}`} className="flex flex-1 items-center gap-1">
-        {options.map((opt) => {
-          const checked = opt.value === value
-          return (
-            <button
-              key={String(opt.value)}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              data-testid={`doc-typography-${name}-${opt.value}`}
-              onClick={() => onChange(opt.value)}
-              className={`inline-flex h-6 flex-1 items-center justify-center gap-1 rounded-[var(--radius-control-sm)] px-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                checked ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <span className={`truncate ${sampleClass?.(opt) ?? ''}`}>{opt.label ?? dt(opt.labelKey)}</span>
-            </button>
-          )
-        })}
+    <div className="flex items-center gap-3">
+      <span className="w-8 shrink-0 text-[13px] text-[var(--ink-2)]">{label}</span>
+      <div role="radiogroup" aria-label={label} data-testid={`doc-typography-${name}`} className="weft-seg min-w-0 flex-1">
+        {options.map((opt) => (
+          <button key={String(opt.value)} type="button" role="radio" aria-checked={opt.value === value} data-testid={`doc-typography-${name}-${opt.value}`} onClick={() => onChange(opt.value)} className="!px-2">
+            <span className={faceOf?.(opt.value)}>{dt(opt.labelKey)}</span>
+          </button>
+        ))}
       </div>
     </div>
   )
 }
 
 /**
- * #26 `Aa` popover — font family, text size and measure width, persisted in `weft-doc-typography:v1`
- * and applied only to the `.weft-doc` Build canvas. Also owns the `weft-zen-focus:v1` toggle.
+ * `Aa`: the typeface, size and line length of the page, kept in `weft-doc-typography:v1`, and whether only the paragraph
+ * under the cursor stays dark while writing.
  */
-export function DocumentTypographyPopover({
-  paragraphFocus,
-  onParagraphFocusChange,
-}: {
-  paragraphFocus: boolean
-  onParagraphFocusChange: (next: boolean) => void
-}) {
+export function DocumentTypographyPopover({ paragraphFocus, onParagraphFocusChange }: { paragraphFocus: boolean; onParagraphFocusChange: (next: boolean) => void }) {
   const dt = useDocsT()
   const [typo, setTypo] = useDocTypography()
   const [open, setOpen] = useState(false)
@@ -94,78 +67,22 @@ export function DocumentTypographyPopover({
   const patch = (next: Partial<DocTypography>) => setTypo({ ...typo, ...next, v: 1 })
   const metrics = DOC_SIZE_METRICS[typo.size]
 
-  // Resolve labels once so the rows stay pure and the test ids stable.
-  const familyRow: Group<DocFamily>[] = FAMILY_GROUP.map((g) => ({ ...g, label: dt(g.labelKey) }))
-  const sizeRow: Group<DocSize>[] = SIZE_GROUP.map((g) => ({ ...g, label: dt(g.labelKey) }))
-  const measureRow: Group<DocMeasure>[] = MEASURE_GROUP.map((g) => ({ ...g, label: dt(g.labelKey) }))
-
   return (
-    <HeaderPopoverSurface
-      open={open}
-      onClose={() => setOpen(false)}
-      triggerRef={triggerRef}
-      role="dialog"
-      width={300}
-      height={300}
-      ariaLabel={dt('typographyAppearance')}
-      testId="doc-typography-popover"
+    <HeaderPopoverSurface open={open} onClose={() => setOpen(false)} triggerRef={triggerRef} role="dialog" width={312} ariaLabel={dt('typographyAppearance')} testId="doc-typography-popover"
       trigger={
-        <HeaderIconBtn
-          ref={triggerRef}
-          testId="build-typography-trigger"
-          label={dt('typographyAppearance')}
-          onClick={() => setOpen((v) => !v)}
-          pressed={open}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-        >
-          <span className="text-[12px] font-semibold leading-none tracking-tight">Aa</span>
+        <HeaderIconBtn ref={triggerRef} testId="build-typography-trigger" label={dt('typographyAppearance')} onClick={() => setOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={open}>
+          <span className="text-[14px] font-semibold leading-none">Aa</span>
         </HeaderIconBtn>
-      }
-    >
-      <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-3)]">
-        {dt('typographyAppearance')}
+      }>
+      <p data-testid="doc-typography-sample" className={`${FONT_CLASS[typo.family]} mb-3 rounded-[10px] bg-[var(--bg-well)] px-3.5 py-3 text-[var(--ink)]`} style={{ fontSize: Math.max(12, metrics.px - 2), lineHeight: metrics.leading }}>
+        {dt('typographyPreview')}
+      </p>
+      <div className="space-y-2">
+        <RadioRow name="family" label={dt('typographyFamily')} options={FAMILIES} value={typo.family} onChange={(family) => patch({ family })} faceOf={(family) => FONT_CLASS[family]} />
+        <RadioRow name="size" label={dt('typographySize')} options={SIZES} value={typo.size} onChange={(size) => patch({ size })} />
+        <RadioRow name="measure" label={dt('typographyMeasure')} options={MEASURES} value={typo.measure} onChange={(measure) => patch({ measure })} />
       </div>
-      <div className={`${FONT_CLASS[typo.family]} space-y-1 px-0.5 py-1 text-[var(--ink)]`}>
-        <div className="[&_span]:font-sans">
-          <RadioRow
-            name="family"
-            label={dt('typographyFamily')}
-            options={familyRow}
-            value={typo.family}
-            onChange={(family) => patch({ family })}
-            sampleClass={(opt) => FONT_CLASS[opt.value]}
-          />
-        </div>
-        <RadioRow name="size" label={dt('typographySize')} options={sizeRow} value={typo.size} onChange={(size) => patch({ size })} />
-        <RadioRow
-          name="measure"
-          label={dt('typographyMeasure')}
-          options={measureRow}
-          value={typo.measure}
-          onChange={(measure) => patch({ measure })}
-        />
-      </div>
-      <div className="mx-1.5 mt-1 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 py-1.5">
-        <div
-          data-testid="doc-typography-sample"
-          className={`${FONT_CLASS[typo.family]} text-[var(--ink-2)]`}
-          style={{ fontSize: Math.max(11, metrics.px - 3), lineHeight: metrics.leading }}
-        >
-          {dt('typographyPreview')}
-        </div>
-      </div>
-      <div className="mt-1.5 flex items-center justify-between rounded-[var(--radius-control-sm,8px)] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
-        <Checkbox
-          tone="signal"
-          dataTestId="doc-typography-paragraph-focus"
-          checked={paragraphFocus}
-          onCheckedChange={onParagraphFocusChange}
-          label={dt('typographyParagraphFocus')}
-          className="flex-1"
-        />
-        {paragraphFocus && <Check className="h-3 w-3 shrink-0 text-[var(--ok)]" />}
-      </div>
+      <Checkbox tone="signal" dataTestId="doc-typography-paragraph-focus" checked={paragraphFocus} onCheckedChange={onParagraphFocusChange} label={dt('typographyParagraphFocus')} className="mt-3" />
     </HeaderPopoverSurface>
   )
 }

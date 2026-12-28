@@ -22,9 +22,9 @@
 - [x] 3.2 Five themes, 1440, 1024, 820 and 390 wide, reduced motion
 - [x] 3.3 10,000 assets
 - [x] 3.4 WebKit
-- [ ] 3.5 The owner has seen the sample and approves it
+- [ ] 3.5 The owner has seen the sample and approves it (seen, not approved; superseded)
 
-## 4. Roll-out, after 3.5
+## 4. Roll-out, after 3.5 (not pursued)
 
 - [ ] 4.1 The new material layer in the whole Studio, the old one removed
 - [ ] 4.2 List, deck, ledger and timeline in the new look

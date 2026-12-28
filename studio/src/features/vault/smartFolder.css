@@ -1,0 +1,18 @@
+/* The conditions of a smart folder, and what they find. */
+.weft-rules-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: start; }
+.weft-rules { border-block: 1px solid var(--line); }
+.weft-rules .weft-set { min-height: 48px; padding-block: 8px; }
+.weft-rules .weft-set-words { flex: 0 0 96px; }
+.weft-rules .weft-set-words > b { color: var(--ink-2); font-size: 13px; font-weight: 400; }
+.weft-rules .weft-set-control { flex: 1 1 0; justify-content: flex-start; }
+.weft-rules > .weft-fold { border-top: 1px solid var(--line); border-bottom: 0; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+.weft-rules > .weft-fold > div { padding-bottom: 12px; }
+.weft-rules-found { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; color: var(--ink-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.weft-rules-found > i { display: flex; gap: 4px; }
+.weft-rules-found > i > :is(img, b) { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 4px; color: var(--ink-3); background: var(--bg-tile); object-fit: cover; }
+@media (max-width: 767px) {
+  .weft-rules-head { grid-template-columns: minmax(0, 1fr); }
+  .weft-rules .weft-set { display: block; }
+  .weft-rules .weft-set-control { margin-top: 4px; overflow-x: auto; scrollbar-width: none; }
+  .weft-rules-found > i > :nth-child(n + 5) { display: none; }
+}

@@ -77,6 +77,8 @@ function localizeProviderMode(raw: string, isZh: boolean): string | null {
     case 'offline_digest':
     case 'offline_fallback':
       return isZh ? '离线整理' : 'Offline digest'
+    case 'starter_seed':
+      return isZh ? '示例' : 'Sample'
     case 'acp_agent':
     case 'acp_stdio':
     case 'acp_remote':

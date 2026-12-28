@@ -2,11 +2,13 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -40,6 +42,7 @@ type activeRunState struct {
 	Artifacts     []apitypes.AgentRunArtifactDTO
 	Error         string
 	CancelEmitted bool
+	Usage         domain.AgentUsage
 }
 
 func (s *activeRunState) clone() activeRunState {
@@ -305,85 +308,109 @@ func (m *Manager) markRunCancelledNow(sessID string) (snap activeRunState, hasSt
 	return st.clone(), true, wasActive
 }
 
-// GetSessionStatus returns the live in-memory run state or reconstructs the most recent
-// run state from persisted session history so route switches and refreshes recover cleanly.
+// runSnapshot copies the live state of a run; it is empty when another run has taken its place.
+func (m *Manager) runSnapshot(sessID, runID string) activeRunState {
+	m.runMu.RLock()
+	defer m.runMu.RUnlock()
+	if st := m.runs[sessID]; st != nil && st.RunID == runID {
+		return st.clone()
+	}
+	return activeRunState{SessionID: sessID, RunID: runID}
+}
+
+func (m *Manager) setRunUsage(sessID, runID string, usage domain.AgentUsage) {
+	m.runMu.Lock()
+	defer m.runMu.Unlock()
+	if st := m.runs[sessID]; st != nil && st.RunID == runID {
+		st.Usage = usage
+	}
+}
+
+// stoppedByPerson says whether somebody pressed stop on this run.
+func (m *Manager) stoppedByPerson(sessID, runID string) bool {
+	m.runMu.RLock()
+	defer m.runMu.RUnlock()
+	st := m.runs[sessID]
+	return st != nil && st.RunID == runID && st.CancelEmitted
+}
+
+func (m *Manager) forgetRun(sessID string) {
+	m.runMu.Lock()
+	defer m.runMu.Unlock()
+	delete(m.runs, sessID)
+}
+
+// SessionStatus is what the status route answers: the latest turn and what it was reported to use.
+type SessionStatus struct {
+	apitypes.AgentSessionStatusResponse
+	Usage *apitypes.AgentUsageDTO `json:"usage,omitempty"`
+}
+
+func usageDTO(u domain.AgentUsage) *apitypes.AgentUsageDTO {
+	if !u.Reported {
+		return nil
+	}
+	return &apitypes.AgentUsageDTO{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CachedTokens: u.CachedTokens, CostUSD: u.CostUSD}
+}
+
+// GetSessionStatus returns the live in-memory run state or rebuilds the latest one from what is stored, so
+// route switches, refreshes and restarts recover cleanly.
 func (m *Manager) GetSessionStatus(ctx context.Context, sessionID string) (apitypes.AgentSessionStatusResponse, error) {
+	status, err := m.Status(ctx, sessionID)
+	return status.AgentSessionStatusResponse, err
+}
+
+// Status is GetSessionStatus with what the turn was reported to use.
+func (m *Manager) Status(ctx context.Context, sessionID string) (SessionStatus, error) {
 	if m.store == nil {
-		return apitypes.AgentSessionStatusResponse{}, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		return SessionStatus{}, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
 	}
 	sess, err := m.store.GetAgentSession(ctx, sessionID)
 	if err != nil {
-		return apitypes.AgentSessionStatusResponse{}, err
+		return SessionStatus{}, err
 	}
 
 	m.cancelMu.Lock()
-	queuedCount := len(m.queues[sessionID])
-	hasCancel := m.cancels[sessionID] != nil
+	queuedCount := m.queuedCount(ctx, sessionID)
+	busy := m.cancels[sessionID] != nil
 	m.cancelMu.Unlock()
 
 	m.runMu.RLock()
-	st := m.runs[sessionID]
 	var snap activeRunState
-	hasSnap := st != nil
-	if hasSnap {
+	st := m.runs[sessionID]
+	if st != nil {
 		snap = st.clone()
 	}
 	m.runMu.RUnlock()
-
-	if hasSnap {
-		return snap.toDTO(queuedCount), nil
+	if st != nil {
+		return SessionStatus{AgentSessionStatusResponse: snap.toDTO(queuedCount), Usage: usageDTO(snap.Usage)}, nil
 	}
 
-	// Reconstruct most recent run from persisted session history (e.g., after daemon restart).
 	agentName := sess.AgentSlug
 	if ag, agErr := m.store.GetACPAgent(ctx, firstNonEmpty(sess.AgentID, sess.AgentSlug, "weft-byok")); agErr == nil {
 		agentName = firstNonEmpty(ag.Name, ag.Slug, agentName)
 	}
-
-	phase := PhaseIdle
-	switch strings.ToLower(strings.TrimSpace(sess.Status)) {
-	case "completed", "done":
-		phase = PhaseDone
-	case "failed", "error":
-		phase = PhaseError
-	case "cancelled", "canceled":
-		phase = PhaseCancelled
-	case "running":
-		if hasCancel {
-			phase = PhaseThinking
-		} else {
-			phase = PhaseIdle
-		}
-	}
-
 	resp := apitypes.AgentSessionStatusResponse{
 		SessionID:   sess.ID,
-		Active:      hasCancel,
+		Active:      busy,
 		AgentID:     sess.AgentID,
 		AgentSlug:   sess.AgentSlug,
 		AgentName:   agentName,
-		Phase:       phase,
+		Phase:       PhaseIdle,
 		Status:      firstNonEmpty(sess.Status, "idle"),
 		UpdatedAt:   sess.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		Steps:       []apitypes.AgentRunStepDTO{},
 		Artifacts:   []apitypes.AgentRunArtifactDTO{},
 		QueuedCount: queuedCount,
 	}
-
-	var lastUser *domain.AgentMessage
-	var lastAssistant *domain.AgentMessage
-	for i := len(sess.Messages) - 1; i >= 0; i-- {
-		msg := sess.Messages[i]
+	var lastUser, lastAssistant *domain.AgentMessage
+	for i := len(sess.Messages) - 1; i >= 0 && (lastUser == nil || lastAssistant == nil); i-- {
+		msg := &sess.Messages[i]
 		if lastAssistant == nil && msg.Role == "assistant" {
-			cp := msg
-			lastAssistant = &cp
+			lastAssistant = msg
 		}
 		if lastUser == nil && msg.Role == "user" {
-			cp := msg
-			lastUser = &cp
-		}
-		if lastUser != nil && lastAssistant != nil {
-			break
+			lastUser = msg
 		}
 	}
 	if lastUser != nil {
@@ -391,32 +418,97 @@ func (m *Manager) GetSessionStatus(ctx context.Context, sessionID string) (apity
 		resp.Goal = truncateRunes(resp.LastPrompt, 140)
 		resp.StartedAt = lastUser.CreatedAt.UTC().Format(time.RFC3339Nano)
 	}
-	if lastAssistant != nil {
-		resp.RunID = lastAssistant.RunID
-		resp.DurationMS = lastAssistant.DurationMS
-		if !lastAssistant.CreatedAt.IsZero() && !hasCancel {
-			resp.FinishedAt = lastAssistant.CreatedAt.UTC().Format(time.RFC3339Nano)
-		}
-		for i, tc := range lastAssistant.ToolCalls {
-			stVal := firstNonEmpty(tc.Status, "ok")
-			resp.Steps = append(resp.Steps, apitypes.AgentRunStepDTO{
-				ID:            fmt.Sprintf("hist_tool_%d_%s", i, tc.Tool),
-				Kind:          "tool",
-				Label:         tc.Tool,
-				Tool:          tc.Tool,
-				ArgsSummary:   tc.ArgsSummary,
-				ResultPreview: tc.ResultPreview,
-				Status:        stVal,
-				DurationMS:    tc.DurationMS,
-			})
+
+	turn, ok, err := m.store.LatestTurn(ctx, sess.ID)
+	if err != nil {
+		return SessionStatus{}, err
+	}
+	// Rows from before every turn was kept have no turn id, and research writes into a conversation without
+	// a turn; in both cases the newest row is not what happened last.
+	later := lastAssistant != nil && ok && lastAssistant.RunID != turn.RunID && lastAssistant.CreatedAt.After(turn.CreatedAt)
+	if ok && turn.TurnID != "" && !later {
+		describeTurn(&resp, turn)
+		return SessionStatus{AgentSessionStatusResponse: resp, Usage: usageDTO(turn.Usage)}, nil
+	}
+	describeMessages(&resp, sess, lastAssistant, busy)
+	return SessionStatus{AgentSessionStatusResponse: resp}, nil
+}
+
+// describeTurn fills in the status from a stored turn.
+func describeTurn(resp *apitypes.AgentSessionStatusResponse, turn store.AgentTurn) {
+	resp.RunID, resp.Error, resp.DurationMS = turn.RunID, turn.Error, turn.DurationMS
+	switch turn.Status {
+	case "ok":
+		resp.Status, resp.Phase = "completed", PhaseDone
+	case "cancelled":
+		resp.Status, resp.Phase = "cancelled", PhaseCancelled
+	case "failed", "interrupted":
+		resp.Status, resp.Phase = "failed", PhaseError
+	default:
+		resp.Status, resp.Phase = turn.Status, turn.Phase
+	}
+	resp.StartedAt = turn.CreatedAt.UTC().Format(time.RFC3339Nano)
+	resp.UpdatedAt = resp.StartedAt
+	if !turn.CompletedAt.IsZero() {
+		resp.FinishedAt = turn.CompletedAt.UTC().Format(time.RFC3339Nano)
+		resp.UpdatedAt = resp.FinishedAt
+	}
+	// The bookkeeping steps mean nothing once a turn is over; what it did are its tool calls.
+	for _, step := range turn.Steps {
+		if step.Kind == "tool" {
+			resp.Steps = append(resp.Steps, step)
 		}
 	}
-	return resp, nil
+	if len(turn.Artifacts) > 0 {
+		resp.Artifacts = turn.Artifacts
+	}
+}
+
+// describeMessages rebuilds what can be told about a conversation from before turns were kept.
+func describeMessages(resp *apitypes.AgentSessionStatusResponse, sess domain.AgentSession, last *domain.AgentMessage, busy bool) {
+	switch strings.ToLower(strings.TrimSpace(sess.Status)) {
+	case "completed", "done":
+		resp.Phase = PhaseDone
+	case "failed", "error":
+		resp.Phase = PhaseError
+	case "cancelled", "canceled":
+		resp.Phase = PhaseCancelled
+	case "running":
+		if busy {
+			resp.Phase = PhaseThinking
+		}
+	}
+	if last == nil {
+		return
+	}
+	resp.RunID = last.RunID
+	resp.DurationMS = last.DurationMS
+	if !last.CreatedAt.IsZero() && !busy {
+		resp.FinishedAt = last.CreatedAt.UTC().Format(time.RFC3339Nano)
+	}
+	for i, tc := range last.ToolCalls {
+		resp.Steps = append(resp.Steps, apitypes.AgentRunStepDTO{
+			ID:            fmt.Sprintf("hist_tool_%d_%s", i, tc.Tool),
+			Kind:          "tool",
+			Label:         tc.Tool,
+			Tool:          tc.Tool,
+			ArgsSummary:   tc.ArgsSummary,
+			ResultPreview: tc.ResultPreview,
+			Status:        firstNonEmpty(tc.Status, "ok"),
+			DurationMS:    tc.DurationMS,
+		})
+	}
 }
 
 // CancelSessionRun cancels the real in-flight context.CancelFunc for session id and returns
 // structured cancellation telemetry.
 func (m *Manager) CancelSessionRun(ctx context.Context, id string) (apitypes.CancelAgentSessionResponse, domain.AgentSession, error) {
+	return m.CancelRun(ctx, id, false)
+}
+
+// CancelRun stops the running turn of a conversation. With dropQueue the waiting messages go first, so that
+// none of them starts in between.
+func (m *Manager) CancelRun(ctx context.Context, id string, dropQueue bool) (apitypes.CancelAgentSessionResponse, domain.AgentSession, error) {
 	if m.store == nil {
 		return apitypes.CancelAgentSessionResponse{}, domain.AgentSession{}, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
 	}
@@ -426,8 +518,24 @@ func (m *Manager) CancelSessionRun(ctx context.Context, id string) (apitypes.Can
 		m.cancelMu.Unlock()
 		return apitypes.CancelAgentSessionResponse{}, sess, err
 	}
+	var tell []func()
+	var dropErr error
+	if dropQueue {
+		tell, dropErr = m.dropQueued(ctx, id)
+	}
+	res, sess, err := m.stopLocked(ctx, sess)
+	m.cancelMu.Unlock()
+	for _, f := range tell {
+		f()
+	}
+	return res, sess, errors.Join(dropErr, err)
+}
+
+// stopLocked stops whatever runs in a conversation and says so. cancelMu is held.
+func (m *Manager) stopLocked(ctx context.Context, sess domain.AgentSession) (apitypes.CancelAgentSessionResponse, domain.AgentSession, error) {
+	id := sess.ID
 	cancel := m.cancels[id]
-	queuedCount := len(m.queues[id])
+	queuedCount := m.queuedCount(ctx, id)
 	snap, hasState, wasActive := m.markRunCancelledNow(id)
 	wasRunning := cancel != nil && (!hasState || wasActive)
 	if cancel != nil {
@@ -435,12 +543,12 @@ func (m *Manager) CancelSessionRun(ctx context.Context, id string) (apitypes.Can
 	}
 	runID := snap.RunID
 	finalStatus := sess.Status
+	var err error
 	if wasRunning {
 		sess.Status = "cancelled"
 		finalStatus = "cancelled"
-		err = m.store.UpdateAgentSession(ctx, sess)
+		err = m.store.SetSessionOutcome(ctx, sess)
 	}
-	m.cancelMu.Unlock()
 
 	if wasRunning && wasActive {
 		dur := int64(0)

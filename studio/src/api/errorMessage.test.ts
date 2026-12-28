@@ -292,20 +292,17 @@ describe('Audited component error-UX contract', () => {
       createElement(
         QueryClientProvider,
         { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-        createElement(ShareExportPanel, { projects: [project], readOnly: false }),
+        createElement(ShareExportPanel, { project, readOnly: false, onClose: () => {} }),
       ),
     )
 
     const exportBtn = screen.getByRole('button', { name: 'Export' })
     await waitFor(() => expect(exportBtn).not.toBeDisabled())
 
-    // First click fails with 403 READONLY_MODE JSON envelope -> toast carries real actionable description
+    // First click fails with 403 READONLY_MODE JSON envelope -> the sheet says why, where it happened
     fireEvent.click(exportBtn)
-    await waitFor(() => {
-      const latest = useUIStore.getState().toasts.at(-1)
-      expect(latest?.tone).toBe('error')
-      expect(latest?.description).toMatch(/read-only/i)
-    })
+    expect(await screen.findByTestId('share-export-error')).toHaveTextContent(/read-only/i)
+    await waitFor(() => expect(exportBtn).not.toBeDisabled())
 
     // Second click succeeds -> renders exported pack summary with file name, version & checksum
     shouldFailExport = false

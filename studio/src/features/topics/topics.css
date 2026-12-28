@@ -1,0 +1,44 @@
+/* What is only about topics: how far they are, the modules of one of them, and what research found. */
+@layer components {
+  .weft-plate-face[data-count="0"] { color: color-mix(in oklab, var(--dot, var(--ink-3)) 62%, var(--bg-tile)); background: color-mix(in oklab, var(--dot, var(--ink-3)) 9%, var(--bg-tile)); }
+
+  .weft-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1180px; }
+  .weft-topic-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 14px; align-items: center; }
+  .weft-topic-row > .weft-plate-face { grid-row: 1 / 3; width: 56px; border-radius: var(--radius-micro); }
+  .weft-topic-row > .weft-block-name { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-topic-row > .weft-block-facts { align-self: start; margin-top: 1px; gap: 0 10px; }
+  .weft-topic-row > .weft-meter { grid-column: 2; margin-top: 8px; }
+
+  /* ---- One topic ---- */
+  .weft-module > .weft-part-head > h2 { font-size: 14px; line-height: 21px; }
+  .weft-module[data-chosen]::before { content: ""; position: absolute; z-index: -1; inset: 6px -12px; border-radius: 10px; background: var(--signal-bg); }
+  .weft-module-state { display: flex; align-items: center; gap: 5px; }
+  .weft-module-state[data-status="done"] > svg { color: var(--ok); }
+  .weft-module-state > i { flex: none; width: 12px; height: 12px; margin: 1.5px; border: 1.5px solid var(--line-control); border-radius: 50%; }
+  .weft-module-about { padding-block: 11px 4px; color: var(--ink-2); font-size: 14px; line-height: 22px; text-wrap: pretty; }
+  .weft-module-thumbs { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 10px 12px; }
+  .weft-module-thumb { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; width: 128px; height: 92px; padding: 9px; overflow: hidden; border-radius: var(--radius-plate); color: var(--ink-3); background: var(--bg-tile); cursor: pointer; }
+  .weft-module-thumb:has(> img) { padding: 0; }
+  .weft-module-thumb > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-module-thumb > span { display: -webkit-box; max-width: 100%; overflow: hidden; color: var(--ink-2); font-size: 12px; line-height: 16px; text-align: left; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .weft-module-rest { width: 44px; height: 92px; border-radius: var(--radius-plate); color: var(--ink-2); font-size: 12px; cursor: pointer; }
+  .weft-module-rest:hover { background: var(--bg-hover); }
+
+  .weft-digest { position: relative; padding-block: 18px 6px; border-top: 1px solid var(--line); }
+  .weft-digest[data-chosen]::before { content: ""; position: absolute; z-index: -1; inset: 4px -12px; border-radius: 10px; background: var(--signal-bg); }
+  .weft-digest + .weft-digest { margin-top: 14px; }
+  .weft-digest > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .weft-digest > header > h3 { min-width: 0; overflow: hidden; font-size: 15px; line-height: 24px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-digest > header > small { color: var(--ink-3); font-size: 12px; }
+  .weft-digest > header > span { display: flex; gap: 4px; margin-left: auto; }
+  .weft-digest-new { margin-top: 8px; font-size: 13px; line-height: 21px; }
+  .weft-digest-new > p { color: var(--ink-3); font-size: 12px; line-height: 20px; }
+  .weft-digest-new li { position: relative; padding-left: 14px; }
+  .weft-digest-new li::before { content: ""; position: absolute; top: 9px; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--signal); }
+  .weft-digest > footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+
+  @media (max-width: 767px) {
+    .weft-stages { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .weft-module-thumb { width: 104px; height: 78px; }
+  }
+}

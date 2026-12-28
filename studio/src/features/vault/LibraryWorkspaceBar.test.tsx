@@ -33,10 +33,12 @@ function renderBar(
         sort={opts.sort ?? 'newest'}
         onChangeQuery={onChangeQuery}
         onChangeSort={onChangeSort}
+        onReverse={vi.fn()}
+        onDeep={vi.fn()}
         viewMode={opts.viewMode ?? 'justified'}
         onChangeViewMode={onChangeViewMode}
-        frameless={false}
-        onToggleFrameless={onToggleFrameless}
+        names={false}
+        onToggleNames={onToggleFrameless}
         kbdHintOpen={false}
         onToggleKbdHint={onToggleKbdHint}
       />
@@ -84,7 +86,7 @@ describe('LibraryWorkspaceBar', () => {
 
   it('counts only popover-owned filters (stage/source/rating/sort) and omits redundant media-type buttons inside filter popover', () => {
     const { onChangeQuery, onChangeSort } = renderBar('type:video rating:>=4 stage:curated', { sort: 'rating' })
-    expect(screen.getByTestId('filter-active-count')).toHaveTextContent('3')
+    expect(screen.getByTestId('filter-active-count')).toHaveTextContent('2')
 
     fireEvent.click(screen.getByTestId('toggle-filter-strip'))
     expect(screen.getByTestId('library-filter-popover')).toBeInTheDocument()
@@ -94,24 +96,28 @@ describe('LibraryWorkspaceBar', () => {
 
     fireEvent.click(screen.getByTestId('filter-popover-reset'))
     expect(onChangeQuery).toHaveBeenLastCalledWith('type:video')
-    expect(onChangeSort).toHaveBeenLastCalledWith('newest')
+    expect(onChangeSort).not.toHaveBeenCalled()
   })
 
   it('switches unified 5-view modes and opens Display popover with zoom, frameless and shortcuts', () => {
     const { onChangeViewMode, onToggleFrameless, onToggleKbdHint } = renderBar('', { viewMode: 'justified' })
-    fireEvent.click(screen.getByTestId('layout-btn-grid'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-grid'))
     expect(onChangeViewMode).toHaveBeenCalledWith('grid')
-    fireEvent.click(screen.getByTestId('layout-btn-deck'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-deck'))
     expect(onChangeViewMode).toHaveBeenCalledWith('deck')
-    fireEvent.click(screen.getByTestId('layout-btn-list'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-list'))
     expect(onChangeViewMode).toHaveBeenCalledWith('list')
-    fireEvent.click(screen.getByTestId('layout-btn-ledger'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-ledger'))
     expect(onChangeViewMode).toHaveBeenCalledWith('ledger')
 
     fireEvent.click(screen.getByTestId('top-display-btn'))
     expect(screen.getByTestId('top-display-popover')).toBeInTheDocument()
     expect(screen.getByTestId('display-zoom-slider')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('library-frameless-toggle'))
+    fireEvent.click(screen.getByTestId('library-names-toggle'))
     expect(onToggleFrameless).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByTestId('vault-kbd-hint-toggle'))
     expect(onToggleKbdHint).toHaveBeenCalledTimes(1)
@@ -120,7 +126,8 @@ describe('LibraryWorkspaceBar', () => {
   it('seeds the comparison in checked order, omitting unavailable IDs and duplicates', () => {
     useUIStore.setState({ selectedAssetIds: ['still', 'missing', 'poster', 'still'] })
     renderBar()
-    fireEvent.click(screen.getByTestId('library-compare'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-compare'))
     expect(useUIStore.getState().comparisonChoices).toEqual([
       { id: 'still', title: 'STILL' }, { id: 'poster', title: 'POSTER' },
     ])
@@ -128,7 +135,8 @@ describe('LibraryWorkspaceBar', () => {
 
   it('uses the single selected item when no boxes are checked', () => {
     renderBar()
-    fireEvent.click(screen.getByTestId('library-compare'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-compare'))
     expect(useUIStore.getState().comparisonChoices).toEqual([{ id: 'cover', title: 'COVER' }])
   })
 

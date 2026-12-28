@@ -10,11 +10,9 @@ import { StyleGuidePlate } from './StyleGuidePlate'
 import { CopyButton } from './V3Primitives'
 import { guideCategoryLabel, paletteDots } from './v3InteropModel'
 import { specimenPalette } from './v3SpecimenModel'
+import './connectPages.css'
 
-/**
- * The full style guide in a dialog: the specimen plate large, its palette as paint chips that copy
- * their hex on a click, the tags, and the read-only Markdown with a one-click copy.
- */
+/** The whole guide in a dialog: its specimen, its colours (a press copies the value), its tags and its text. */
 export function StyleGuidePreview({ guide, onClose }: { guide: StyleGuideDTO | null; onClose: () => void }) {
   const t = useV3InteropT()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -24,45 +22,25 @@ export function StyleGuidePreview({ guide, onClose }: { guide: StyleGuideDTO | n
     <Modal open={Boolean(guide)} onClose={onClose} title={guide?.name ?? ''} subtitle={guide?.summary} widthClass="max-w-3xl">
       {guide && (
         <div data-testid={`style-guide-sheet-${guide.slug}`} className="@container">
-          <div className="grid grid-cols-1 gap-5 @min-[620px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div className="grid grid-cols-1 gap-6 @min-[620px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div className="min-w-0 space-y-4">
               <StyleGuidePlate guide={guide} t={t} />
               {dots.length > 0 && (
-                <div className="space-y-2">
-                  <div className="at-kicker">{t('packs.palette')}</div>
-                  <div className="flex flex-wrap gap-2.5 pt-1">
-                    {dots.map((hex, i) => (
-                      <PaintChip key={`${hex}-${i}`} hex={hex} role={t(roles[Math.min(i, 2)])} index={i} />
-                    ))}
-                  </div>
+                <div role="group" aria-label={t('packs.palette')} className="weft-paints">
+                  {dots.map((hex, i) => <Paint key={`${hex}-${i}`} hex={hex} role={t(roles[Math.min(i, 2)])} index={i} />)}
                 </div>
               )}
               {(guide.tags?.length ?? 0) > 0 && (
-                <div className="space-y-1.5">
-                  <div className="at-kicker">{t('packs.tags')}</div>
-                  <div className="flex flex-wrap gap-1">
-                    {guide.tags.map((tag) => (
-                      <span key={tag} className="rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]">
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                <p aria-label={t('packs.tags')} className="weft-words">{guide.tags.map((tag) => <span key={tag}>#{tag}</span>)}</p>
               )}
             </div>
             <div className="min-w-0 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="at-kicker">
-                  {guideCategoryLabel(guide.category, t)} · {guide.source === 'builtin' ? t('packs.builtin') : guide.source}
-                </span>
-                <CopyButton
-                  text={guide.content_md}
-                  label={t('packs.copyMd')}
-                  testId={`style-guide-sheet-copy-${guide.slug}`}
-                  onCopied={() => pushToast({ tone: 'success', title: t('packs.mdCopied', { name: guide.name }) })}
-                />
+                <span className="weft-fine">{guideCategoryLabel(guide.category, t)} · {guide.source === 'builtin' ? t('packs.builtin') : guide.source}</span>
+                <CopyButton text={guide.content_md} label={t('packs.copyMd')} testId={`style-guide-sheet-copy-${guide.slug}`}
+                  onCopied={() => pushToast({ tone: 'success', title: t('packs.mdCopied', { name: guide.name }) })} />
               </div>
-              <div className="at-well max-h-[52vh] overflow-y-auto rounded-[var(--radius-card-sm)] p-4">
+              <div className="weft-guide-read">
                 <WeftMarkdown content={guide.content_md} compact showToolbar={false} hideMeta />
               </div>
             </div>
@@ -73,8 +51,8 @@ export function StyleGuidePreview({ guide, onClose }: { guide: StyleGuideDTO | n
   )
 }
 
-/** One colour of the guide as a small card; a click copies its hex. */
-function PaintChip({ hex, role, index }: { hex: string; role: string; index: number }) {
+/** One colour of the guide. */
+function Paint({ hex, role, index }: { hex: string; role: string; index: number }) {
   const t = useV3InteropT()
   const pushToast = useUIStore((s) => s.pushToast)
   const [copied, setCopied] = useState(false)
@@ -92,21 +70,10 @@ function PaintChip({ hex, role, index }: { hex: string; role: string; index: num
     }
   }
   return (
-    <button
-      type="button"
-      aria-label={t('packs.copyHex', { hex })}
-      data-testid={`style-guide-chip-${index}`}
-      onClick={() => void copy()}
-      className="v3-chip at-card at-card-sm at-card-link at-press flex w-[86px] cursor-pointer flex-col overflow-hidden text-left"
-    >
-      <span className="block h-14 w-full" style={{ backgroundColor: hex, boxShadow: 'inset 0 -1px 0 var(--line)' }} />
-      <span className="space-y-0.5 px-2 py-1.5">
-        <span className="block text-[10px] font-semibold text-[var(--ink)]">{role}</span>
-        <span className="flex items-center gap-1 font-mono text-[10px] text-[var(--ink-3)]">
-          {copied && <Check aria-hidden="true" className="h-2.5 w-2.5 text-[var(--ok)]" />}
-          {hex.toUpperCase()}
-        </span>
-      </span>
+    <button type="button" className="weft-paint" aria-label={t('packs.copyHex', { hex })} data-testid={`style-guide-chip-${index}`} onClick={() => void copy()}>
+      <i style={{ backgroundColor: hex }} />
+      <b>{role}</b>
+      <small>{copied && <Check size={11} aria-hidden="true" className="text-[var(--ok)]" />}{hex.toUpperCase()}</small>
     </button>
   )
 }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Radar } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { formatActionError } from '../../api/errorMessage'
 import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
 import {
   listResearchDigests,
@@ -14,10 +15,7 @@ import {
   type ResearchWatchDTO,
 } from '../../api/endpoints/research'
 import type { AssetDTO } from '../../api/types.gen'
-import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
-import { EmptyState } from '../../components/ui/EmptyState'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Choice } from '../../components/page/PageBar'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useI18n } from '../../i18n'
@@ -51,7 +49,8 @@ export function ResearchWatchPanel({
 }: ResearchWatchPanelProps) {
   const { st } = useM13SpatialT()
   const { m20t } = useM20CanvasT()
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -105,11 +104,11 @@ export function ResearchWatchPanel({
       if (res.digest) {
         setOptimisticDigests((prev) => [res.digest, ...prev.filter((d) => d.id !== res.digest.id)])
       }
-      invalidateResearch()
       pushToast({ tone: 'success', title: st('research.ranToast') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, st('research.runFailed')) })
     } finally {
+      invalidateResearch() // a run that failed has changed the watch as well
       setRunningWatchId(null)
     }
   }
@@ -191,144 +190,53 @@ export function ResearchWatchPanel({
     }
   }
 
-  return (
-    <section
-      data-testid="research-watch-panel"
-      className="mt-9 space-y-4"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Radar className="h-4 w-4 shrink-0 text-[var(--signal)]" aria-hidden="true" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="at-title">
-                {st('research.panelTitle')}
-              </h3>
-              {unreadCount > 0 && (
-                <Badge tone="signal" className="text-[10px]">
-                  {st('research.unreadCount', { count: unreadCount })}
-                </Badge>
-              )}
-              {digests.length > 0 && (
-                <Badge tone="neutral" className="text-[10px]">
-                  {m20t('topics.digestCount', { count: digests.length })}
-                </Badge>
-              )}
-            </div>
-            <p className="truncate text-[11.5px] text-[var(--ink-2)]">
-              {st('research.panelSubtitle')}
-            </p>
-          </div>
-        </div>
+  const every = watches[0] && (watches[0].schedule === '6h' || watches[0].schedule === 'weekly') ? watches[0].schedule : 'daily'
+  const failed = (testId: string, words: string, again: () => void) => (
+    <div data-testid={testId} role="alert" className="weft-part-none flex items-center gap-3">
+      <span className="text-[var(--danger)]">{words}</span>
+      <button type="button" className="weft-chip" data-size="sm" onClick={again}>{st('research.retry')}</button>
+    </div>
+  )
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!readOnly && watches.length > 0 && (
-            <SegmentedPill<'6h' | 'daily' | 'weekly'>
-              value={
-                watches[0].schedule === '6h' ||
-                watches[0].schedule === 'daily' ||
-                watches[0].schedule === 'weekly'
-                  ? watches[0].schedule
-                  : 'daily'
-              }
-              onChange={(schedule) => {
-                void Promise.all(
-                  watches.map((w) => updateResearchWatch(w.id, { schedule })),
-                ).then(() => invalidateResearch())
-              }}
-              size="xs"
-              ariaLabel={m20t('topics.watchCadenceAria')}
-              options={[
+  return (
+    <section data-testid="research-watch-panel" className="weft-part">
+      <header className="weft-part-head">
+        <h2>{st('research.panelTitle')}</h2>
+        {unreadCount > 0 && <small className="text-[var(--signal)]">{st('research.unreadCount', { count: unreadCount })}</small>}
+        <p>{st('research.emptyWatches')}</p>
+      </header>
+
+      <div className="weft-part-body">
+        {watchesQuery.isError ? failed('research-watches-error', st('research.watchesError'), () => void watchesQuery.refetch())
+          : watches.map((watch) => (
+            <ResearchWatchItemCard key={watch.id} watch={watch} isRunning={runningWatchId === watch.id || watch.last_status === 'running'} readOnly={readOnly} onRunNow={(w) => void handleRunNow(w)} onToggleEnabled={(w) => void handleToggleEnabled(w)} onEdit={(w) => setModalState({ open: true, watch: w })} />
+          ))}
+        {!readOnly && !watchesQuery.isError && (
+          <div className="flex min-h-[42px] flex-wrap items-center justify-between gap-2">
+            <button type="button" className="weft-tool -ml-3" data-testid="research-new-watch-btn" onClick={() => setModalState({ open: true, watch: null })}><Plus className="h-4 w-4" /><span>{st('research.newWatch')}</span></button>
+            {watches.length > 0 && (
+              <Choice label={zh ? '多久看一次' : 'How often'} value={every} onChange={(schedule) => void Promise.all(watches.map((watch) => updateResearchWatch(watch.id, { schedule }))).then(invalidateResearch)} options={[
                 { value: '6h', label: m20t('topics.cadenceRealtime'), testId: 'watch-cadence-realtime' },
                 { value: 'daily', label: m20t('topics.cadenceDaily'), testId: 'watch-cadence-daily' },
                 { value: 'weekly', label: m20t('topics.cadenceWeekly'), testId: 'watch-cadence-weekly' },
-              ]}
-            />
-          )}
-          {!readOnly && (
-            <Button
-              size="sm"
-              variant={watches.length === 0 ? 'primary' : 'secondary'}
-              data-testid="research-new-watch-btn"
-              onClick={() => setModalState({ open: true, watch: null })}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{st('research.newWatch')}</span>
-            </Button>
-          )}
-        </div>
-      </div>
+              ]} />
+            )}
+          </div>
+        )}
 
-      {watchesQuery.isError ? (
-        <div
-          data-testid="research-watches-error"
-          className="flex flex-col items-center gap-2 rounded-[var(--radius-card)] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
-        >
-          <p className="text-xs text-[var(--danger)]">{st('research.watchesError')}</p>
-          <Button size="xs" variant="secondary" onClick={() => void watchesQuery.refetch()}>
-            {st('research.retry')}
-          </Button>
-        </div>
-      ) : watches.length === 0 ? (
-        <EmptyState
-          variant="inline"
-          icon={<Radar className="h-3.5 w-3.5" />}
-          title={st('research.emptyWatches')}
-          className="at-tray"
-        />
-      ) : (
-        <div className="@container">
-          <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
-            {watches.map((watch) => (
-              <ResearchWatchItemCard
-                key={watch.id}
-                watch={watch}
-                isRunning={runningWatchId === watch.id || watch.last_status === 'running'}
-                readOnly={readOnly}
-                onRunNow={(w) => void handleRunNow(w)}
-                onToggleEnabled={(w) => void handleToggleEnabled(w)}
-                onEdit={(w) => setModalState({ open: true, watch: w })}
-              />
+        {digestsQuery.isError ? failed('research-digests-error', st('research.digestsError'), () => void digestsQuery.refetch()) : digests.length > 0 && (
+          <div data-testid="research-digests-list" className="mt-3">
+            {digests.map((digest) => (
+              <ResearchDigestCard key={digest.id} digest={digest} highlighted={highlightedDigestId === digest.id} assetsById={assetsById} readOnly={readOnly} markingRead={markingDigestId === digest.id} sendingToCanvas={sendingDigestId === digest.id}
+                onMarkRead={(d) => void handleMarkRead(d)} onSendToCanvas={(d) => void handleSendToCanvas(d)} onOpenAsset={onOpenAsset} />
             ))}
           </div>
-        </div>
-      )}
-
-      {digestsQuery.isError ? (
-        <div
-          data-testid="research-digests-error"
-          className="flex flex-col items-center gap-2 rounded-[var(--radius-card)] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
-        >
-          <p className="text-xs text-[var(--danger)]">{st('research.digestsError')}</p>
-          <Button size="xs" variant="secondary" onClick={() => void digestsQuery.refetch()}>
-            {st('research.retry')}
-          </Button>
-        </div>
-      ) : digests.length > 0 ? (
-        <div data-testid="research-digests-list" className="space-y-3">
-          {digests.map((digest) => (
-            <ResearchDigestCard
-              key={digest.id}
-              digest={digest}
-              highlighted={highlightedDigestId === digest.id}
-              assetsById={assetsById}
-              readOnly={readOnly}
-              markingRead={markingDigestId === digest.id}
-              sendingToCanvas={sendingDigestId === digest.id}
-              onMarkRead={(d) => void handleMarkRead(d)}
-              onSendToCanvas={(d) => void handleSendToCanvas(d)}
-              onOpenAsset={onOpenAsset}
-            />
-          ))}
-        </div>
-      ) : watches.length > 0 ? (
-        <p className="text-center text-xs text-[var(--ink-3)]">{st('research.emptyDigests')}</p>
-      ) : null}
+        )}
+      </div>
 
       {modalState.open && (
         <ResearchWatchModal
           key={modalState.watch ? modalState.watch.id : `new-watch-${targetId}`}
-          open={modalState.open}
           targetKind={targetKind}
           targetId={targetId}
           defaultName={defaultName}

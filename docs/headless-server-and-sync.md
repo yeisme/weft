@@ -1,13 +1,13 @@
 # Run a headless server and sync devices
 
-Each installation has a vault and a device ID. Open **Account & Sync** (`/sync`) from the capsule at the bottom of the left rail. It shows the current creator, runtime, asset count and outstanding conflicts.
+Each installation has a vault and a device ID. Everything about accounts and devices is in **Settings**, which opens from the button beside your name at the foot of the side bar: **Account** (`/settings/account`), **Devices & sync** (`/settings/devices`), **Sync conflicts** (`/settings/conflicts`) and **Running & diagnostics** (`/settings/runtime`). The old address `/sync` leads to Account.
 
 | Runtime | When to use it | How it starts |
 | --- | --- | --- |
 | Embedded backend | Edit on one computer, including offline. | Open the desktop client. It starts its bundled backend. |
 | Headless server | Keep a vault available to authorized clients or use a NAS/VPS as a sync hub while desktops are asleep. | Run the M15 `weft` binary or the Compose service below. The daemon serves Studio and the API. |
 
-Choosing a server in **Runtime Mode** changes which backend the client uses. To keep a local vault available offline, use the embedded runtime and pair it with the headless hub in **Multi-device sync**. Each installation needs its own data directory and device identity.
+Choosing a server under **Running & diagnostics** changes which backend the client uses. To keep a local vault available offline, use the embedded runtime and pair it with the headless hub under **Devices & sync**. Each installation needs its own data directory and device identity.
 
 ## Start the server
 
@@ -33,7 +33,7 @@ To stop the Compose deployment while preserving the named volume, run `docker co
 
 ## Local identity and optional OAuth sign-in
 
-A fresh vault opens as `usr_local_owner` in `ws_default`. In **Account & Sync → Account**, create or switch local profiles and workspaces. `GET /api/v1/auth/me` reports the active pair and the available choices. A local profile works offline.
+A fresh vault opens as `usr_local_owner` in `ws_default`. Under **Settings → Account**, create or switch local profiles and workspaces. `GET /api/v1/auth/me` reports the active pair and the available choices. A local profile works offline.
 
 1. Register a client with the chosen identity provider. Use the externally reachable Weft origin and the exact callback path from the table. Use HTTPS for a network-facing callback. For embedded use, register the loopback origin and port shown for that instance.
 2. Open the provider card in **Account**. Enter the client ID, write-only client secret (if required), redirect URI and any issuer settings. Save and enable the provider.
@@ -76,7 +76,7 @@ PY
 
 ## Pair a device and run the first sync
 
-1. In **Multi-device sync**, enable LAN discovery on both machines if they share a trusted subnet. Allow UDP 18999 for discovery and TCP access to the peers' HTTP endpoints. In Compose, uncomment the UDP port mapping and recreate the service. Container bridges, VLANs and VPNs can filter broadcast traffic. A reachable explicit peer URL also works.
+1. Under **Devices & sync**, enable LAN discovery on both machines if they share a trusted subnet. Allow UDP 18999 for discovery and TCP access to the peers' HTTP endpoints. In Compose, uncomment the UDP port mapping and recreate the service. Container bridges, VLANs and VPNs can filter broadcast traffic. A reachable explicit peer URL also works.
 2. On the device to pair, choose **Generate pairing code**. Read its advertised endpoint and six digits, including any leading zero. On the other device enter the endpoint and code, then choose **Pair** within five minutes. For a hub, use the hub's reachable URL. The code authorizes an exchange of device HMAC key material held in each backend's credential store.
 3. Select the paired peer and choose **Sync now**. Inspect pushed and pulled operations, automatically merged edits, new conflicts, transferred blobs and the last HLC. From the vault's host, `weft sync status --no-daemon --json` shows local sync state and `weft doctor --json` reports schema version 9.
 4. If discovery is empty, check the advertised address from the other device. If a code expired, generate a fresh code on the issuing device. To withdraw trust, revoke the peer in the device list.
@@ -89,7 +89,7 @@ For example, start from a task titled *Cover* with priority P2. Change its title
 
 ## Resolve overlapping edits
 
-Open the conflict badge in the footer or **Account & Sync → Conflicts**. Select an open conflict to compare the field names, local and remote snapshots, remote device and both clocks. Until you choose, both versions and the common base remain available.
+Open **Settings → Sync conflicts**; the foot of the side bar says when there are any. Select an open conflict to compare the field names, local and remote snapshots, remote device and both clocks. Until you choose, both versions and the common base remain available.
 
 | Choice | Result |
 | --- | --- |

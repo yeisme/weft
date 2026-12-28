@@ -150,7 +150,7 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
     id: 'asset',
     labelKey: 'mdx.slash.asset',
     descKey: 'mdx.slash.assetDesc',
-    keywords: 'asset audio sound music embed image 音频 音乐 素材 引用 资产 图片',
+    keywords: 'asset audio sound music embed image 音频 音乐 素材 引用 素材 图片',
     icon: Music,
     build: () => ({ snippet: '@', openMention: true }),
   },

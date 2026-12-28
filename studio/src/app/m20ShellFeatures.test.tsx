@@ -1,9 +1,7 @@
-import { createRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ToastInboxPopover } from '../components/ui/ToastInboxPopover'
 import { ShortcutsModal } from '../components/ui/ShortcutsModal'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { ABLoopControl } from '../features/music/ABLoopControl'
@@ -15,15 +13,14 @@ import { AgentPromptLibrary } from '../features/ai/AgentPromptLibrary'
 import { AgentThreadBubble } from '../features/ai/AgentThreadBubble'
 import { ContextBudgetMeter, estimateContextTokens } from '../features/ai/ContextBudgetMeter'
 import { extractFencedBlocks } from '../features/ai/replyBlockExtractor'
-import { PackAuditRing } from '../features/monetize/PackAuditRing'
 import { setStudioLocale } from '../i18n'
 import { LocalCacheDiagnosticsPanel } from '../features/sync/LocalCacheDiagnosticsPanel'
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
-import { AppearancePrefsSection } from './AppearancePrefsSection'
-import { PomodoroWidget } from './PomodoroWidget'
-import { TopDisplayPopover } from './TopDisplayPopover'
+import { daemon } from '../test/library'
+import { AppearanceSettings } from '../features/settings/AppearanceSettings'
+import { NotificationBell } from './NotificationBell'
 
 function makeQc() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -85,23 +82,8 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(onSeek).toHaveBeenCalledWith(12)
   })
 
-  it('#47 PomodoroWidget counts down, resets, and switches phases', () => {
-    vi.useFakeTimers()
-    render(<PomodoroWidget />)
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00')
-    fireEvent.click(screen.getByTestId('pomodoro-start-pause'))
-    act(() => {
-      vi.advanceTimersByTime(2000)
-    })
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('24:58')
-    fireEvent.click(screen.getByTestId('pomodoro-reset'))
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('25:00')
-    fireEvent.click(screen.getByTestId('pomodoro-phase-toggle'))
-    expect(screen.getByTestId('pomodoro-clock')).toHaveTextContent('05:00')
-  })
-
-  it('#48 AppearancePrefsSection persists font pairing and reduced motion', () => {
-    render(<AppearancePrefsSection />)
+  it('#48 the appearance settings keep the typeface and the reduced motion', () => {
+    render(<AppearanceSettings />)
     fireEvent.click(screen.getByTestId('font-pairing-serif'))
     expect(useUIStore.getState().fontPairing).toBe('serif')
     expect(document.documentElement.dataset.fontPairing).toBe('serif')
@@ -143,13 +125,16 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     const qc = makeQc()
     render(
       <QueryClientProvider client={qc}>
-        <UndoHistoryPopover />
+        <MemoryRouter><UndoHistoryPopover /></MemoryRouter>
       </QueryClientProvider>,
     )
     fireEvent.click(screen.getByTestId('undo-history-trigger'))
     expect(screen.getByText('Rename Note')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('history-quick-undo'))
+    fireEvent.click(screen.getByTestId('top-undo-btn'))
     await waitFor(() => expect(undoFn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('top-redo-btn')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('top-redo-btn'))
+    await waitFor(() => expect(redoFn).toHaveBeenCalledTimes(1))
   })
 
   it('shows server-side folder deletions in Chinese and keeps each name exactly as sent', async () => {
@@ -158,7 +143,7 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
       ['Deleted smart folder 高分 / 本周', '删除智能文件夹「高分 / 本周」'],
       ['Deleted folder folder X', '删除文件夹「folder X」'],
       ['Deleted folder smart folder', '删除文件夹「smart folder」'],
-      ['Deleted 3 assets', '移入回收站 3 项资产'],
+      ['Deleted 3 assets', '把 3 个素材移到回收站'],
     ]
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       Response.json({
@@ -170,7 +155,7 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     setStudioLocale('zh-CN')
     render(
       <QueryClientProvider client={makeQc()}>
-        <UndoHistoryPopover />
+        <MemoryRouter><UndoHistoryPopover /></MemoryRouter>
       </QueryClientProvider>,
     )
     fireEvent.click(screen.getByTestId('undo-history-trigger'))
@@ -185,9 +170,10 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     fetchSpy.mockRestore()
   })
 
-  it('#50 ToastInboxPopover logs toasts, marks read on open, and clears all', () => {
+  it('#50 the bell keeps what this page said, takes the dot away when opened and can be cleared', () => {
+    daemon()
     useUIStore.getState().pushToast({ tone: 'info', title: 'Sync complete' })
-    render(<ToastInboxPopover />)
+    render(<QueryClientProvider client={makeQc()}><NotificationBell /></QueryClientProvider>)
     expect(screen.getByTestId('toast-inbox-unread-dot')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('toast-inbox-btn'))
     expect(screen.getByText('Sync complete')).toBeInTheDocument()
@@ -198,12 +184,11 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
 
   it('#51 AgentPromptLibrary inserts curated templates and saves custom prompts', () => {
     const onInsert = vi.fn()
-    render(<AgentPromptLibrary currentInput="" onInsert={onInsert} />)
-    fireEvent.click(screen.getByTestId('prompt-library-btn'))
-    fireEvent.click(screen.getByTestId('prompt-item-builtin-arch'))
-    expect(onInsert).toHaveBeenCalledTimes(1)
+    daemon()
+    render(<QueryClientProvider client={makeQc()}><AgentPromptLibrary currentInput="" onInsert={onInsert} /></QueryClientProvider>)
+    fireEvent.click(within(screen.getByTestId('prompt-item-builtin-arch')).getByRole('button'))
+    expect(onInsert).toHaveBeenCalledWith(expect.stringMatching(/模块边界|module boundaries/))
 
-    fireEvent.click(screen.getByTestId('prompt-library-btn'))
     fireEvent.click(screen.getByTestId('prompt-library-new-btn'))
     fireEvent.change(screen.getByTestId('prompt-custom-title'), { target: { value: 'My Persona' } })
     fireEvent.change(screen.getByTestId('prompt-custom-body'), { target: { value: 'Act as reviewer' } })
@@ -249,61 +234,6 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(meter).toHaveTextContent('2')
   })
 
-  it('#54 PackAuditRing checks 4 creator delivery items and TopDisplayPopover portals to body', () => {
-    const onOpenBuild = vi.fn()
-    render(
-      <PackAuditRing
-        project={{
-          id: 'prj_54',
-          slug: 'cue-kit',
-          title: 'Cue Kit',
-          summary: 'Video BGM and scripts',
-          stage: 'realized',
-          markdown_doc: '# Storyboard\nFull script ready for delivery.',
-          license_tier: 'free',
-          price_cents: 0,
-          currency: 'USD',
-          sales_count: 0,
-          revenue_cents: 0,
-          export_count: 0,
-          revision: 1,
-          created_at: '',
-          updated_at: '',
-        }}
-        audit={{
-          project_id: 'prj_54',
-          eligible_count: 2,
-          skipped_private_count: 0,
-          total_bytes: 2048,
-          has_cover: false,
-          has_summary: true,
-          has_checkout_url: false,
-          ready_to_ship: false,
-          warnings: [],
-          items: [],
-        }}
-        onOpenBuild={onOpenBuild}
-      />,
-    )
-    expect(screen.getByTestId('pack-audit-ring-prj_54')).toHaveTextContent('3/4')
-    fireEvent.click(screen.getByTestId('pack-audit-ring-prj_54'))
-    expect(screen.getByTestId('pack-audit-item-assets-prj_54')).toHaveAttribute('data-passed', 'true')
-    expect(screen.queryByTestId('pack-audit-item-checkout-prj_54')).toBeNull()
-
-    const anchorRef = createRef<HTMLButtonElement>()
-    render(
-      <div>
-        <button ref={anchorRef} type="button">
-          Display
-        </button>
-        <TopDisplayPopover open anchorRef={anchorRef} onClose={vi.fn()} />
-      </div>,
-    )
-    const displayPop = screen.getByTestId('top-display-popover')
-    expect(displayPop.parentElement).toBe(document.body)
-    expect(displayPop.className).toContain('z-[var(--z-popover)]')
-  })
-
   it('#55 LocalCacheDiagnosticsPanel inspects cache and handles media cache clear', async () => {
     const qc = makeQc()
     render(
@@ -319,15 +249,15 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     )
   })
 
-  it('#56 ShortcutsModal pins and badges the active route section', () => {
+  it('#56 the shortcuts of the page somebody is on come first', () => {
     useUIStore.getState().setShortcutsOpen(true)
     render(
       <MemoryRouter initialEntries={['/music']}>
         <ShortcutsModal />
       </MemoryRouter>,
     )
-    const musicSection = screen.getByTestId('shortcuts-section-music')
-    expect(musicSection).toHaveAttribute('data-route-match', 'true')
-    expect(screen.getByTestId('shortcuts-active-route-badge')).toBeInTheDocument()
+    const parts = screen.getAllByTestId(/^shortcuts-section-/)
+    expect(parts[0]).toHaveAttribute('data-testid', 'shortcuts-section-music')
+    expect(parts.length).toBeGreaterThan(1)
   })
 })

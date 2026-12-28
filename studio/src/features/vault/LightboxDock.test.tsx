@@ -8,8 +8,14 @@ import type { AssetDTO, AssetRegionDTO, BlobDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+
+vi.mock('../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/ai/layer/useStartResearch')>()),
+  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
+}))
 import { AssetLightbox } from './AssetLightbox'
-import { lightboxBottomInset } from './lightboxLayout'
+import { lookInset } from './lightboxLayout'
+import { styleOf } from '../../test/stylesheet'
 
 /**
  * Quick Look is docked in the shell stage beside the one global right sidebar (Agent by default,
@@ -104,6 +110,7 @@ function resetStore(over: Partial<ReturnType<typeof useUIStore.getState>> = {}) 
     inspectorTab: 'details',
     aiDockTab: 'thread',
     agentLocked: false,
+    agentDocked: true,
     activeSessionId: null,
     agentStreaming: false,
     agentContextPrompt: null,
@@ -190,7 +197,7 @@ describe('Quick Look beside the global right sidebar', () => {
     expect(sidebar).toContainElement(input)
     fireEvent.change(input, { target: { value: 'what is in this picture?' } })
     expect(input).toHaveValue('what is in this picture?')
-    expect(await screen.findByTestId('drawer-asset-context')).toHaveTextContent('Lake Poster')
+    expect(await screen.findByTestId('agent-scope')).toHaveTextContent('Lake Poster')
     expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
   })
 
@@ -209,7 +216,7 @@ describe('Quick Look beside the global right sidebar', () => {
     expect(screen.getByTestId('media-stage-image')).toHaveAttribute('data-tool-mode', 'region')
     // ... and the listed pin is focused on the image (activeRegionId reaches the inspector).
     fireEvent.click(await within(rail).findByTestId('inspector-region-focus-reg_1'))
-    expect(within(rail).getByTestId('inspector-region-item-reg_1').className).toContain('bg-[var(--signal-bg)]')
+    await waitFor(() => expect(within(rail).getByTestId('inspector-region-item-reg_1')).toHaveAttribute('data-active'))
   })
 
   it('keeps the inspector exits working from the sidebar: filter by colour leaves Quick Look with a query', async () => {
@@ -217,7 +224,7 @@ describe('Quick Look beside the global right sidebar', () => {
     await openQuickLook()
     fireEvent.click(screen.getByTestId('inspector-tab-details'))
     const rail = screen.getByTestId('lightbox-inspector-rail')
-    fireEvent.click((await within(rail).findAllByRole('button', { name: 'Filter by this colour' }))[0])
+    fireEvent.click((await within(rail).findAllByRole('button', { name: /Find colours like/ }))[0])
     await waitFor(() => expect(screen.queryByTestId('asset-lightbox')).toBeNull())
     expect((await screen.findAllByTestId('query-token-color')).length).toBeGreaterThan(0)
   })
@@ -355,33 +362,32 @@ describe('Quick Look drawer reveal and restore', () => {
   })
 })
 
-describe('Quick Look bottom chrome', () => {
-  it('keeps the filmstrip and action bar clear of the stage and lifts them above the floating composer', async () => {
+describe('Quick Look and what floats at the foot of it', () => {
+  it('keeps the picture and the line of neighbours clear, and lifts both above the floating composer', async () => {
     installApi()
     const lightbox = await openQuickLook()
     const vars = () => ({
-      action: lightbox.style.getPropertyValue('--lightbox-action-bottom'),
-      filmstrip: lightbox.style.getPropertyValue('--lightbox-filmstrip-bottom'),
+      foot: lightbox.style.getPropertyValue('--look-foot'),
       clear: lightbox.style.getPropertyValue('--lightbox-bottom-clear'),
     })
-    // The Agent tab is showing, so there is no floating composer: the stages reserve 144px.
-    expect(vars()).toEqual({ action: '12px', filmstrip: '68px', clear: '144px' })
+    // The Agent has the drawer, so no box of its own floats over the stage.
+    expect(vars()).toEqual({ foot: '10px', clear: '72px' })
     expect(screen.queryByTestId('floating-agent-bar')).toBeNull()
+    // The line of neighbours stands where the first of the two says.
+    const strip = screen.getByTestId('lightbox-filmstrip')
+    expect(styleOf(strip.parentElement!, 'src/features/vault/look/look.css')).toMatch(/inset:\s*auto 0 var\(--look-foot/)
 
-    // Details tab: the floating composer is back at the bottom of the stage, so the chrome lifts.
+    // Details in the drawer: the composer is back at the foot of the stage, so everything moves up.
     fireEvent.click(screen.getByTestId('inspector-tab-details'))
     await screen.findByTestId('floating-agent-bar')
-    expect(vars()).toEqual({ action: '124px', filmstrip: '180px', clear: '256px' })
-    expect(screen.getByTestId('lightbox-filmstrip').className).toContain('bottom-[var(--lightbox-filmstrip-bottom,68px)]')
+    expect(vars()).toEqual({ foot: '120px', clear: '182px' })
   })
 
-  it('computes one geometry for every combination of bar, filmstrip and composer', () => {
-    expect(lightboxBottomInset({ actionBar: true, filmstrip: true, aboveComposer: false })).toEqual({ actionBottom: 12, filmstripBottom: 68, clear: 144 })
-    expect(lightboxBottomInset({ actionBar: true, filmstrip: true, aboveComposer: true })).toEqual({ actionBottom: 124, filmstripBottom: 180, clear: 256 })
-    expect(lightboxBottomInset({ actionBar: true, filmstrip: false, aboveComposer: false }).clear).toBe(56)
-    expect(lightboxBottomInset({ actionBar: false, filmstrip: true, aboveComposer: false })).toEqual({ actionBottom: 12, filmstripBottom: 12, clear: 88 })
-    expect(lightboxBottomInset({ actionBar: false, filmstrip: false, aboveComposer: true }).clear).toBe(132)
-    expect(lightboxBottomInset({ actionBar: false, filmstrip: false, aboveComposer: false }).clear).toBe(0)
+  it('works out the room at the foot for every combination of the line of neighbours and the composer', () => {
+    expect(lookInset({ foot: true, aboveComposer: false })).toEqual({ foot: 10, clear: 72 })
+    expect(lookInset({ foot: true, aboveComposer: true })).toEqual({ foot: 120, clear: 182 })
+    expect(lookInset({ foot: false, aboveComposer: true })).toEqual({ foot: 120, clear: 120 })
+    expect(lookInset({ foot: false, aboveComposer: false })).toEqual({ foot: 10, clear: 0 })
   })
 })
 
@@ -420,58 +426,41 @@ describe('Quick Look keyboard beside the sidebar', () => {
   })
 })
 
-describe('Quick Look on a paged document', () => {
-  /** Two pages: the paginator starts a new one once a page holds 980 characters. */
-  const PAGES = `# Direction\n\n${'alpha '.repeat(100)}\n\n## Texture\n\n${'bravo '.repeat(100)}`
+describe('Quick Look on a document', () => {
+  const NOTE = '# Direction\n\nalpha bravo\n\n## Texture\n\ncharlie'
   const selected = () => useUIStore.getState().selectedAssetId
-  const counter = () => document.querySelector('.weft-reader-page-current')?.textContent
 
   async function openDocument(assets: AssetDTO[] = [DOC, IMG_2]) {
-    installApi([], assets, { [DOC.id]: PAGES })
+    installApi([], assets, { [DOC.id]: NOTE })
     await openQuickLook('/library?asset=ast_doc_1')
-    const stage = await screen.findByTestId('paper-reader-stage')
-    await waitFor(() => expect(counter()).toBe('00 / 02'))
-    return stage
+    const page = await screen.findByTestId('media-stage-document')
+    await within(page).findByText('charlie')
+    return page
   }
 
-  it('reads page 1 and page 2 before the third press steps to the next asset', async () => {
-    await openDocument()
-    const press = () => fireEvent.keyDown(screen.getByTestId('paper-reader-stage'), { key: 'ArrowRight' })
-
-    press()
-    expect(counter()).toBe('01 / 02')
-    expect(selected()).toBe('ast_doc_1')
-    press()
-    expect(counter()).toBe('02 / 02')
-    expect(selected()).toBe('ast_doc_1')
-    press()
+  it('steps to the neighbours from the open text with one press each way', async () => {
+    const page = await openDocument([IMG_1, DOC, IMG_2])
+    fireEvent.keyDown(page, { key: 'ArrowRight' })
     await waitFor(() => expect(selected()).toBe('ast_img_2'))
-  })
-
-  it('steps to the previous asset from the cover', async () => {
-    const stage = await openDocument([IMG_1, DOC, IMG_2])
-    fireEvent.keyDown(stage, { key: 'ArrowLeft' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    await waitFor(() => expect(selected()).toBe('ast_doc_1'))
+    fireEvent.keyDown(await screen.findByTestId('media-stage-document'), { key: 'ArrowLeft' })
     await waitFor(() => expect(selected()).toBe('ast_img_1'))
   })
 
   it('keeps arrows typed beside the open document with the composer and the sidebar', async () => {
-    const stage = await openDocument([IMG_1, DOC, IMG_2])
-    fireEvent.keyDown(stage, { key: 'ArrowRight' })
-    expect(counter()).toBe('01 / 02')
-
+    await openDocument([IMG_1, DOC, IMG_2])
     const composer = await screen.findByTestId('drawer-thread-input')
     expect(screen.getByTestId('right-inspector')).toContainElement(composer)
     composer.focus()
     // Not default-prevented, so the caret moves.
     expect(fireEvent.keyDown(composer, { key: 'ArrowLeft' })).toBe(true)
     expect(fireEvent.keyDown(composer, { key: 'ArrowRight' })).toBe(true)
-    expect(counter()).toBe('01 / 02')
     expect(selected()).toBe('ast_doc_1')
 
     // A plain button in the sidebar still moves the sidebar's own segmented control.
     fireEvent.keyDown(screen.getByTestId('inspector-tab-ai'), { key: 'ArrowRight' })
     expect(useUIStore.getState().inspectorTab).toBe('details')
-    expect(counter()).toBe('01 / 02')
     expect(selected()).toBe('ast_doc_1')
   })
 
@@ -517,7 +506,7 @@ describe('Quick Look without the shell and on phones', () => {
     expect(screen.getByTestId('lightbox-inspector-rail')).toBeInTheDocument()
   })
 
-  it('keeps the phone path: full-screen layer 65, local bottom sheet, titlebar chrome, drawer untouched', () => {
+  it('keeps the phone path: full-screen layer 65, local bottom sheet, a line to drag the window by, drawer untouched', () => {
     stubPhone()
     installApi()
     renderAlone(IMG_1)
@@ -528,8 +517,9 @@ describe('Quick Look without the shell and on phones', () => {
     expect(root).toHaveAttribute('aria-modal', 'true')
     expect(root).not.toHaveAttribute('data-docked')
     expect(root.style.getPropertyValue('--lightbox-bottom-clear')).toBe('')
-    expect(screen.getByTestId('lightbox-top-drag-strip')).toBeInTheDocument()
-    expect(screen.getByTestId('lightbox-meta-bar')).toHaveClass('weft-lightbox-meta')
+    expect(root.style.getPropertyValue('--look-foot')).toBe('')
+    expect(screen.getByTestId('lightbox-bar')).toHaveClass('weft-lightbox-meta', 'weft-titlebar-drag')
+    expect(screen.queryByTestId('lightbox-filmstrip')).toBeNull()
 
     expect(screen.queryByTestId('lightbox-inspector-sheet')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Asset details' }))

@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react'
 import { Check, Copy, FileSpreadsheet } from 'lucide-react'
 import { host } from '../../host'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
+import type { MdAlign } from './markdownBlocks'
 
 interface MarkdownTableBlockProps {
   headers: string[]
   rows: string[][]
+  aligns?: MdAlign[]
   renderInline: (text: string, keyPrefix: string) => ReactNode
   compact?: boolean
 }
@@ -29,14 +31,18 @@ export function tableToMarkdown(headers: string[], rows: string[][]): string {
   return [head, sep, ...body].join('\n')
 }
 
+/** A table lies on the page like the text does: hairlines between rows, and its two ways out appear under the pointer. */
 export function MarkdownTableBlock({
   headers,
   rows,
+  aligns,
   renderInline,
   compact = false,
 }: MarkdownTableBlockProps) {
   const mt = useM20EditorT()
   const [copiedMode, setCopiedMode] = useState<'csv' | 'md' | null>(null)
+
+  const setAs = (column: number) => (aligns?.[column] ? { textAlign: aligns[column] } : undefined)
 
   const handleCopy = async (mode: 'csv' | 'md') => {
     const text = mode === 'csv' ? tableToCsv(headers, rows) : tableToMarkdown(headers, rows)
@@ -50,63 +56,27 @@ export function MarkdownTableBlock({
   }
 
   return (
-    <div
-      data-testid="weft-md-table"
-      className="group relative my-3 overflow-x-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
-    >
-      <div className="flex items-center justify-end gap-1 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2 py-1 opacity-85 transition-opacity group-hover:opacity-100">
-        <button
-          type="button"
-          data-testid="md-table-copy-csv"
-          onClick={() => void handleCopy('csv')}
-          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          {copiedMode === 'csv' ? (
-            <Check className="h-2.5 w-2.5 text-[var(--ok)]" />
-          ) : (
-            <FileSpreadsheet className="h-2.5 w-2.5" />
-          )}
-          <span>{copiedMode === 'csv' ? mt('table.copied') : mt('table.copyCsv')}</span>
+    <div data-testid="weft-md-table" className="weft-md-table">
+      <div className="weft-md-table-tools">
+        <button type="button" data-testid="md-table-copy-csv" onClick={() => void handleCopy('csv')}>
+          {copiedMode === 'csv' ? <Check size={13} /> : <FileSpreadsheet size={13} />}{copiedMode === 'csv' ? mt('table.copied') : mt('table.copyCsv')}
         </button>
-        <button
-          type="button"
-          data-testid="md-table-copy-md"
-          onClick={() => void handleCopy('md')}
-          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          {copiedMode === 'md' ? (
-            <Check className="h-2.5 w-2.5 text-[var(--ok)]" />
-          ) : (
-            <Copy className="h-2.5 w-2.5" />
-          )}
-          <span>{copiedMode === 'md' ? mt('table.copied') : mt('table.copyMd')}</span>
+        <button type="button" data-testid="md-table-copy-md" onClick={() => void handleCopy('md')}>
+          {copiedMode === 'md' ? <Check size={13} /> : <Copy size={13} />}{copiedMode === 'md' ? mt('table.copied') : mt('table.copyMd')}
         </button>
       </div>
-      <table className={`w-full border-collapse text-left ${compact ? 'text-[11px]' : 'text-[12px]'}`}>
-        <thead>
-          <tr className="border-b border-[var(--line)] bg-[var(--bg-rail)]">
-            {headers.map((h, hIdx) => (
-              <th
-                key={`th-${hIdx}`}
-                className="px-2.5 py-1.5 font-semibold text-[var(--ink)]"
-              >
-                {renderInline(h, `th-${hIdx}`)}
-              </th>
+      <div className="overflow-x-auto">
+        <table className={compact ? '!text-[12px]' : undefined}>
+          <thead>
+            <tr>{headers.map((h, i) => <th key={i} style={setAs(i)}>{renderInline(h, `th-${i}`)}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r}>{headers.map((_, c) => <td key={c} style={setAs(c)}>{renderInline(row[c] ?? '', `td-${r}-${c}`)}</td>)}</tr>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-[var(--line)]">
-          {rows.map((row, rIdx) => (
-            <tr key={`tr-${rIdx}`} className="hover:bg-[var(--bg-hover)]/45">
-              {headers.map((_, cIdx) => (
-                <td key={`td-${rIdx}-${cIdx}`} className="px-2.5 py-1.5 text-[var(--ink-2)]">
-                  {renderInline(row[cIdx] ?? '', `td-${rIdx}-${cIdx}`)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

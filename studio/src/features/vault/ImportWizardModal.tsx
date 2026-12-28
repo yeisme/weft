@@ -1,25 +1,21 @@
-import { useI18n } from '../../i18n'
-import { formatCopy } from '../../i18n/formatCopy'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import {
-  AlertCircle, ArrowRight, Bookmark, BookOpen, CheckCircle2,
-  FolderArchive, FolderOpen, FolderTree, Loader2, Search, Upload,
-} from 'lucide-react'
+import { Bookmark, BookOpen, Check, FolderArchive, FolderTree, type LucideIcon } from 'lucide-react'
 import { runVaultImport, type ImportSource, type VaultImportResponse, type VaultImportSampleItem } from '../../api/endpoints/import'
 import { listCollections } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { CollectionDTO } from '../../api/types.gen'
 import { buildLibraryUrl } from '../../app/router'
+import { Say } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Field, Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
-import { useUIStore } from '../../state/ui'
 import { buildFolderPathOptions } from './folderTree'
-import { IMPORT_SOURCE_META, useImportWizardT } from './importWizardCopy'
+import './moveIn.css'
 
 export interface ImportWizardModalProps {
   open: boolean
@@ -29,265 +25,125 @@ export interface ImportWizardModalProps {
   onImported?: (result: VaultImportResponse) => void
 }
 
-const SOURCE_ICONS: Record<ImportSource, typeof FolderArchive> = {
-  eagle: FolderArchive, obsidian: BookOpen, bookmarks: Bookmark, dir: FolderTree,
+const SOURCES: readonly { id: ImportSource; Icon: LucideIcon; name: [string, string]; about: [string, string]; where: string }[] = [
+  { id: 'eagle', Icon: FolderArchive, name: ['Eagle', 'Eagle'], about: ['标签、评分、备注和文件夹都跟着来', 'Tags, ratings, notes and folders come along'], where: '~/Pictures/Design.library' },
+  { id: 'obsidian', Icon: BookOpen, name: ['Obsidian', 'Obsidian'], about: ['笔记、标签和附件', 'Notes, tags and attachments'], where: '~/Documents/MyVault' },
+  { id: 'bookmarks', Icon: Bookmark, name: ['浏览器书签', 'Browser bookmarks'], about: ['Chrome、Arc 或 Raindrop 导出的 HTML 文件', 'The HTML file that Chrome, Arc or Raindrop exports'], where: '~/Downloads/bookmarks.html' },
+  { id: 'dir', Icon: FolderTree, name: ['一个文件夹', 'A folder'], about: ['里面的图片、影音、文档和代码，连同子文件夹', 'Pictures, sound, film, documents and code in it, with the folders inside'], where: '~/Pictures/References' },
+]
+
+const TOUCHED = [queryKeys.vaultAssetsAll, queryKeys.vaultFacets, queryKeys.vaultCollectionsAll, queryKeys.tags, queryKeys.insights]
+
+/** What will come in, or what came in: the numbers in one line, and a few names to recognise it by. */
+function Account({ data, done }: { data: VaultImportResponse; done: boolean }) {
+  const zh = useI18n().locale === 'zh-CN'
+  const samples: VaultImportSampleItem[] = data.samples?.length ? data.samples : (data.sample_titles ?? []).map((title) => ({ title }))
+  const more = data.scanned - samples.length
+  const numbers = ([
+    [data.imported, zh ? (done ? '新收' : '会新收') : done ? 'came in' : 'will come in'], [data.deduplicated, zh ? '已经有了' : 'are here already'],
+    [data.folders_count, zh ? '文件夹' : 'folders'], [data.tags_count, zh ? '标签' : 'tags'], [data.skipped, zh ? '跳过' : 'left out'],
+  ] as const).filter(([n], i) => n > 0 || i === 0).map(([n, word]) => (zh ? `${word} ${n.toLocaleString()}` : `${n.toLocaleString()} ${word}`))
+  const left = Object.entries(data.skipped_types ?? {}).map(([type, n]) => `${type} × ${n}`)
+  return (
+    <section className="weft-movein-account" data-testid={done ? 'import-wizard-result' : 'import-wizard-preview'} role="status">
+      <h3>{done ? (zh ? '迁好了' : 'It is all here') : zh ? '会是这样' : 'What will happen'}</h3>
+      <p>{numbers.join(' · ')}</p>
+      {done && data.collection_name && <p>{zh ? `放进了「${data.collection_name}」。` : `They are in “${data.collection_name}”.`}</p>}
+      {samples.length > 0 ? (
+        <ul data-testid="import-wizard-sample-list">
+          {samples.map((item, i) => <li key={`${item.title}-${i}`}><span>{item.title}</span><small>{[item.folder, item.duplicate && (zh ? '已经有了' : 'here already')].filter(Boolean).join(' · ')}</small></li>)}
+          {more > 0 && <li><small>{zh ? `还有 ${more.toLocaleString()} 个` : `${more.toLocaleString()} more`}</small></li>}
+        </ul>
+      ) : <p>{zh ? '这里没有能收的文件。' : 'There is nothing here that can come in.'}</p>}
+      {left.length > 0 && <p>{zh ? `没有收的种类：${left.join('、')}` : `Kinds left out: ${left.join(', ')}`}</p>}
+      {Boolean(data.errors?.length) && <Say tone="warn">{zh ? `有 ${data.errors!.length} 个没能收进来。` : `${data.errors!.length} could not be brought in.`}</Say>}
+    </section>
+  )
 }
 
-const VAULT_INVALIDATE_KEYS = [
-  queryKeys.vaultAssetsAll, queryKeys.vaultFacets, queryKeys.vaultCollectionsAll, queryKeys.tags, queryKeys.insights,
-] as const
-
-export function ImportWizardModal(props: ImportWizardModalProps) {
-  if (!props.open) return null
-  return <ImportWizardModalInner key={props.defaultCollectionId ?? '__root__'} {...props} />
-}
-
-function ImportWizardModalInner({ open, onClose, folders, defaultCollectionId, onImported }: ImportWizardModalProps) {
-  const wt = useImportWizardT()
-  const { locale } = useI18n()
+function MoveIn({ onClose, folders, defaultCollectionId, onImported }: Omit<ImportWizardModalProps, 'open'>) {
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
+  const at = zh ? 0 : 1
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const pushToast = useUIStore((s) => s.pushToast)
-
   const [source, setSource] = useState<ImportSource>('eagle')
-  const [localPath, setLocalPath] = useState('')
-  const [collectionId, setCollectionId] = useState(defaultCollectionId ?? '')
-  const [busyMode, setBusyMode] = useState<'preview' | 'import' | null>(null)
-  const [preview, setPreview] = useState<VaultImportResponse | null>(null)
+  const [path, setPath] = useState('')
+  const [into, setInto] = useState(defaultCollectionId ?? '')
+  const [busy, setBusy] = useState<'look' | 'move' | null>(null)
+  const [look, setLook] = useState<VaultImportResponse | null>(null)
   const [result, setResult] = useState<VaultImportResponse | null>(null)
-  const [errorState, setErrorState] = useState<{ title: string; description?: string } | null>(null)
+  const [trouble, setTrouble] = useState<{ title: string; description?: string } | null>(null)
+  const own = useQuery({ queryKey: queryKeys.vaultCollections('folder'), queryFn: ({ signal }) => listCollections({ kind: 'folder' }, signal), enabled: !folders, staleTime: 20_000, retry: false })
+  const places = useMemo(() => [
+    { value: '', label: zh ? '不放进文件夹' : 'No folder' },
+    ...buildFolderPathOptions(folders ?? own.data?.items ?? []).map(({ value, label }) => ({ value, label })),
+  ], [folders, own.data?.items, zh])
+  const chosen = SOURCES.find((item) => item.id === source)!
+  const again = () => { setLook(null); setTrouble(null) }
 
-  const foldersQuery = useQuery({
-    queryKey: queryKeys.vaultCollections('folder'),
-    queryFn: ({ signal }) => listCollections({ kind: 'folder' }, signal),
-    enabled: open && !folders,
-    staleTime: 20_000,
-    retry: false,
-  })
-
-  const folderOptions = useMemo(() => {
-    const nested = buildFolderPathOptions(folders ?? foldersQuery.data?.items ?? [])
-    return [{ value: '', label: wt('folderRootOption') }, ...nested.map((o) => ({ value: o.value, label: o.label }))]
-  }, [folders, foldersQuery.data?.items, wt])
-
-  const activeSource = IMPORT_SOURCE_META.find((item) => item.id === source) ?? IMPORT_SOURCE_META[0]
-
-  const resetFeedback = () => { setPreview(null); setResult(null); setErrorState(null) }
-
-  const executeImport = async (dryRun: boolean) => {
-    const trimmed = localPath.trim()
-    if (!trimmed) { setErrorState({ title: wt('pathRequiredError') }); return }
-    if (busyMode) return
-    setBusyMode(dryRun ? 'preview' : 'import')
-    setErrorState(null)
+  const go = async (dry: boolean) => {
+    if (busy) return
+    if (!path.trim()) return setTrouble({ title: zh ? '先写下它在哪里。' : 'Say where it is first.' })
+    setBusy(dry ? 'look' : 'move')
+    setTrouble(null)
     try {
-      const res = await runVaultImport({
-        source, path: trimmed, dry_run: dryRun, collection_id: collectionId || undefined, recursive: true,
-      })
-      if (dryRun) {
-        setPreview(res)
-        setResult(null)
-      } else {
-        setResult(res)
-        setPreview(null)
-        for (const queryKey of VAULT_INVALIDATE_KEYS) void qc.invalidateQueries({ queryKey })
-        onImported?.(res)
-        pushToast({
-          tone: 'success',
-          title: wt('resultToastTitle'),
-          description: wt('resultToastDesc', {
-            imported: res.imported, deduplicated: res.deduplicated, skipped: res.skipped,
-          }),
-        })
-      }
+      const res = await runVaultImport({ source, path: path.trim(), dry_run: dry, collection_id: into || undefined, recursive: true })
+      if (dry) return setLook(res)
+      setResult(res)
+      for (const queryKey of TOUCHED) void qc.invalidateQueries({ queryKey })
+      onImported?.(res)
     } catch (err) {
-      const formatted = formatActionError(err, wt('errorFallback'))
-      setErrorState(formatted)
-      pushToast({ tone: 'error', ...formatted })
-    } finally {
-      setBusyMode(null)
-    }
+      setTrouble(formatActionError(err, zh ? '没能迁进来' : 'It could not be moved in'))
+    } finally { setBusy(null) }
   }
-
-  const activeSummary = result ?? preview
-  const sampleItems: VaultImportSampleItem[] = activeSummary
-    ? activeSummary.samples?.length > 0
-      ? activeSummary.samples
-      : (activeSummary.sample_titles ?? []).map((title): VaultImportSampleItem => ({ title }))
-    : []
-
-  const handleJumpToFolder = () => {
-    const targetId = result?.collection_id || collectionId
-    if (!targetId) return
-    onClose()
-    navigate(buildLibraryUrl({ folder: targetId }))
-  }
+  const target = result?.collection_id || into
 
   return (
-    <Modal open={open} onClose={onClose} title={wt('title')} subtitle={wt('subtitle')} widthClass="max-w-xl">
-      <div className="space-y-4 text-xs" data-testid="import-wizard-modal">
-        <Field label={wt('sourceLabel')} as="div">
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label={wt('sourceLabel')}>
-            {IMPORT_SOURCE_META.map(({ id, labelKey, descKey }) => {
-              const Icon = SOURCE_ICONS[id]
-              const selected = source === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`import-source-${id}`}
-                  aria-pressed={selected}
-                  disabled={busyMode !== null}
-                  onClick={() => { setSource(id); resetFeedback() }}
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-[10px] border px-3 py-2.5 text-left transition-colors disabled:opacity-50 ${
-                    selected
-                      ? 'border-[var(--signal)] bg-[var(--signal-bg)] text-[var(--ink)]'
-                      : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[var(--signal)]' : 'text-[var(--ink-3)]'}`} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-[var(--ink)]">{wt(labelKey)}</span>
-                    <span className="mt-0.5 block truncate text-[10.5px] text-[var(--ink-3)]">{wt(descKey)}</span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </Field>
-
-        <Field label={wt('pathLabel')} htmlFor="import-wizard-path" hint={wt('pathHint')} required>
-          <Input
-            id="import-wizard-path"
-            data-testid="import-wizard-path-input"
-            mono
-            value={localPath}
-            disabled={busyMode !== null}
-            placeholder={wt(activeSource.placeholderKey)}
-            onChange={(e) => { setLocalPath(e.target.value); resetFeedback() }}
-          />
-        </Field>
-
-        <Field label={wt('folderLabel')} as="div">
-          <CustomSelect
-            value={collectionId}
-            onChange={setCollectionId}
-            disabled={busyMode !== null}
-            className="w-full"
-            ariaLabel={wt('folderLabel')}
-            dataTestId="import-wizard-folder-select"
-            leadingIcon={<FolderOpen className="h-3.5 w-3.5" />}
-            options={folderOptions}
-          />
-        </Field>
-
-        {errorState && (
-          <div role="alert" data-testid="import-wizard-error" className="flex items-start gap-2 rounded-[10px] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2.5 text-[var(--danger)]">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <div className="min-w-0">
-              <div className="font-medium">{errorState.title}</div>
-              {errorState.description && <div className="mt-0.5 text-[11px] opacity-90">{errorState.description}</div>}
-            </div>
-          </div>
-        )}
-
-        {activeSummary && (
-          <div
-            data-testid={result ? 'import-wizard-result' : 'import-wizard-preview'}
-            className={`space-y-3 rounded-[12px] border p-3.5 ${
-              result ? 'border-[var(--ok-border)] bg-[var(--ok-bg)]' : 'border-[var(--line)] bg-[var(--bg-well)]'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-medium text-[var(--ink)]">
-                {result ? <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Search className="h-3.5 w-3.5 text-[var(--signal)]" />}
-                <span>{result ? wt('resultTitle') : wt('previewTitle')}</span>
-              </div>
-              <span className="font-mono text-[10.5px] text-[var(--ink-3)]">
-                {result ? wt('skippedMeta', { count: activeSummary.skipped }) : wt('previewNoWrite')}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: result ? wt('stat.imported') : wt('stat.new'), val: activeSummary.imported },
-                { label: wt('stat.deduped'), val: activeSummary.deduplicated },
-                { label: wt('stat.folders'), val: activeSummary.folders_count },
-                { label: wt('stat.tags'), val: activeSummary.tags_count },
-              ].map((stat) => (
-                <div key={stat.label} className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-2">
-                  <div className="text-[10px] text-[var(--ink-3)]">{stat.label}</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">{stat.val}</div>
+    <Modal open onClose={onClose} title={zh ? '从别处迁入' : 'Move in from elsewhere'} subtitle={zh ? '原来的文件不会动，收进来的是一份拷贝。' : 'Your files stay as they are. What comes in is a copy.'} widthClass="max-w-[560px]">
+      <div className="weft-movein" data-testid="import-wizard-modal">
+        {!result && (
+          <>
+            <div role="radiogroup" aria-label={zh ? '从哪里来' : 'Where from'}>
+              {SOURCES.map(({ id, Icon, name, about }) => (
+                <div key={id} className="weft-line" data-tall="">
+                  <span className="weft-line-sign"><Icon size={18} strokeWidth={1.7} aria-hidden="true" /></span>
+                  <div className="weft-line-words"><button type="button" role="radio" aria-checked={id === source} className="weft-line-reach" data-testid={`import-source-${id}`} disabled={busy !== null} onClick={() => { setSource(id); again() }}>{name[at]}</button><small data-wrap="">{about[at]}</small></div>
+                  {id === source && <Check size={17} strokeWidth={2.2} aria-hidden="true" />}
                 </div>
               ))}
             </div>
-
-            {result?.collection_id && result.collection_name && (
-              <div className="text-[11px] text-[var(--ink-2)]">
-                {wt('resultAssignedNote', { folder: result.collection_name, count: result.assigned_count ?? result.imported })}
-              </div>
-            )}
-
-            {sampleItems.length > 0 ? (
-              <div className="space-y-1.5" data-testid="import-wizard-sample-list">
-                <div className="flex items-center justify-between text-[10.5px] text-[var(--ink-3)]">
-                  <span>{wt('sampleTitlesLabel', { shown: sampleItems.length, total: activeSummary.scanned })}</span>
-                  {!result && activeSummary.skipped > 0 && <span className="font-mono">{wt('skippedMeta', { count: activeSummary.skipped })}</span>}
-                </div>
-                <ul className="max-h-28 space-y-1 overflow-y-auto rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2">
-                  {sampleItems.map((item, idx) => (
-                    <li key={`${item.title}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="truncate text-[var(--ink)]">{item.title}</span>
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--ink-3)]">
-                        {item.folder && <span className="rounded bg-[var(--bg-well)] px-1.5 py-0.5">{item.folder}</span>}
-                        {item.duplicate && <span className="rounded bg-[var(--signal-bg)] px-1.5 py-0.5 text-[var(--signal)]">{wt('duplicateBadge')}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="text-[11px] text-[var(--ink-3)]">{wt('sampleEmpty')}</p>
-            )}
-
-            {activeSummary.skipped_types && (
-              <p className="text-[11px] text-[var(--ink-3)]">
-                {formatCopy(locale).skipped} · {Object.entries(activeSummary.skipped_types).map(([ext, n]) => ext + ' × ' + n).join(' · ')}
-              </p>
-            )}
-            {activeSummary.errors && activeSummary.errors.length > 0 && (
-              <p className="text-[11px] text-[var(--danger)]">{wt('errorsCount', { count: activeSummary.errors.length })}</p>
-            )}
-          </div>
+            <Field label={zh ? '它在哪里' : 'Where it is'} htmlFor="import-wizard-path">
+              <Input id="import-wizard-path" data-testid="import-wizard-path-input" mono spellCheck={false} value={path} disabled={busy !== null} placeholder={chosen.where} onChange={(e) => { setPath(e.target.value); again() }} />
+            </Field>
+            <Field label={zh ? '收进来放在' : 'Put them in'} as="div">
+              <CustomSelect value={into} onChange={(value) => { setInto(value); again() }} disabled={busy !== null} className="w-full" ariaLabel={zh ? '收进来放在' : 'Put them in'} dataTestId="import-wizard-folder-select" options={places} />
+            </Field>
+          </>
         )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
-          {result?.collection_id ? (
-            <Button size="sm" variant="secondary" data-testid="import-wizard-jump-folder-btn" onClick={handleJumpToFolder}>
-              <span>{wt('jumpToFolderBtn')}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
+        {trouble && <Say tone="bad" role="alert" testId="import-wizard-error"><span>{[trouble.title, trouble.description].filter(Boolean).join(zh ? '：' : ': ')}</span></Say>}
+        {(result ?? look) && <Account data={(result ?? look)!} done={Boolean(result)} />}
+        <footer>
+          {result ? (
+            <>
+              {target && <Button variant="secondary" data-testid="import-wizard-jump-folder-btn" onClick={() => { onClose(); navigate(buildLibraryUrl({ folder: target })) }}>{zh ? '去看看' : 'Have a look'}</Button>}
+              <Button variant="primary" data-testid="import-wizard-done-btn" onClick={onClose}>{zh ? '完成' : 'Done'}</Button>
+            </>
           ) : (
-            <Button size="sm" variant="ghost" onClick={onClose}>{result ? wt('doneBtn') : wt('cancelBtn')}</Button>
+            <>
+              <Button onClick={onClose}>{t('common.cancel')}</Button>
+              <span className="flex-1" />
+              <Button variant="secondary" data-testid="import-wizard-preview-btn" loading={busy === 'look'} disabled={busy !== null} onClick={() => void go(true)}>{zh ? '先看看' : 'Look first'}</Button>
+              <Button variant="primary" data-testid="import-wizard-confirm-btn" loading={busy === 'move'} disabled={busy !== null} onClick={() => void go(false)}>{look?.imported ? (zh ? `迁入 ${look.imported.toLocaleString()} 个` : `Move in ${look.imported.toLocaleString()}`) : zh ? '迁入' : 'Move in'}</Button>
+            </>
           )}
-          <div className="flex items-center gap-2">
-            {result ? (
-              <Button size="sm" variant="primary" data-testid="import-wizard-done-btn" onClick={onClose}>{wt('doneBtn')}</Button>
-            ) : (
-              <>
-                <Button size="sm" variant="secondary" data-testid="import-wizard-preview-btn" disabled={busyMode !== null} onClick={() => void executeImport(true)}>
-                  {busyMode === 'preview' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-                  <span>{busyMode === 'preview' ? wt('previewingBtn') : wt('previewBtn')}</span>
-                </Button>
-                <Button size="sm" variant="primary" data-testid="import-wizard-confirm-btn" disabled={busyMode !== null} onClick={() => void executeImport(false)}>
-                  {busyMode === 'import' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                  <span>{busyMode === 'import' ? wt('importingBtn') : wt('confirmBtn')}</span>
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
+        </footer>
       </div>
     </Modal>
   )
+}
+
+/** Brings a library from another program, a folder or a list of bookmarks into this one. It can be looked at before anything is written. */
+export function ImportWizardModal({ open, ...props }: ImportWizardModalProps) {
+  return open ? <MoveIn key={props.defaultCollectionId ?? ''} {...props} /> : null
 }

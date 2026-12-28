@@ -1,4 +1,4 @@
-> **历史文档** 该文档描述的 Pro、trial、entitlement 和 license API 已在 Weft 的 MIT 免费版本中移除。请参阅 [Monetization and `.weftpack`](monetization-and-weftpack.md) 了解当前导出与 storefront metadata。
+> **历史文档** 该文档描述的 Pro、trial、entitlement 和 license API 已在 Weft 的 MIT 免费版本中移除。请参阅 [Monetization and `.weftpack`](monetization-and-weftpack.md) 了解当前导出与 storefront metadata。登录弹窗（AuthModal）也已移除：登录、OAuth 设置和认领登录以前的素材都在 **设置 → 账号**（`/settings/account`），连接 Headless 服务器在 **设置 → 运行与诊断**。
 
 # Licensing and AuthModal 操作指南
 

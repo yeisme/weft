@@ -35,7 +35,7 @@ export function factRows(facts: BlobFactsDTO | undefined, locale: string) {
     if (key === 'sheets') text = facts.sheets!.map(s => `${s.name} (${s.rows} × ${s.cols})`).join(', ')
     if (key === 'grid') text = facts.grid!.map(row => row.join(' · ')).join('\n')
     if (key === 'layers') text = facts.layers!.join(', ')
-    return [{ label: names[key][locale === 'zh-CN' ? 1 : 0], text }]
+    return [{ key, label: names[key][locale === 'zh-CN' ? 1 : 0], text }]
   })
 }
 

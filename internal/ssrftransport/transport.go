@@ -70,7 +70,13 @@ func New(timeout time.Duration, publicIP func(net.IP) bool, reject func(net.IP) 
 				return nil, fmt.Errorf("blocked private or loopback network target")
 			}
 		}
-		return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+		var conn net.Conn
+		for _, ip := range ips[:min(len(ips), 3)] { // one of a site's addresses may not answer
+			if conn, err = dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port)); err == nil || ctx.Err() != nil {
+				break
+			}
+		}
+		return conn, err
 	}
 	return &switcher{
 		strict:   strict,

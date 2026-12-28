@@ -78,8 +78,7 @@ describe('CompanionPairingListener & CompanionPairingModal', () => {
     expect(await screen.findByTestId('companion-pairing-modal')).toBeVisible()
     expect(screen.getByTestId('companion-pairing-code')).toHaveTextContent('482 910')
     expect(screen.getByText('Browser clipper')).toBeVisible()
-    expect(screen.getByText('Capture assets')).toBeVisible()
-    expect(screen.getByText('Read library')).toBeVisible()
+    expect(screen.getByText('add to it · read the library')).toBeVisible()
     expect(screen.getByText('chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBeVisible()
 
     fireEvent.click(screen.getByTestId('companion-pair-approve'))
@@ -175,7 +174,7 @@ describe('CompanionPairingListener & CompanionPairingModal', () => {
     )
 
     expect(screen.getByTestId('companion-pair-approve')).toBeDisabled()
-    expect(screen.getByTestId('companion-pairing-expiry')).toHaveTextContent('Code expired')
+    expect(screen.getByTestId('companion-pairing-expiry')).toHaveTextContent('The code has expired')
 
     rerender(
       <QueryClientProvider client={qc}>
@@ -199,7 +198,7 @@ describe('CompanionPairingListener & CompanionPairingModal', () => {
 })
 
 describe('CompanionClientsPanel', () => {
-  it('lists paired clients with scopes & origin and revokes access in 1 click (en & zh-CN)', async () => {
+  it('lists who may get in with what they may do, and shuts one out after asking', async () => {
     let clients: CompanionClientDTO[] = [CLIPPER_CLIENT]
     const calls: Array<{ url: string; method: string }> = []
 
@@ -227,11 +226,12 @@ describe('CompanionClientsPanel', () => {
     const row = await screen.findByTestId(`companion-client-row-${CLIPPER_CLIENT.id}`)
     expect(row).toHaveTextContent('Weft Clipper')
     expect(row).toHaveTextContent('Browser clipper')
-    expect(row).toHaveTextContent('Capture assets')
-    expect(row).toHaveTextContent('Edit tags & regions')
+    expect(row).toHaveTextContent('add to it · read the library · edit tags and marks')
     expect(row).toHaveTextContent('chrome-extension://abcdefghijklmnopabcdefghijklmnop')
 
     fireEvent.click(screen.getByTestId(`companion-revoke-${CLIPPER_CLIENT.id}`))
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByTestId('companion-revoke-yes'))
 
     await waitFor(() =>
       expect(calls).toContainEqual({

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { resolveAssetMediaUrl } from '../../../api/endpoints/vault'
 import type { AssetDTO } from '../../../api/types.gen'
-import { PAPER_SWATCHES } from '../../../design/swatches'
 import { pictureUrl } from '../media/mediaKind'
 import { pictureAspect } from './objectKind'
 
-/** What every object gets: the file and the height it is drawn at. */
+/** What every tile gets: the file and the height it is drawn at. */
 export interface ObjectProps {
   asset: AssetDTO
   height: number
@@ -14,7 +13,7 @@ export interface ObjectProps {
 /** The smallest stored picture that is sharp at this size on this screen. */
 export function objectPicture(asset: AssetDTO, height: number): string {
   const pixels = height * (globalThis.devicePixelRatio || 1) * Math.max(1, pictureAspect(asset))
-  return pictureUrl(asset, pixels > 300 ? 'preview1024' : 'thumb256') ?? ''
+  return pictureUrl(asset, pixels > 256 ? 'preview1024' : 'thumb256') ?? ''
 }
 
 /** Address of an extra view of the file (`facts.views`), or nothing when the file has none. */
@@ -24,13 +23,6 @@ export function viewUrl(asset: AssetDTO, view: 'strip' | 'turntable'): string {
 
 export const cssUrl = (url: string) => `url("${url.replaceAll('"', '%22')}")`
 export const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties
-
-/** The same file always gets the same paper. */
-export function paperTint(seed: string): string {
-  let n = 0
-  for (const ch of seed) n = (n * 33 + ch.charCodeAt(0)) >>> 0
-  return `color-mix(in oklab, ${PAPER_SWATCHES[n % PAPER_SWATCHES.length].hex} 34%, #f4efe4)`
-}
 
 /** Where the pointer is over an object, from 0 to 1 on both axes. Written straight to the element, without a render. */
 export function useHoverPosition(apply: (el: HTMLElement, x: number, y: number) => void, leave: (el: HTMLElement) => void) {

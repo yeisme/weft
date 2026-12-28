@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
@@ -12,10 +11,14 @@ import {
   resolveChatEnter, toggleInlineFormat,
 } from './agentComposerBlocks'
 import { AgentMarkdownComposer } from './AgentMarkdownComposer'
-import { FloatingAgentBar } from './FloatingAgentBar'
+vi.mock('./layer/useStartResearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./layer/useStartResearch')>()
+  return { ...actual, useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } }, isError: false, isLoading: false }) }
+})
 import { appendOutputFormatInstruction, splitUserPromptOutputFormat, type AgentOutputFormat } from './OutputFormatChips'
 
 const initialUi = useUIStore.getState()
+
 
 beforeEach(() => {
   setStudioLocale('zh-CN')
@@ -237,8 +240,8 @@ describe('AgentMarkdownComposer live block WYSIWYG, unified / menu & OutputForma
 
     const pop = await screen.findByTestId('agent-mention-popover')
     expect(pop).toHaveAttribute('data-mode', 'slash')
-    expect(within(pop).getByTestId('slash-group-agent')).toHaveTextContent('Agent 命令与技能')
-    expect(within(pop).getByTestId('slash-group-markdown')).toHaveTextContent('插入 Markdown 块')
+    expect(within(pop).getByTestId('slash-group-agent')).toHaveTextContent('技能和命令')
+    expect(within(pop).getByTestId('slash-group-markdown')).toHaveTextContent('插入一块内容')
     expect(screen.getByTestId('agent-slash-option-compare')).toBeInTheDocument()
     expect(screen.getByTestId('agent-slash-option-md-code')).toBeInTheDocument()
     expect(screen.getByTestId('agent-slash-option-md-checklist')).toBeInTheDocument()
@@ -301,43 +304,4 @@ describe('AgentMarkdownComposer live block WYSIWYG, unified / menu & OutputForma
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
-  it('attaches structured OutputFormatChip from FloatingAgentBar toolbar and appends format suffix on send', async () => {
-    const prompts: string[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url === '/api/v1/agent/sessions' && init?.method === 'POST') {
-        return Response.json({ id: 'sess_flt', status: 'running' })
-      }
-      if (url === '/api/v1/acp/sessions/sess_flt:prompt' && init?.method === 'POST') {
-        const body = JSON.parse(String(init.body)) as { prompt?: string }
-        prompts.push(body.prompt ?? '')
-        return Response.json({ session: { id: 'sess_flt', status: 'running' } }, { status: 202 })
-      }
-      return Response.json({ items: [] })
-    })
-
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <FloatingAgentBar />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    fireEvent.click(screen.getByTestId('floating-format-btn'))
-    fireEvent.click(screen.getByTestId('floating-format-option-card'))
-    expect(screen.getByTestId('output-format-chip-card')).toHaveTextContent('格式：指标卡片')
-
-    const input = screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
-    expect(input.value).toBe('')
-    fireEvent.change(input, { target: { value: '汇总本周素材增长' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    await waitFor(() => {
-      expect(prompts).toHaveLength(1)
-      expect(prompts[0]).toContain('汇总本周素材增长')
-      expect(prompts[0]).toContain('```weft-ui')
-    })
-  })
 })

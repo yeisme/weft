@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '../../app/preactGaps'
 import '../../index.css'
 import { CapsuleApp } from './CapsuleApp'
 import { applyThemeToDocument, applyReducedMotionToDocument, applyFontPairingToDocument, useUIStore } from '../../state/ui'

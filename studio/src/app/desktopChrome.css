@@ -15,8 +15,7 @@
 .weft-titlebar-drag [role="combobox"],
 .weft-titlebar-drag [role="tablist"],
 .weft-titlebar-drag [role="tab"],
-.weft-titlebar-drag [contenteditable="true"],
-.weft-titlebar-nodrag {
+.weft-titlebar-drag [contenteditable="true"] {
   --app-region: no-drag;
   -webkit-app-region: no-drag;
 }
@@ -27,43 +26,28 @@ html[data-host="desktop"] body {
   overscroll-behavior: none;
 }
 
-/* The shell is one desk. The rail sits in the recessed margin; the stage and the right drawer are two identical cards
-   lying on it with an even 8px gutter. Heights are left to the flex row: `height: 100%` plus a margin made the
-   drawer 16px taller than the window. */
+/* The white page between two pale grey lists. One hairline on either side, nothing else. */
 [data-weft-shell] > [data-testid="weft-center-stage"],
 [data-weft-shell] > [data-testid="right-inspector"] {
   height: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border: 0;
   background-color: var(--bg-canvas);
-  box-shadow: var(--shadow-stage);
 }
 
-[data-weft-shell] > [data-testid="weft-center-stage"] {
-  margin: 8px;
-}
+[data-weft-shell] > [data-testid="right-inspector"],
+[data-weft-shell] > [data-testid="right-inspector"] > .weft-header { background-color: var(--bg-rail); }
 
+[data-weft-shell] > [data-testid="left-rail"] ~ [data-testid="weft-center-stage"],
 [data-weft-shell] > [data-testid="right-inspector"] {
-  margin: 8px 8px 8px 0;
+  border-left: 1px solid var(--line);
 }
 
+/* On a narrow window the right drawer lies over the page instead of beside it. */
 [data-weft-shell] > [data-testid="right-inspector"][data-overlay] {
   margin: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-overlay);
   box-shadow: var(--shadow-float);
-}
-
-[data-weft-shell] > [data-testid="left-rail"] {
-  border: 0;
-  border-radius: 0;
-  background: var(--paper-face), var(--grain-url), var(--bg-rail);
-  box-shadow: inset -1px 0 0 var(--line-strong), inset -4px 0 8px -5px var(--line-strong);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-/* Leave a strip of the desk between the shelf and the paper. */
-[data-weft-shell] > [data-testid="left-rail"] ~ [data-testid="weft-center-stage"] {
-  margin-left: 8px;
 }
 
 /* Thin top-edge drag strip spanning the window top perimeter without intercepting header buttons. */
@@ -76,8 +60,8 @@ html[data-host="desktop"] body {
   height: 6px;
 }
 
-/* macOS inset traffic lights at (16, 18): inline horizontal clearance inside the 44px pinned LeftRail header
-   so LeftRail, TopQueryBar, and RightDrawerHost share one pixel-aligned 44px top divider. */
+/* macOS inset traffic lights at (16, 18): inline horizontal clearance inside the 52px pinned LeftRail header
+   so LeftRail, TopQueryBar and RightDrawerHost share one line. */
 .weft-mac-traffic-strip {
   display: none;
 }
@@ -101,17 +85,15 @@ html[data-host="desktop"] body {
   padding-right: max(var(--mygo-titlebar-inset-right, var(--mygo-titlebar-right, 138px)), 138px);
 }
 
-/* Lightbox macOS traffic-light clearance (prevents red/yellow/green dots colliding with meta pill). */
+/* In a narrow window Quick Look covers the title bar: its line keeps clear of the traffic lights. */
 [data-host="desktop"][data-platform="mac"] .weft-lightbox-meta {
-  left: max(var(--mygo-titlebar-inset-left, 86px), 86px);
-  top: 10px;
+  padding-left: max(var(--mygo-titlebar-inset-left, 86px), 86px);
 }
 
 /* Lightbox Windows & Linux top-right caption button clearance. */
 [data-host="desktop"][data-platform="windows"] .weft-lightbox-actions,
 [data-host="desktop"][data-platform="linux"] .weft-lightbox-actions {
-  right: max(var(--mygo-titlebar-inset-right, 146px), 146px);
-  top: 8px;
+  padding-right: max(var(--mygo-titlebar-inset-right, 146px), 146px);
 }
 
 /* Mobile touch feel: crisp tap response without unintended double-tap zoom. */
@@ -119,10 +101,6 @@ html[data-host="desktop"] body {
   .weft-mobile-target {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-  }
-
-  [data-weft-shell] > [data-testid="weft-center-stage"] {
-    margin: 6px 6px 8px;
   }
 }
 
@@ -138,7 +116,7 @@ html[data-host="desktop"] body {
   }
 }
 @container query-bar (max-width: 520px) {
-  .weft-global-actions [data-testid="top-capture-btn"] .weft-magnetic-face > span,
+  .weft-global-actions .weft-new > button:first-child > span,
   .weft-global-actions [data-testid="top-undo-btn"],
   .weft-global-actions [data-testid="top-redo-btn"] { display: none; }
 }
@@ -148,14 +126,6 @@ html[data-host="desktop"] body {
 }
 
 @layer components {
-  [data-testid="top-query-bar"] .weft-kbd,
-  [data-testid="command-palette"] kbd {
-    border: 1px solid var(--line);
-    background: var(--key-face);
-    box-shadow: var(--keycap);
-    color: var(--ink-2);
-  }
-
   [data-testid="top-query-bar"] [data-testid="sooty-query-input"]:focus {
     outline: none;
   }
@@ -196,21 +166,10 @@ html[data-host="desktop"] body {
     outline-offset: 2px;
   }
 
-  [data-testid="theme-switcher-popover"] {
-    background: var(--bg-elevated);
-    border-color: var(--line-strong);
-    box-shadow: var(--shadow-float);
-  }
-
   [data-testid="quick-create-modal"] {
     border-radius: var(--radius-card);
   }
 
-  [data-testid="quick-create-modal"] .at-paper {
-    background: var(--bg-surface);
-  }
-
-  [data-testid="pomodoro-widget"] button:focus-visible,
   [data-testid="user-sync-retry"]:focus-visible,
   [data-testid="mobile-bottom-nav"] a:focus-visible,
   [data-testid="mobile-bottom-nav"] button:focus-visible {
@@ -222,9 +181,6 @@ html[data-host="desktop"] body {
 /* The header shares the remaining stage width with two independently resizable rails.
    Collapse secondary labels before the project switcher disappears. */
 [data-testid="build-header-lead"] { min-width: 36px; }
-[data-testid="build-project-switcher-trigger"] { box-shadow: var(--keycap); background-image: var(--key-face); }
-[data-testid="build-project-switcher-trigger"]:is([aria-expanded=true], :active) { box-shadow: var(--press); }
-[data-testid="build-stage-trigger"] { box-shadow: var(--deboss); }
 @container (max-width: 315px) {
   [data-testid="build-header-row-1"] { gap: 2px; }
   [data-testid="build-stage-trigger"] .whitespace-nowrap {

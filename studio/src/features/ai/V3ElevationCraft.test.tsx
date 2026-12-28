@@ -23,7 +23,7 @@ import {
 } from './v3SpecimenModel'
 import { DTCG_SAMPLE } from '../prototypes/dtcgSample'
 
-/** The elevation pass: switchboard bays, guided Doubao sheet, DSH seal, bridge channels and probes, cartridges, specimens. */
+/** The finer points: the order of the tools, the Doubao fields, the DSH note, the app messages, plugins and style guides. */
 
 vi.mock('../../api/endpoints/v3Interop', async () => {
   const actual = await vi.importActual<typeof api>('../../api/endpoints/v3Interop')
@@ -162,24 +162,26 @@ afterEach(() => {
   setStudioLocale('zh-CN')
 })
 
-describe('Host connect switchboard', () => {
-  it('groups the 14 hosts into native, bridged and text-fallback bays that follow the region filter', async () => {
+describe('Tool setup', () => {
+  it('lists the tools that show the most first, says what each shows, and opens none by itself', async () => {
     wrap(<HostConnectPanel />)
-    await screen.findByTestId('connect-bay-native')
-    expect(within(screen.getByTestId('connect-bay-native')).getAllByRole('button')).toHaveLength(4)
-    expect(within(screen.getByTestId('connect-bay-bridge')).getAllByRole('button')).toHaveLength(2)
-    expect(within(screen.getByTestId('connect-bay-fallback')).getAllByRole('button')).toHaveLength(8)
-    expect(screen.getByTestId('connect-host-claude')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('connect-detail')).toHaveTextContent('Run a host check to confirm the protocol and version.')
+    const matrix = await screen.findByTestId('connect-host-matrix')
+    await waitFor(() => expect(within(matrix).getAllByRole('button')).toHaveLength(14))
+    const lines = () => [...matrix.querySelectorAll('.weft-line')].map((el) => el.textContent ?? '')
+    expect(lines().map((text) => (text.endsWith('Shows apps') ? 'native' : text.endsWith('through a bridge') ? 'bridge' : 'text')))
+      .toEqual([...Array<string>(4).fill('native'), ...Array<string>(2).fill('bridge'), ...Array<string>(8).fill('text')])
+    expect(screen.queryByTestId('connect-detail')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('connect-host-claude'))
+    expect(screen.getByTestId('connect-detail')).toHaveTextContent('Press Check to see the protocol and version.')
 
     fireEvent.click(screen.getByTestId('connect-filter-domestic'))
-    expect(screen.queryByTestId('connect-bay-native')).toBeNull()
-    expect(within(screen.getByTestId('connect-bay-fallback')).getAllByRole('button')).toHaveLength(3)
-    // With no explicit pick the bench follows the first key of the first bay.
-    await waitFor(() => expect(screen.getByTestId('connect-host-dsh')).toHaveAttribute('aria-pressed', 'true'))
+    expect(lines()).toHaveLength(5)
+    expect(lines()[0]).toContain('DSH')
+    expect(screen.queryByTestId('connect-detail')).toBeNull()
   })
 
-  it('ticks off each Doubao field as it is copied and seals the DSH web profile', async () => {
+  it('ticks off each Doubao field as it is copied and names what DSH leaves alone', async () => {
     wrap(<HostConnectPanel />)
     fireEvent.click(await screen.findByTestId('connect-host-doubao'))
     const sheet = await screen.findByTestId('connect-form-sheet')
@@ -201,8 +203,8 @@ describe('Host connect switchboard', () => {
   })
 })
 
-describe('MCP Apps bridge wire', () => {
-  it('filters the wire by channel and runs forged probes through the same verifier', async () => {
+describe('MCP Apps messages', () => {
+  it('shows one method at a time and runs made-up messages through the same checks', async () => {
     wrap(<McpAppsSandboxStage />)
     const iframe = (await screen.findByTestId('mcp-app-iframe')) as HTMLIFrameElement
     const frame = (method: string, extra: Record<string, unknown> = {}) => ({
@@ -228,12 +230,12 @@ describe('MCP Apps bridge wire', () => {
 
     const reasons: Record<string, string> = {
       method: 'method not on the allowlist',
-      nonce: 'capability nonce changed',
-      uri: 'frame names another app',
+      nonce: 'its check code changed',
+      uri: 'names another app',
       size: 'over the 64 KB cap',
     }
     for (const kind of Object.keys(reasons)) fireEvent.click(screen.getByTestId(`mcp-bridge-probe-${kind}`))
-    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('6 frames')
+    expect(screen.getByTestId('mcp-bridge-count')).toHaveTextContent('6 messages')
     const rows = within(inspector).getAllByTestId(/^mcp-bridge-frame-/)
     // Newest first: the four probes, all blocked and tagged, then the two real frames.
     expect(rows.slice(0, 4).every((r) => r.textContent?.includes('probe') && r.textContent.includes('Blocked'))).toBe(true)
@@ -246,20 +248,18 @@ describe('MCP Apps bridge wire', () => {
   })
 })
 
-describe('Extensions: cartridges and specimens', () => {
-  it('lights the declared capability slots, and only those, once a cartridge is switched on', async () => {
+describe('Extensions: plugins and style guides', () => {
+  it('says in words what a plugin does and may do, and switches it on', async () => {
     wrap(<PluginsPacksPanel />)
     const row = await screen.findByTestId('plugin-row-cjk-linter')
-    const lit = () => [...row.querySelectorAll('[data-on="true"]')].map((el) => el.textContent?.trim())
-    expect(lit()).toEqual(['enricher', 'linter'])
-    expect(row).toHaveTextContent('vault:read')
-    expect(row).toHaveTextContent('Off')
+    expect([...row.querySelectorAll<HTMLElement>('[data-capability]')].map((el) => el.dataset.capability)).toEqual(['enricher', 'linter'])
+    expect(row).toHaveTextContent('Listed permissions: read your library')
+    expect(screen.getByTestId('plugin-toggle-cjk-linter')).not.toBeChecked()
     fireEvent.click(screen.getByTestId('plugin-toggle-cjk-linter'))
     await waitFor(() => expect(screen.getByTestId('plugin-row-cjk-linter')).toHaveAttribute('data-enabled', 'true'))
-    expect(screen.getByTestId('plugin-row-cjk-linter').querySelectorAll('[data-on="true"]')).toHaveLength(2)
   })
 
-  it('keeps a spare slot with the manifest template after the last cartridge', async () => {
+  it('keeps the way to write one under the installed plugins', async () => {
     wrap(<PluginsPacksPanel />)
     const spare = await screen.findByTestId('plugins-spare-slot')
     expect(screen.queryByTestId('plugins-empty')).toBeNull()
@@ -287,7 +287,7 @@ describe('Extensions: cartridges and specimens', () => {
   })
 })
 
-describe('v3 specimen & switchboard models', () => {
+describe('v3 specimen & connect models', () => {
   it('grades contrast and never rounds a ratio up past a threshold', () => {
     expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 5)
     expect(contrastRatio('#000', 'red')).toBeNull()

@@ -1,14 +1,11 @@
 import { useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setStudioLocale, useI18n } from '../../i18n'
+import { useI18n } from '../../i18n'
 import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
-import { useUIStore } from '../../state/ui'
 import { ASSET_ID_MIME } from '../vault/dragPayload'
 import { ComposerInlineMirror, hasInlineHighlights, tokenizeComposerInline } from './ComposerInlineMirror'
-import { FloatingAgentBar } from './FloatingAgentBar'
 import { RichMentionComposer } from './RichMentionComposer'
 import { useComposerDropZone } from './useComposerDropZone'
 import type { AttachedEntity } from './agentEntities'
@@ -182,42 +179,4 @@ describe('Codex-style inline @ / composer', () => {
     expect(screen.getByTestId('drop-ent-count')).toHaveTextContent('0')
   })
 
-  it('shows distinct FloatingAgentBar drop copy for internal assets vs external OS files', () => {
-    setStudioLocale('zh-CN')
-    useUIStore.setState({
-      rightDrawerMode: 'collapsed',
-      rightDrawerPeeking: false,
-      inspectorOpen: false,
-      inspectorTab: 'details',
-      floatingComposerOpen: false,
-      stagedDispatch: null,
-      daemonReadonly: false,
-    })
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <FloatingAgentBar />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    const bar = screen.getByTestId('floating-agent-bar')
-    const assetDt = mockDataTransfer({ [ASSET_ID_MIME]: 'ast_1' })
-    fireEvent.dragEnter(bar, { dataTransfer: assetDt })
-    expect(screen.getByTestId('floating-drop-overlay')).toHaveTextContent('松开以引用')
-    expect(screen.getByTestId('floating-drop-overlay')).toHaveAttribute('data-drop-kind', 'mention')
-    fireEvent.dragLeave(bar, { dataTransfer: assetDt })
-
-    const fileDt = mockDataTransfer({}, [new File(['x'], 'ref.png', { type: 'image/png' })])
-    fireEvent.dragEnter(bar, { dataTransfer: fileDt })
-    expect(screen.getByTestId('floating-drop-overlay')).toHaveTextContent('松开上传并引用')
-    expect(screen.getByTestId('floating-drop-overlay')).toHaveAttribute('data-drop-kind', 'file')
-  })
 })

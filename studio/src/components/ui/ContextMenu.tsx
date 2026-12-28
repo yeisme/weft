@@ -7,6 +7,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check } from 'lucide-react'
@@ -20,6 +21,10 @@ export interface ContextMenuItem {
   disabled?: boolean
   divider?: boolean
   checked?: boolean
+  /** A row of colours instead of a line to press. `value` is the current one, undefined when they differ. */
+  swatches?: { value: string | undefined; options: readonly { value: string; label: string }[]; onPick: (value: string) => void }
+  /** Something to press on right in the line, such as five stars. It closes the menu itself. */
+  row?: (close: () => void) => ReactNode
   onSelect?: () => void
 }
 
@@ -29,6 +34,8 @@ export interface ContextMenuProps {
   y: number
   items: readonly ContextMenuItem[]
   onClose: () => void
+  /** The button that opened the menu. A click on it is its own business. */
+  anchorRef?: RefObject<HTMLElement | null>
   ariaLabel?: string
   testId?: string
 }
@@ -73,6 +80,7 @@ export function ContextMenu({
   y,
   items,
   onClose,
+  anchorRef,
   ariaLabel = 'Context menu',
   testId = 'weft-context-menu',
 }: ContextMenuProps) {
@@ -83,7 +91,7 @@ export function ContextMenu({
   const actionableIndices = useMemo(
     () =>
       items
-        .map((item, idx) => (item.divider || item.disabled ? -1 : idx))
+        .map((item, idx) => (item.divider || item.disabled || item.swatches || item.row ? -1 : idx))
         .filter((idx) => idx >= 0),
     [items],
   )
@@ -106,7 +114,8 @@ export function ContextMenu({
     if (!open) return
 
     const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (menuRef.current && !menuRef.current.contains(target) && !anchorRef?.current?.contains(target)) {
         onClose()
       }
     }
@@ -170,7 +179,7 @@ export function ContextMenu({
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll, true)
     }
-  }, [actionableIndices, activeIdx, items, onClose, open])
+  }, [actionableIndices, activeIdx, anchorRef, items, onClose, open])
 
   if (!open || typeof document === 'undefined') return null
 
@@ -189,12 +198,34 @@ export function ContextMenu({
         if (item.divider) {
           return <div key={item.id} role="separator" className="my-1 h-px bg-[var(--line)]" />
         }
+        if (item.swatches) {
+          const { value, options, onPick } = item.swatches
+          return (
+            <div key={item.id} role="group" aria-label={item.label} data-testid={`context-menu-item-${item.id}`} className="flex min-h-9 items-center gap-0.5 px-1">
+              {options.map((color) => (
+                <button key={color.value || 'none'} type="button" role="menuitemradio" aria-checked={value === color.value} aria-label={color.label} title={color.label}
+                  onClick={(e) => { e.stopPropagation(); onClose(); onPick(color.value) }}
+                  className="weft-dot-pick" style={color.value ? { color: color.value } : undefined} data-plain={!color.value || undefined} />
+              ))}
+            </div>
+          )
+        }
+        if (item.row) {
+          return (
+            <div key={item.id} role="group" aria-label={item.label} data-testid={`context-menu-item-${item.id}`} className="flex min-h-8 items-center gap-2.5 px-2.5 text-[13px] text-[var(--ink)] max-md:min-h-11">
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--ink-2)]">{item.icon}</span>
+              <span className="mr-auto">{item.label}</span>
+              {item.row(onClose)}
+            </div>
+          )
+        }
         const isActive = idx === activeIdx && !item.disabled
         return (
           <button
             key={item.id}
             type="button"
-            role="menuitem"
+            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+            aria-checked={item.checked}
             data-testid={`context-menu-item-${item.id}`}
             disabled={item.disabled}
             onMouseEnter={() => {
@@ -206,20 +237,20 @@ export function ContextMenu({
               onClose()
               item.onSelect?.()
             }}
-            className={`flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+            className={`flex min-h-8 w-full items-center justify-between gap-3 rounded-[8px] px-2.5 text-left text-[13px] disabled:pointer-events-none disabled:opacity-40 cursor-pointer max-md:min-h-11 ${
               item.danger
                 ? isActive
                   ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
                   : 'text-[var(--danger)] hover:bg-[var(--danger-bg)]'
                 : isActive
-                  ? 'bg-[var(--bg-well)] text-[var(--ink)]'
-                  : 'text-[var(--ink)] hover:bg-[var(--bg-well)]'
+                  ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
+                  : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
             }`}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2.5">
               {item.icon ? (
                 <span
-                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center ${
                     item.danger ? 'text-[var(--danger)]' : 'text-[var(--ink-2)]'
                   }`}
                 >
@@ -230,10 +261,11 @@ export function ContextMenu({
                   {item.checked && <Check className="h-3.5 w-3.5" />}
                 </span>
               ) : null}
-              <span className="truncate font-medium">{item.label}</span>
+              <span className="truncate">{item.label}</span>
             </span>
+            {item.icon && item.checked && <Check className="h-4 w-4 shrink-0 text-[var(--signal)]" aria-hidden="true" />}
             {item.shortcut && (
-              <kbd className="weft-kbd shrink-0 text-[10px]">
+              <kbd className="shrink-0 font-sans text-[12px] text-[var(--ink-3)] max-md:hidden">
                 {item.shortcut}
               </kbd>
             )}

@@ -1,91 +1,50 @@
-/* Light comes from the upper left. Paper, inset wells, metal binding and keycaps
-   share the same four theme inputs. Recompute in nested theme previews too. */
+/* Gallery white. The material on screen is the user's own pictures, so every surface under them is flat:
+   space separates first, one hairline second, and a shadow only marks something that really floats. */
 :root,
 [data-theme] {
-  --edge-hi: inset 1px 1px 0 rgb(var(--hi-rgb) / calc(.88 * var(--hi-strength)));
-  --edge-lo: inset -1px -1px 0 rgb(var(--shadow-rgb) / calc(.075 * var(--depth)));
-  --paper-edge: color-mix(in oklab, var(--ink) 19%, var(--bg-rail));
-  --paper-back: color-mix(in oklab, var(--bg-surface) 63%, var(--bg-shell));
-  --paper-face: linear-gradient(145deg,
-    rgb(var(--hi-rgb) / calc(.42 * var(--hi-strength))),
-    transparent 50%, rgb(var(--shadow-rgb) / calc(.024 * var(--depth))));
-  --lift-1:
-    0 1px 0 var(--paper-edge),
-    0 2px 2px rgb(var(--shadow-rgb) / calc(.09 * var(--depth))),
-    1px 5px 10px -4px rgb(var(--shadow-rgb) / calc(.14 * var(--depth)));
-  --lift-2:
-    0 1px 0 var(--paper-edge),
-    0 2px 4px rgb(var(--shadow-rgb) / calc(.11 * var(--depth))),
-    2px 9px 18px -6px rgb(var(--shadow-rgb) / calc(.18 * var(--depth)));
-  --lift-3:
-    0 1px 0 var(--paper-edge),
-    1px 3px 6px -1px rgb(var(--shadow-rgb) / calc(.12 * var(--depth))),
-    3px 17px 36px -10px rgb(var(--shadow-rgb) / calc(.24 * var(--depth)));
-  --stack-lip:
-    0 1px 0 var(--paper-edge),
-    0 4px 0 -1px var(--paper-back),
-    0 4px 0 var(--paper-edge),
-    0 7px 0 -2px var(--paper-back),
-    0 7px 0 -1px var(--paper-edge);
-  --deboss:
-    inset 1px 2px 3px -1px rgb(var(--shadow-rgb) / calc(.16 * var(--depth))),
-    0 1px 0 rgb(var(--hi-rgb) / calc(.76 * var(--hi-strength)));
-  --press:
-    inset 0 2px 4px rgb(var(--shadow-rgb) / calc(.22 * var(--depth))),
-    0 1px 0 rgb(var(--hi-rgb) / calc(.64 * var(--hi-strength)));
-  --keycap:
-    var(--edge-hi), var(--edge-lo), 0 2px 0 -1px var(--paper-edge),
-    0 2px 0 var(--line-strong), 0 3px 4px -1px rgb(var(--shadow-rgb) / calc(.16 * var(--depth)));
-  --keycap-ink:
-    inset 0 1px 0 color-mix(in srgb, var(--accent-fg) 23%, transparent),
-    inset 0 -1px 0 rgb(var(--shadow-rgb) / .26),
-    0 2px 0 color-mix(in srgb, var(--accent) 70%, rgb(var(--shadow-rgb))),
-    0 4px 5px -2px rgb(var(--shadow-rgb) / calc(.26 * var(--depth)));
-  --key-face: linear-gradient(to bottom, var(--bg-elevated), var(--paper-back));
-  --spine: linear-gradient(to right, transparent 13px, var(--line) 13px 14px, transparent 14px);
-  --metal: linear-gradient(to right, var(--ink-3), var(--bg-elevated) 33%, var(--line-control) 66%, var(--ink-2));
-  --card-selected-line: color-mix(in oklab, var(--signal) 78%, var(--line));
-  --card-selected-bg: color-mix(in oklab, var(--signal) 6%, var(--bg-surface));
-  --tracking-kicker: .14em;
-  --tracking-display: -.012em;
+  --flat: 0 0 #0000;
+  --float:
+    0 1px 2px rgb(var(--shadow-rgb) / calc(.05 * var(--depth))),
+    0 12px 32px -8px rgb(var(--shadow-rgb) / calc(.16 * var(--depth)));
+  --card-selected-line: var(--signal);
+  --card-selected-bg: color-mix(in oklab, var(--signal) 7%, var(--bg-surface));
+  --seg-on: var(--bg-surface);
+  /* A switch that is off still has to be seen as one. */
+  --switch-off: var(--line-control);
+  /* The one thing in a list that is where you are: a white key, raised by a hair. */
+  --raised: 0 0 0 .5px rgb(var(--shadow-rgb) / calc(.07 * var(--depth))), 0 1px 2.5px rgb(var(--shadow-rgb) / calc(.09 * var(--depth)));
+  --stage-curated: var(--chart-2);
+  --stage-building: var(--signal);
+  --stage-realized: var(--ok);
+  --stage-monetized: var(--chart-3);
+  --tracking-display: -.018em;
+
+  /* Material names of the look before this one. They draw nothing; feature styles still name them. */
+  --edge-hi: var(--flat);
+  --edge-lo: var(--flat);
+  --lift-1: var(--flat);
+  --lift-2: var(--flat);
+  --lift-3: var(--float);
+  --stack-lip: var(--flat);
+  --deboss: var(--flat);
+  --press: var(--flat);
+  --keycap: var(--flat);
+  --keycap-ink: var(--flat);
+  --paper-edge: var(--line);
+  --paper-back: var(--bg-surface);
+  --paper-face: none;
+  --key-face: none;
+  --grain-url: none;
+  --spine: none;
 }
 
-/* Theme inputs. Light and sand shadows are warm brown so paper does not look grey. */
+/* The one thing a theme decides about shadow: its colour and how much of it the background needs. */
 :root,
-[data-theme="light"] {
-  --shadow-rgb: 52 38 22;
-  --hi-rgb: 255 253 247;
-  --depth: 1.15;
-  --hi-strength: 1;
-}
-
-[data-theme="dark"] {
-  --shadow-rgb: 0 0 0;
-  --hi-rgb: 255 238 214;
-  --depth: 2.1;
-  --hi-strength: 0.085;
-}
-
-[data-theme="sage"] {
-  --shadow-rgb: 23 33 27;
-  --hi-rgb: 248 255 246;
-  --depth: 1.25;
-  --hi-strength: 1;
-}
-
-[data-theme="sand"] {
-  --shadow-rgb: 54 38 20;
-  --hi-rgb: 255 250 238;
-  --depth: 1.2;
-  --hi-strength: 1;
-}
-
-[data-theme="midnight"] {
-  --shadow-rgb: 2 5 12;
-  --hi-rgb: 190 205 250;
-  --depth: 2.3;
-  --hi-strength: 0.09;
-}
+[data-theme="light"] { --shadow-rgb: 0 0 0; --depth: 1; }
+[data-theme="sage"] { --shadow-rgb: 16 34 24; --depth: 1; }
+[data-theme="sand"] { --shadow-rgb: 44 30 12; --depth: 1; }
+[data-theme="dark"] { --shadow-rgb: 0 0 0; --depth: 3.4; --raised: 0 1px 2px rgb(0 0 0 / .4), inset 0 .5px 0 rgb(255 255 255 / .1); --seg-on: color-mix(in oklab, var(--ink) 17%, var(--bg-surface)); }
+[data-theme="midnight"] { --shadow-rgb: 0 2 10; --depth: 3.4; --raised: 0 1px 2px rgb(0 0 0 / .4), inset 0 .5px 0 rgb(255 255 255 / .1); --seg-on: color-mix(in oklab, var(--ink) 17%, var(--bg-surface)); }
 
 :root {
   /* Fullwidth punctuation and CJK/Latin spacing handled by the engine where it supports it. */
@@ -93,29 +52,18 @@
 }
 
 @layer components {
-  /* ---- The card ----------------------------------------------------------------------------- */
+  /* ---- Surfaces ----------------------------------------------------------------------------- */
 
-  /* One surface, one hairline, one radius, one resting shadow. Every card in Studio is this one; what is on it
-     changes, its frame does not. Never put a second bordered card inside it. */
+  /* A card that holds words or controls. A picture never sits in one: the picture is the card. */
   .at-card {
     background-color: var(--bg-surface);
-    background-image: var(--paper-face), var(--grain-url);
     border: 1px solid var(--line);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
   }
 
-  /* The same card at small size: shortcut tiles, list cards, slips. */
   .at-card-sm {
     border-radius: var(--radius-card-sm);
-  }
-
-  /* A card that opens something: the hairline firms up and the sheet lifts. State only; motion lives with the shell. */
-  @media (hover: hover) and (pointer: fine) {
-    .at-card-link:not(:disabled):hover {
-      border-color: var(--line-strong);
-      box-shadow: var(--shadow-card-hover);
-    }
   }
 
   .at-card[aria-current="page"],
@@ -125,247 +73,244 @@
     border-color: var(--card-selected-line);
   }
 
-  /* An empty state inside a card or a floating sheet is that surface's content, so it draws no second frame. */
-  :is(.at-card, .weft-popover, .weft-glass-float) .at-empty {
-    background-color: transparent;
-    border-color: transparent;
-    box-shadow: none;
-  }
-
-  /* Board columns and shelves are recessed trays. */
-  .at-tray {
-    box-shadow: var(--deboss);
-    background-color: var(--bg-shell);
-    background-image: var(--grain-url);
-    border-radius: var(--radius-card);
+  .at-well {
+    background-color: var(--bg-well);
   }
 
   /* Where the thing you are dragging will land. One signal outline, the same on a card and on a tray. */
-  .at-card[data-drag-over="true"],
-  .at-tray[data-drag-over="true"] {
-    background-color: color-mix(in oklab, var(--signal) 7%, var(--bg-surface));
-    outline: 1.5px solid var(--signal);
-    outline-offset: -1.5px;
+  .at-card[data-drag-over="true"] {
+    background-color: color-mix(in oklab, var(--signal) 8%, var(--bg-surface));
+    outline: 2px solid var(--signal);
+    outline-offset: -2px;
   }
 
-  /* ---- Materials ---------------------------------------------------------------------------- */
+  /* Held above the page: menus, the Agent layer, dialogs. */
+  .at-float { box-shadow: var(--shadow-float); }
 
-  /* Raised paper at rest. Pair with a surface background, a radius and one 1px line, or use `.at-card`. */
-  .at-paper {
-    box-shadow: var(--shadow-card);
-  }
+  /* ---- Controls ----------------------------------------------------------------------------- */
 
-  /* A sheet lifted above its neighbours: a stage, a panel that carries the page. */
-  .at-sheet {
-    box-shadow: var(--shadow-card-hover);
-  }
-
-  /* A sheet held above the page: popovers, menus, floating bars. */
-  .at-float {
-    box-shadow: var(--shadow-float);
-  }
-
-  /* A field or a track pressed into the paper. */
-  .at-well {
-    background-color: var(--bg-well);
-    box-shadow: var(--deboss);
-  }
-
-  /* Keys keep a stable hit area as the bevel compresses. */
+  /* The filled button. One per screen. */
   .at-ink {
     background-color: var(--accent);
     color: var(--accent-fg);
-    background-image: linear-gradient(to bottom, color-mix(in srgb, var(--accent-fg) 9%, transparent), transparent);
-    box-shadow: var(--keycap-ink);
   }
 
   .at-key {
     color: var(--ink);
     background-color: var(--bg-surface);
-    background-image: var(--key-face);
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-control-sm);
-    box-shadow: var(--keycap);
+    border-radius: var(--radius-pill);
     touch-action: manipulation;
   }
 
-  .at-key:hover:enabled { border-color: var(--line-control); }
+  .at-key:hover:enabled {
+    background-color: var(--bg-hover);
+  }
+
   .at-key:is(:active:enabled, [aria-pressed="true"], [aria-expanded="true"]) {
-    box-shadow: var(--press);
-    background-image: none;
     background-color: var(--bg-active);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .at-ink:not(:disabled):hover,
     :not(:disabled):hover > .at-ink {
-      background-color: color-mix(in oklab, var(--accent) 88%, var(--bg-surface));
+      background-color: color-mix(in oklab, var(--accent) 86%, var(--bg-surface));
     }
   }
 
-  .weft-button.at-paper {
-    box-shadow: var(--keycap);
-    background-image: var(--key-face);
+  :enabled:active > .at-ink,
+  .at-ink:not(:disabled):active {
+    background-color: color-mix(in oklab, var(--accent) 76%, var(--bg-surface));
   }
 
   .at-press {
     touch-action: manipulation;
   }
 
-  :enabled:active > .at-ink,
-  .at-ink:not(:disabled):active,
-  .at-press.at-card:not(:disabled):active,
-  .at-press.at-paper:not(:disabled):active,
-  .at-press.at-sheet:not(:disabled):active {
-    box-shadow: var(--press);
+  .at-press.at-card:not(:disabled):active {
+    background-color: var(--bg-active);
   }
 
-  /* Paper edges stay straight when stacked. */
-  .at-stack {
-    box-shadow: var(--stack-lip), var(--edge-hi), var(--edge-lo), var(--lift-2);
+  .weft-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding-inline: 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    color: var(--ink-3);
+    background-color: var(--bg-well);
+    font-size: 13px;
+    cursor: text;
+  }
+  .weft-search > svg { flex: none; }
+  .weft-search > input { flex: 1; min-width: 0; color: var(--ink); background: transparent; outline: none; box-shadow: none; }
+  .weft-search:hover { background-color: var(--bg-hover); }
+  /* The field is outlined, never the bare input inside it. */
+  .weft-search:focus-within { border-color: transparent; background-color: var(--bg-surface); outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+
+  /* A choice among a few. The chosen one is filled. */
+  .weft-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding-inline: 13px;
+    border-radius: var(--radius-pill);
+    color: var(--ink-2);
+    background-color: var(--bg-well);
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
   }
 
-  .at-card.at-stack:is(.weft-card-interactive, .at-card-link):hover {
-    box-shadow: var(--stack-lip), var(--edge-hi), var(--edge-lo), var(--lift-2);
+  .weft-chip[data-size="sm"] { height: 26px; padding-inline: 10px; font-size: 12px; line-height: 18px; }
+  .weft-chip[aria-pressed="true"] { color: var(--accent-fg); background-color: var(--accent); }
+
+  /* A quiet button in a bar: words and an icon, a ground only under the pointer or while its menu is open. */
+  .weft-tool,
+  .weft-icon-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    border-radius: var(--radius-pill);
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
   }
 
-  /* A single metal staple and a pressed crease reserve a narrow binding gutter.
-     A container with its own layout can set --binding-space. */
-  .at-bound {
-    position: relative;
-    padding-inline-start: var(--binding-space, 26px);
-    background-image: var(--spine), var(--paper-face), var(--grain-url);
+  .weft-tool { padding-inline: 12px; }
+  .weft-icon-btn { position: relative; width: 32px; }
+  .weft-icon-btn[data-size="sm"] { width: 26px; height: 26px; }
+  :is(.weft-tool, .weft-icon-btn):is([aria-expanded="true"], [aria-pressed="true"], :active) { color: var(--ink); background-color: var(--bg-active); }
+  .weft-tool > small { color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-tool > b { min-width: 18px; padding-inline: 5px; border-radius: 9px; color: var(--signal-fg); background-color: var(--signal); font-size: 11px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  :is(.weft-chip, .weft-tool, .weft-icon-btn, .weft-swatch):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+  :is(.weft-chip, .weft-tool, .weft-icon-btn):disabled { opacity: .4; pointer-events: none; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-chip:not([aria-pressed="true"]):hover { color: var(--ink); background-color: var(--bg-hover); }
+    :is(.weft-tool, .weft-icon-btn):not([aria-expanded="true"]):hover { color: var(--ink); background-color: var(--bg-hover); }
   }
 
-  .at-bound::before {
-    content: '';
-    position: absolute;
-    top: 17px;
-    left: 5px;
-    width: 4px;
-    height: 22px;
-    border-radius: 2px;
-    background: var(--metal);
-    box-shadow:
-      0 -1px 0 var(--ink-2), 0 1px 0 var(--ink-2),
-      1px 1px 2px rgb(var(--shadow-rgb) / calc(.28 * var(--depth)));
-    pointer-events: none;
+  /* How many, on the corner of a button. */
+  .weft-count { position: absolute; top: 1px; right: 0; min-width: 16px; padding-inline: 4px; border-radius: 8px; color: var(--signal-fg); background-color: var(--signal); font-size: 10px; line-height: 16px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums; }
+
+  /* A choice of a few with one always on: a track, and a face on the one that is. */
+  .weft-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background-color: var(--bg-well); }
+  .weft-seg > :is(button, a) { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 5px; height: 26px; padding-inline: 12px; border-radius: var(--radius-pill); color: var(--ink-2); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+  .weft-seg > :is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) { color: var(--ink); background-color: var(--seg-on); }
+  /* Fills its line. When the words do not fit it scrolls instead of breaking. */
+  .weft-seg-wide { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .weft-seg-wide > button { padding-inline: 6px; }
+  .weft-seg > :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
+  .weft-seg > :disabled { opacity: .4; pointer-events: none; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-seg > :hover { color: var(--ink); }
   }
 
-  /* A bevel on the window casts onto the print, clear of the image controls. */
-  .at-mat {
-    --mat: 7px;
-    background-image: var(--paper-face), var(--grain-url);
-    padding: var(--mat);
-    background-color: var(--bg-surface);
+  /* One of many: the chosen one, and a list behind it. */
+  .weft-select { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border-radius: var(--radius-control); color: var(--ink); background-color: var(--bg-well); font-weight: 500; text-align: left; cursor: pointer; touch-action: manipulation; }
+  .weft-select[data-open="true"] { background-color: var(--bg-active); }
+  .weft-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+  .weft-select:disabled { opacity: .45; pointer-events: none; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-select:not([data-open="true"]):hover { background-color: var(--bg-hover); }
   }
 
-  .at-mat > :where(img, video, canvas, picture, [data-mat-window]) {
-    display: block;
-    border-radius: calc(var(--radius-card) - var(--mat) - 1px);
-  }
+  /* Seen only by whoever comes along with the Tab key. */
+  .weft-skip { position: fixed; top: 8px; left: 50%; z-index: 90; padding: 8px 18px; border-radius: var(--radius-pill); color: var(--accent-fg); background-color: var(--accent); font-size: 13px; line-height: 20px; font-weight: 550; transform: translate(-50%, -80px); }
+  .weft-skip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; transform: translate(-50%, 0); }
 
-  .at-mat > [data-mat-window]::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    box-shadow: var(--deboss), inset 0 0 0 1px var(--line);
-  }
+  /* A line in a menu or a sheet that does something. */
+  .weft-menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding-inline: 8px; border-radius: 8px; color: var(--ink); font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; }
+  .weft-menu-row > svg { flex: none; color: var(--ink-2); }
+  .weft-menu-row:is(:hover, [data-active="true"], [aria-selected="true"]) { background-color: var(--bg-hover); }
+  .weft-menu-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
+  .weft-menu-row:disabled { opacity: .4; pointer-events: none; }
 
-  .at-fold { position: relative; }
-  .at-fold::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: var(--fold-size, 18px);
-    height: var(--fold-size, 18px);
-    border-top-left-radius: 5px;
-    border-bottom-right-radius: inherit;
-    pointer-events: none;
-    background: linear-gradient(135deg,
-      var(--bg-elevated) 6%, var(--paper-back) 27%, var(--paper-edge) 48%,
-      var(--line-control) 51%, var(--bg-shell) 55%, var(--bg-rail) 85%);
-    box-shadow: -1px -1px 1px var(--line), -2px -2px 4px -1px var(--line-strong);
+  .weft-swatch { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); cursor: pointer; }
+  .weft-swatch[aria-pressed="true"] { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+  /* A slider: one line, filled up to the knob. */
+  .weft-range {
+    height: 24px;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .weft-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--share, 50%), var(--line-strong) var(--share, 50%)); }
+  .weft-range::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--share, 50%), var(--line-strong) var(--share, 50%)); }
+  .weft-range::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 1px solid var(--line-control); border-radius: 50%; background: var(--bg-elevated); }
+  .weft-range::-moz-range-thumb { width: 14px; height: 14px; border: 1px solid var(--line-control); border-radius: 50%; background: var(--bg-elevated); }
+  .weft-range:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 6px; box-shadow: none; }
+
+  @media (max-width: 767px) {
+    .weft-chip { height: 36px; padding-inline: 15px; }
+    .weft-tool, .weft-icon-btn { min-width: 44px; height: 44px; }
+    .weft-seg > :is(button, a) { height: 38px; font-size: 13px; }
+    .weft-select { min-height: 44px; font-size: 15px; }
+    .weft-menu-row { min-height: 44px; font-size: 15px; }
   }
 
   @media (forced-colors: active) {
-    .at-bound::before, .at-fold::after { display: none; }
-    .at-key, .at-ink { border: 1px solid ButtonText; }
+    .at-key, .at-ink, .weft-chip, .weft-tool { border: 1px solid ButtonText; }
   }
 
-  /* ---- Publishing type roles ---------------------------------------------------------------- */
+  /* ---- Type roles --------------------------------------------------------------------------- */
 
-  /* Running head above a title: mono, tracked, tiny. */
+  /* One sans for the whole interface; size and weight carry the hierarchy. Long reading keeps its serif in `.weft-prose`. */
   .at-kicker {
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    line-height: var(--leading-micro);
-    font-weight: 600;
-    letter-spacing: var(--tracking-kicker);
-    text-transform: uppercase;
+    font-size: var(--text-meta);
+    line-height: var(--leading-meta);
+    font-weight: 500;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Page title. */
   .at-display {
-    font-family: var(--font-serif);
     font-size: var(--text-hero);
     line-height: var(--leading-hero);
-    font-weight: 600;
+    font-weight: 650;
     letter-spacing: var(--tracking-display);
-    text-wrap: balance;
-    font-optical-sizing: auto;
-    color: var(--ink);
-  }
-
-  /* Section and card titles. */
-  .at-section {
-    font-family: var(--font-serif);
-    font-size: var(--text-section);
-    line-height: var(--leading-section);
-    font-weight: 600;
-    letter-spacing: -0.008em;
     text-wrap: balance;
     color: var(--ink);
   }
 
   .at-title {
-    font-family: var(--font-serif);
     font-size: var(--text-title);
     line-height: var(--leading-title);
     font-weight: 600;
-    letter-spacing: -0.004em;
+    letter-spacing: -0.006em;
     text-wrap: balance;
     color: var(--ink);
   }
 
-  /* One-line promise under a title. */
-  .at-standfirst {
-    font-size: var(--text-body);
-    line-height: 1.65;
-    color: var(--ink-2);
-    text-wrap: pretty;
-  }
-
-  /* Big figures: lining, tabular, serif. */
   .at-numeral {
-    font-family: var(--font-serif);
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.014em;
     font-variant-numeric: lining-nums tabular-nums;
-    font-feature-settings: "lnum", "tnum";
   }
 
-  /* Page numbers, counters, timestamps. */
+  /* Counters, sizes, timestamps. */
   .at-folio {
-    font-family: var(--font-mono);
     font-size: var(--text-meta);
     line-height: var(--leading-meta);
-    letter-spacing: 0.04em;
     font-variant-numeric: tabular-nums;
     color: var(--ink-3);
   }
@@ -385,18 +330,10 @@
   }
 }
 
-/* Keep the spine clear of content even when a form sets its own padding utility. */
-.at-card.at-bound { padding-inline-start: var(--binding-space, 28px); }
-.at-bound.at-ledger { --binding-space: 18px; }
-
 .at-ledger > :where([role="option"], li) + :where([role="option"], li) {
   border-top: 1px solid var(--line);
 }
 
 .at-ledger :where([role="option"], li) > :focus-visible {
   outline-offset: -2px;
-}
-
-@media (max-width: 767px) {
-  .at-card.at-bound { padding-inline-start: var(--binding-space, 23px); }
 }

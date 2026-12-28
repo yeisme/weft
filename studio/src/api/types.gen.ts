@@ -74,7 +74,7 @@ export type MediaVariant = 'original' | 'preview1024' | 'thumb256'
 export type QAStatus = 'pending' | 'approved' | 'rejected'
 export type AssetRights = 'internal' | 'public-eval' | 'licensed' | 'user-private'
 export type AssetSensitivity = 'normal' | 'personal' | 'restricted'
-export type AssetSortMode = 'newest' | 'updated' | 'rating' | 'title' | 'recent'
+export type AssetSortMode = 'newest' | 'updated' | 'rating' | 'title' | 'recent' | 'size' | 'format'
 
 export interface AssetTagDTO {
   ns: string
@@ -277,6 +277,7 @@ export interface MediaCapResponse {
 export interface VaultFacetsResponse {
   total: number
   untagged_count: number
+  unfiled_count?: number
   by_stage: Record<string, number>
   by_media_kind: Record<string, number>
   by_source_type: Record<string, number>
@@ -285,6 +286,8 @@ export interface VaultFacetsResponse {
   tags: Array<{ value: string; count: number }>
   top_colors: string[]
   smart_folder_counts: Record<string, number>
+  /** What lies in the trash on its own. */
+  trash_count?: number
 }
 
 export interface StarterSeedResponse {
@@ -372,7 +375,15 @@ export interface CollectionDTO {
   query_expr?: string
   icon?: string
   color?: string
+  note?: string
+  /** Its place among its siblings. */
+  position?: number
+  pinned?: boolean
+  pin_position?: number
+  /** Assets in use that lie directly in it. */
   item_count: number
+  /** The same for it and everything below it, each asset once. */
+  deep_count?: number
   preview_asset_ids?: string[]
   items?: CollectionItemDTO[]
   revision: number
@@ -400,6 +411,7 @@ export interface UpdateCollectionRequest {
   query_expr?: string
   icon?: string
   color?: string
+  note?: string
 }
 
 // §3.5 Tags & Tag Groups

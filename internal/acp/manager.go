@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,10 +42,16 @@ type Manager struct {
 	closed   bool
 	turns    sync.WaitGroup
 	cancelMu sync.Mutex
-	cancels  map[string]context.CancelFunc
-	queues   map[string][]queuedTurn
-	runMu    sync.RWMutex
-	runs     map[string]*activeRunState
+	cancels  map[string]context.CancelFunc // one for every busy conversation
+	ended    map[string]chan struct{}      // closed when a busy conversation is idle again
+	// waiting holds what only this process knows about the queued messages, by turn id. The queue itself is
+	// in the store: its rows and their order. A row without an entry is left over from before a restart, and
+	// does not start until the conversation is resumed.
+	waiting map[string]waitingTurn
+	runMu   sync.RWMutex
+	runs    map[string]*activeRunState
+
+	limits turnLimits
 
 	// modelProbes caches ACP model catalogues (see model_probe.go); its zero value is ready to use.
 	modelProbes modelProbeCache
@@ -62,7 +69,7 @@ func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hu
 	if st != nil {
 		rHub = remote.NewHub(st, creds, remote.NewClient(cli), remote.NewRegistry(""), hub)
 	}
-	return &Manager{
+	m := &Manager{
 		store:      st,
 		index:      idx,
 		creds:      creds,
@@ -73,9 +80,12 @@ func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hu
 		sems:       make(map[string]chan struct{}),
 		semCaps:    make(map[string]int),
 		cancels:    make(map[string]context.CancelFunc),
-		queues:     make(map[string][]queuedTurn),
+		ended:      make(map[string]chan struct{}),
+		waiting:    make(map[string]waitingTurn),
 		runs:       make(map[string]*activeRunState),
+		limits:     defaultTurnLimits,
 	}
+	return m
 }
 
 // RemoteHub returns the paired acp.remote.v1 Hub manager.
@@ -309,6 +319,11 @@ type queuedTurn struct {
 	req    apitypes.AgentPromptRequest
 	done   func(domain.AgentMessage)
 }
+type waitingTurn struct {
+	target   turnTarget
+	resolved bool // target was decided when the message was sent
+	done     func(domain.AgentMessage)
+}
 type TurnReceipt struct {
 	Session       domain.AgentSession
 	Message       *domain.AgentMessage
@@ -318,19 +333,32 @@ type TurnReceipt struct {
 	QueuedCount   int
 }
 
+// readyTurn is a turn whose message and row are stored and which only has to run.
+type readyTurn struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	sess   domain.AgentSession
+	agent  domain.ACPAgent
+	turn   queuedTurn
+	prompt string
+}
+
+// CancelSession stops the running turn. The messages that wait stay and run next.
 func (m *Manager) CancelSession(ctx context.Context, id string) (domain.AgentSession, error) {
-	res, sess, err := m.CancelSessionRun(ctx, id)
+	return m.StopSession(ctx, id, false)
+}
+
+// StopSession stops the running turn of a conversation and, when asked, drops the messages that wait.
+func (m *Manager) StopSession(ctx context.Context, id string, dropQueue bool) (domain.AgentSession, error) {
+	res, sess, err := m.CancelRun(ctx, id, dropQueue)
 	if err != nil {
 		return sess, err
 	}
 	if !res.Cancelled {
 		sess.Status = "cancelled"
-		err = m.store.UpdateAgentSession(ctx, sess)
-		m.cancelMu.Lock()
-		queuedCount := len(m.queues[id])
-		m.cancelMu.Unlock()
+		err = m.store.SetSessionOutcome(ctx, sess)
 		m.publish(ctx, domain.EventAgentStatus, map[string]any{
-			"session_id": id, "run_id": res.RunID, "status": sess.Status, "phase": PhaseCancelled, "queued_count": queuedCount,
+			"session_id": id, "run_id": res.RunID, "status": sess.Status, "phase": PhaseCancelled, "queued_count": m.queuedCount(ctx, id),
 		})
 	}
 	return sess, err
@@ -349,21 +377,51 @@ func (m *Manager) Submit(ctx context.Context, id string, req apitypes.AgentPromp
 // SubmitWithAdmission lets a task persist its run link after validation and before dispatch.
 // The admission callback must not call back into Manager.
 func (m *Manager) SubmitWithAdmission(ctx context.Context, id string, req apitypes.AgentPromptRequest, admitted func(turnID, runID string) error, done func(domain.AgentMessage)) (v TurnReceipt, err error) {
+	return m.submit(ctx, id, req, false, admitted, done)
+}
+
+// Redirect stops the running turn and runs this message next, in front of the ones that wait. In a
+// conversation where nothing runs it is simply sent. It returns without waiting for the answer.
+func (m *Manager) Redirect(ctx context.Context, id string, req apitypes.AgentPromptRequest) (TurnReceipt, error) {
+	req.Queue, req.Async = true, true
+	return m.submit(ctx, id, req, true, nil, nil)
+}
+
+func (m *Manager) submit(ctx context.Context, id string, req apitypes.AgentPromptRequest, redirect bool, admitted func(turnID, runID string) error, done func(domain.AgentMessage)) (TurnReceipt, error) {
+	v, ready, err := m.admit(ctx, id, req, redirect, admitted, done)
+	if err != nil || ready == nil {
+		return v, err
+	}
+	if v.Async {
+		go m.runTurn(ready)
+		return v, nil
+	}
+	msg, err := m.runTurn(ready)
+	v.Message = &msg
+	v.Session, _ = m.store.GetAgentSession(context.WithoutCancel(ctx), id)
+	if errors.Is(err, context.Canceled) {
+		err = nil
+	}
+	return v, err
+}
+
+// admit checks a message and then either puts it in the queue or readies it to run, in which case the
+// caller runs it.
+func (m *Manager) admit(ctx context.Context, id string, req apitypes.AgentPromptRequest, redirect bool, admitted func(turnID, runID string) error, done func(domain.AgentMessage)) (v TurnReceipt, ready *readyTurn, err error) {
 	if strings.TrimSpace(req.Prompt) == "" && strings.TrimSpace(req.SkillSlug) == "" {
-		return v, domain.NewError(domain.ErrInvalidArgument, "prompt required")
+		return v, nil, domain.NewError(domain.ErrInvalidArgument, "prompt required")
 	}
 	t := queuedTurn{id: "turn_" + store.NewULID(), runID: "run_" + store.NewULID(), req: req, done: done}
 	v.TurnID = t.id
 	v.RunID = t.runID
 	m.cancelMu.Lock()
+	defer m.cancelMu.Unlock()
 	if m.closed {
-		m.cancelMu.Unlock()
-		return v, domain.NewError(domain.ErrDaemonRequired, "agent manager is closing")
+		return v, nil, domain.NewError(domain.ErrDaemonRequired, "agent manager is closing")
 	}
 	busy := m.cancels[id] != nil
 	if busy && !req.Queue {
-		m.cancelMu.Unlock()
-		return v, domain.NewError(domain.ErrRepoBusy, "session already running")
+		return v, nil, domain.NewError(domain.ErrRepoBusy, "session already running")
 	}
 	sess, err := m.store.GetAgentSession(ctx, id)
 	if err == nil {
@@ -380,124 +438,221 @@ func (m *Manager) SubmitWithAdmission(ctx context.Context, id string, req apityp
 		err = admitted(t.id, t.runID)
 	}
 	if err != nil {
-		m.cancelMu.Unlock()
-		return v, err
+		return v, nil, err
 	}
 	if busy {
+		row := store.AgentQueueRow{TurnID: t.id, SessionID: id, RunID: t.runID, Request: req, CreatedAt: time.Now().UTC()}
+		if err := m.store.Enqueue(ctx, row, redirect); err != nil {
+			return v, nil, domain.WrapError(domain.ErrInternal, inLocale(sess.Locale, "这条消息没能保存，所以不会执行。请稍后再试。", "The message could not be saved, so it will not run. Try again."), err)
+		}
+		m.waiting[t.id] = waitingTurn{target: t.target, resolved: true, done: done}
 		v.Session = sess
-		m.queues[id] = append(m.queues[id], t)
-		v.QueuedCount = len(m.queues[id])
+		v.QueuedCount = m.queuedCount(ctx, id)
 		v.Queued, v.Async = true, true
-		m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "status": "running", "queued_count": v.QueuedCount})
-		m.cancelMu.Unlock()
-		return
+		if redirect {
+			_, v.Session, err = m.stopLocked(ctx, sess)
+		} else {
+			m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "status": "running", "queued_count": v.QueuedCount})
+		}
+		return v, nil, err
 	}
-	sess, ag, prompt, err := m.prepareTurn(ctx, sess, t)
+	ready, err = m.prepareTurn(ctx, sess, t, false)
 	if err != nil {
-		m.cancelMu.Unlock()
-		return v, err
+		return v, nil, err
 	}
-	v.Session = sess
-	v.Async = req.Async || sess.Headless
+	v.Session = ready.sess
+	v.Async = req.Async || ready.sess.Headless
 	parent := ctx
 	if v.Async {
 		parent = context.WithoutCancel(ctx)
 	}
-	run, cancel := context.WithCancel(parent)
-	m.cancels[id] = cancel
-	m.turns.Add(1)
-	m.cancelMu.Unlock()
-	execute := func() (domain.AgentMessage, error) {
-		msg, err := m.executeTurn(run, sess, ag, &t.target, prompt, t.id, t.runID, req.WorkspaceContext)
-		cancel()
-		if done != nil {
-			done(msg)
-		}
-		m.nextTurn(id)
-		return msg, err
-	}
-	if v.Async {
-		go execute()
-		return v, nil
-	}
-	msg, err := execute()
-	v.Message = &msg
-	v.Session, _ = m.store.GetAgentSession(context.WithoutCancel(ctx), id)
-	if errors.Is(err, context.Canceled) {
-		err = nil
-	}
-	return v, err
+	m.beginChain(id)
+	m.start(parent, ready)
+	return v, ready, nil
 }
+
+// beginChain marks a conversation as busy and endChain as idle again. cancelMu is held for both.
+func (m *Manager) beginChain(id string) {
+	m.turns.Add(1)
+	m.ended[id] = make(chan struct{})
+}
+func (m *Manager) endChain(id string) {
+	delete(m.cancels, id)
+	close(m.ended[id])
+	delete(m.ended, id)
+	m.turns.Done()
+}
+
+// start makes a readied turn the one that can be cancelled. cancelMu is held.
+func (m *Manager) start(parent context.Context, ready *readyTurn) {
+	ready.ctx, ready.cancel = context.WithCancel(parent)
+	m.cancels[ready.sess.ID] = ready.cancel
+}
+
+// runTurn carries a turn out and then starts whatever waits behind it.
+func (m *Manager) runTurn(r *readyTurn) (domain.AgentMessage, error) {
+	msg, err := m.executeTurn(r.ctx, r.sess, r.agent, &r.turn.target, r.prompt, r.turn.id, r.turn.runID, r.turn.req.WorkspaceContext)
+	r.cancel()
+	if r.turn.done != nil {
+		r.turn.done(msg)
+	}
+	m.nextTurn(r.sess.ID)
+	return msg, err
+}
+
+// Close stops the running turns and waits for them. Waiting messages stay stored and wait for the next start;
+// nobody is told that they were cancelled, because they were not.
 func (m *Manager) Close() {
 	m.cancelMu.Lock()
 	m.closed = true
-	clear(m.queues)
+	clear(m.waiting)
 	for _, cancel := range m.cancels {
 		cancel()
 	}
 	m.cancelMu.Unlock()
 	m.turns.Wait()
 }
+
+func (m *Manager) closing() bool {
+	m.cancelMu.Lock()
+	defer m.cancelMu.Unlock()
+	return m.closed
+}
+
 func (m *Manager) nextTurn(id string) {
 	m.cancelMu.Lock()
 	defer m.cancelMu.Unlock()
-	for len(m.queues[id]) > 0 {
-		t := m.queues[id][0]
-		m.queues[id] = m.queues[id][1:]
-		ctx := context.Background()
-		sess, err := m.store.GetAgentSession(ctx, id)
-		var ag domain.ACPAgent
-		var prompt string
-		if err == nil && (sess.AgentID != t.target.agent.ID || sess.ProviderID != t.target.agent.ProviderID || sess.TargetHash != t.target.hash) {
-			err = domain.NewError(domain.ErrPreconditionRequired, "queued history target changed")
+	m.advance(id)
+}
+
+// advance starts the next waiting message of a busy conversation that can start, or marks the conversation
+// idle. cancelMu is held.
+func (m *Manager) advance(id string) {
+	for !m.closed {
+		rows, err := m.store.Queue(context.Background(), id)
+		if err != nil {
+			break
 		}
-		if err == nil {
-			// Dropping a disabled or retargeted peer is safer than dispatching queued history to it.
-			current, resolveErr := m.resolveTarget(ctx, sess, apitypes.AgentPromptRequest{AgentID: t.target.agent.ID, ProviderID: t.target.agent.ProviderID, Model: t.target.agent.Model})
-			if resolveErr != nil || current.hash != t.target.hash {
-				err = domain.NewError(domain.ErrPreconditionRequired, "queued agent configuration changed")
-			} else {
-				t.target.agent.SandboxMode = current.agent.SandboxMode // permissions apply as set now
-			}
+		next := slices.IndexFunc(rows, m.live)
+		if next < 0 {
+			break
 		}
-		if err == nil {
-			sess, ag, prompt, err = m.prepareTurn(ctx, sess, t)
+		ready, err := m.readyQueued(rows[next])
+		if err != nil {
+			break // it stays and waits
+		}
+		if ready != nil {
+			m.start(context.Background(), ready)
+			go m.runTurn(ready)
+			return
+		}
+	}
+	m.endChain(id)
+}
+
+// live says whether a waiting message runs by itself when its turn comes. cancelMu is held.
+func (m *Manager) live(row store.AgentQueueRow) bool {
+	_, ok := m.waiting[row.TurnID]
+	return ok
+}
+
+// readyQueued prepares a waiting message to run. One that cannot run any more is written into the
+// conversation with the reason, and neither a turn nor an error is returned.
+func (m *Manager) readyQueued(row store.AgentQueueRow) (*readyTurn, error) {
+	ctx := context.Background()
+	held := m.waiting[row.TurnID]
+	t := queuedTurn{id: row.TurnID, runID: row.RunID, req: row.Request, target: held.target, done: held.done}
+	if t.done == nil {
+		t.done = m.taskDone(row.SessionID, row.RunID)
+	}
+	sess, err := m.store.GetAgentSession(ctx, row.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !held.resolved {
+		// Left over from before a restart: where it goes is decided now, under the same rules.
+		if t.target, err = m.resolveTarget(ctx, sess, t.req); err != nil {
+			return nil, m.reject(ctx, sess, t, err)
+		}
+	}
+	// The turn before it may have moved the conversation to another provider because the first one was down.
+	// A message that did not ask for one goes where the conversation now is.
+	if held.resolved && t.req.ProviderID == "" && t.req.Model == "" && sess.ProviderID != "" && sess.ProviderID != t.target.agent.ProviderID {
+		if t.target, err = m.resolveTarget(ctx, sess, t.req); err != nil {
+			return nil, m.reject(ctx, sess, t, err)
+		}
+	}
+	if sess.AgentID != t.target.agent.ID || sess.ProviderID != t.target.agent.ProviderID || sess.TargetHash != t.target.hash {
+		return nil, m.reject(ctx, sess, t, domain.NewError(domain.ErrPreconditionRequired, "queued history target changed"))
+	}
+	if held.resolved {
+		// Dropping a disabled or retargeted peer is safer than dispatching queued history to it.
+		current, err := m.resolveTarget(ctx, sess, apitypes.AgentPromptRequest{AgentID: t.target.agent.ID, ProviderID: t.target.agent.ProviderID, Model: t.target.agent.Model})
+		if err == nil && current.hash != t.target.hash {
+			err = domain.NewError(domain.ErrPreconditionRequired, "queued agent configuration changed")
 		}
 		if err != nil {
-			if t.done != nil {
-				go t.done(domain.AgentMessage{SessionID: id, Status: "failed", RunID: t.runID})
-			}
-			m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "turn_id": t.id, "run_id": t.runID, "status": "failed", "phase": PhaseError})
-			continue
+			return nil, m.reject(ctx, sess, t, err)
 		}
-		run, cancel := context.WithCancel(ctx)
-		m.cancels[id] = cancel
-		go func() {
-			msg, _ := m.executeTurn(run, sess, ag, &t.target, prompt, t.id, t.runID, t.req.WorkspaceContext)
-			cancel()
-			if t.done != nil {
-				t.done(msg)
-			}
-			m.nextTurn(id)
-		}()
-		return
+		t.target.agent.SandboxMode = current.agent.SandboxMode // permissions apply as set now
 	}
-	delete(m.cancels, id)
-	delete(m.queues, id)
-	m.turns.Done()
+	ready, err := m.prepareTurn(ctx, sess, t, true)
+	if err != nil {
+		return nil, m.reject(ctx, sess, t, err)
+	}
+	delete(m.waiting, t.id)
+	return ready, nil
 }
-func (m *Manager) prepareTurn(ctx context.Context, sess domain.AgentSession, t queuedTurn) (domain.AgentSession, domain.ACPAgent, string, error) {
+
+// reject puts a waiting message that cannot run into the conversation, so it is not lost, and says why. It
+// returns an error when even that cannot be stored.
+func (m *Manager) reject(ctx context.Context, sess domain.AgentSession, t queuedTurn, reason error) error {
+	why := inLocale(sess.Locale, "这个 Agent 现在不能用。请换一个后重新发送。", "This agent cannot be used right now. Choose another and send it again.")
+	if api, ok := domain.AsAPIError(reason); ok && api.Code == domain.ErrPreconditionRequired {
+		why = inLocale(sess.Locale, "这条消息等待期间，对话要发往的地方变了。请重新发送。", "Where this conversation goes changed while the message waited. Send it again.")
+	}
+	now := time.Now().UTC()
+	asked := domain.AgentMessage{AgentID: sess.AgentID, ProviderID: sess.ProviderID, Model: sess.Model, SessionID: sess.ID, Role: "user", ContentMarkdown: queuedText(t.req), CreatedAt: now}
+	turn := store.AgentTurn{RunID: t.runID, SessionID: sess.ID, TurnID: t.id, AgentSlug: sess.AgentSlug, Prompt: PublicText(asked.ContentMarkdown), Phase: PhaseError, CreatedAt: now}
+	if err := m.store.BeginTurn(ctx, store.TurnStart{Session: sess, Message: asked, Turn: turn, Queued: true}); err != nil {
+		return err
+	}
+	delete(m.waiting, t.id)
+	m.forgetRun(sess.ID) // the status is now that of this turn, not of the one that ran before
+	sess.Status = "failed"
+	turn.Status, turn.Error, turn.CompletedAt = "failed", why, now
+	msg, err := m.store.EndTurn(ctx, store.TurnEnd{Session: sess, Turn: turn, Message: domain.AgentMessage{
+		AgentID: sess.AgentID, ProviderID: sess.ProviderID, Model: sess.Model, SessionID: sess.ID,
+		Role: "assistant", ContentMarkdown: "Agent execution failed: " + why, Status: "failed", RunID: t.runID,
+	}})
+	if err != nil {
+		return err
+	}
+	if t.done != nil {
+		go t.done(msg)
+	}
+	m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": sess.ID, "turn_id": t.id, "run_id": t.runID, "status": "failed", "phase": PhaseError, "error": why, "queued_count": m.queuedCount(ctx, sess.ID)})
+	return nil
+}
+
+// queuedText is what a message will say when it runs: the text, behind the skill it asks for.
+func queuedText(req apitypes.AgentPromptRequest) string {
+	text, skill := strings.TrimSpace(req.Prompt), strings.TrimSpace(req.SkillSlug)
+	switch {
+	case skill == "" || strings.HasPrefix(text, "/"+skill):
+		return text
+	case text == "":
+		return "/" + skill
+	}
+	return "/" + skill + " " + text
+}
+
+// prepareTurn writes the message of a turn and its running row. queued says it leaves the queue with that.
+func (m *Manager) prepareTurn(ctx context.Context, sess domain.AgentSession, t queuedTurn, queued bool) (*readyTurn, error) {
 	req, turnID, runID, ag := t.req, t.id, t.runID, t.target.agent
-	promptText := strings.TrimSpace(req.Prompt)
-	skillSlug := strings.TrimSpace(req.SkillSlug)
-	if promptText == "" && skillSlug != "" {
-		promptText = "/" + skillSlug
-	}
+	promptText := queuedText(req)
 	if promptText == "" {
-		return domain.AgentSession{}, domain.ACPAgent{}, "", domain.NewError(domain.ErrInvalidArgument, "prompt is required")
-	}
-	if skillSlug != "" && !strings.HasPrefix(promptText, "/"+skillSlug) {
-		promptText = "/" + skillSlug + " " + promptText
+		return nil, domain.NewError(domain.ErrInvalidArgument, "prompt is required")
 	}
 	sess.AgentID, sess.AgentSlug, sess.ProviderID, sess.Model = ag.ID, ag.Slug, ag.ProviderID, ag.Model
 	sess.TargetHash = t.target.hash
@@ -523,34 +678,45 @@ func (m *Manager) prepareTurn(ctx context.Context, sess domain.AgentSession, t q
 	headless := req.Headless || sess.Headless
 	sess.Headless = headless
 	sess.Status = "running"
-	if err := m.store.UpdateAgentSession(ctx, sess); err != nil {
-		return domain.AgentSession{}, domain.ACPAgent{}, "", err
-	}
-	if _, err := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
-		AgentID: ag.ID, ProviderID: sess.ProviderID, Model: sess.Model,
-		SessionID: sess.ID, Role: "user", ContentMarkdown: promptText, Status: "done",
+	now := time.Now().UTC() // one time for the message and its run
+	if err := m.store.BeginTurn(ctx, store.TurnStart{
+		Session: sess, Queued: queued,
+		Message: domain.AgentMessage{
+			AgentID: ag.ID, ProviderID: sess.ProviderID, Model: sess.Model,
+			SessionID: sess.ID, Role: "user", ContentMarkdown: promptText, Status: "done", CreatedAt: now,
+		},
+		Turn: store.AgentTurn{
+			RunID: runID, SessionID: sess.ID, TurnID: turnID, AgentSlug: ag.Slug, Mode: string(ag.Kind),
+			Prompt: PublicText(promptText), Phase: PhaseContext, CreatedAt: now,
+		},
 	}); err != nil {
-		return domain.AgentSession{}, domain.ACPAgent{}, "", err
+		return nil, err
 	}
 	snap := m.startRunState(sess, ag, promptText, runID, turnID)
-	m.publish(ctx, domain.EventAgentStatus, map[string]any{
+	started := map[string]any{
 		"session_id": sess.ID, "run_id": runID, "turn_id": turnID,
 		"agent_id": ag.ID, "agent_slug": ag.Slug, "agent_name": snap.AgentName,
 		"goal": snap.Goal, "status": "running", "phase": PhaseContext,
 		"provider_id": sess.ProviderID, "model": sess.Model,
 		"started_at": snap.StartedAt.Format(time.RFC3339Nano), "headless": headless,
-	})
+	}
+	if waiting := m.queuedCount(ctx, sess.ID); queued || waiting > 0 {
+		started["queued_count"] = waiting
+	}
+	m.publish(ctx, domain.EventAgentStatus, started)
 
-	return sess, ag, promptText, nil
+	return &readyTurn{sess: sess, agent: ag, turn: t, prompt: promptText}, nil
 }
 
 func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, target *turnTarget, promptText, turnID, runID string, wctx *apitypes.WorkspaceContextDTO) (domain.AgentMessage, error) {
 	started := time.Now()
 	agentName := firstNonEmpty(ag.Name, ag.Slug, sess.AgentSlug)
 	goal := truncateRunes(strings.TrimSpace(promptText), 140)
+	rec := recordTurn(func(r *turnRecorder) { m.saveProgress(sess.ID, runID, r) })
+	defer rec.stop()
 	release, err := m.acquireSlot(ctx, ag)
 	if err != nil {
-		return m.finishFailedTurn(ctx, sess, ag, started, turnID, runID, err), err
+		return m.finishFailedTurn(ctx, sess, ag, started, turnID, runID, err, rec), err
 	}
 	defer release()
 
@@ -562,6 +728,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		}
 		phaseMu.Lock()
 		changed, _ := m.setRunPhase(sess.ID, runID, phase)
+		rec.touch()
 		shouldEmit := changed || lastEmittedPhase != phase
 		if shouldEmit {
 			lastEmittedPhase = phase
@@ -608,6 +775,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			dto.StartedAt = tStart.UTC().Format(time.RFC3339Nano)
 		}
 		m.upsertRunStep(sess.ID, runID, dto)
+		rec.touch()
 		payload := map[string]any{
 			"session_id":  sess.ID,
 			"run_id":      runID,
@@ -641,11 +809,16 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	cliPrompt := appendHistoryBlockForCLI(fullPrompt, history)
 	step("assets", "Mount assets", "done", tAssets)
 
-	var partial strings.Builder
 	var streamMu sync.Mutex
 	onChunk := func(ch StreamChunk) {
 		streamMu.Lock()
 		defer streamMu.Unlock()
+		if ch.Kind == usageKind { // counted even for a turn that was stopped, never shown
+			if usage, ok := ch.Metadata["usage"].(domain.AgentUsage); ok {
+				rec.use(usage)
+			}
+			return
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -667,6 +840,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 				Status:      "running",
 				StartedAt:   time.Now().UTC().Format(time.RFC3339Nano),
 			})
+			rec.touch()
 			m.publish(ctx, domain.EventAgentChunk, map[string]any{
 				"session_id":   sess.ID,
 				"run_id":       runID,
@@ -705,6 +879,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			if len(ch.Artifacts) > 0 {
 				m.addRunArtifacts(sess.ID, runID, ch.Artifacts)
 			}
+			rec.touch()
 			payload := map[string]any{
 				"session_id":     sess.ID,
 				"run_id":         runID,
@@ -752,7 +927,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 				if ctx.Err() != nil {
 					return
 				}
-				partial.WriteString(delta)
+				rec.say(delta)
 				payload := map[string]any{
 					"session_id": sess.ID,
 					"run_id":     runID,
@@ -798,7 +973,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	fail := func(err error) (domain.AgentMessage, error) {
 		streamMu.Lock()
 		defer streamMu.Unlock()
-		return m.finishFailedTurn(ctx, sess, ag, started, turnID, runID, err, partial.String()), err
+		return m.finishFailedTurn(ctx, sess, ag, started, turnID, runID, err, rec), err
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -853,6 +1028,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			return fail(runErr)
 		}
 		replyMD, providerMode = domain.RedactSensitiveText(out), "headless_cli"
+		toolCalls = stepCalls(m.runSnapshot(sess.ID, runID).Steps) // saved with the reply, like those of the others
 
 	case domain.AgentKindACPRemote:
 		engID := remote.EngineID(strings.TrimSpace(ag.EngineID))
@@ -890,46 +1066,48 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		toolCalls = []domain.AgentToolCall{}
 	}
 	elapsedMS := time.Since(started).Milliseconds()
-	if (len(proposals) > 0 || len(toolCalls) > 0) && !m.store.ReadOnly() {
-		_ = m.store.SaveRun(ctx, domain.AgentRun{
-			ID:               runID,
-			AgentID:          ag.Slug,
-			ContextKind:      "agent_session",
-			ContextRef:       sess.ID,
-			Prompt:           domain.RedactSensitiveText(promptText), // a host path would reject the whole record
-			Mode:             providerMode,
-			Status:           "ok",
-			ResponseMarkdown: replyMD,
-			ToolCalls:        toolCalls,
-			Proposals:        proposals,
-			DurationMS:       elapsedMS,
-			CreatedAt:        started.UTC(),
-			CompletedAt:      time.Now().UTC(),
-		})
-	}
-	if len(proposals) > 0 {
-		m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "kind": "proposal", "proposals": proposals, "run_id": runID})
-	}
 	step("proposals", "Prepare proposals", "done", tProp)
-	msg, saveErr := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
-		AgentID: ag.ID, ProviderID: sess.ProviderID, Model: sess.Model,
-		SessionID:       sess.ID,
-		Role:            "assistant",
-		ContentMarkdown: replyMD,
-		Status:          "done",
-		DurationMS:      elapsedMS,
-		ProviderMode:    providerMode,
-		Proposals:       proposals,
-		ToolCalls:       toolCalls,
-		RunID:           runID,
+
+	snap := m.runSnapshot(sess.ID, runID)
+	for i := range snap.Steps {
+		if snap.Steps[i].Status == toolStatusRunning { // a call a command line Agent never answered
+			snap.Steps[i].Status = "ok"
+		}
+	}
+	rec.stop() // the last write of this turn is the one below
+	_, usage := rec.sofar()
+	sess.Status = "completed"
+	// The answer is complete, so it is stored even when a stop arrives while it is being written.
+	msg, saveErr := m.store.EndTurn(context.WithoutCancel(ctx), store.TurnEnd{
+		Session: sess,
+		Message: domain.AgentMessage{
+			AgentID: ag.ID, ProviderID: sess.ProviderID, Model: sess.Model,
+			SessionID:       sess.ID,
+			Role:            "assistant",
+			ContentMarkdown: replyMD,
+			Status:          "done",
+			DurationMS:      elapsedMS,
+			ProviderMode:    providerMode,
+			Proposals:       proposals,
+			ToolCalls:       toolCalls,
+			RunID:           runID,
+		},
+		Turn: store.AgentTurn{
+			RunID: runID, Mode: providerMode, Status: "ok", Phase: PhaseDone,
+			Response: domain.RedactSensitiveText(replyMD), Steps: publicCopy(snap.Steps), Artifacts: publicCopy(snap.Artifacts),
+			ToolCalls: publicCopy(toolCalls), Proposals: storableProposals(proposals),
+			Usage: usage, DurationMS: elapsedMS, CompletedAt: time.Now().UTC(),
+		},
 	})
 	if saveErr != nil {
 		return fail(saveErr)
 	}
 	msg.ToolCalls = toolCalls
-	sess.Status = "completed"
-	_ = m.store.UpdateAgentSession(ctx, sess)
-	_, snap := m.finishRunState(sess.ID, runID, PhaseDone, "completed", "")
+	m.setRunUsage(sess.ID, runID, usage)
+	_, snap = m.finishRunState(sess.ID, runID, PhaseDone, "completed", "")
+	if len(proposals) > 0 {
+		m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "kind": "proposal", "proposals": proposals, "run_id": runID})
+	}
 	m.publish(ctx, domain.EventAgentChunk, map[string]any{
 		"session_id": sess.ID, "run_id": runID, "turn_id": turnID,
 		"agent_id": ag.ID, "agent_slug": ag.Slug, "agent_name": agentName,
@@ -937,43 +1115,72 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		"provider_id": sess.ProviderID, "model": sess.Model, "message_id": msg.ID, "provider_mode": providerMode, "duration_ms": msg.DurationMS,
 		"artifacts": snap.Artifacts,
 	})
-	m.publish(ctx, domain.EventAgentStatus, map[string]any{
+	status := map[string]any{
 		"session_id": sess.ID, "run_id": runID, "turn_id": turnID,
 		"agent_id": ag.ID, "agent_slug": ag.Slug, "agent_name": agentName,
 		"goal": snap.Goal, "status": "completed", "phase": PhaseDone,
 		"provider_id": sess.ProviderID, "model": sess.Model, "message_id": msg.ID, "provider_mode": providerMode, "duration_ms": msg.DurationMS,
 		"artifacts": snap.Artifacts,
-	})
+	}
+	if dto := usageDTO(usage); dto != nil {
+		status["usage"] = dto
+	}
+	m.publish(ctx, domain.EventAgentStatus, status)
 	return msg, nil
 }
 
-func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, started time.Time, turnID, runID string, err error, partial ...string) domain.AgentMessage {
-	status := "failed"
+// finishFailedTurn records a turn that did not get to its answer: it failed, the person stopped it, or Weft is
+// closing under it. What was written of the answer is kept.
+func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, started time.Time, turnID, runID string, err error, rec *turnRecorder) domain.AgentMessage {
+	status, sessionStatus := "failed", "failed"
 	phase := PhaseError
 	chunkKind := "error"
-	if errors.Is(err, context.Canceled) {
-		status = "cancelled"
-		phase = PhaseCancelled
-		chunkKind = "cancelled"
-	}
 	safeErr := domain.RedactSensitiveText(err.Error())
+	if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+		if m.closing() && !m.stoppedByPerson(sess.ID, runID) {
+			status, safeErr = "interrupted", interruptedNote(sess.Locale)
+		} else {
+			status, sessionStatus, phase, chunkKind = "cancelled", "cancelled", PhaseCancelled, "cancelled"
+		}
+	}
+	rec.stop()
+	partial, usage := rec.sofar()
 	content := fmt.Sprintf("Agent execution %s: %s", status, safeErr)
-	if len(partial) > 0 && partial[0] != "" {
-		content = domain.RedactSensitiveText(partial[0])
+	switch {
+	case status == "interrupted" && partial != "":
+		content = domain.RedactSensitiveText(partial) + "\n\n" + safeErr
+	case status == "interrupted":
+		content = safeErr
+	case partial != "":
+		content = domain.RedactSensitiveText(partial)
 	}
 	dur := time.Since(started).Milliseconds()
-	msg, _ := m.store.AppendAgentMessage(context.Background(), domain.AgentMessage{
-		AgentID: ag.ID, ProviderID: sess.ProviderID, Model: sess.Model,
-		SessionID:       sess.ID,
-		Role:            "assistant",
-		ContentMarkdown: content,
-		Status:          status,
-		DurationMS:      dur,
-		ProviderMode:    string(ag.Kind), RunID: runID,
+	m.setRunUsage(sess.ID, runID, usage)
+	alreadyCancelled, snap := m.finishRunState(sess.ID, runID, phase, sessionStatus, safeErr)
+	calls := stepCalls(snap.Steps)
+	sess.Status = sessionStatus
+	msg, saveErr := m.store.EndTurn(context.Background(), store.TurnEnd{
+		Session: sess,
+		Message: domain.AgentMessage{
+			AgentID: ag.ID, ProviderID: sess.ProviderID, Model: sess.Model,
+			SessionID:       sess.ID,
+			Role:            "assistant",
+			ContentMarkdown: content,
+			Status:          status,
+			DurationMS:      dur,
+			ProviderMode:    string(ag.Kind), RunID: runID,
+		},
+		Turn: store.AgentTurn{
+			RunID: runID, Mode: string(ag.Kind), Status: status, Phase: phase, Error: safeErr,
+			Response: domain.RedactSensitiveText(partial), Steps: publicCopy(snap.Steps), Artifacts: publicCopy(snap.Artifacts),
+			ToolCalls: publicCopy(calls), Usage: usage, DurationMS: dur, CompletedAt: time.Now().UTC(),
+		},
 	})
-	sess.Status = status
-	_ = m.store.UpdateAgentSession(context.Background(), sess)
-	alreadyCancelled, snap := m.finishRunState(sess.ID, runID, phase, status, safeErr)
+	if saveErr != nil {
+		safeErr = inLocale(sess.Locale, "这次的回复没能保存。", "The answer could not be saved.")
+		msg = domain.AgentMessage{SessionID: sess.ID, Role: "assistant", ContentMarkdown: content, Status: status, RunID: runID}
+	}
+	msg.ToolCalls = calls
 	agentName := firstNonEmpty(ag.Name, ag.Slug, sess.AgentSlug)
 	if !alreadyCancelled {
 		m.publish(context.Background(), domain.EventAgentChunk, map[string]any{
@@ -984,14 +1191,34 @@ func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession
 			"error": safeErr, "duration_ms": dur, "artifacts": snap.Artifacts,
 		})
 	}
-	m.publish(context.Background(), domain.EventAgentStatus, map[string]any{
+	event := map[string]any{
 		"session_id": sess.ID, "run_id": runID, "turn_id": turnID,
 		"agent_id": ag.ID, "agent_slug": ag.Slug, "agent_name": agentName,
-		"goal": snap.Goal, "status": status, "phase": phase,
+		"goal": snap.Goal, "status": sessionStatus, "phase": phase,
 		"provider_id": sess.ProviderID, "model": sess.Model,
 		"message_id": msg.ID, "error": safeErr, "duration_ms": dur, "artifacts": snap.Artifacts,
-	})
+	}
+	if dto := usageDTO(usage); dto != nil {
+		event["usage"] = dto
+	}
+	m.publish(context.Background(), domain.EventAgentStatus, event)
 	return msg
+}
+
+// stepCalls are the tool calls among the steps of a turn, for one that ended before it could list them itself.
+func stepCalls(steps []apitypes.AgentRunStepDTO) []domain.AgentToolCall {
+	var calls []domain.AgentToolCall
+	for _, s := range steps {
+		if s.Kind != "tool" {
+			continue
+		}
+		status := s.Status
+		if status == toolStatusRunning {
+			status = "ok" // a call that was never answered, in a turn that ended well
+		}
+		calls = append(calls, domain.AgentToolCall{Tool: firstNonEmpty(s.Tool, s.Label), ArgsSummary: s.ArgsSummary, ResultPreview: s.ResultPreview, Status: status, DurationMS: s.DurationMS})
+	}
+	return calls
 }
 
 // CompleteWithAgent executes a single bounded prompt against a specified ACP/Headless/BYOK agent.
@@ -1077,7 +1304,7 @@ func (m *Manager) runBYOK(ctx context.Context, target *turnTarget, locale, userP
 	visionImgs := loadVisionImages(m.dataDir, assets)
 	approvalMode := builtinApprovalMode(target.agent.SandboxMode)
 	if m.tools != nil {
-		if reply, used, gatedProps, toolCalls, err := m.runBYOKToolLoop(ctx, target.providers, approvalMode, sys, fullPrompt, history, visionImgs, onChunk); used {
+		if reply, used, gatedProps, toolCalls, err := m.runBYOKToolLoop(ctx, target, approvalMode, locale, sys, fullPrompt, history, visionImgs, onChunk); used {
 			if len(gatedProps) > 0 {
 				proposals = append(gatedProps, proposals...)
 			}

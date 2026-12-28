@@ -129,13 +129,14 @@ func TestPurgeTrashItemKeepsRenderEvidenceOutput(t *testing.T) {
 	if len(folders) != 0 {
 		t.Fatalf("folders = %v on a refused purge", folders)
 	}
-	if got := itemIDs(mustGetFolder(t, f.st, f.folder.ID)); !reflect.DeepEqual(got, f.assets) {
-		t.Fatalf("members = %v, want %v", got, f.assets)
+	// A folder in use does not count its trashed members, so the membership is read from the rows.
+	if n := rowCount(t, f.st, `SELECT COUNT(*) FROM collection_items WHERE collection_id=? AND asset_id=?`, f.folder.ID, id); n != 1 {
+		t.Fatalf("membership rows = %d, want 1", n)
 	}
 	if n := rowCount(t, f.st, `SELECT COUNT(*) FROM template_asset_links`); n != 1 {
 		t.Fatalf("template links = %d, want 1", n)
 	}
-	if restored, err := f.st.RestoreTrash(ctx, []string{id}); err != nil || !reflect.DeepEqual(restored, []string{id}) {
-		t.Fatalf("RestoreTrash = (%v, %v)", restored, err)
+	if restored, err := f.st.RestoreTrash(ctx, store.RestoreSpec{AssetIDs: []string{id}}); err != nil || !reflect.DeepEqual(restored.RestoredIDs, []string{id}) {
+		t.Fatalf("RestoreTrash = (%+v, %v)", restored, err)
 	}
 }

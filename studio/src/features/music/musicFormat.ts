@@ -42,3 +42,6 @@ export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0
   return Math.min(1, Math.max(0, value))
 }
+
+/** The same cover, large enough to fill a sheet. The server makes both sizes together and names the small one. */
+export const largeCover = (url: string | undefined): string | undefined => url?.replace('variant=thumb256', 'variant=preview1024').replace('/thumb256?', '/preview1024?')

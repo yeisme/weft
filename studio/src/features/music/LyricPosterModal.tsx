@@ -6,6 +6,7 @@ import { Modal } from '../../components/ui/Modal'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useUIStore } from '../../state/ui'
 import type { LrcLine } from './lrc'
+import { largeCover } from './musicFormat'
 import {
   buildLyricPosterSvg,
   fetchCoverAsDataUrl,
@@ -27,7 +28,7 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
   useEffect(() => {
     if (!open) return
     let active = true
-    void fetchCoverAsDataUrl(track.cover_url).then((url) => {
+    void fetchCoverAsDataUrl(largeCover(track.cover_url)).then((url) => {
       if (active) setCoverDataUrl(url)
     })
     return () => {

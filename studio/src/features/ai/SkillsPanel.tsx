@@ -1,393 +1,146 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import {
-  applySkillProposal,
-  createSkill,
-  deleteSkill,
-  listSkillRuns,
-  listSkills,
-  runSkill,
-} from '../../api/endpoints/ai'
+import { Ellipsis, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { deleteSkill, listSkillRuns } from '../../api/endpoints/ai'
 import { listChanges, undoChange } from '../../api/endpoints/changes'
-import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
+import type { CreatorSkillDTO } from '../../api/types.gen'
+import { Part } from '../../components/page/Part'
+import { Question } from '../../components/page/Question'
+import { sayActor, sayChange } from '../../components/ui/changeWords'
+import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { localizeSkillMeta, useI18n } from '../../i18n'
+import { ago } from '../../i18n/ago'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { SettingsSection } from '../settings/SettingsSection'
+import { PartLoading, QueryError } from './PartStates'
+import { Shortened } from './Shortened'
+import { SkillCreateModal, SkillRunModal } from './SkillModals'
+import { SkillRunLine } from './SkillRunLine'
+import { useAfterLibraryChange } from './useAfterLibraryChange'
+import { useWorkNames } from './useWorkNames'
 
+/** Ways of doing things that were written down: what there is, what ran lately, and what can be taken back. */
 export function SkillsPanel() {
   const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
-  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const setUndoBanner = useUIStore((s) => s.setUndoBanner)
+  const readOnly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
-
-  const [activeSlug, setActiveSlug] = useState<string>('distill-sparks')
-  const [prompt, setPrompt] = useState('')
-  const [running, setRunning] = useState(false)
-  const [newOpen, setNewOpen] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newPrompt, setNewPrompt] = useState('')
-
-  const skillsQuery = useQuery({
-    queryKey: queryKeys.skills,
-    queryFn: ({ signal }) => listSkills(signal),
-  })
-
-  const runsQuery = useQuery({
-    queryKey: queryKeys.skillRunsAll,
-    queryFn: ({ signal }) => listSkillRuns({ limit: 15 }, signal),
-  })
-
-  const changesQuery = useQuery({
-    queryKey: queryKeys.changes,
-    queryFn: ({ signal }) => listChanges(20, signal),
-  })
-
-  const skills = skillsQuery.data?.items ?? []
+  const [running, setRunning] = useState<CreatorSkillDTO | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState<CreatorSkillDTO | null>(null)
+  const [openRun, setOpenRun] = useState<string | null>(null)
+  const arrivedRef = useRef<string | null>(null)
+  const menu = useContextMenu<CreatorSkillDTO>()
+  const afterChange = useAfterLibraryChange()
+  const { skillsQuery, skills, names, loaded } = useWorkNames()
+  const runsQuery = useQuery({ queryKey: queryKeys.skillRunsAll, queryFn: ({ signal }) => listSkillRuns({ limit: 15 }, signal) })
+  const changesQuery = useQuery({ queryKey: queryKeys.changes, queryFn: ({ signal }) => listChanges(20, signal) })
   const runs = runsQuery.data?.items ?? []
   const changes = changesQuery.data?.items ?? []
-  const selectedSkill = skills.find((s) => s.slug === activeSlug) ?? skills[0]
-  const selectedMeta = selectedSkill ? localizeSkillMeta(selectedSkill, t) : null
+  const chosen = menu.menu.data
 
-  const unavailable = (testId: string, retry: () => void) => (
-    <div
-      data-testid={testId}
-      role="status"
-      className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
-    >
-      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-      <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
-      <Button size="xs" variant="secondary" onClick={retry}>
-        {t('ai.retryData')}
-      </Button>
-    </div>
-  )
-
-  const invalidateAfterMutation = () => {
-    void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.changes })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.tags })
-    void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.insights })
+  // A run belongs to a skill, or to the Agent that was asked in a conversation.
+  const runName = (id: string) => {
+    if (id === 'mcp') return sayActor(id, zh)
+    const name = names.skill(id) === id ? names.agent(id) : names.skill(id)
+    return loaded && name === id && /_[0-9A-Z]{26}$/.test(id) ? (zh ? '已经删掉的技能或 Agent' : 'A deleted skill or Agent') : name
   }
-
-  const handleRunSkill = async () => {
-    if (!selectedSkill || daemonReadonly || running) return
-    setRunning(true)
+  const actorName = (actor: string) => (actor.startsWith('skill:') ? `${zh ? '技能' : 'Skill'} · ${names.skill(actor.slice(6))}` : sayActor(actor, zh))
+  const remove = async (skill: CreatorSkillDTO) => {
+    setDeleting(null)
     try {
-      await runSkill(selectedSkill.slug, { prompt: prompt.trim() || undefined, locale })
-      setPrompt('')
-      void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      pushToast({ tone: 'success', title: selectedMeta?.name || selectedSkill.name })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
-    } finally {
-      setRunning(false)
-    }
-  }
-
-  const handleCreateSkill = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newName.trim() || !newPrompt.trim()) return
-    try {
-      const created = await createSkill({
-        name: newName.trim(),
-        system_prompt: newPrompt.trim(),
-        enabled: true,
-      })
-      setNewName('')
-      setNewPrompt('')
-      setNewOpen(false)
-      setActiveSlug(created.slug)
+      await deleteSkill(skill.id)
       void qc.invalidateQueries({ queryKey: queryKeys.skills })
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
+  const undo = async (id: string) => {
+    try {
+      const res = await undoChange(id)
+      afterChange()
+      pushToast({ tone: 'success', title: t('library.undoApplied', { count: res.restored_count }) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
+  }
 
-  // Leaf container: list + detail go side by side once the column fits 280px + a ~370px detail.
   return (
-    <div className="@container">
-      <div className="grid grid-cols-1 gap-5 @2xl:grid-cols-[280px_1fr]">
-        {/* Left: Skills List */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-              {t('ai.tabSkills')} ({skills.length})
-            </span>
-            {!daemonReadonly && (
-              <Button size="xs" variant="secondary" onClick={() => setNewOpen((v) => !v)}>
-                <Plus className="h-3 w-3" />
-                <span>{t('ai.newSkill')}</span>
-              </Button>
-            )}
-          </div>
-
-          {newOpen && (
-            <form
-              onSubmit={(e) => void handleCreateSkill(e)}
-              className="space-y-2 at-card at-bound p-3.5 text-xs"
-            >
-              <input
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={t('ai.providerName')}
-                className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5"
-              />
-              <textarea
-                required
-                rows={3}
-                value={newPrompt}
-                onChange={(e) => setNewPrompt(e.target.value)}
-                placeholder={t('ai.skillPromptPlaceholder')}
-                className="w-full weft-field rounded-[var(--radius-control-sm)] p-2.5 text-xs"
-              />
-              <div className="flex justify-end gap-1">
-                <Button size="xs" variant="ghost" onClick={() => setNewOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button size="xs" type="submit" variant="primary">
-                  {t('common.create')}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {skillsQuery.isError ? (
-            unavailable('skills-query-error', () => void skillsQuery.refetch())
-          ) : (
-            <div className="divide-y divide-[var(--line)] overflow-hidden at-card at-bound at-ledger">
-              {skills.map((skill) => {
-                const meta = localizeSkillMeta(skill, t)
-                return (
-                  <div
-                    key={skill.id}
-                    onClick={() => setActiveSlug(skill.slug)}
-                    className={`flex items-start justify-between gap-2 px-3 py-2.5 text-xs transition-colors cursor-pointer ${
-                      selectedSkill?.slug === skill.slug
-                        ? 'bg-[var(--bg-active)]'
-                        : 'hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium text-[var(--ink)]">{meta.name}</span>
-                        <Badge tone="neutral">
-                          {skill.builtin ? t('ai.builtin') : t('ai.custom')}
-                        </Badge>
-                      </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--ink-2)]">
-                        {meta.description}
-                      </p>
-                    </div>
-                    {!skill.builtin && !daemonReadonly && (
-                      <button
-                        type="button"
-                        aria-label={`${t('common.delete')} ${meta.name}`}
-                        onClick={async (e) => {
-                          e.stopPropagation()
-                          try {
-                            await deleteSkill(skill.id)
-                            void qc.invalidateQueries({ queryKey: queryKeys.skills })
-                          } catch {
-                            pushToast({
-                              tone: 'error',
-                              title: t('common.actionFailed'),
-                            })
-                          }
-                        }}
-                        className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Right: Runner + Recent Runs + Change Log */}
-        <div className="space-y-5">
-          {selectedSkill && (
-            <div className="space-y-2.5 at-card at-bound p-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="font-semibold text-[var(--ink)]">{selectedMeta?.name}</div>
-                  <div className="font-mono text-[10px] text-[var(--ink-3)]">
-                    {selectedSkill.slug}
-                  </div>
+    <SettingsSection id="skills" main={readOnly ? undefined : { label: t('ai.newSkill'), onClick: () => setCreating(true), testId: 'skill-add' }}>
+      <Part name={zh ? '能用的' : 'Ready to use'} count={skills.length || undefined}>
+        {skillsQuery.isError ? <QueryError testId="skills-query-error" onRetry={() => void skillsQuery.refetch()} />
+          : skillsQuery.isPending ? <PartLoading />
+          : !skills.length ? <p className="weft-part-none">{zh ? '还没有技能。' : 'No skills yet.'}</p>
+          : skills.map((skill) => {
+            const meta = localizeSkillMeta(skill, t)
+            const own = !skill.builtin && !readOnly
+            return (
+              <div key={skill.id} className="weft-line" data-tall="" data-testid={`skill-${skill.slug}`} onContextMenu={(e) => { if (own) menu.openMenu(e, skill) }}>
+                <div className="weft-line-words">
+                  <b>{meta.name}{skill.builtin && <em>{t('ai.builtin')}</em>}</b>
+                  <small data-wrap="" className="line-clamp-2">{meta.description || skill.system_prompt}</small>
                 </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={daemonReadonly || running}
-                  onClick={() => void handleRunSkill()}
-                >
-                  <Play className="h-3 w-3" />
-                  <span>{running ? t('ai.running') : t('ai.runSkill')}</span>
-                </Button>
+                {!readOnly && (
+                  <div className="weft-line-acts">
+                    <button type="button" className="weft-tool" data-testid={`skill-open-${skill.slug}`} aria-label={`${t('ai.runSkill')} · ${meta.name}`} title={t('ai.runSkill')} onClick={() => setRunning(skill)}>
+                      <Play size={14} /><span className="@max-[520px]:sr-only">{t('ai.runSkill')}</span>
+                    </button>
+                    {own && (
+                      <button type="button" className="weft-icon-btn" aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${meta.name}`}
+                        onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.right - 208, box.bottom + 4, skill) }}><Ellipsis size={16} /></button>
+                    )}
+                  </div>
+                )}
               </div>
-              <textarea
-                rows={2}
-                disabled={daemonReadonly}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder={t('ai.promptPlaceholder')}
-                className="w-full weft-field rounded-[var(--radius-control)] p-2.5 text-xs"
-              />
-            </div>
+            )
+          })}
+      </Part>
+
+      <Part name={zh ? '最近跑过的' : 'Recent runs'}>
+        {runsQuery.isError ? <QueryError testId="skill-runs-query-error" onRetry={() => void runsQuery.refetch()} />
+          : runsQuery.isPending ? <PartLoading />
+          : !runs.length ? <p className="weft-part-none">{zh ? '还没跑过。' : 'Nothing has run yet.'}</p>
+          : (
+            <Shortened items={runs} first={5}>
+              {(run) => <SkillRunLine key={run.id} run={run} name={runName(run.skill_id)} open={openRun === run.id} arrivedRef={arrivedRef} onToggle={() => setOpenRun((now) => (now === run.id ? null : run.id))} />}
+            </Shortened>
           )}
+      </Part>
 
-          {/* Recent Skill Runs */}
-          <div className="space-y-2.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-              {t('ai.recentRuns')}
-            </div>
-            {runsQuery.isError
-              ? unavailable('skill-runs-query-error', () => void runsQuery.refetch())
-              : runs.map((run) => (
-                  <div
-                    key={run.id}
-                    className="space-y-2.5 at-card at-bound p-4 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-medium text-[var(--ink)]">
-                        {run.skill_id}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Badge tone={run.mode === 'live_llm' ? 'signal' : 'neutral'}>
-                          {run.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}
-                        </Badge>
-                        <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                          {run.duration_ms}ms
-                        </span>
-                      </div>
-                    </div>
-                    {run.response_markdown && (
-                      <WeftMarkdown
-                        content={run.response_markdown}
-                        compact
-                        showToolbar={false}
-                        hideMeta
-                      />
-                    )}
-                    {(run.proposals ?? []).map((prop) => (
-                      <div
-                        key={prop.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-medium text-[var(--ink)]">{prop.title}</div>
-                          <div className="text-[11px] text-[var(--ink-2)]">{prop.summary}</div>
-                        </div>
-                        {prop.applied ? (
-                          <Badge tone="ok">
-                            <Check className="h-3 w-3" />
-                            {t('common.applied')}
-                          </Badge>
-                        ) : (
-                          <Button
-                            size="xs"
-                            variant="primary"
-                            disabled={daemonReadonly}
-                            onClick={async () => {
-                              try {
-                                const res = await applySkillProposal(run.id, prop.id)
-                                invalidateAfterMutation()
-                                pushToast({
-                                  tone: 'success',
-                                  title: res.message || t('common.applied'),
-                                })
-                                if (res.change_id) {
-                                  setUndoBanner({ changeId: res.change_id, summary: res.message })
-                                }
-                              } catch {
-                                pushToast({
-                                  tone: 'error',
-                                  title: t('common.actionFailed'),
-                                })
-                              }
-                            }}
-                          >
-                            {t('ai.approveAndApply')}
-                          </Button>
-                        )}
-                      </div>
-                    ))}
+      <Part name={zh ? '最近做过的改动' : 'Recent changes'} note={zh ? '改错了可以在这里撤销。' : 'Take back what went wrong.'}>
+        {changesQuery.isError ? <QueryError testId="changes-query-error" onRetry={() => void changesQuery.refetch()} />
+          : changesQuery.isPending ? <PartLoading />
+          : !changes.length ? <p className="weft-part-none">{zh ? '还没有改动。' : 'No changes yet.'}</p>
+          : (
+            <Shortened items={changes} first={6}>
+              {(change) => (
+                <div key={change.id} className="weft-line" data-tall="" data-off={change.undone || undefined} data-testid={`change-${change.id}`}>
+                  <div className="weft-line-words">
+                    <b className={change.undone ? 'line-through' : undefined}>{sayChange(change.summary, zh)}</b>
+                    <small>{[actorName(change.actor), zh ? `${change.affected_count} 项` : `${change.affected_count} ${change.affected_count === 1 ? 'item' : 'items'}`, ago(change.created_at, zh)].filter(Boolean).join(' · ')}</small>
                   </div>
-                ))}
-          </div>
+                  {change.undone ? <div className="weft-line-facts"><span>{t('common.undone')}</span></div> : !readOnly && (
+                    <div className="weft-line-acts">
+                      <button type="button" className="weft-tool" onClick={() => void undo(change.id)}><RotateCcw size={14} /><span>{t('common.undo')}</span></button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </Shortened>
+          )}
+      </Part>
 
-          {/* Undoable Change Log */}
-          <div className="overflow-hidden at-card at-bound at-ledger">
-            <div className="border-b border-[var(--line)] px-4 py-2 text-xs font-semibold text-[var(--ink)]">
-              {t('ai.changeLog')}
-            </div>
-            {changesQuery.isError ? (
-              <div className="p-3">
-                {unavailable('changes-query-error', () => void changesQuery.refetch())}
-              </div>
-            ) : changes.length === 0 ? (
-              <div className="p-4 text-xs text-[var(--ink-3)]">{t('ai.noChanges')}</div>
-            ) : (
-              <div className="divide-y divide-[var(--line)] text-xs">
-                {changes.map((chg) => (
-                  <div key={chg.id} className="flex items-center justify-between gap-2 px-4 py-2">
-                    <div className="min-w-0">
-                      <div
-                        className={`truncate ${chg.undone ? 'line-through text-[var(--ink-3)]' : 'text-[var(--ink)]'}`}
-                      >
-                        {chg.summary}
-                      </div>
-                      <div className="font-mono text-[10px] text-[var(--ink-3)]">
-                        {chg.actor} · {t('common.itemsCount', { count: chg.affected_count })}
-                      </div>
-                    </div>
-                    {chg.undone ? (
-                      <Badge tone="neutral">{t('common.undone')}</Badge>
-                    ) : (
-                      !daemonReadonly && (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          onClick={async () => {
-                            try {
-                              const res = await undoChange(chg.id)
-                              invalidateAfterMutation()
-                              pushToast({
-                                tone: 'success',
-                                title: t('library.undoApplied', { count: res.restored_count }),
-                              })
-                            } catch {
-                              pushToast({
-                                tone: 'error',
-                                title: t('common.actionFailed'),
-                              })
-                            }
-                          }}
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          <span>{t('common.undo')}</span>
-                        </Button>
-                      )
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+      <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={chosen?.name} testId="skill-menu" items={chosen ? [
+        { id: 'delete', label: t('common.delete'), icon: <Trash2 size={16} />, danger: true, onSelect: () => setDeleting(chosen) },
+      ] : []} />
+      {deleting && (
+        <Question testId="skill-delete" title={zh ? `删除「${deleting.name}」？` : `Delete “${deleting.name}”?`} yes={t('common.delete')} onNo={() => setDeleting(null)} onYes={() => void remove(deleting)}
+          body={zh ? '写好的做法会一起删掉，跑过的记录还在。' : 'Its instructions go with it. Past runs stay.'} />
+      )}
+      {running && <SkillRunModal skill={running} onClose={() => setRunning(null)} onRan={(run) => { arrivedRef.current = run.id; setOpenRun(run.id) }} />}
+      {creating && <SkillCreateModal onClose={() => setCreating(false)} />}
+    </SettingsSection>
   )
 }

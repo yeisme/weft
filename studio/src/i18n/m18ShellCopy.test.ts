@@ -44,13 +44,13 @@ describe('M18 shell copy', () => {
     setStudioLocale('en')
     const { result, rerender } = renderHook(() => useShellT())
     const first = result.current
-    expect(first('themeMidnight')).toBe('Midnight Slate')
+    expect(first('toastDismiss')).toBe('Dismiss notification')
 
     rerender()
     expect(result.current).toBe(first)
 
     act(() => setStudioLocale('zh-CN'))
     expect(result.current).not.toBe(first)
-    expect(result.current('themeMidnight')).toBe('午夜石青')
+    expect(result.current('toastDismiss')).toBe('关闭通知')
   })
 })

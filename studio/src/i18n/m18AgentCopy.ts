@@ -62,7 +62,7 @@ const zhCN: Record<M18AgentKey, string> = {
   shortcutsSearchPlaceholder: '搜索快捷键…',
   shortcutsEmpty: '没有匹配的快捷键',
   sectionGlobal: '全局',
-  sectionLibrary: '资产库',
+  sectionLibrary: '素材库',
   sectionMusic: '音乐',
   sectionBuild: '文档',
   insertToDoc: '插入文档',

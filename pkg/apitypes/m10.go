@@ -244,6 +244,8 @@ type AgentPromptRequest struct {
 	WorkspaceContext *WorkspaceContextDTO `json:"workspace_context,omitempty"`
 }
 
+// AgentPromptResponse answers a message. A message sent while a link research runs in the conversation goes into that
+// research at once: queued is set, turn_id is empty and run_id names the research.
 type AgentPromptResponse struct {
 	TurnID      string           `json:"turn_id,omitempty"`
 	QueuedCount int              `json:"queued_count,omitempty"`

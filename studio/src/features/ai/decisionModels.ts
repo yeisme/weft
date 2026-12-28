@@ -580,7 +580,7 @@ function buildCriterionHint(
         : isZh ? '建议附参考链接、数据或截图' : 'Attach source link, data, or media'
     }
     return score >= 70
-      ? isZh ? '高复用资产，适合沉淀模板' : 'High reuse leverage across projects'
+      ? isZh ? '高复用素材，适合沉淀模板' : 'High reuse leverage across projects'
       : isZh ? '偏单次灵感，适合轻量归档' : 'Single-use spark; keep lightweight'
   }
   if (modelId === 'google') {
@@ -614,7 +614,7 @@ function buildCriterionHint(
       : isZh ? '假设较多，建议补充验证' : 'Needs more evidence before scaling'
   }
   return score >= 68
-    ? isZh ? '执行阻力小，可快速闭环' : 'Low friction; quick win'
+    ? isZh ? '执行阻力小，很快能做完' : 'Low friction; quick win'
     : isZh ? '实施复杂度较高，建议拆分' : 'Higher effort; split into milestones'
 }
 
@@ -730,7 +730,7 @@ export function evaluateWithDecisionModel(
         hint:
           sc.value >= 70
             ? isZh
-              ? '高复用资产，适合沉淀模板'
+              ? '高复用素材，适合沉淀模板'
               : 'High reuse leverage across projects'
             : isZh
               ? '偏单次灵感，适合轻量归档'
@@ -845,7 +845,7 @@ export function evaluateWithDecisionModel(
         hint:
           sc.ease >= 68
             ? isZh
-              ? '执行阻力小，可快速闭环'
+              ? '执行阻力小，很快能做完'
               : 'Low friction; quick win'
             : isZh
               ? '实施复杂度较高，建议拆分'
@@ -1339,19 +1339,19 @@ export function analyzeCaptureInput(
   const detectedLabel =
     detectedKind === 'url'
       ? isZh
-        ? '链接剪藏'
-        : 'Web Link'
+        ? '网页'
+        : 'web page'
       : detectedKind === 'code'
         ? isZh
-          ? `代码片段 (${detectedLanguage ?? 'code'})`
-          : `Code (${detectedLanguage ?? 'code'})`
+          ? `片段 · ${detectedLanguage ?? '代码'}`
+          : `snippet · ${detectedLanguage ?? 'code'}`
         : detectedKind === 'file'
           ? isZh
-            ? '本地文件 / 截图'
-            : 'Local File / Image'
+            ? '文件'
+            : 'file'
           : isZh
-            ? '灵感笔记'
-            : 'Note / Prompt'
+            ? '笔记'
+            : 'note'
 
   const suggestedTitle = deriveSmartTitle(
     trimmed,

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -62,6 +63,7 @@ type Server struct {
 	acpMgr          *acp.Manager
 	remoteHub       *remote.Hub
 	researchRunner  *research.Runner
+	linkRunner      *research.LinkRunner
 	translateSvc    *translate.Service
 	autoEng         *engine.Engine
 	deployEng       *deploy.Engine
@@ -183,6 +185,10 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 			Store: vaultSvc.Store(), Vault: vaultSvc, Index: idx, ACP: acpMgr, Hub: hub,
 		})
 	}
+	linkRunner := opts.LinkResearch
+	if linkRunner == nil && vaultSvc != nil {
+		linkRunner = research.NewLinkRunner(research.LinkRunnerConfig{Vault: vaultSvc, Capture: capSvc, Index: idx, ACP: acpMgr, MCP: mcpClients, Hub: hub})
+	}
 	previewSecret := make([]byte, 32)
 	_, _ = rand.Read(previewSecret)
 	var protoSvc *prototype.Service
@@ -203,7 +209,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
-		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner,
+		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner, linkRunner: linkRunner,
 		translateSvc: transSvc, autoEng: autoEng, deployEng: deployEng,
 		creds: creds, agentHTTPClient: opts.AgentHTTPClient, hub: hub, mux: http.NewServeMux(),
 		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
@@ -257,6 +263,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 
 func (s *Server) registerRoutes() {
 	m := s.mux
+	s.registerResearchRunRoutes(m)
+	s.registerAgentActivityRoutes(m)
 	m.HandleFunc("GET /auth/login", s.handleAuthLogin)
 	m.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
 	m.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
@@ -295,8 +303,13 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/v1/vault/starter:seed", s.handleStarterSeed)
 	m.HandleFunc("POST /api/v1/vault/import", s.handleVaultImport)
 	m.HandleFunc("GET /api/v1/vault/trash", s.handleListTrash)
+	m.HandleFunc("POST /api/v1/vault/trash", s.handleTrash)
 	m.HandleFunc("POST /api/v1/vault/trash:restore", s.handleRestoreTrash)
+	m.HandleFunc("POST /api/v1/vault/trash:empty", s.handleEmptyTrash)
 	m.HandleFunc("DELETE /api/v1/vault/trash/{id}", s.handlePurgeTrashItem)
+	m.HandleFunc("GET /api/v1/vault/trash/settings", s.handleGetTrashSettings)
+	m.HandleFunc("PUT /api/v1/vault/trash/settings", s.handlePutTrashSettings)
+	m.HandleFunc("GET /api/v1/vault/summary", s.handleVaultSummary)
 
 	m.HandleFunc("GET /api/v1/audio/library", s.handleAudioLibrary)
 	m.HandleFunc("PATCH /api/v1/audio/tracks/{asset_id}", s.handlePatchAudioTrack)
@@ -311,6 +324,8 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/v1/capture/thought", s.handleCaptureThought)
 	m.HandleFunc("GET /api/v1/vault/collections", s.handleListCollections)
 	m.HandleFunc("POST /api/v1/vault/collections", s.handleCreateCollection)
+	m.HandleFunc("POST /api/v1/vault/collections:move", s.handleMoveCollections)
+	m.HandleFunc("POST /api/v1/vault/collections:pin", s.handlePinCollections)
 	m.HandleFunc("GET /api/v1/vault/collections/{id}", s.handleGetCollection)
 	m.HandleFunc("PATCH /api/v1/vault/collections/{id}", s.handlePatchCollection)
 	m.HandleFunc("DELETE /api/v1/vault/collections/{id}", s.handleDeleteCollection)
@@ -474,7 +489,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, apitypes.HealthResponse{
 		OK: true, Version: h.Version, API: apitypes.APIVersion, Role: h.Role, Mode: h.Mode,
-		ActiveJobs: h.ActiveJobs, IndexedAssets: indexed, IndexGen: gen, StartedAt: h.StartedAt,
+		ActiveJobs: max(h.ActiveJobs, s.activeWork()), IndexedAssets: indexed, IndexGen: gen, StartedAt: h.StartedAt,
 	})
 }
 
@@ -530,7 +545,9 @@ func (s *Server) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, domain.ErrInternal, "streaming unsupported", nil)
 		return
 	}
-	lastID, _ := strconv.ParseUint(strings.TrimSpace(r.Header.Get("Last-Event-ID")), 10, 64)
+	// A browser sends the header only when it reconnects by itself. A page that opens its stream anew says it here.
+	last := cmp.Or(strings.TrimSpace(r.Header.Get("Last-Event-ID")), strings.TrimSpace(r.URL.Query().Get("since")))
+	lastID, _ := strconv.ParseUint(last, 10, 64)
 	sub, err := s.hub.Subscribe(r.Context(), lastID)
 	if err != nil {
 		WriteError(w, err)
@@ -546,8 +563,12 @@ func (s *Server) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, ": connected\n\n")
-	flusher.Flush()
+	send := func(ev domain.Event) {
+		raw, _ := json.Marshal(apitypes.SSEEventDTO{ID: ev.ID, Type: string(ev.Type), Timestamp: ev.Timestamp, Data: ev.Data})
+		_, _ = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.ID, ev.Type, raw)
+		flusher.Flush()
+	}
+	send(domain.Event{ID: sub.After, Type: domain.EventStreamOpen, Timestamp: time.Now().UTC(), Data: json.RawMessage(`{}`)})
 
 	ticker := time.NewTicker(s.sseHeartbeat)
 	defer ticker.Stop()
@@ -562,9 +583,7 @@ func (s *Server) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			raw, _ := json.Marshal(apitypes.SSEEventDTO{ID: ev.ID, Type: string(ev.Type), Timestamp: ev.Timestamp, Data: ev.Data})
-			_, _ = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.ID, ev.Type, raw)
-			flusher.Flush()
+			send(ev)
 		}
 	}
 }

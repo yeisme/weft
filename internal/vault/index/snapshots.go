@@ -46,6 +46,7 @@ func (e *Engine) Facets() (apitypes.VaultFacetsResponse, []byte) {
 	dto := apitypes.VaultFacetsResponse{
 		Total:             total,
 		UntaggedCount:     total - e.hasTag.count(),
+		UnfiledCount:      e.unfiledLocked(),
 		ByStage:           countMap([]string{"spark", "curated", "building", "realized", "monetized"}, e.byStage),
 		ByMediaKind:       countMap([]string{"image", "video", "audio", "document", "interactive"}, e.byMediaKind),
 		BySourceType:      countMap([]string{"local", "web", "ai_chat", "cli", "mcp", "skill"}, e.bySourceType),
@@ -60,6 +61,19 @@ func (e *Engine) Facets() (apitypes.VaultFacetsResponse, []byte) {
 		ByFamily map[string]int `json:"by_family"`
 	}{dto, countMap(nil, e.byFamily)})
 	return dto, e.facetsCacheJSON
+}
+
+// unfiledLocked counts what still waits to be sorted: sparks that lie in no folder.
+func (e *Engine) unfiledLocked() int {
+	sparks := e.byStage[string(domain.StageSpark)]
+	if sparks == nil {
+		return 0
+	}
+	loose := sparks.clone(len(sparks.words))
+	for _, inFolder := range e.byCollection {
+		loose.andNotWith(inFolder)
+	}
+	return loose.count()
 }
 
 func (e *Engine) TagCounts() (map[string]int, int) {
@@ -244,33 +258,7 @@ func (e *Engine) topTagsLocked(limit int) []apitypes.FacetBucketDTO {
 }
 
 func (e *Engine) topColorsLocked(limit int) []string {
-	freq := make(map[string]int, 32)
-	e.allActive.forEach(func(ord uint32) {
-		if b := e.docs[ord].asset.Blob; b != nil {
-			for _, hx := range b.Palette {
-				if norm := strings.ToUpper(strings.TrimSpace(hx)); len(norm) == 7 && norm[0] == '#' {
-					freq[norm]++
-				}
-			}
-		}
-	})
-	type kv struct {
-		c string
-		n int
-	}
-	list := make([]kv, 0, len(freq))
-	for c, n := range freq {
-		list = append(list, kv{c, n})
-	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].n != list[j].n {
-			return list[i].n > list[j].n
-		}
-		return list[i].c < list[j].c
-	})
-	out := make([]string, min(limit, len(list)))
-	for i := range out {
-		out[i] = list[i].c
-	}
-	return out
+	colors := colorTally{}
+	e.allActive.forEach(func(ord uint32) { colors.add(e.docs[ord].paletteRGB) })
+	return colors.top(limit)
 }

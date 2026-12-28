@@ -7,6 +7,7 @@ import * as playbookApi from '../../api/endpoints/playbook'
 import * as protoApi from '../../api/endpoints/prototypes'
 import { useUIStore } from '../../state/ui'
 import { AgentThreadBubble } from '../ai/AgentThreadBubble'
+import { PlaybookRail } from '../../app/rail/PlaybookRail'
 import { PlaybookPage } from '../playbook/PlaybookPage'
 import { PrototypesPage } from './PrototypesPage'
 import { PrototypeWorkbenchPage } from './PrototypeWorkbenchPage'
@@ -328,11 +329,11 @@ describe('Prototype Studio & Designer Playbook UI', () => {
   })
 
   it('renders PlaybookPage across Pattern Cards, Prompt Variable Render, Taste Memory, and Distill Inbox', async () => {
-    wrap(<PlaybookPage />)
+    wrap(<><PlaybookRail /><PlaybookPage /></>)
     await waitFor(() => expect(screen.getByTestId('pb-pattern-card-dual-cycle-pricing')).toBeTruthy())
 
     // Prompt Recipes -> Fill & Render
-    fireEvent.click(screen.getByTestId('pb-tab-prompts'))
+    fireEvent.click(screen.getByTestId('pb-rail-prompts'))
     await waitFor(() => expect(screen.getByTestId('pb-prompt-card-saas-flow')).toBeTruthy())
     fireEvent.click(screen.getByTestId('pb-render-open-saas-flow'))
     await waitFor(() => expect(screen.getByTestId('pb-render-modal')).toBeTruthy())
@@ -341,11 +342,11 @@ describe('Prototype Studio & Designer Playbook UI', () => {
     await waitFor(() => expect(screen.getByTestId('pb-rendered-output').textContent).toContain('Design Acme pricing flow'))
 
     // Taste Memory
-    fireEvent.click(screen.getByTestId('pb-tab-taste'))
+    fireEvent.click(screen.getByTestId('pb-rail-taste'))
     await waitFor(() => expect(screen.getByTestId('pb-taste-md-preview').textContent).toContain('TASTE.md'))
 
     // Distill Inbox -> Approve
-    fireEvent.click(screen.getByTestId('pb-tab-inbox'))
+    fireEvent.click(screen.getByTestId('pb-rail-inbox'))
     await waitFor(() => expect(screen.getByTestId('pb-inbox-approve-inb_1')).toBeTruthy())
     fireEvent.click(screen.getByTestId('pb-inbox-approve-inb_1'))
     await waitFor(() => expect(playbookApi.approveDistillInbox).toHaveBeenCalledWith('inb_1'))

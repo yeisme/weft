@@ -1,0 +1,398 @@
+/* What every page is set with. Nothing here is a box: words and pictures lie on the page itself, a line of ink begins a column,
+   a hairline parts one entry from the next, and a ground shows only under the pointer or under what is chosen. */
+@layer components {
+
+  /* ---- The window's places for a page ---- */
+  .weft-slot, .weft-slot-rest { display: contents; }
+  .weft-slot:not(:empty) ~ .weft-slot-rest { display: none; }
+
+  .weft-page-search { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; min-width: 108px; }
+  .weft-page-search > .weft-search { width: 100%; max-width: 460px; height: 36px; padding-inline: 14px; }
+
+  .weft-new { display: inline-flex; flex: none; gap: 1px; margin-inline: 4px; }
+  .weft-new > button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .weft-new > button:first-child { padding: 0 11px 0 10px; border-radius: 16px 0 0 16px; }
+  .weft-new > button:last-of-type { width: 26px; padding-right: 3px; border-radius: 0 16px 16px 0; }
+  .weft-new > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+
+  /* ---- The page, and the line above what it shows ---- */
+  .weft-page { --here: color-mix(in oklab, var(--ink) 5%, var(--bg-canvas)); position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--ink); background: var(--bg-canvas); }
+
+  .weft-page-bar {
+    container: page-tools / inline-size;
+    position: relative;
+    z-index: 6;
+    display: flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    gap: 16px;
+    height: 44px;
+    margin-inline: 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  .weft-page-left { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; }
+  .weft-page-tools { display: flex; flex: none; align-items: center; gap: 2px; margin-right: -12px; }
+
+  /* The kinds of things there are, as words. The one that is on stands on the line. */
+  .weft-tabs { display: flex; align-self: stretch; gap: 22px; min-width: 0; margin-bottom: -1px; overflow-x: auto; scrollbar-width: none; }
+  .weft-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .weft-tab > small { color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-tab[aria-pressed="true"] { color: var(--ink); }
+  .weft-tab[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 1.5px; background: var(--ink); }
+  .weft-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; border-radius: 6px; box-shadow: none; }
+  @media (hover: hover) and (pointer: fine) { .weft-tab:hover { color: var(--ink); } }
+
+  /* What it is about, in the place where other pages have their kinds. */
+  .weft-page-about { min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+
+  .weft-page-rule { flex: none; width: 1px; height: 16px; margin-inline: 6px; background: var(--line-strong); }
+
+  @container page-tools (max-width: 640px) {
+    .weft-page-tools .weft-tool > :is(span, svg ~ svg), .weft-page-tools .weft-wide { display: none; }
+    .weft-page-tools .weft-tool { min-width: 36px; padding-inline: 9px; }
+  }
+
+  /* ---- Settings behind a button of that line ---- */
+  .weft-rows { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+  .weft-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; color: var(--ink); font-size: 13px; line-height: 20px; }
+  .weft-row[data-tall] { flex-direction: column; align-items: stretch; gap: 6px; }
+  .weft-row[data-tall] > span:first-child { color: var(--ink-2); font-size: 12px; line-height: 18px; }
+  .weft-row-foot { display: flex; justify-content: flex-end; margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+  /* ---- Parts ----------------------------------------------------------------------------------------
+     A page is an index: what a part is called stands in a column of its own on the left, what belongs to it on the right, and
+     every page keeps to the same two edges. Where there is no room the name goes on top. */
+  .weft-sheet { container: sheet / inline-size; max-width: 1180px; padding-bottom: 32px; }
+  .weft-sheet[data-narrow] { max-width: 920px; }
+  .weft-part { position: relative; padding-block: 18px 26px; }
+  .weft-part + .weft-part { border-top: 1px solid var(--line); }
+  .weft-part-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 28px; color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
+  .weft-part-head > :is(h2, h3) { min-width: 0; }
+  .weft-part-head small { color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-part-head > p { flex-basis: 100%; margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-weight: 400; text-wrap: pretty; }
+  .weft-part-head[data-tone="late"] > h2 { color: var(--danger); }
+  .weft-part-head:has(> .weft-icon-btn) { position: relative; padding-right: 30px; }
+  .weft-part-head > .weft-icon-btn { position: absolute; top: -3px; right: 0; opacity: 0; }
+  .weft-part:is(:hover, :focus-within) > .weft-part-head > .weft-icon-btn { opacity: 1; }
+  .weft-part-body { min-width: 0; }
+  .weft-part-none { padding-block: 9px; color: var(--ink-3); font-size: 13px; line-height: 20px; }
+  @container sheet (min-width: 780px) {
+    .weft-part { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 0 32px; }
+    .weft-part-head { position: sticky; top: 12px; align-self: start; align-content: start; padding-top: 11px; }
+    .weft-part-head:has(> .weft-icon-btn) { position: sticky; }
+    .weft-part-head > .weft-icon-btn { top: 8px; }
+    .weft-part-body { grid-column: 2; }
+  }
+  /* Something held over a part of the page: this is where it lands. */
+  .weft-part[data-drag-over]::before { content: ""; position: absolute; z-index: -1; inset: 4px -12px; border-radius: 10px; background: var(--signal-bg); }
+
+  /* ---- Entries of a list: one line each ---- */
+  .weft-line { position: relative; display: flex; align-items: center; gap: 12px; min-height: 42px; margin-inline: -12px; padding-inline: 12px; border-radius: 8px; }
+  .weft-line + .weft-line::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-line:is(:hover, :focus-within, [data-current], [data-chosen])::before,
+  .weft-line:is(:hover, :focus-within, [data-current], [data-chosen]) + .weft-line::before { opacity: 0; }
+  .weft-line:is(:focus-within, [data-current]) { background: var(--bg-hover); }
+  .weft-line[data-chosen] { background: var(--signal-bg); }
+  .weft-line[data-dragging] { opacity: .45; }
+  .weft-line[data-tall] { min-height: 58px; padding-block: 9px; }
+  .weft-line-name { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); font-size: 14px; line-height: 42px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; outline: none; }
+  .weft-line-name[data-done] { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-control); }
+  .weft-line:has(.weft-line-name:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+  /* A name with a second line of facts under it. */
+  .weft-line-words { flex: 1 1 auto; min-width: 0; text-align: left; }
+  .weft-line-words > :is(b, button, a) { display: block; max-width: 100%; overflow: hidden; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-line-words > :is(small, p) { display: block; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-line-words > :is(small, p)[data-wrap] { white-space: normal; text-wrap: pretty; }
+  /* A word after a name: the kind, "default", "built in". */
+  .weft-line-words em { margin-left: 8px; color: var(--ink-3); font-size: 12px; font-style: normal; font-weight: 400; }
+  .weft-line-words [data-tone="signal"] { color: var(--signal); }
+  .weft-line-words [data-tone="ok"] { color: var(--ok); }
+  .weft-line-words [data-tone="warn"] { color: var(--star); }
+  .weft-line-words [data-tone="bad"] { color: var(--danger); }
+  .weft-line-sign { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; color: var(--ink-2); }
+  .weft-line[data-off] > :is(.weft-line-sign, .weft-line-words) { opacity: .55; }
+  .weft-line-facts { display: flex; flex: none; align-items: center; gap: 14px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-line-facts > * { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .weft-line-acts { position: relative; z-index: 1; display: flex; flex: none; align-items: center; gap: 2px; margin-right: -6px; opacity: 0; }
+  .weft-line-acts[data-on], .weft-line:is(:hover, :focus-within, [data-current]) .weft-line-acts { opacity: 1; }
+  .weft-line-thumb { flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: var(--radius-micro); color: var(--ink-3); background: var(--bg-tile); object-fit: cover; }
+  @media (hover: hover) and (pointer: fine) {
+    .weft-line:not([data-chosen], [data-still]):hover { background: var(--bg-hover); }
+  }
+  @media (hover: none) { .weft-line-acts, .weft-part-head > .weft-icon-btn { opacity: 1; } }
+
+  /* A name that opens the whole of its line. */
+  .weft-line-reach { cursor: pointer; outline: none; }
+  .weft-line-reach::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+  .weft-line-reach:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+
+  /* More of what stands above, or the way to where it comes from. */
+  .weft-more { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 42px; color: var(--ink-2); font-size: 13px; line-height: 20px; cursor: pointer; }
+  .weft-more > svg { flex: none; color: var(--ink-3); }
+  .weft-more[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
+  .weft-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; border-radius: 8px; box-shadow: none; }
+  @media (hover: hover) and (pointer: fine) { .weft-more:hover { color: var(--ink); } }
+
+  /* The first line of a list is where the next one is written. */
+  .weft-write { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+  .weft-write:focus-within { border-bottom-color: var(--ink); }
+  .weft-write > input { flex: 1 1 auto; min-width: 0; height: 46px; color: var(--ink); background: transparent; font-size: 14px; line-height: 20px; outline: none; }
+  .weft-write > input::placeholder { color: var(--ink-3); opacity: 1; }
+
+  /* ---- Columns ---- A line of ink begins each of them, hairlines part what stands in it. */
+  .weft-board { display: grid; align-items: stretch; gap: 0 28px; min-height: 100%; padding-top: 18px; }
+  .weft-column { position: relative; display: flex; flex-direction: column; min-width: 0; padding-bottom: 12px; }
+  .weft-column[data-drag-over]::after { content: ""; position: absolute; z-index: -1; inset: 0 -12px; border-radius: 0 0 10px 10px; background: var(--signal-bg); }
+  .weft-column-head { display: flex; align-items: center; gap: 7px; height: 40px; border-top: 1px solid var(--ink); color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+  .weft-column-head small { color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-column-head small[data-over] { color: var(--danger); }
+  .weft-column-head .weft-icon-btn { margin-left: auto; }
+
+  /* An entry with a few lines of its own: a task in its column, a card of the playbook. */
+  .weft-block { position: relative; display: block; margin-inline: -12px; padding: 12px; border-radius: 8px; color: var(--ink); text-align: left; }
+  .weft-block::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-block:is(:hover, :focus-within, [data-chosen])::before,
+  .weft-block:is(:hover, :focus-within, [data-chosen]) + :is(.weft-block, .weft-column-write)::before { opacity: 0; }
+  .weft-block[data-chosen] { background: var(--signal-bg); }
+  .weft-block[data-dragging] { opacity: .45; }
+  .weft-block:has(> .weft-block-name:focus-visible) { background: var(--here); box-shadow: 0 0 0 2px var(--focus-ring); }
+  .weft-block-name { display: block; width: 100%; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; text-align: left; overflow-wrap: anywhere; text-wrap: pretty; cursor: pointer; outline: none; }
+  .weft-block-name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .weft-block-name[data-done] { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-control); }
+  .weft-block-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 5px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-block-facts > * { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .weft-block-acts { position: absolute; z-index: 1; top: 8px; right: 8px; display: flex; gap: 1px; border-radius: 13px; background: var(--here); box-shadow: -10px 0 10px var(--here); opacity: 0; }
+  .weft-block:is(:hover, :focus-within) > .weft-block-acts { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) { .weft-block[data-link]:not([data-chosen]):hover { background: var(--here); } }
+  @media (hover: none) { .weft-block-acts { opacity: 1; } }
+
+  /* The last line of a column is where the next one is written. */
+  .weft-column-write { position: relative; display: flex; align-items: center; gap: 8px; height: 42px; margin-inline: -12px; padding: 0 12px; border-radius: 8px; color: var(--ink-3); }
+  .weft-column-write::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-column-write:focus-within { background: var(--bg-hover); }
+  .weft-column-write:focus-within::before { opacity: 0; }
+  .weft-column-write > input { flex: 1; min-width: 0; color: var(--ink); background: transparent; font-size: 13px; outline: none; }
+  .weft-column-write > input::placeholder { color: var(--ink-3); opacity: 1; }
+
+  /* ---- A catalogue ---- What it is called, what it is, and how it goes, side by side on the columns of the page. */
+  .weft-records { container: records / inline-size; max-width: 1180px; padding-bottom: 32px; }
+  .weft-record { position: relative; display: grid; gap: 6px 32px; margin-inline: -12px; padding: 18px 12px 20px; border-radius: 8px; }
+  .weft-record + .weft-record::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-record:is(:hover, :focus-within, [data-current])::before,
+  .weft-record:is(:hover, :focus-within, [data-current]) + .weft-record::before { opacity: 0; }
+  .weft-record > * { min-width: 0; }
+  .weft-record-name { color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-record-facts { margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-record-words { color: var(--ink-2); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-record-words > li { display: grid; grid-template-columns: 18px minmax(0, 1fr); font-size: 13px; line-height: 21px; }
+  .weft-record-words > li > b { color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-record-acts { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .weft-record > .weft-record-more { position: absolute; z-index: 1; top: 12px; right: 8px; opacity: 0; }
+  .weft-record:is(:hover, :focus-within) > .weft-record-more, .weft-record > .weft-record-more[aria-expanded="true"] { opacity: 1; }
+  @container records (min-width: 780px) { .weft-record { grid-template-columns: 168px minmax(0, 5fr) minmax(0, 6fr); } }
+  @media (hover: hover) and (pointer: fine) { .weft-record[data-link]:hover { background: var(--here); } }
+  @media (hover: none) { .weft-record > .weft-record-more { opacity: 1; } }
+
+  /* Words that belong to a thing, set as words. Each leads to everything that has it. */
+  .weft-words { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--ink-3); font-size: 12px; line-height: 20px; }
+  .weft-words > button { position: relative; z-index: 1; max-width: 100%; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .weft-words > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; box-shadow: none; }
+  @media (hover: hover) and (pointer: fine) { .weft-words > button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+
+  /* Conditions that hold right now. Each can be taken away with its cross. */
+  .weft-tokens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .weft-token { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 4px 0 10px; border-radius: 7px; color: var(--ink); background: var(--bg-tile); font-size: 13px; line-height: 20px; white-space: nowrap; }
+  .weft-token > i { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+  .weft-token > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .weft-token > button { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 5px; color: var(--ink-3); cursor: pointer; }
+  .weft-token > button:hover { color: var(--ink); background: var(--bg-active); }
+  .weft-token > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+
+  /* What something is, said once in larger words before its parts begin. */
+  .weft-lead { padding-block: 26px 28px; border-bottom: 1px solid var(--line); }
+  .weft-lead > p:not(.weft-words) { max-width: 36em; color: var(--ink); font-size: 20px; line-height: 31px; font-weight: 500; letter-spacing: -.012em; text-wrap: pretty; }
+  .weft-lead > .weft-words { margin-top: 10px; }
+  .weft-lead > small { display: block; margin-top: 8px; color: var(--ink-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+
+  /* Something that is opened has the keyboard at once. Nobody needs to see a ring around the whole of it. */
+  .weft-no-ring:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+
+  /* Running text in a part. */
+  .weft-running { max-width: 44em; padding-block: 9px; color: var(--ink); font-size: 14px; line-height: 24px; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-running + .weft-running { padding-top: 0; }
+
+  /* Steps and checks, each on a line of its own with its number or its box hanging in front. */
+  .weft-steps { display: grid; gap: 8px; max-width: 46em; padding-block: 9px; color: var(--ink); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-steps > li { display: grid; grid-template-columns: 26px minmax(0, 1fr); }
+  .weft-steps > li > b { color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-steps > li > i { width: 13px; height: 13px; margin-top: 4.5px; border: 1.5px solid var(--line-control); border-radius: 4px; }
+
+  /* What it is called and what it is, in two columns with hairlines between. */
+  .weft-pairs > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; padding-block: 10px; font-size: 14px; line-height: 22px; }
+  .weft-pairs > div + div { border-top: 1px solid var(--line); }
+  .weft-pairs dt { color: var(--ink-3); font-size: 13px; }
+  .weft-pairs dd { min-width: 0; color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; }
+
+  /* What can be done with the thing above, as words on its edge. */
+  .weft-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 6px 0 0 -10px; }
+
+  /* ---- The wall ---- A picture is what it is. Its name stands under it like a caption in a book. */
+  .weft-wall { --cols: 3; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 34px 24px; padding-block: 20px 32px; }
+  .weft-wall[data-cols="2"] { --cols: 2; }
+  .weft-wall[data-cols="4"] { --cols: 4; }
+  .weft-wall[data-cols="5"] { --cols: 5; }
+  .weft-plate { position: relative; min-width: 0; }
+  .weft-plate-face { position: relative; display: grid; grid-template: 1fr / 1fr; gap: 2px; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-plate); color: var(--ink-3); background: var(--bg-tile); place-items: center; }
+  .weft-plate-face[data-shape="wide"] { aspect-ratio: 16 / 9; }
+  .weft-plate-face[data-shape="screen"] { aspect-ratio: 16 / 10; }
+  .weft-plate-face[data-shape="square"] { aspect-ratio: 1; }
+  .weft-plate-face[data-count="2"] { grid-template: 1fr / 1fr 1fr; }
+  .weft-plate-face[data-count="3"] { grid-template: 1fr 1fr / 2fr 1fr; }
+  .weft-plate-face[data-count="3"] > :first-child { grid-row: 1 / 3; }
+  .weft-plate-face[data-count="4"] { grid-template: 1fr 1fr / 1fr 1fr; }
+  .weft-plate-face > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+  .weft-plate-name { display: flex; align-items: center; gap: 7px; width: 100%; margin-top: 10px; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 600; text-align: left; cursor: pointer; outline: none; }
+  .weft-plate-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-plate-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-plate); }
+  .weft-plate-name:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+  .weft-plate-facts { display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 18px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-plate > .weft-plate-more { position: absolute; z-index: 1; top: 8px; right: 8px; color: var(--ink); background: var(--bg-elevated); opacity: 0; }
+  .weft-plate:is(:hover, :focus-within) > .weft-plate-more, .weft-plate > .weft-plate-more[aria-expanded="true"] { opacity: 1; }
+  @media (hover: none) { .weft-plate > .weft-plate-more { opacity: 1; } }
+  .weft-plate[data-current] > .weft-plate-face { outline: 2px solid var(--signal); outline-offset: 3px; }
+  /* Something held over it: what happens when it is let go. */
+  .weft-plate-drop { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; padding: 12px; border-radius: var(--radius-plate); color: var(--signal); background: color-mix(in oklab, var(--signal-bg) 92%, transparent); font-size: 13px; line-height: 20px; font-weight: 600; text-align: center; pointer-events: none; }
+
+  /* ---- Things that are chosen by what they look like ---- */
+  .weft-samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 20px 18px; padding-block: 6px 8px; }
+  .weft-sample { min-width: 0; text-align: left; cursor: pointer; outline: none; }
+  .weft-sample > :first-child { position: relative; display: flex; width: 100%; border-radius: var(--radius-plate); }
+  .weft-sample:is(:hover, [aria-checked="true"], [aria-pressed="true"]) > .weft-sample-name { color: var(--ink); }
+  .weft-sample:is([aria-checked="true"], [aria-pressed="true"]) > .weft-sample-name { font-weight: 600; }
+  .weft-sample:is([aria-checked="true"], [aria-pressed="true"]) > :first-child { outline: 2px solid var(--signal); outline-offset: 3px; }
+  .weft-sample-name > small { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+  .weft-sample:focus-visible > :first-child { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+  .weft-sample-name { display: flex; align-items: center; gap: 5px; margin-top: 10px; color: var(--ink-2); font-size: 13px; line-height: 20px; white-space: nowrap; }
+
+  /* The library in small, inside a dialog. */
+  .weft-chooser { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 14px; max-height: min(52vh, 420px); margin: -6px; padding: 6px; overflow-y: auto; }
+  .weft-chooser-face { align-items: center; justify-content: center; aspect-ratio: 4 / 3; overflow: hidden; color: var(--ink-3); background: var(--bg-tile); }
+  .weft-chooser-face > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-chooser .weft-sample-name { margin-top: 7px; font-size: 12px; line-height: 18px; }
+  .weft-chosen-asset { position: relative; display: block; width: 72px; height: 54px; }
+  .weft-chosen-asset > :is(img, span) { width: 100%; height: 100%; border-radius: var(--radius-plate); background: var(--bg-tile); object-fit: cover; }
+  .weft-chosen-asset > span { display: grid; align-content: center; justify-items: center; gap: 3px; padding: 0 6px; color: var(--ink-3); }
+  .weft-chosen-asset small { max-width: 100%; overflow: hidden; color: var(--ink-2); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-chosen-asset > button { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line-strong); }
+
+  /* ---- Numbers ---- Set in a row like the head of a table, each under a line of its own. */
+  .weft-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px 28px; }
+  .weft-figure { min-width: 0; padding-top: 10px; border-top: 1px solid var(--ink); }
+  .weft-figure > small { display: block; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-figure > b { display: block; margin-top: 6px; color: var(--ink); font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -.022em; font-variant-numeric: lining-nums tabular-nums; }
+  .weft-figure > p { margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+
+  /* ---- Settings ---- What it is on the left, the control for it on the right, a hairline to the next. */
+  .weft-set { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; min-height: 52px; padding-block: 10px; }
+  .weft-set + .weft-set { border-top: 1px solid var(--line); }
+  .weft-set-words { flex: 1 1 260px; min-width: 0; }
+  .weft-set-words > b { display: block; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; }
+  .weft-set-words > small { display: block; max-width: 62ch; color: var(--ink-3); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+  .weft-set-control { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; max-width: 100%; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+  .weft-set[data-tall] { display: block; padding-block: 12px 16px; }
+  .weft-set[data-tall] > .weft-set-control { justify-content: flex-start; margin-top: 10px; }
+
+  /* One or two sentences that somebody should know. A sign and words, on the page itself. */
+  .weft-say { display: flex; align-items: flex-start; gap: 9px; color: var(--ink-2); font-size: 13px; line-height: 20px; text-wrap: pretty; }
+  .weft-say > svg { flex: none; margin-top: 2px; }
+  .weft-say[data-tone="warn"] > svg { color: var(--star); }
+  .weft-say[data-tone="bad"] { color: var(--danger); }
+  .weft-say[data-tone="good"] > svg { color: var(--ok); }
+  .weft-say > :is(button, .weft-button) { flex: none; margin-block: -3px; margin-left: auto; }
+
+  /* ---- Small signs ---- */
+  .weft-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--ink-3)); }
+
+  /* Done or not. The ring fills when it is pressed. */
+  .weft-tick { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1.5px solid var(--line-control); border-radius: 50%; color: transparent; cursor: pointer; }
+  .weft-tick::after { content: ""; position: absolute; inset: -9px; }
+  .weft-tick:hover:enabled { border-color: var(--ok); color: var(--ok); }
+  .weft-tick[aria-pressed="true"] { border-color: var(--ok); color: var(--bg-canvas); background: var(--ok); }
+  .weft-tick:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+  .weft-tick:disabled { opacity: .5; cursor: default; }
+
+  /* How far along something is, as thin as a line. */
+  .weft-meter { height: 2px; overflow: hidden; background: var(--line-strong); }
+  .weft-meter > i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
+  .weft-meter[data-full] > i { background: var(--ok); }
+
+  /* A number in a sheet of settings. */
+  .weft-number { width: 100%; height: 30px; padding: 0 8px; border-radius: 8px; color: var(--ink); background: var(--bg-well); font-size: 13px; font-variant-numeric: tabular-nums; outline: none; appearance: textfield; }
+  .weft-number::placeholder { color: var(--ink-3); opacity: 1; }
+  .weft-number::-webkit-inner-spin-button { appearance: none; }
+  .weft-number:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+
+  /* ---- What can be done with everything that is chosen ---- It floats, so it is a sheet. */
+  .weft-pick-bar { --ground: var(--bg-elevated); pointer-events: auto; display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 44px; padding: 0 6px 0 14px; border-radius: 14px; background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
+  .weft-pick-count { margin-right: 8px; color: var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .weft-pick-bar > hr { flex: none; width: 1px; height: 20px; margin: 0 6px; border: 0; background: var(--line-strong); }
+  .weft-pick-bar .weft-tool { padding-inline: 10px; }
+  .weft-pick-bar .weft-tool[data-danger]:hover { color: var(--danger); background: var(--danger-bg); }
+
+  @media (max-width: 1100px) { .weft-wall:not([data-cols="2"]) { --cols: 3; } }
+  @media (max-width: 1023px) { .weft-wall:not([data-cols="5"]) { --cols: 2; } }
+  @media (max-width: 767px) { .weft-wall[data-cols] { --cols: 2; } }
+
+  @media (max-width: 767px) {
+    /* The same left edge as the name above and the content below: 16px. */
+    .weft-page-bar { gap: 4px; margin-inline: 16px; }
+    .weft-page-left:has(> .weft-tabs) { -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+    .weft-tabs { gap: 20px; padding-right: 20px; }
+    .weft-tab { min-width: 28px; justify-content: center; font-size: 14px; }
+    .weft-tab:first-child { justify-content: flex-start; }
+    .weft-page-tools { gap: 0; margin-right: -12px; }
+    .weft-page-tools .weft-tool { min-width: 40px; }
+    .weft-page-search > .weft-search { height: 40px; }
+    /* Down here the filled plus is the one of the bar at the bottom. This one is a tool like its neighbours. */
+    .weft-page-tools .weft-new { margin-inline: 0; }
+    .weft-page-tools .weft-new > button:first-child { width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--ink); background: transparent; }
+    .weft-page-tools .weft-new > button:first-child > span, .weft-page-tools .weft-new > button:last-of-type { display: none; }
+    .weft-pick-bar { width: 100%; height: 52px; padding: 0 4px 0 12px; overflow-x: auto; scrollbar-width: none; }
+    .weft-pick-bar .weft-tool { justify-content: center; width: 44px; padding: 0; }
+    .weft-pick-bar .weft-tool > span { display: none; }
+    .weft-part { padding-block: 14px 20px; }
+    .weft-line { min-height: 48px; }
+    .weft-line-name { font-size: 15px; line-height: 48px; }
+    .weft-write { min-height: 48px; }
+    .weft-write > input { height: 47px; font-size: 16px; }
+    .weft-block-name { font-size: 15px; line-height: 22px; }
+    .weft-record { padding-block: 14px 16px; }
+    .weft-record-name { padding-right: 36px; font-size: 15px; line-height: 22px; }
+    .weft-words { gap: 0 14px; font-size: 13px; line-height: 32px; }
+    .weft-lead { padding-block: 16px 18px; }
+    .weft-lead > p:not(.weft-words) { font-size: 17px; line-height: 27px; }
+    .weft-running, .weft-steps { font-size: 15px; line-height: 24px; }
+    .weft-pairs > div { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; font-size: 15px; }
+    .weft-column-write { height: 46px; }
+    .weft-column-write > input { font-size: 16px; }
+    .weft-tick { width: 22px; height: 22px; }
+    .weft-tick::after { inset: -11px; }
+    .weft-wall { --cols: 2; gap: 22px 14px; padding-block: 14px 24px; }
+    .weft-plate-name { font-size: 15px; line-height: 22px; }
+    .weft-figures { grid-template-columns: 1fr 1fr; gap: 20px; }
+    .weft-figure > b { font-size: 26px; line-height: 32px; }
+    .weft-set-words > b { font-size: 15px; }
+    .weft-page-about { font-size: 12px; line-height: 16px; white-space: normal; text-wrap: pretty; }
+    .weft-samples { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 14px; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.weft-line-acts, .weft-block-acts, .weft-record-more, .weft-plate-more, .weft-part-head > .weft-icon-btn):not([data-reduced-motion="true"] *) { transition: opacity var(--dur-micro) var(--ease-spring); }
+    .weft-meter > i:not([data-reduced-motion="true"] *) { transition: transform var(--dur-drawer) var(--ease-spring); }
+  }
+
+  @media (forced-colors: active) {
+    .weft-tick { border: 1px solid ButtonText; }
+    .weft-tab[aria-pressed="true"] { text-decoration: underline; }
+  }
+}

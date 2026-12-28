@@ -19,6 +19,7 @@ import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { useWindowTitle } from '../../app/windowTitle'
 import { HandoffExportModal } from './HandoffExportModal'
 import type { PrototypeEngineInfo } from './PrototypeBlockKit'
 import { PrototypeInspectorTabs } from './PrototypeInspectorTabs'
@@ -58,6 +59,7 @@ export function PrototypeWorkbenchPage() {
 
   const screens = useMemo(() => proto?.screens ?? [], [proto?.screens])
   const designSystems = dsRes?.items ?? []
+  useWindowTitle(proto?.title, 2)
 
   const engine = useMemo<PrototypeEngineInfo>(() => {
     const usable = (providersRes?.items ?? []).filter(
@@ -191,11 +193,7 @@ export function PrototypeWorkbenchPage() {
       locale === 'zh-CN'
         ? `修复页面「${activeScreen.title}」中的 [${issue.axis}] 问题${targetLoc}：${issue.message}${issue.suggestion ? `。建议：${issue.suggestion}` : ''}`
         : `Fix the [${issue.axis}] issue on screen "${activeScreen.title}"${targetLoc}: ${issue.message}.${fixHint}`
-    useUIStore.setState((s) => ({
-      floatingComposerOpen: true,
-      agentContextPrompt: promptText,
-      agentFocusNonce: s.agentFocusNonce + 1,
-    }))
+    useUIStore.getState().writeToAgent(promptText)
   }
 
   if (isLoading || !proto) {
@@ -248,7 +246,7 @@ export function PrototypeWorkbenchPage() {
         onSelectScreen={setActiveScreenId}
         onBack={() => navigate('/prototypes')}
         onOpenProject={(pid) => navigate(`/build/${encodeURIComponent(pid)}`)}
-        onOpenAiSettings={() => navigate('/ai')}
+        onOpenAiSettings={() => navigate('/settings/models')}
         onToggleScreens={panes.toggleScreens}
         onToggleInspector={panes.toggleInspector}
         onChangeDevice={setDevice}
@@ -334,7 +332,7 @@ export function PrototypeWorkbenchPage() {
               tweaksState={tweaksState}
               busy={anyBusy}
               onApplyEdit={(prompt, applyQueuedPins) => editMut.mutate({ prompt, applyQueuedPins })}
-              onOpenAiSettings={() => navigate('/ai')}
+              onOpenAiSettings={() => navigate('/settings/models')}
               onRunCritique={() => critiqueMut.mutate()}
               onAutoFix={(resolveQueuedPins) => autoFixMut.mutate(resolveQueuedPins)}
               onRestoreRevision={(revisionId, revisionNo) =>

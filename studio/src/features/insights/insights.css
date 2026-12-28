@@ -1,0 +1,46 @@
+/* Insights: how much, of what, and how it goes. One tone for every mark; what it is stands beside it in words. */
+@layer components {
+  /* ---- Day by day ---- */
+  .weft-days { padding-block: 9px 14px; }
+  .weft-days-plot { touch-action: pan-y; position: relative; display: flex; align-items: stretch; height: 168px; padding-top: 24px; border-bottom: 1px solid var(--ink); }
+  .weft-days-plot > button { position: relative; flex: 1 1 0; min-width: 0; padding: 0 1px; cursor: pointer; outline: none; }
+  .weft-days-plot > button > i { position: absolute; inset: auto 1px 0; max-width: 24px; min-height: 2px; margin-inline: auto; border-radius: 4px 4px 0 0; background: var(--ink); }
+  .weft-days-plot[data-on] > button:not([data-on]) > i { opacity: .28; }
+  .weft-days-plot > button[data-on]::before { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; background: var(--line-strong); }
+  .weft-days-plot > button:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); border-radius: 4px 4px 0 0; }
+  .weft-days-plot b { font-style: normal; position: absolute; inset: auto 50% calc(100% + 4px) auto; color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 500; transform: translateX(50%); }
+  .weft-days-tip { position: absolute; z-index: 1; top: 0; left: clamp(74px, var(--x), calc(100% - 74px)); display: grid; min-width: 132px; padding: 8px 11px 9px; border-radius: 9px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); font-size: 13px; line-height: 19px; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+  .weft-days-tip > small { color: var(--ink-3); font-size: 12px; line-height: 17px; }
+  .weft-days-axis { display: flex; justify-content: space-between; margin-top: 7px; color: var(--ink-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+
+  /* ---- By how many ---- The hairline under each is in ink as far as its share goes. */
+  .weft-ranked-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 22px 32px; }
+  .weft-ranked { min-width: 0; padding-top: 9px; }
+  .weft-ranked > h3 { margin-bottom: 4px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-weight: 400; }
+  .weft-ranked > :is(button, div) { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 13px; line-height: 20px; text-align: left; }
+  .weft-ranked > button { cursor: pointer; }
+  .weft-ranked > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; box-shadow: none; }
+  .weft-ranked > * > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-ranked > * > small { flex: none; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-ranked > * > b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .weft-ranked > * > i { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--ink); }
+  @media (hover: hover) and (pointer: fine) { .weft-ranked > button:hover > span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-control); } }
+
+  /* The colours there are most of, side by side like a strip of paint. */
+  .weft-tones { display: flex; height: 40px; margin-top: 22px; overflow: hidden; border-radius: var(--radius-plate); }
+  .weft-tones > button { flex: 1; cursor: pointer; }
+  .weft-tones > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; box-shadow: inset 0 0 0 4px var(--bg-canvas); }
+
+  /* A number that leads to what it counts. Six of them stand in one row, or in rows of three or two. */
+  .weft-figures[data-six] { grid-template-columns: 1fr 1fr; }
+  @container sheet (min-width: 560px) { .weft-figures[data-six] { grid-template-columns: repeat(3, 1fr); } }
+  @container sheet (min-width: 1040px) { .weft-figures[data-six] { grid-template-columns: repeat(6, 1fr); gap: 24px 22px; } }
+  button.weft-figure { text-align: left; cursor: pointer; }
+  button.weft-figure:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 2px; box-shadow: none; }
+  @media (hover: hover) and (pointer: fine) { button.weft-figure:hover > small { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+
+  @media (max-width: 767px) {
+    .weft-days-plot { height: 140px; }
+    .weft-ranked > :is(button, div) { min-height: 44px; font-size: 15px; }
+  }
+}

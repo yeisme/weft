@@ -1,0 +1,31 @@
+/* Taking something in: one large field, then a few lines about it. */
+.weft-capture { display: grid; grid-template-columns: minmax(0, 1fr); font-size: 13px; line-height: 20px; }
+.weft-capture > textarea { display: block; width: 100%; min-height: 128px; padding: 14px 16px; border: 0; border-radius: 10px; resize: vertical; color: var(--ink); background: var(--bg-well); font: inherit; font-size: 15px; line-height: 24px; }
+.weft-capture > textarea[data-mono] { font-family: var(--font-mono); font-size: 13px; line-height: 21px; }
+.weft-capture > textarea::placeholder { color: var(--ink-3); }
+.weft-capture > textarea:is(:focus, :focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -1px; box-shadow: none; }
+.weft-capture[data-over] > textarea { background: var(--signal-bg); outline: 2px solid var(--signal); outline-offset: -2px; }
+.weft-capture > ul { margin-top: 8px; }
+.weft-capture > ul > li { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--ink-3); }
+.weft-capture > ul > li + li { border-top: 1px solid var(--line); }
+.weft-capture > ul > li > img { flex: none; width: 32px; height: 32px; border-radius: 4px; object-fit: cover; }
+.weft-capture > ul > li > svg { flex: none; width: 32px; }
+.weft-capture > ul > li > span { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.weft-capture > ul > li > small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.weft-capture-line { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: baseline; min-height: 42px; }
+.weft-capture-line:nth-of-type(1) { margin-top: 10px; }
+.weft-capture-line + :is(.weft-capture-line, .weft-fold) { border-top: 1px solid var(--line); }
+.weft-capture-line > span:first-child { color: var(--ink-3); line-height: 41px; }
+.weft-capture-line input { width: 100%; height: 41px; border: 0; color: var(--ink); background: transparent; font: inherit; }
+.weft-capture-line input::placeholder { color: var(--ink-3); }
+.weft-capture-line input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.weft-capture-line:has(> input:focus-visible, > div > input:focus-visible) { box-shadow: 0 1px 0 var(--focus-ring); }
+.weft-capture-line p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: -6px 0 8px; }
+.weft-capture-line p > button { height: 24px; color: var(--ink-3); cursor: pointer; }
+.weft-capture-line p > button:hover { color: var(--ink); }
+.weft-capture-line p > button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.weft-capture-line p > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.weft-capture > .weft-fold > div { padding-bottom: 8px; }
+.weft-capture > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 6px -20px 0; padding: 14px 20px 0; border-top: 1px solid var(--line); }
+.weft-capture > footer > .weft-tool { margin-left: -8px; }
+@media (max-width: 767px) { .weft-capture > textarea, .weft-capture-line input { font-size: 16px; } .weft-capture > footer > button[type="submit"] { flex: 1 0 100%; } }

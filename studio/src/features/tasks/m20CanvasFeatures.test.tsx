@@ -1,29 +1,20 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
-import type { CreatorInsightsV2Response } from '../../api/endpoints/insights'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { setStudioLocale } from '../../i18n'
-import { ActivityHeatmap } from '../insights/ActivityHeatmap'
-import {
-  buildInsightsCsv,
-  buildInsightsJson,
-  sliceVelocityByWindow,
-} from '../insights/insightsExport'
-import { InsightsGoalCard } from '../insights/InsightsGoalCard'
-import { HorizontalBarList } from '../insights/SvgCharts'
-import { TagCooccurrenceMatrix } from '../insights/TagCooccurrenceMatrix'
-import { StackedVelocityChart } from '../insights/VelocityChart'
-import { TopicBentoCard } from '../topics/TopicBentoCard'
+import { createStudioQueryClient } from '../../state/queryClient'
+import { TopicCard } from '../topics/TopicCard'
 import { computeArrangeLayout } from './canvasArrange'
-import { CanvasArrangeMenu } from './CanvasArrangeMenu'
 import { CanvasBatchBar } from './CanvasBatchBar'
 import { CanvasEdgesLayer } from './CanvasEdgesLayer'
 import { buildCanvasSvgSnapshot } from './canvasExportSvg'
 import { computeOrthogonalBetweenNodes, resolveNodeVariant } from './canvasHelpers'
 import { CanvasNodeCard } from './CanvasNodeCard'
 import { CanvasSearchOverlay } from './CanvasSearchOverlay'
+import { CanvasToolbar } from './CanvasToolbar'
 import { TasksKanbanView } from './TasksKanbanView'
 
 const SAMPLE_NODES: CanvasNodeDTO[] = [
@@ -125,7 +116,7 @@ describe('M20 Lane 3 Canvas, Topics & Insights Features', () => {
     expect(onFocusMatch).toHaveBeenCalledWith(SAMPLE_NODES[1])
   })
 
-  it('F31: canvasArrange computes snap-grid, row-flow, and columns + CanvasArrangeMenu triggers modes', () => {
+  it('F31: computes snap-grid, row-flow and columns, and offers them in the menu that tidies up', () => {
     const snapped = computeArrangeLayout('snap-grid', SAMPLE_NODES)
     expect(snapped[0].x).toBe(16)
     expect(snapped[0].y).toBe(32)
@@ -138,11 +129,17 @@ describe('M20 Lane 3 Canvas, Topics & Insights Features', () => {
     expect(cols).toHaveLength(2)
     expect(cols[0].x).not.toBe(cols[1].x)
 
-    const onArrange = vi.fn()
-    render(<CanvasArrangeMenu disabled={false} onArrange={onArrange} />)
-    fireEvent.click(screen.getByTestId('canvas-arrange-menu-btn'))
-    fireEvent.click(screen.getByTestId('canvas-arrange-row-flow'))
-    expect(onArrange).toHaveBeenCalledWith('row-flow')
+    const nothing = () => {}
+    const onArrangeMode = vi.fn()
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <CanvasToolbar boardId="default" nodeCount={2} snapToGrid searchOpen={false} isAutoLayouting={false} canUndo={false} canRedo={false} readOnly={false} selectedCount={0} onArrangeMode={onArrangeMode}
+          onAddTask={nothing} onAddNote={nothing} onAddFrame={nothing} onOpenMountAsset={nothing} onToggleSnap={nothing} onToggleSearch={nothing} onAutoLayout={nothing} onExportedProject={nothing} onUndo={nothing} onRedo={nothing} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('canvas-tidy-btn'))
+    fireEvent.click(within(screen.getByTestId('canvas-tidy-menu')).getByTestId('context-menu-item-row-flow'))
+    expect(onArrangeMode).toHaveBeenCalledWith('row-flow')
   })
 
   it('F32: CanvasBatchBar triggers batch color, align, duplicate, delete, and clear', () => {
@@ -234,164 +231,35 @@ describe('M20 Lane 3 Canvas, Topics & Insights Features', () => {
     expect(svg).toContain('Beta Checklist')
   })
 
-  it('F35: TasksKanbanView groups tasks by status, supports quick-add and 1-click status move', () => {
-    const onMoveStatus = vi.fn()
+  it('F35: groups tasks by state and adds one at the foot of a column', () => {
     const onQuickAddTask = vi.fn().mockResolvedValue(undefined)
     render(
-      <TasksKanbanView
-        tasks={SAMPLE_TASKS}
-        topicLookup={new Map()}
-        readOnly={false}
-        runningTaskId={null}
-        onSelectTask={vi.fn()}
-        onMoveStatus={onMoveStatus}
-        onStageDispatch={vi.fn()}
-        onQuickAddTask={onQuickAddTask}
-      />,
+      <TasksKanbanView tasks={SAMPLE_TASKS} topicLookup={new Map()} readOnly={false} runningTaskId={null} onSelectTask={vi.fn()} onToggleDone={vi.fn()} onPatchTask={vi.fn()} onStageDispatch={vi.fn()} onQuickAddTask={onQuickAddTask} />,
     )
     expect(screen.getByTestId('kanban-count-todo')).toHaveTextContent('1')
     expect(screen.getByTestId('kanban-count-in_progress')).toHaveTextContent('1')
-    fireEvent.click(screen.getByTestId('kanban-move-t1-in_progress'))
-    expect(onMoveStatus).toHaveBeenCalledWith(SAMPLE_TASKS[0], 'in_progress')
-
     fireEvent.change(screen.getByTestId('kanban-quick-add-todo'), { target: { value: 'New Card' } })
     fireEvent.submit(screen.getByTestId('kanban-quick-add-todo').closest('form')!)
     expect(onQuickAddTask).toHaveBeenCalledWith('New Card', 'todo')
   })
 
-  it('F36 & F37: TopicBentoCard renders linked summary & cycles watch cadence', () => {
+  it('F36: says about a topic how far it is and whether research has news, and nothing else', () => {
     const topic: TopicDTO = {
-      id: 'top_1',
-      slug: 'top-1',
-      name: 'Lookdev Board',
-      status: 'active',
-      sort_order: 1,
+      id: 'top_1', slug: 'top-1', name: 'Lookdev Board', status: 'active', sort_order: 1,
       modules: [
-        {
-          id: 'm1',
-          topic_id: 'top_1',
-          name: 'Refs',
-          kind: 'design',
-          status: 'active',
-          sort_order: 1,
-          asset_ids: ['a1', 'a2'],
-          created_at: '2026-12-08T00:00:00Z',
-          updated_at: '2026-12-08T00:00:00Z',
-        },
+        { id: 'm1', topic_id: 'top_1', name: 'Refs', kind: 'design', status: 'done', sort_order: 1, asset_ids: ['a1', 'a2'], created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z' },
       ],
-      created_at: '2026-12-08T00:00:00Z',
-      updated_at: '2026-12-08T00:00:00Z',
+      created_at: '2026-12-08T00:00:00Z', updated_at: '2026-12-08T00:00:00Z',
     }
-    const onChangeCadence = vi.fn()
-    render(
-      <TopicBentoCard
-        topic={topic}
-        openTaskCount={1}
-        totalTaskCount={3}
-        readOnly={false}
-        onOpen={vi.fn()}
-        onEdit={vi.fn()}
-        aspectMode="wide"
-        watchCadence="daily"
-        onChangeCadence={onChangeCadence}
-      />,
-    )
-    expect(screen.getByTestId('topic-linked-summary-top_1')).toHaveTextContent('2')
-    fireEvent.click(screen.getByTestId('topic-cadence-pill-top_1'))
-    expect(onChangeCadence).toHaveBeenCalledWith('weekly')
-  })
-
-  it('F38-F42: Insights windowing, tooltips, heatmap drilldown, cooccurrence link, goal card & export', () => {
-    setStudioLocale('en')
-    const points = Array.from({ length: 14 }, (_, i) => ({
-      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
-      count: i + 1,
-    }))
-    expect(sliceVelocityByWindow(points, '7d')).toHaveLength(7)
-
-    render(<StackedVelocityChart points={points} />)
-    const rects = document.querySelectorAll('[data-testid="insights-velocity-svg"] rect')
-    fireEvent.mouseEnter(rects[rects.length - 1]!)
-    expect(screen.getByTestId('insights-velocity-tooltip')).toBeInTheDocument()
-
-    render(
-      <HorizontalBarList
-        items={[
-          { key: 'design', label: '#design', count: 10 },
-          { key: 'craft', label: '#craft', count: 5 },
-        ]}
-      />,
-    )
-    fireEvent.mouseEnter(screen.getByText('#craft'))
-    expect(screen.getByTestId('bar-list-tooltip-craft')).toHaveTextContent('50% of top')
-
-    render(
-      <ActivityHeatmap
-        dailyVelocity={points}
-        tasksDoneByDate={new Map([['2026-12-10', 4]])}
-        buildsUpdatedByDate={new Map([['2026-12-10', 2]])}
-      />,
-    )
-    fireEvent.click(screen.getByTestId('insights-heatmap-cell-2026-12-10'))
-    expect(screen.getByTestId('insights-heatmap-drilldown')).toHaveTextContent('2026-12-10')
-    expect(screen.getByTestId('insights-heatmap-drilldown')).toHaveTextContent('4')
-
-    const onSelectPair = vi.fn()
-    render(
-      <TagCooccurrenceMatrix
-        pairs={[{ tag_a: 'ui', tag_b: 'canvas', count: 6 }]}
-        onSelectPair={onSelectPair}
-      />,
-    )
-    fireEvent.mouseEnter(screen.getByTestId('cooccurrence-cell-ui-canvas'))
-    fireEvent.click(screen.getByTestId('cooccurrence-open-library'))
-    expect(onSelectPair).toHaveBeenCalledWith('ui', 'canvas')
-
-    render(<InsightsGoalCard dailyVelocity={points} buildsThisWeek={2} />)
-    expect(screen.getByTestId('insights-goal-target')).toHaveTextContent('10')
-    fireEvent.click(screen.getByTestId('insights-goal-inc'))
-    expect(screen.getByTestId('insights-goal-target')).toHaveTextContent('11')
-
-    const mockInsights = {
-      distribution: {
-        total_assets: 42,
-        total_bytes: 1024,
-        tagged_pct: 90,
-        untagged_count: 4,
-        by_media_kind: [],
-        by_source_type: [],
-        top_tags: [],
-        top_colors: [],
-        daily_velocity: points,
-      },
-      funnel: {
-        stages: [],
-        active_projects: 3,
-        realized_projects: 1,
-        monetized_packs: 0,
-        total_exports: 2,
-        total_revenue_cents: 0,
-        currency: 'USD',
-        next_actions: [],
-      },
-      telemetry: {
-        skills_count: 1,
-        plugins_count: 1,
-        top_tools: [],
-        recent_runs: [],
-      },
-      index_stats: {
-        last_query_ms: 1.2,
-        db_size_bytes: 100,
-        fts_indexed: 42,
-      },
-    } as unknown as CreatorInsightsV2Response
-
-    const csv = buildInsightsCsv(mockInsights, '7d')
-    expect(csv.startsWith('\uFEFF')).toBe(true)
-    expect(csv).toContain('total_assets,42')
-    const json = JSON.parse(buildInsightsJson(mockInsights, '7d')) as { window: string; daily_velocity: unknown[] }
-    expect(json.window).toBe('7d')
-    expect(json.daily_velocity).toHaveLength(7)
+    const onOpen = vi.fn()
+    const onMenu = vi.fn()
+    render(<TopicCard topic={topic} open={3} news="needsAttention" onOpen={onOpen} onMenu={onMenu} />)
+    const card = screen.getByTestId('topic-card-top_1')
+    expect(card).toHaveTextContent('Lookdev Board1/1 个模块3 个待办有新简报')
+    expect(screen.getByTestId('topic-cover-top_1').querySelectorAll('img')).toHaveLength(2)
+    fireEvent.contextMenu(card)
+    expect(onMenu).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('topic-open-top_1'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })

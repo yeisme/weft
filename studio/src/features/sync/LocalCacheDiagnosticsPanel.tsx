@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, Database, RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { Part, SetRow } from '../../components/page/Part'
 import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
 import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
 import { useUIStore } from '../../state/ui'
 
@@ -55,6 +57,7 @@ async function collectCacheStats(queryCount: number): Promise<CacheStats> {
 
 export function LocalCacheDiagnosticsPanel() {
   const t = useM20ShellAiT()
+  const zh = useI18n().locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [stats, setStats] = useState<CacheStats>(() => ({
@@ -103,84 +106,19 @@ export function LocalCacheDiagnosticsPanel() {
   }
 
   return (
-    <section
-      data-testid="sync-diagnostics-panel"
-      className="at-card at-bound px-4 py-3 sm:px-5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
-          <Database className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-          <span>{t('diagTitle')}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <Button
-            size="xs"
-            variant="ghost"
-            data-testid="diag-refresh-btn"
-            onClick={refreshStats}
-          >
-            <RefreshCw className="h-3 w-3" />
-            <span>{t('diagRefreshBtn')}</span>
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            data-testid="diag-ping-btn"
-            loading={pinging}
-            onClick={() => void handlePing()}
-          >
-            {!pinging && <Activity className="h-3 w-3" />}
-            <span>{t('diagPingBtn')}</span>
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            data-testid="diag-clear-media-btn"
-            className="text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
-            onClick={() => void handleClearMediaCache()}
-          >
-            <Trash2 className="h-3 w-3" />
-            <span>{t('diagClearMediaBtn')}</span>
-          </Button>
-        </div>
-      </div>
-
-      <dl className="grid grid-cols-1 gap-y-2.5 border-t border-[var(--line)] pt-2.5 sm:grid-cols-3 sm:divide-x sm:divide-[var(--line)]">
-        <div className="min-w-0 sm:pr-4">
-          <dt className="text-[11px] text-[var(--ink-3)]">{t('diagQueryCache')}</dt>
-          <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span
-              data-testid="diag-query-count"
-              className="text-[13px] font-semibold tabular-nums text-[var(--ink)]"
-            >
-              {t('diagEntriesCount', { count: stats.queryEntries })}
-            </span>
-            <span className="text-[11px] tabular-nums text-[var(--ink-3)]">
-              localStorage {stats.storageKeys} · {t('diagEstSize', { size: formatBytes(stats.storageBytes) })}
-            </span>
-          </dd>
-        </div>
-
-        <div className="min-w-0 sm:px-4">
-          <dt className="text-[11px] text-[var(--ink-3)]">{t('diagMediaCache')}</dt>
-          <dd
-            data-testid="diag-media-count"
-            className="mt-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)]"
-          >
-            {t('diagEntriesCount', { count: stats.mediaEntries })}
-          </dd>
-        </div>
-
-        <div className="min-w-0 sm:pl-4">
-          <dt className="text-[11px] text-[var(--ink-3)]">{t('diagPingBtn')}</dt>
-          <dd
-            data-testid="diag-ping-result"
-            className="mt-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)]"
-          >
-            {pingResult ? t('diagPingResult', pingResult) : '—'}
-          </dd>
-        </div>
-      </dl>
-    </section>
+    <Part name={t('diagTitle')} testId="sync-diagnostics-panel" note={zh ? '只是这个浏览器里的临时副本。清掉不会丢素材，下次打开会慢一点。' : 'Only copies in this browser. Clearing them loses nothing, the next visit is a little slower.'}>
+      <SetRow name={t('diagQueryCache')} help={<span className="tabular-nums">{zh ? '界面记住的设置' : 'What the interface remembers'} {stats.storageKeys} · {t('diagEstSize', { size: formatBytes(stats.storageBytes) })}</span>}>
+        <span data-testid="diag-query-count" className="tabular-nums">{t('diagEntriesCount', { count: stats.queryEntries })}</span>
+        <button type="button" className="weft-icon-btn" data-testid="diag-refresh-btn" aria-label={t('diagRefreshBtn')} title={t('diagRefreshBtn')} onClick={refreshStats}><RefreshCw size={15} /></button>
+      </SetRow>
+      <SetRow name={t('diagMediaCache')}>
+        <span data-testid="diag-media-count" className="tabular-nums">{t('diagEntriesCount', { count: stats.mediaEntries })}</span>
+        <Button size="sm" data-testid="diag-clear-media-btn" onClick={() => void handleClearMediaCache()}>{t('diagClearMediaBtn')}</Button>
+      </SetRow>
+      <SetRow name={zh ? '和 Weft 服务的连接' : 'Connection to Weft'}>
+        <span data-testid="diag-ping-result" className="tabular-nums">{pingResult ? t('diagPingResult', pingResult) : ''}</span>
+        <Button size="sm" data-testid="diag-ping-btn" loading={pinging} onClick={() => void handlePing()}>{t('diagPingBtn')}</Button>
+      </SetRow>
+    </Part>
   )
 }

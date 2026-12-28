@@ -1,195 +1,109 @@
 import { useEffect, useState } from 'react'
-import { Activity, Trash2 } from 'lucide-react'
-import { subscribeAgentSSE } from '../../api/sse'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
-import { useI18n, type TranslatorFn } from '../../i18n'
+import { subscribeAgentSSE, subscribeEveryEvent } from '../../api/sse'
+import { sayChange } from '../../components/ui/changeWords'
+import { useI18n, type TranslationKey } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { languageWords, sayRunSummary, type WorkNames } from './ruleWords'
+import { took } from './runWords'
+import './agentPages.css'
 
+/** What came over the stream, kept as it came so that it reads right in either language. */
 interface LiveFeedEntry {
-  id: string
+  id: number
   topic: string
-  summary: string
-  timestamp: string
+  clock: string
+  agent?: string
+  rule?: { id?: string; name?: string }
+  locale?: string
+  text?: string
+  unavailable?: boolean
+  ms?: number
 }
 
 const MAX_FEED_ENTRIES = 15
-const VAULT_TOPICS = [
-  'vault.asset',
-  'vault.collection',
-  'creator.tags',
-  'creator.project',
-  'creator.change',
-] as const
+const VAULT_TOPICS = new Set(['vault.asset', 'vault.collection', 'creator.tags', 'creator.project', 'creator.change'])
+const TOPIC_WORDS: Record<string, TranslationKey> = {
+  'vault.asset': 'rules.eventVaultAsset',
+  'vault.collection': 'rules.eventVaultCollection',
+  'creator.tags': 'rules.eventCreatorTags',
+  'creator.project': 'rules.eventCreatorProject',
+  'creator.change': 'rules.eventCreatorChange',
+  'engine.run': 'rules.eventEngineRun',
+  'agent.status': 'rules.eventAgentStatus',
+  'translation.updated': 'rules.eventTranslation',
+}
 
 function formatClock(date: Date): string {
-  const hh = String(date.getHours()).padStart(2, '0')
-  const mm = String(date.getMinutes()).padStart(2, '0')
-  const ss = String(date.getSeconds()).padStart(2, '0')
-  return `${hh}:${mm}:${ss}`
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
 }
 
-function formatTopicBadge(topic: string, t: TranslatorFn): { label: string; tone: BadgeTone } {
-  switch (topic) {
-    case 'vault.asset':
-      return { label: t('rules.eventVaultAsset'), tone: 'signal' }
-    case 'vault.collection':
-      return { label: t('rules.eventVaultCollection'), tone: 'neutral' }
-    case 'creator.tags':
-      return { label: t('rules.eventCreatorTags'), tone: 'star' }
-    case 'creator.project':
-      return { label: t('rules.eventCreatorProject'), tone: 'ok' }
-    case 'creator.change':
-      return { label: t('rules.eventCreatorChange'), tone: 'neutral' }
-    case 'engine.run':
-      return { label: t('rules.eventEngineRun'), tone: 'ok' }
-    case 'agent.status':
-      return { label: t('rules.eventAgentStatus'), tone: 'signal' }
-    case 'translation.updated':
-      return { label: t('rules.eventTranslation'), tone: 'neutral' }
-    default:
-      return { label: t('rules.eventEngineRun'), tone: 'neutral' }
-  }
-}
-
-function summarizeRawPayload(raw: string): string {
+function summarizeRawPayload(raw: string): Pick<LiveFeedEntry, 'text' | 'ms'> {
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>
-    const data =
-      parsed.data && typeof parsed.data === 'object'
-        ? (parsed.data as Record<string, unknown>)
-        : parsed
-    const parts: string[] = []
-    if (typeof data.summary === 'string' && data.summary) parts.push(data.summary)
-    else if (typeof data.rule_name === 'string' && data.rule_name) parts.push(data.rule_name)
-    else if (typeof data.title === 'string' && data.title) parts.push(data.title)
-    else if (typeof data.action === 'string' && data.action) parts.push(data.action)
-    if (typeof data.duration_ms === 'number') parts.push(`${data.duration_ms}ms`)
-    return parts.join(' · ')
+    const data = parsed.data && typeof parsed.data === 'object' ? (parsed.data as Record<string, unknown>) : parsed
+    const text = [data.summary, data.rule_name, data.title, data.action].find((value): value is string => typeof value === 'string' && value !== '')
+    return { text, ms: typeof data.duration_ms === 'number' ? data.duration_ms : undefined }
   } catch {
-    return ''
+    return {}
   }
 }
 
 let feedSeq = 0
 
-export function LiveEventFeedCard() {
-  const { t } = useI18n()
-  const sseConnected = useUIStore((s) => s.sseConnected)
+/** What happens while the page is open. Nothing of it is kept. */
+export function LiveEventFeedCard({ names, ruleName }: { names?: WorkNames; ruleName?: (id?: string, name?: string) => string | undefined }) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const connected = useUIStore((s) => s.sseConnected)
   const [entries, setEntries] = useState<LiveFeedEntry[]>([])
 
   useEffect(() => {
-    const pushEntry = (topic: string, summary: string) => {
-      const item: LiveFeedEntry = {
-        id: `evt-${Date.now()}-${++feedSeq}`,
-        topic,
-        summary,
-        timestamp: formatClock(new Date()),
-      }
-      setEntries((prev) => [item, ...prev].slice(0, MAX_FEED_ENTRIES))
-    }
-
+    const push = (topic: string, about: Omit<LiveFeedEntry, 'id' | 'topic' | 'clock'>) =>
+      setEntries((prev) => [{ id: ++feedSeq, topic, clock: formatClock(new Date()), ...about }, ...prev].slice(0, MAX_FEED_ENTRIES))
     const offLive = subscribeAgentSSE((evt) => {
-      if (evt.type === 'engine.run') {
-        const parts = [evt.payload.rule_name, evt.payload.summary].filter(Boolean)
-        pushEntry('engine.run', parts.join(' · '))
-      } else if (evt.type === 'agent.status') {
-        const parts = [
-          evt.payload.agent_slug,
-          evt.payload.message || (evt.payload.error ? t('agentMgr.statusUnavailable') : undefined),
-        ].filter(Boolean)
-        pushEntry('agent.status', parts.join(' · '))
-      } else if (evt.type === 'translation.updated') {
-        const localeLabel = evt.payload.locale ? `(${evt.payload.locale})` : ''
-        pushEntry('translation.updated', localeLabel)
-      }
+      if (evt.type === 'engine.run') push('engine.run', { rule: { id: evt.payload.rule_id, name: evt.payload.rule_name }, text: evt.payload.summary })
+      else if (evt.type === 'agent.status') push('agent.status', { agent: evt.payload.agent_slug, text: evt.payload.message, unavailable: !evt.payload.message && Boolean(evt.payload.error) })
+      else if (evt.type === 'translation.updated') push('translation.updated', { locale: evt.payload.locale })
     })
-
-    if (typeof EventSource === 'undefined') {
-      return offLive
-    }
-
-    const es = new EventSource('/api/v1/events')
-    const listeners: Array<{ type: string; handler: EventListener }> = []
-
-    for (const topic of VAULT_TOPICS) {
-      const handler: EventListener = (rawEvt) => {
-        const msg = rawEvt as MessageEvent<string>
-        pushEntry(topic, summarizeRawPayload(msg.data ?? ''))
-      }
-      es.addEventListener(topic, handler)
-      listeners.push({ type: topic, handler })
-    }
-
+    const offVault = subscribeEveryEvent((topic, raw) => {
+      if (VAULT_TOPICS.has(topic)) push(topic, summarizeRawPayload(raw))
+    })
     return () => {
       offLive()
-      for (const l of listeners) {
-        es.removeEventListener(l.type, l.handler)
-      }
-      es.close()
+      offVault()
     }
-  }, [t])
+  }, [])
+
+  const about = (entry: LiveFeedEntry) => [
+    entry.rule && (ruleName?.(entry.rule.id, entry.rule.name) ?? entry.rule.name),
+    entry.agent && (names?.agent(entry.agent) ?? entry.agent),
+    entry.locale && languageWords(entry.locale, zh),
+    entry.text && (entry.topic === 'engine.run' && names ? sayRunSummary(entry.text, zh, names) : sayChange(entry.text, zh)),
+    entry.unavailable && t('agentMgr.statusUnavailable'),
+    entry.ms !== undefined && took(entry.ms, zh),
+  ].filter(Boolean).join(' · ')
 
   return (
-    <div
-      data-testid="live-event-feed-card"
-      className="flex flex-col at-card at-bound at-ledger"
-    >
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <Activity className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-          <span className="text-xs font-semibold text-[var(--ink)]">
-            {t('rules.liveFeedTitle')}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                sseConnected ? 'bg-[var(--ok)]' : 'bg-[var(--ink-3)]/50'
-              }`}
-            />
-            <span>{sseConnected ? t('rules.liveListening') : t('rules.liveIdle')}</span>
-          </span>
-        </div>
-        {entries.length > 0 && (
-          <button
-            type="button"
-            aria-label={t('common.clear')}
-            title={t('common.clear')}
-            onClick={() => setEntries([])}
-            className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
-        )}
+    <div data-testid="live-event-feed-card">
+      <div className="weft-minor-head">
+        <h3>{zh ? '正在发生' : 'Right now'}</h3>
+        <span>
+          <i className={`weft-dot ${connected ? 'bg-[var(--ok)]' : ''}`} aria-hidden="true" />
+          {connected ? (zh ? '在听' : 'Listening') : zh ? '没连上' : 'Not connected'}
+        </span>
+        {entries.length > 0 && <button type="button" className="weft-tool" onClick={() => setEntries([])}>{t('common.clear')}</button>}
       </div>
-
-      {entries.length === 0 ? (
-        <div className="p-4 text-[11px] leading-relaxed text-[var(--ink-3)]">
-          {t('rules.liveEmpty')}
-        </div>
-      ) : (
-        <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto">
-          {entries.map((entry) => {
-            const badge = formatTopicBadge(entry.topic, t)
-            return (
-              <div
-                key={entry.id}
-                data-testid="live-event-feed-row"
-                className="flex items-center justify-between gap-2.5 px-4 py-2 text-[11px]"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Badge tone={badge.tone}>{badge.label}</Badge>
-                  {entry.summary && (
-                    <span className="truncate text-[var(--ink-2)]">{entry.summary}</span>
-                  )}
-                </div>
-                <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                  {entry.timestamp}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      )}
+      {!entries.length
+        ? <p className="weft-part-none">{zh ? '还没有动静。素材或标签有变化、规则跑起来时，会出现在这里。' : 'Nothing yet. Changes to your library and runs of rules show up here.'}</p>
+        : entries.map((entry) => {
+          const words = about(entry)
+          return (
+            <div key={entry.id} className="weft-line" data-still="" data-testid="live-event-feed-row">
+              <div className="weft-line-words"><b>{t(TOPIC_WORDS[entry.topic] ?? 'rules.eventEngineRun')}{words && <em>{words}</em>}</b></div>
+              <div className="weft-line-facts"><span>{entry.clock}</span></div>
+            </div>
+          )
+        })}
     </div>
   )
 }
