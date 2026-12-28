@@ -203,6 +203,7 @@ func runServerCmd(ctx context.Context, isUp bool, args []string, stdout, stderr 
 	fs.StringVar(addr, "bind", defaultAddr, "HTTP listen address")
 	publicURL := fs.String("public-url", "", "public HTTP origin")
 	devReuse := fs.Bool("dev-reusable-token", os.Getenv("WEFT_DEV_REUSABLE_TOKEN") == "1", "")
+	noAuth := fs.Bool("no-auth", os.Getenv("WEFT_NO_AUTH") == "1", "disable local API token authentication")
 	idleTimeout := fs.Duration("idle-timeout", 0, "")
 	var watchDirs, devOrigins strList
 	fs.Var(&watchDirs, "watch-dir", "")
@@ -232,7 +233,7 @@ func runServerCmd(ctx context.Context, isUp bool, args []string, stdout, stderr 
 	defer stop()
 	rt, err := app.StartServer(sigCtx, app.ServerConfig{
 		RuntimeMode: mode, PublicURL: *publicURL, Addr: strings.TrimSpace(*addr), UseUDS: !isUp && (*useUDS || strings.TrimSpace(*addr) == ""),
-		EnableUI: isUp || *headless, DevReusableToken: *devReuse, DevUIURL: *devUI, AllowedOrigins: devOrigins,
+		EnableUI: isUp || *headless, DevReusableToken: *devReuse, NoAuth: *noAuth, DevUIURL: *devUI, AllowedOrigins: devOrigins,
 		WatchDirs: app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs), TokenOutPath: *tokenOut, IdleTimeout: effIdle,
 		ResearchTickInterval: research.DefaultTickInterval,
 	})

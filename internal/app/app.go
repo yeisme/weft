@@ -73,7 +73,7 @@ func (e *AlreadyRunningError) Unwrap() error { return daemon.ErrLockHeld }
 type ServerConfig struct {
 	RuntimeMode, PublicURL                                   string
 	Version, Addr, DataDir, DevUIURL, APIToken, TokenOutPath string
-	UseUDS, ReadOnly, EnableUI, DevReusableToken             bool
+	UseUDS, ReadOnly, EnableUI, DevReusableToken, NoAuth     bool
 	DisableResearchScheduler                                 bool
 	AllowedOrigins, WatchDirs                                []string
 	WatchFolderInterval, IdleTimeout, ShutdownTimeout        time.Duration
@@ -352,7 +352,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		cleanups = append(cleanups, func() { _ = ln.Close() })
 	}
 
-	requireToken := !cfg.UseUDS || (ctrlLn != nil && ctrlLn.RequiresToken)
+	requireToken := !cfg.NoAuth && (!cfg.UseUDS || (ctrlLn != nil && ctrlLn.RequiresToken))
 	apiToken := strings.TrimSpace(cfg.APIToken)
 	if requireToken && apiToken == "" {
 		if envTok := strings.TrimSpace(os.Getenv("WEFT_API_TOKEN")); len(envTok) >= 32 {
@@ -388,6 +388,9 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	extraOrigins := append([]string(nil), cfg.AllowedOrigins...)
 	if !cfg.UseUDS {
 		extraOrigins = append(extraOrigins, endpoint)
+	}
+	if pub := strings.TrimRight(strings.TrimSpace(cfg.PublicURL), "/"); pub != "" {
+		extraOrigins = append(extraOrigins, pub)
 	}
 	if cfg.DevUIURL != "" {
 		extraOrigins = append(extraOrigins, cfg.DevUIURL)
