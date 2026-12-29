@@ -1,0 +1,158 @@
+/*
+ * The bench: the screen as it runs, and beside it what it is changed with. The picture lies on the page like a picture on the
+ * wall, and the panel is one column of lines. What is chosen and what is seen are drawn by the kit (components/page/page.css).
+ */
+@layer components {
+  .weft-bench { position: relative; display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .weft-bench-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+
+  /* ---- The picture ---- The Agent's field floats at the foot of the page, so the picture ends above it. */
+  .weft-stage { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-height: 0; padding: 16px 24px max(16px, var(--composer-clear, 0px)); }
+  .weft-stage-room { display: grid; flex: 1 1 auto; justify-items: center; align-items: start; min-height: 0; }
+  .weft-device-box { position: relative; }
+  .weft-device { width: 100%; height: 100%; overflow: hidden; border-radius: var(--radius-plate); background: var(--bg-tile); box-shadow: 0 0 0 1px var(--line); }
+  .weft-device > iframe { display: block; max-width: none; border: 0; background: #fff; transform-origin: 0 0; }
+  .weft-stage[data-playing] { padding: 0; }
+  .weft-stage[data-playing] > .weft-stage-room { align-items: center; }
+  .weft-stage[data-playing] .weft-device[data-device="desktop"] { border-radius: 0; box-shadow: none; }
+  .weft-stage-leave { position: absolute; z-index: 4; top: 12px; right: 12px; box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
+  .weft-stage-leave:not(:hover, :focus-visible) { background: var(--bg-elevated); }
+
+  /* A note: a dot where something was pressed, and the sheet it is written on beside it. */
+  .weft-note { position: absolute; inset: 0; pointer-events: none; }
+  .weft-note > i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 14px; margin: -7px; border: 2px solid var(--bg-elevated); border-radius: 50%; background: var(--signal); box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
+  .weft-note-sheet { position: absolute; left: clamp(8px, calc(var(--x) - 148px), calc(100% - 304px)); top: calc(var(--y) + 16px); width: 296px; padding: 8px 12px 10px; border-radius: var(--radius-card); pointer-events: auto; }
+  .weft-note[data-low] > .weft-note-sheet { top: auto; bottom: calc(100% - var(--y) + 16px); }
+  .weft-note-sheet > header { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-note-sheet > header > b { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-note-sheet > header > button { margin-right: -7px; }
+  .weft-note-sheet > textarea { display: block; width: 100%; min-height: 60px; padding: 2px 0; color: var(--ink); background: transparent; font-size: 14px; line-height: 21px; outline: none; resize: none; }
+  .weft-note-sheet > textarea::placeholder { color: var(--ink-3); opacity: 1; }
+  .weft-note-sheet > footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+
+  /* These fields say with their line that somebody is writing. */
+  :is(.weft-note-sheet, .weft-bench-say) > textarea:is(:focus, :focus-visible), .weft-bench-page > .weft-filetext:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+
+  /* ---- The source and the versions ---- They have the page to themselves, and scroll like one. */
+  .weft-bench-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 24px max(24px, var(--composer-clear, 0px)); }
+  .weft-bench-page > * { max-width: 1180px; }
+  .weft-bench-head { position: sticky; z-index: 1; top: -6px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 44px; background: var(--bg-canvas); }
+  .weft-bench-head > p { flex: 1 1 auto; min-width: 0; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-bench-page > .weft-filetext { min-height: calc(100% - 60px); margin-block: 0; }
+  .weft-bench-page li + li > .weft-line::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-bench-page li + li > .weft-line:is(:hover, :focus-within, [data-current])::before { opacity: 0; }
+  .weft-bench-changes { padding: 4px 0 20px 32px; }
+  .weft-bench-changes > p { display: flex; gap: 12px; padding-bottom: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-bench-changes [data-tone="ok"] { color: var(--ok); }
+  .weft-bench-changes [data-tone="bad"] { color: var(--danger); }
+
+  /* ---- The panel ---- */
+  .weft-bench-panel { position: relative; display: flex; flex: none; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--bg-canvas); }
+  .weft-bench-panel[data-place="over"] { position: absolute; z-index: 20; inset: 0 0 0 auto; max-width: calc(100% - 40px); box-shadow: var(--shadow-float); }
+  .weft-bench-grip { position: absolute; z-index: 2; inset: 0 auto 0 -5px; width: 9px; cursor: col-resize; touch-action: none; }
+  .weft-bench-grip::after { content: ""; position: absolute; inset: 0 auto 0 4px; width: 1px; background: transparent; }
+  .weft-bench-grip:is(:hover, [data-held])::after { width: 2px; background: var(--signal); }
+  .weft-bench-grip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .weft-bench-scrim { position: absolute; z-index: 19; inset: 0; background: var(--scrim); cursor: default; }
+  .weft-bench-tabs { display: flex; flex: none; height: 44px; margin-inline: 20px 24px; border-bottom: 1px solid var(--line); }
+  .weft-bench-tabs > .weft-tabs { flex: 1 1 auto; gap: 20px; }
+  .weft-bench-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 24px max(24px, var(--composer-clear, 0px)) 20px; }
+  .weft-bench-body h3 { padding: 22px 0 6px; color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
+  .weft-bench-body h3 > small { margin-left: 6px; color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .weft-bench-body h3 + p { margin-top: -4px; padding-bottom: 6px; }
+  .weft-bench-fine { color: var(--ink-3); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+  .weft-bench-fine button { color: var(--signal); cursor: pointer; }
+  .weft-bench-fine button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .weft-bench-engine { display: flex; gap: 9px; margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .weft-bench-engine > svg { flex: none; margin-top: 2px; }
+  .weft-bench-which { display: flex; min-width: 0; margin-left: -12px; }
+  .weft-bench-which .weft-tool { max-width: 220px; color: var(--ink); }
+  .weft-bench-which .weft-tool > span { overflow: hidden; text-overflow: ellipsis; }
+  .weft-bench-body .weft-set { gap: 4px 12px; }
+  .weft-bench-body .weft-set-words { flex-basis: 84px; }
+  .weft-bench-body .weft-set-words > b { font-weight: 400; }
+
+  /* What should be different, in words. The line under it turns to ink while somebody writes. */
+  .weft-bench-say { padding-top: 10px; border-bottom: 1px solid var(--line); }
+  .weft-bench-say:focus-within { border-bottom-color: var(--ink); }
+  .weft-bench-say > textarea { display: block; width: 100%; min-height: 66px; max-height: 220px; field-sizing: content; color: var(--ink); background: transparent; font-size: 14px; line-height: 22px; outline: none; resize: none; }
+  .weft-bench-say > textarea::placeholder { color: var(--ink-3); opacity: 1; }
+  .weft-bench-say > footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 42px; padding-bottom: 8px; }
+  .weft-bench-say kbd { color: var(--ink-3); font-family: inherit; font-size: 12px; }
+
+  /* Ready-made parts, two to a line. */
+  .weft-bench-blocks { display: grid; grid-template-columns: 1fr 1fr; margin-inline: -10px; }
+  .weft-bench-blocks[data-one] { grid-template-columns: 1fr; }
+  .weft-bench-blocks > button { display: flex; align-items: center; gap: 9px; min-width: 0; height: 36px; padding: 0 10px; border-radius: 8px; color: var(--ink); font-size: 13px; line-height: 20px; text-align: left; white-space: nowrap; cursor: pointer; }
+  .weft-bench-blocks > button > svg { flex: none; color: var(--ink-3); }
+  .weft-bench-blocks > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
+  .weft-bench-blocks > button:disabled { opacity: .45; cursor: default; }
+  @media (hover: hover) and (pointer: fine) { .weft-bench-blocks > button:hover:enabled { background: var(--bg-hover); } }
+
+  /* A slider and what it says. */
+  .weft-bench-slide { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 8px; width: 164px; }
+  .weft-bench-slide > input { width: 100%; accent-color: var(--ink); cursor: pointer; }
+  .weft-bench-slide > output { color: var(--ink-2); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .weft-bench-color { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
+  .weft-bench-color > input { width: 26px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+  .weft-bench-color > input::-webkit-color-swatch-wrapper { padding: 0; }
+  .weft-bench-color > input::-webkit-color-swatch { border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .3); }
+  .weft-bench-save { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-block: 10px; border-top: 1px solid var(--line); background: var(--bg-canvas); }
+  .weft-bench-save > p { flex: 1 1 auto; }
+
+  /* ---- The check ---- One number, one sentence, and a line with the mark it has to reach. */
+  .weft-verdict { position: relative; padding: 18px 0 16px; border-bottom: 1px solid var(--line); }
+  .weft-verdict > b { display: block; color: var(--ink); font-size: 34px; line-height: 38px; font-weight: 500; letter-spacing: -.025em; font-variant-numeric: lining-nums tabular-nums; }
+  .weft-verdict > b > small { margin-left: 5px; color: var(--ink-3); font-size: 13px; font-weight: 400; letter-spacing: 0; }
+  .weft-verdict > p { margin-top: 2px; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; }
+  .weft-verdict[data-passed="false"] > p { color: var(--danger); }
+  .weft-verdict > small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-verdict-line { position: relative; margin: 12px 0 10px; }
+  .weft-verdict-line::after { content: ""; position: absolute; left: var(--floor); top: -3px; width: 1px; height: 8px; background: var(--ink-3); }
+  .weft-verdict > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+  .weft-verdict > .weft-icon-btn { position: absolute; top: 14px; right: -6px; }
+
+  /* One finding: what is wrong, what would help, and what can be done about it. */
+  .weft-finding { padding-block: 12px; }
+  .weft-finding + .weft-finding { border-top: 1px solid var(--line); }
+  .weft-finding > b { display: block; color: var(--ink); font-size: 14px; line-height: 21px; font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-finding > p { color: var(--ink-3); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; text-wrap: pretty; }
+  .weft-finding > .weft-under { margin-top: 4px; }
+  .weft-finding .weft-tool { height: 28px; padding-inline: 10px; font-size: 12px; }
+  .weft-finding-fix { margin-top: 8px; padding-left: 12px; border-left: 1px solid var(--line-strong); }
+  .weft-finding-fix > p { color: var(--ink-2); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+  .weft-finding-fix > .weft-diff { margin-block: 8px; }
+  .weft-finding-fix > footer { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+  /* ---- What is handed over ---- The files on the left, and what is in the one that is chosen on the right. */
+  .weft-handoff { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 0 20px; }
+  .weft-handoff > ul { max-height: 52vh; margin-left: -10px; overflow-y: auto; }
+  .weft-handoff li > button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px; color: var(--ink-2); text-align: left; cursor: pointer; }
+  .weft-handoff li > button > svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+  .weft-handoff li > button > span { min-width: 0; }
+  .weft-handoff li b { display: block; overflow: hidden; color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-handoff li small { display: block; color: var(--ink-3); font-size: 12px; line-height: 17px; }
+  .weft-handoff li > button[aria-pressed="true"] { background: var(--bg-active); }
+  .weft-handoff li > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
+  @media (hover: hover) and (pointer: fine) { .weft-handoff li > button:not([aria-pressed="true"]):hover { background: var(--bg-hover); } }
+  .weft-handoff > pre { height: 52vh; overflow: auto; padding: 8px 0 8px 20px; border-left: 1px solid var(--line); color: var(--ink); font-family: var(--font-mono); font-size: 12px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; }
+  .weft-handoff > pre:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .weft-handoff > footer { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 16px; }
+
+  @media (max-width: 767px) {
+    .weft-handoff { grid-template-columns: minmax(0, 1fr); }
+    .weft-handoff > ul { max-height: 30vh; }
+    .weft-handoff > pre { height: 34vh; padding-left: 0; border-top: 1px solid var(--line); border-left: 0; }
+    .weft-stage { padding: 12px 16px; }
+    .weft-stage[data-playing] { padding: 0; }
+    .weft-bench-page { padding-inline: 16px; }
+    .weft-bench-changes { padding-left: 0; }
+    .weft-bench-page .weft-line-acts .weft-tool > span, .weft-bench-which .weft-tool > svg:first-child, .weft-bench-which + .weft-page-rule { display: none; }
+    .weft-bench-which { flex: 0 1 auto; margin-right: 8px; }
+    .weft-bench-which .weft-tool { min-width: 0; padding-right: 4px; }
+    .weft-bench-tabs { height: 48px; }
+    .weft-bench-say > textarea, .weft-note-sheet > textarea { font-size: 16px; line-height: 24px; }
+    .weft-bench-blocks > button { height: 44px; font-size: 14px; }
+    .weft-finding .weft-tool { height: 44px; }
+  }
+}

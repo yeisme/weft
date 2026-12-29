@@ -8,6 +8,10 @@ export interface RailRowProps {
   /** Small pictures of what is inside, in front of the number. */
   thumbs?: ReactNode
   active?: boolean
+  /** What is inside it is shown below it. */
+  open?: boolean
+  /** How far it stands in, for what is inside another one. */
+  level?: 1 | 2
   spot?: 'into' | 'before' | 'after'
   testId?: string
   title?: string
@@ -22,9 +26,9 @@ export interface RailRowProps {
 }
 
 /** One line of the side bar. The tone under the current one belongs to the marker that glides between them. */
-export function RailRow({ label, icon, count, thumbs, active = false, spot, testId, ...rest }: RailRowProps) {
+export function RailRow({ label, icon, count, thumbs, active = false, open, level, spot, testId, ...rest }: RailRowProps) {
   return (
-    <button type="button" className="weft-rail-row" data-testid={testId} aria-current={active ? 'page' : undefined} data-spot={spot} {...rest}>
+    <button type="button" className="weft-rail-row" data-testid={testId} aria-current={active ? 'page' : undefined} data-open={open || undefined} data-level={level} data-spot={spot} {...rest}>
       {icon}
       <span className="weft-rail-name">{label}</span>
       <span className="weft-rail-end">{thumbs}{Boolean(count) && <span className="weft-rail-count">{count!.toLocaleString()}</span>}</span>

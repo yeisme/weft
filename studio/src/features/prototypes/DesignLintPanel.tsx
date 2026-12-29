@@ -1,242 +1,97 @@
-import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck, RefreshCw } from 'lucide-react'
-import {
-  getPrototype,
-  listDesignSystems,
-  prototypeQueryKeys,
-  type CritiqueIssueDTO,
-  type PrototypeScreenDTO,
-} from '../../api/endpoints/prototypes'
-import { lintPrototypeScreen, v3InteropQueryKeys, type DesignLintIssueDTO, type DesignLintSeverity } from '../../api/endpoints/v3Interop'
-import { formatActionError } from '../../api/errorMessage'
+import { RefreshCw } from 'lucide-react'
+import type { DesignSystemDTO, PrototypeScreenDTO, ScreenObservationDTO } from '../../api/endpoints/prototypes'
+import { lintPrototypeScreen, v3InteropQueryKeys } from '../../api/endpoints/v3Interop'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { Button } from '../../components/ui/Button'
-import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
-import { Skeleton } from '../../components/ui/Skeleton'
-import { useV3InteropT, type V3InteropKey, type V3InteropT } from '../../i18n/v3InteropCopy'
-import { FilterChips } from '../ai/V3Primitives'
-import '../ai/v3InteropCraft.css'
-import { LintScorecard } from './DesignLintGauge'
-import { DesignLintIssueCard, type LintIssueActions } from './DesignLintIssueCard'
-import {
-  countLintSeverities,
-  filterLintIssues,
-  groupLintBySeverity,
-  lintCategoryChips,
-  lintCategoryLabel,
-  lintIssueToCritique,
-  normalizeLintScore,
-  SEVERITY_TONE,
-  splitLintChannels,
-} from './designLintModel'
+import { useI18nStore } from '../../i18n'
+import { cleanCategories, findingsOf, LINT_PASS_FLOOR, verdictOf, WEIGHTS, type Finding } from './designLintModel'
+import { fixFor, type SourceFix } from './lintFixes'
+import { LintFinding } from './LintFinding'
 
 export interface DesignLintPanelProps {
   prototypeId: string
-  screen: Pick<PrototypeScreenDTO, 'id' | 'revision' | 'title'>
+  screen: Pick<PrototypeScreenDTO, 'id' | 'revision' | 'title' | 'html' | 'critique'>
+  system?: DesignSystemDTO
+  seen?: ScreenObservationDTO | null
   busy?: boolean
-  onHighlightSelector?: (selector: string) => void
-  onApplyEdit?: (prompt: string, applyQueuedPins: boolean) => void
-  onAskAgentFixIssue?: (issue: CritiqueIssueDTO) => void
+  onPoint?: (selector: string) => void
+  onFix?: (finding: Finding, fix: SourceFix) => void
+  /** Mends everything at once that can be mended without anybody's opinion. */
+  onMendAll?: () => void
+  onAskAgent?: (finding: Finding) => void
 }
 
-const GROUP_KEY: Record<DesignLintSeverity, V3InteropKey> = { error: 'lint.groupError', warn: 'lint.groupWarn', info: 'lint.groupInfo' }
+const GROUPS: Record<Finding['weight'], readonly [string, string]> = { must: ['必须改', 'Must change'], better: ['改了更好', 'Would be better'], note: ['可以看看', 'Worth a look'], idea: ['另外的建议', 'Other ideas'] }
 
 /**
- * Inspector → Lint: deterministic Design Lint 2.0 (yeisme.design-lint.v1) for the active screen.
- * It runs when the tab opens and again for every new screen revision (the report is deterministic
- * per revision), so an approved AutoFix lands, re-lints, and the dial eases to the new value.
- * Clean categories stay quiet, blocking errors lead, and advisory notes sit in their own well and
- * never feed the gate.
+ * Whether the screen can be handed over: one number, one sentence, and what is still wrong. It looks again by itself with every
+ * new version, and the last answer stays until the next one is there.
  */
-export function DesignLintPanel({
-  prototypeId,
-  screen,
-  busy = false,
-  onHighlightSelector,
-  onApplyEdit,
-  onAskAgentFixIssue,
-}: DesignLintPanelProps) {
-  const t = useV3InteropT()
-  const [category, setCategory] = useState('all')
-  const resolveToken = useDesignTokenResolver(prototypeId)
-  const lintQuery = useQuery({
+export function DesignLintPanel({ prototypeId, screen, system, seen, busy = false, onPoint, onFix, onMendAll, onAskAgent }: DesignLintPanelProps) {
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
+  const query = useQuery({
     queryKey: v3InteropQueryKeys.lint(prototypeId, screen.id, screen.revision),
     queryFn: () => lintPrototypeScreen(prototypeId, screen.id),
-    // Keep the last report only across revisions of the same screen, so the dial eases instead of
-    // flashing; another screen must never borrow this screen's findings.
-    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === screen.id ? prev : undefined),
-    staleTime: 60_000,
-    retry: false,
+    placeholderData: (last, was) => (was?.queryKey[2] === screen.id ? last : undefined),
+    staleTime: 60_000, retry: false,
   })
-  const report = lintQuery.data
-  const issues = report?.issues ?? []
-  const { deterministic, advisory } = splitLintChannels(issues)
-  const severities = countLintSeverities(deterministic)
-  const score = normalizeLintScore(report?.composite_score ?? 0)
-  const { chips, clean } = lintCategoryChips(issues, category)
-
-  const actions: LintIssueActions = {
-    busy,
-    onHighlightSelector,
-    resolveToken,
-    onApproveFix: onApplyEdit
-      ? (issue: DesignLintIssueDTO) =>
-          onApplyEdit(
-            t('lint.fixPrompt', {
-              rule: issue.rule_id,
-              locator: issue.locator || 'body',
-              summary: issue.autofix?.summary || issue.message,
-            }),
-            false,
-          )
-      : undefined,
-    onAskAgent: onAskAgentFixIssue ? (issue: DesignLintIssueDTO) => onAskAgentFixIssue(lintIssueToCritique(issue)) : undefined,
-  }
+  const report = query.data
+  const findings = findingsOf(report, screen.critique?.issues, zh)
+  const verdict = report && verdictOf(report, findings)
+  const mended = findings.filter((finding) => finding.mended).length
+  const clean = report ? cleanCategories(report, zh) : []
+  const colors = system?.tokens?.colors
 
   return (
-    <div data-testid="design-lint-panel" className="space-y-3">
-      <header className="flex items-center justify-between gap-2">
-        <div className="at-kicker">{t('lint.kicker')}</div>
-        <Button size="xs" data-testid="lint-run-btn" disabled={lintQuery.isFetching} onClick={() => void lintQuery.refetch()}>
-          <RefreshCw className={`h-3 w-3 ${lintQuery.isFetching ? 'motion-safe:animate-spin' : ''}`} />
-          <span>{report ? t('lint.rerun') : t('lint.run')}</span>
-        </Button>
-      </header>
+    <div data-testid="design-lint-panel">
+      <AsyncState isLoading={query.isPending} error={!report && query.isError ? query.error : undefined} onRetry={() => void query.refetch()}>
+        {verdict && report && (
+          <>
+            <section className="weft-verdict" data-testid="lint-verdict" data-passed={verdict.passed} data-score={verdict.score}>
+              <button type="button" className="weft-icon-btn" data-testid="lint-run-btn" aria-label={zh ? '再检查一次' : 'Check again'} title={zh ? '再检查一次' : 'Check again'} disabled={query.isFetching} onClick={() => void query.refetch()}>
+                <RefreshCw size={15} className={query.isFetching ? 'motion-safe:animate-spin' : undefined} />
+              </button>
+              <b>{verdict.score}<small>/ 100</small></b>
+              <div className="weft-verdict-line" style={{ '--floor': `${LINT_PASS_FLOOR}%` } as CSSProperties} aria-hidden="true"><div className="weft-meter"><i style={{ transform: `scaleX(${verdict.score / 100})` }} /></div></div>
+              <p>{verdictWords(verdict, zh)}</p>
+              <small>{zh ? `第 ${report.revision} 版 · ${LINT_PASS_FLOOR} 分以上、没有必须改的，才算过` : `Version ${report.revision} · passes with ${LINT_PASS_FLOOR} or more and nothing that must change`}</small>
+              {mended > 0 && onMendAll && <footer><Button data-testid="proto-autofix-btn" loading={busy} onClick={onMendAll}>{zh ? `自动改好 ${mended} 处` : mended === 1 ? 'Mend one of them' : `Mend ${mended} of them`}</Button></footer>}
+            </section>
 
-      {lintQuery.isError && !report && (
-        <PartialDataNotice
-          testId="lint-error"
-          body={formatActionError(lintQuery.error, t('lint.failed')).description ?? t('lint.failed')}
-          retryLabel={t('common.retry')}
-          onRetry={() => void lintQuery.refetch()}
-        />
-      )}
-      {!report && lintQuery.isLoading && <Skeleton shape="block" h={150} radius={14} />}
-      {!report && !lintQuery.isLoading && !lintQuery.isError && <p className="at-caption">{t('lint.idle')}</p>}
+            {WEIGHTS.map((weight) => {
+              const mine = findings.filter((finding) => finding.weight === weight)
+              return mine.length > 0 && (
+                <section key={weight} data-testid={`lint-group-${weight}`}>
+                  <h3>{GROUPS[weight][zh ? 0 : 1]}<small>{mine.length}</small></h3>
+                  <ul>{mine.map((finding) => <LintFinding key={finding.id} finding={finding} busy={busy} fixOf={(one) => (one.lint ? fixFor(one.lint, screen.html, colors) : null)} onFix={onFix} onPoint={onPoint} onAskAgent={onAskAgent} />)}</ul>
+                </section>
+              )
+            })}
 
-      {report && (
-        <>
-          <LintScorecard report={report} score={score} severities={severities} t={t} />
-
-          <div className="space-y-1.5">
-            <FilterChips
-              value={category}
-              onChange={setCategory}
-              ariaLabel={t('lint.filterAria')}
-              testIdPrefix="lint-filter"
-              options={chips.map((c) => ({ value: c.value, label: c.value === 'all' ? t('connect.filterAll') : lintCategoryLabel(c.value, t), count: c.count }))}
-            />
-            {clean.length > 0 && (
-              <p data-testid="lint-clean-categories" className="flex items-center gap-1 text-[10px] text-[var(--ink-3)]">
-                <CircleCheck className="h-3 w-3 shrink-0 text-[var(--ok)]" aria-hidden="true" />
-                {t('lint.cleanCategories', { list: clean.map((c) => lintCategoryLabel(c, t)).join(t('common.listSep')) })}
-              </p>
-            )}
-          </div>
-
-          <LintChannel
-            testId="lint-deterministic"
-            title={t('lint.gate')}
-            hint={t('lint.gateHint')}
-            count={deterministic.length}
-            issues={filterLintIssues(deterministic, category)}
-            emptyLabel={t('lint.clean')}
-            actions={actions}
-            t={t}
-          />
-          <LintChannel
-            testId="lint-advisory"
-            title={t('lint.advisory')}
-            hint={t('lint.advisoryHint')}
-            count={advisory.length}
-            issues={filterLintIssues(advisory, category)}
-            emptyLabel={t('lint.noAdvisory')}
-            actions={actions}
-            advisory
-            t={t}
-          />
-        </>
-      )}
+            <h3>{zh ? '没有问题的' : 'What is fine'}</h3>
+            <p className="weft-bench-fine" data-testid="lint-clean">{[...clean, ...running(seen, zh)].join(zh ? '、' : ', ') || (zh ? '这次没有' : 'Nothing this time')}</p>
+          </>
+        )}
+      </AsyncState>
     </div>
   )
 }
 
-function LintChannel({
-  testId,
-  title,
-  hint,
-  count,
-  issues,
-  emptyLabel,
-  actions,
-  advisory = false,
-  t,
-}: {
-  testId: string
-  title: string
-  hint: string
-  count: number
-  issues: DesignLintIssueDTO[]
-  emptyLabel: string
-  actions: LintIssueActions
-  advisory?: boolean
-  t: V3InteropT
-}) {
-  const groups = advisory ? [] : groupLintBySeverity(issues)
-  const starts = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + g.issues.length, 0))
-  return (
-    <section data-testid={testId} aria-label={title} className={advisory ? 'at-well space-y-2 rounded-[12px] p-2.5' : 'space-y-2'}>
-      <div className="space-y-0.5">
-        <div className="flex items-center gap-2">
-          <h4 className={`text-[11px] font-semibold ${advisory ? 'text-[var(--ink-2)]' : 'text-[var(--ink)]'}`}>{title}</h4>
-          <span className="at-folio">{count}</span>
-          {!advisory && <span aria-hidden="true" className="at-rule flex-1" />}
-        </div>
-        <p className="at-caption">{hint}</p>
-      </div>
-      {issues.length === 0 ? (
-        <p className="text-[11px] text-[var(--ink-3)]">{emptyLabel}</p>
-      ) : advisory ? (
-        <ul className="space-y-1.5">
-          {issues.map((issue, idx) => (
-            <DesignLintIssueCard key={issue.issue_id} issue={issue} index={idx} t={t} {...actions} />
-          ))}
-        </ul>
-      ) : (
-        groups.map((group, gi) => (
-          <div key={group.severity} data-testid={`lint-group-${group.severity}`} className="space-y-1.5">
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full bg-current ${SEVERITY_TONE[group.severity].text}`} />
-              <span className={`text-[10px] font-semibold uppercase tracking-[0.08em] ${group.severity === 'error' ? 'text-[var(--danger)]' : 'text-[var(--ink-2)]'}`}>
-                {t(GROUP_KEY[group.severity])}
-              </span>
-              <span className="at-folio">{group.issues.length}</span>
-            </div>
-            <ul className="space-y-1.5">
-              {group.issues.map((issue, idx) => (
-                <DesignLintIssueCard key={issue.issue_id} issue={issue} index={starts[gi] + idx} t={t} {...actions} />
-              ))}
-            </ul>
-          </div>
-        ))
-      )}
-    </section>
-  )
+function verdictWords({ passed, must, better }: { passed: boolean; must: number; better: number }, zh: boolean): string {
+  if (must) return zh ? `还不能交，有 ${must} 处必须改` : `Not ready: ${must} must change`
+  if (!passed) return zh ? '还不能交，小毛病太多' : 'Not ready: too many small things'
+  if (better) return zh ? `可以交了，还有 ${better} 处能更好` : `Ready, and ${better} could be better`
+  return zh ? '可以交了' : 'Ready'
 }
 
-/**
- * Maps `--ds-accent` / `--ds-ink-muted` to the prototype's design-system colours. Both queries only read
- * what the workbench already cached (`enabled: false`), so the lint tab never adds a request.
- */
-function useDesignTokenResolver(prototypeId: string) {
-  const proto = useQuery({ queryKey: prototypeQueryKeys.prototype(prototypeId), queryFn: ({ signal }) => getPrototype(prototypeId, signal), enabled: false })
-  const systems = useQuery({ queryKey: prototypeQueryKeys.designSystems, queryFn: ({ signal }) => listDesignSystems(signal), enabled: false })
-  const dsId = proto.data?.design_system_id
-  const colors = systems.data?.items.find((d) => d.id === dsId)?.tokens?.colors
-  if (!colors) return undefined
-  return (name: string) => {
-    const key = name.replace(/^--ds-/, '').replace(/-/g, '_')
-    const hex = colors[key]
-    return typeof hex === 'string' && /^#[0-9a-f]{3,8}$/i.test(hex.trim()) ? hex.trim() : undefined
-  }
+/** What was seen to work while the page ran. Nothing is said about what was not looked at yet. */
+function running(seen: ScreenObservationDTO | null | undefined, zh: boolean): string[] {
+  if (!seen) return []
+  return [
+    ...(seen.runtime_errors?.length ? [] : [zh ? '脚本没有报错' : 'no script fails']),
+    ...(seen.horizontal_overflow ? [] : [zh ? '宽度放得下' : 'it fits the width']),
+    ...(seen.broken_images?.length ? [] : [zh ? '图片都在' : 'all pictures show']),
+  ]
 }

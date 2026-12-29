@@ -99,7 +99,7 @@ export function DesignSystemStudio({ onBack }: { onBack?: () => void }) {
           ))}
         </div>
         {chosen && (view === 'look' ? <DesignSpecimenBoard ds={chosen} /> : view === 'dtcg' ? <DtcgTokensPane designSystemId={chosen.id} revision={chosen.revision} /> : (
-          <textarea className="weft-source" spellCheck={false} readOnly={readOnly} aria-label={view === 'md' ? 'DESIGN.md' : 'tokens.css'} value={view === 'md' ? md : css} onChange={(e) => type(view === 'md' ? { md: e.target.value } : { css: e.target.value })} />
+          <textarea className="weft-filetext" spellCheck={false} readOnly={readOnly} aria-label={view === 'md' ? 'DESIGN.md' : 'tokens.css'} value={view === 'md' ? md : css} onChange={(e) => type(view === 'md' ? { md: e.target.value } : { css: e.target.value })} />
         ))}
       </AsyncState>
       <DtcgBrandModal open={importing} onClose={() => setImporting(false)} onCreated={(ds) => setChosenId(ds.id)} />

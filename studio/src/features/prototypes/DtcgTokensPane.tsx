@@ -22,7 +22,7 @@ export function DtcgTokensPane({ designSystemId, revision }: { designSystemId: s
         <span data-testid="ds-dtcg-sha" title={snap.sha256}>SHA-256 · {(snap.sha256 ?? '').slice(0, 12)}</span>
         <span className="ml-auto"><CopyButton text={json} label={t('dtcg.copyJson')} testId="ds-copy-dtcg" /></span>
       </div>
-      <pre data-testid="ds-dtcg-json" className="weft-source" tabIndex={0}>{json}</pre>
+      <pre data-testid="ds-dtcg-json" className="weft-filetext" tabIndex={0}>{json}</pre>
     </div>
   )
 }

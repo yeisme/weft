@@ -365,6 +365,10 @@ export async function updatePrototypeScreen(
   )
 }
 
+export async function deletePrototypeScreen(protoId: string, screenId: string): Promise<{ deleted: boolean }> {
+  return request(`${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}`, { method: 'DELETE' })
+}
+
 export async function issueScreenPreviewCap(
   protoId: string,
   screenId: string,

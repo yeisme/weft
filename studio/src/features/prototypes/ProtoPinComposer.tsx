@@ -1,70 +1,35 @@
-import { MapPin, Sparkles, X } from 'lucide-react'
+import { useState, type CSSProperties } from 'react'
+import { X } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
+import { useI18nStore } from '../../i18n'
+import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
+import type { PressedElement } from './usePreviewFrame'
 
-export interface PendingPinDraft {
-  selector: string
-  label: string
-  styles?: { width?: number; height?: number }
-}
-
-export function ProtoPinComposer({
-  pendingPin,
-  pinText,
-  placeholder,
-  saveLabel,
-  onChangeText,
-  onAskAgent,
-  onSave,
-  onCancel,
-}: {
-  pendingPin: PendingPinDraft
-  pinText: string
-  placeholder: string
-  saveLabel: string
-  onChangeText: (v: string) => void
-  onAskAgent: () => void
-  onSave: () => void
-  onCancel: () => void
-}) {
+/** Where something in the picture was pressed: what should be different about it. */
+export function ProtoPinComposer({ element, onSave, onAskAgent, onCancel }: { element: PressedElement; onSave: (words: string) => void; onAskAgent: (words: string) => void; onCancel: () => void }) {
+  const t = useProtoPlaybookT()
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
+  const [words, setWords] = useState('')
+  const said = words.trim()
   return (
-    <div
-      data-testid="proto-pin-composer"
-      className="mx-4 mb-3 flex flex-wrap items-center gap-2 weft-popover rounded-[var(--radius-card)] p-2.5"
-    >
-      <span className="inline-flex items-center gap-1 rounded bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)]">
-        <MapPin className="h-3 w-3" />
-        <span className="max-w-[160px] truncate">{pendingPin.label}</span>
-      </span>
-      {pendingPin.styles?.width && pendingPin.styles?.height && (
-        <span className="rounded bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--ink-3)]">
-          {pendingPin.styles.width}×{pendingPin.styles.height}
-        </span>
-      )}
-      <input
-        type="text"
-        autoFocus
-        data-testid="proto-pin-input"
-        value={pinText}
-        onChange={(e) => onChangeText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && onSave()}
-        placeholder={placeholder}
-        className="h-7 min-w-[180px] flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
-      />
-      <Button size="xs" variant="secondary" data-testid="proto-pin-ask-agent" onClick={onAskAgent}>
-        <Sparkles className="h-3 w-3 text-[var(--signal)]" />
-        <span>Ask Agent</span>
-      </Button>
-      <Button size="xs" variant="primary" data-testid="proto-pin-save" onClick={onSave}>
-        {saveLabel}
-      </Button>
-      <button
-        type="button"
-        aria-label="Cancel pin"
-        onClick={onCancel}
-        className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+    <div className="weft-note" data-low={element.yPct > 55 || undefined} style={{ '--x': `${element.xPct}%`, '--y': `${element.yPct}%` } as CSSProperties}>
+      <i aria-hidden="true" />
+      <form data-testid="proto-pin-composer" className="weft-popover weft-popover-enter weft-note-sheet" onSubmit={(e) => { e.preventDefault(); if (said) onSave(said) }}>
+        <header>
+          <b title={element.selector}>{element.label}</b>
+          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={zh ? '不写了' : 'Never mind'} onClick={onCancel}><X size={14} /></button>
+        </header>
+        <textarea autoFocus rows={3} data-testid="proto-pin-input" aria-label={t('proto.pinPromptPlaceholder')} placeholder={t('proto.pinPromptPlaceholder')} value={words} onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() }
+            else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (said) onSave(said) }
+          }} />
+        <footer>
+          <Button variant="ghost" data-testid="proto-pin-ask-agent" onClick={() => onAskAgent(said)}>{zh ? '让 Agent 改' : 'Ask the Agent'}</Button>
+          <Button type="submit" data-testid="proto-pin-save" disabled={!said}>{zh ? '记下来' : 'Add note'}</Button>
+        </footer>
+      </form>
     </div>
   )
 }

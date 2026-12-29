@@ -1,0 +1,6 @@
+/* What is inside the thing that is open stands in below it, under its name and not under its picture. */
+@layer components {
+  .weft-rail-row[data-open] { color: var(--ink); font-weight: 550; }
+  .weft-rail-row[data-level="1"] { padding-left: 36px; }
+  .weft-rail-row[data-level="2"] { padding-left: 52px; }
+}

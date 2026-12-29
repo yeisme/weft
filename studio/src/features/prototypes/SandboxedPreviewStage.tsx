@@ -1,382 +1,98 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react'
-import {
-  issueScreenPreviewCap,
-  type DesignSystemDTO,
-  type PrototypePreviewCapResponse,
-  type PrototypeScreenDTO,
-  type ScreenObservationDTO,
-} from '../../api/endpoints/prototypes'
-import { Badge } from '../../components/ui/Badge'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ShieldAlert, TriangleAlert } from 'lucide-react'
+import type { DesignSystemDTO, PrototypeScreenDTO, ScreenObservationDTO } from '../../api/endpoints/prototypes'
+import { Say } from '../../components/page/Part'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { ProtoPinComposer } from './ProtoPinComposer'
+import { usePreviewFrame, type PressedElement, type PreviewState } from './usePreviewFrame'
+import { fitDevice, type Device } from './workbenchLayout'
 
-export interface LiveTweakEvent {
-  key: string
-  value: unknown
-  cssVar?: string
-  seq: number
-}
-
-export interface HighlightSelectorEvent {
+export interface NewNote {
   selector: string
-  seq: number
+  element_label: string
+  x_pct: number
+  y_pct: number
+  body: string
 }
 
 export interface SandboxedPreviewStageProps {
   prototypeId: string
   screen: PrototypeScreenDTO
   designSystem?: DesignSystemDTO
-  device: 'desktop' | 'tablet' | 'mobile'
-  previewState: 'default' | 'loading' | 'empty' | 'error'
-  pinMode: boolean
-  tweaksState: Record<string, unknown>
-  liveTweak: LiveTweakEvent | null
-  highlightSelector?: HighlightSelectorEvent | null
-  draggingRail?: boolean
+  device: Device
+  previewState: PreviewState
+  /** Pressing something in the picture writes a note about it. */
+  notes: boolean
+  /** It has the whole window to itself. */
+  playing: boolean
+  tweaks: Record<string, unknown>
+  spot?: { selector: string; seq: number } | null
+  /** The edge of the panel is being dragged: the frame must not swallow the pointer. */
+  dragging?: boolean
   onNavigateSlug: (slug: string) => void
-  onCreatePin: (pin: {
-    selector: string
-    element_label: string
-    x_pct: number
-    y_pct: number
-    body: string
-  }) => void
-  onObservation?: (obs: ScreenObservationDTO) => void
-  onLiveObservationChange?: (obs: ScreenObservationDTO | null) => void
+  onCreateNote: (note: NewNote) => void
+  onSeen: (seen: ScreenObservationDTO) => void
 }
 
-function buildTokenVars(ds?: DesignSystemDTO): Record<string, string> {
-  if (!ds?.tokens) return {}
-  const vars: Record<string, string> = {}
-  for (const [k, v] of Object.entries(ds.tokens.colors ?? {})) {
-    if (v) vars[`--ds-${k.replace(/_/g, '-')}`] = v
-  }
-  for (const [k, v] of Object.entries(ds.tokens.typography ?? {})) {
-    if (v) vars[`--ds-font-${k.replace(/_/g, '-').replace(/-font$/, '')}`] = v
-  }
-  for (const [k, v] of Object.entries(ds.tokens.shape ?? {})) {
-    if (v) vars[`--ds-${k.replace(/_/g, '-')}`] = v
-  }
-  for (const [k, v] of Object.entries(ds.tokens.spacing ?? {})) {
-    if (v) vars[`--ds-space-${k.replace(/_/g, '-')}`] = v
-  }
-  return vars
+/** The room there is, both ways. */
+function useRoom() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const measure = () => setRoom((was) => (was.width === el.clientWidth && was.height === el.clientHeight ? was : { width: el.clientWidth, height: el.clientHeight }))
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    measure()
+    return () => watch.disconnect()
+  }, [])
+  return [ref, room] as const
 }
 
-export function SandboxedPreviewStage({
-  prototypeId,
-  screen,
-  designSystem,
-  device,
-  previewState,
-  pinMode,
-  tweaksState,
-  liveTweak,
-  highlightSelector,
-  draggingRail = false,
-  onNavigateSlug,
-  onCreatePin,
-  onObservation,
-  onLiveObservationChange,
-}: SandboxedPreviewStageProps) {
+/** The screen as it runs, as wide as the thing it is made for. Nothing stands around it. */
+export function SandboxedPreviewStage({ prototypeId, screen, designSystem, device, previewState, notes, playing, tweaks, spot, dragging = false, onNavigateSlug, onCreateNote, onSeen }: SandboxedPreviewStageProps) {
   const t = useProtoPlaybookT()
-  const locale = useI18nStore((s) => s.locale)
-  const iframeRef = useRef<HTMLIFrameElement>(null)
-  const [cap, setCap] = useState<PrototypePreviewCapResponse | null>(null)
-  const [capErr, setCapErr] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
-  const [liveObs, setLiveObs] = useState<ScreenObservationDTO | null>(null)
-  const lastObsSigRef = useRef<string>('')
-  const zeroRetryRef = useRef<number>(0)
-  const onLiveObsRef = useRef(onLiveObservationChange)
-  useEffect(() => {
-    onLiveObsRef.current = onLiveObservationChange
-  }, [onLiveObservationChange])
-  const [pendingPin, setPendingPin] = useState<{
-    selector: string
-    label: string
-    xPct: number
-    yPct: number
-    outerHTML?: string
-    styles?: Record<string, string>
-  } | null>(null)
-  const [pinText, setPinText] = useState('')
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
+  const [ref, room] = useRoom()
+  const size = fitDevice(device, room)
+  const [pressed, setPressed] = useState<PressedElement | null>(null)
+  const { frame, cap } = usePreviewFrame({ prototypeId, screen, system: designSystem, device, state: previewState, notes, tweaks, spot, onNavigate: onNavigateSlug, onPress: setPressed, onSeen })
+  const stopped = cap.data?.stripped_external_scripts ?? 0
+  const writing = notes ? pressed : null
 
-  const tokenVars = useMemo(() => buildTokenVars(designSystem), [designSystem])
-
-  const contentKey = screen.html_blob_sha256 || String(screen.revision)
-
-  useEffect(() => {
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      if (cancelled) return
-      setReady(false)
-      setCapErr(null)
-      setLiveObs(null)
-      onLiveObsRef.current?.(null)
-      lastObsSigRef.current = ''
-      zeroRetryRef.current = 0
-    }, 0)
-    issueScreenPreviewCap(prototypeId, screen.id)
-      .then((res) => {
-        if (!cancelled) setCap(res)
-      })
-      .catch((err) => {
-        if (!cancelled) setCapErr(err instanceof Error ? err.message : 'Preview unavailable')
-      })
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [prototypeId, screen.id, contentKey])
-
-  const postToFrame = useCallback(
-    (payload: Record<string, unknown>) => {
-      const win = iframeRef.current?.contentWindow
-      if (!win || !cap?.bridge_nonce) return
-      win.postMessage({ ...payload, nonce: cap.bridge_nonce }, '*')
-    },
-    [cap],
-  )
-
-  const syncAllToFrame = useCallback(() => {
-    if (!cap?.bridge_nonce) return
-    if (Object.keys(tokenVars).length > 0) {
-      postToFrame({
-        type: 'weft:host:apply-tokens',
-        vars: tokenVars,
-        colorMode: designSystem?.tokens?.color_mode || 'light',
-      })
-    }
-    postToFrame({ type: 'weft:host:set-state', state: previewState })
-    postToFrame({ type: 'weft:host:inspect', enabled: pinMode })
-    for (const field of screen.tweaks_schema ?? []) {
-      const val = tweaksState[field.key] ?? field.default
-      if (val !== undefined) {
-        const formatted = field.unit ? `${val}${field.unit}` : val
-        postToFrame({
-          type: 'weft:host:set-tweak',
-          key: field.key,
-          value: formatted,
-          cssVar: field.css_var,
-        })
-      }
-    }
-  }, [cap?.bridge_nonce, designSystem?.tokens?.color_mode, pinMode, postToFrame, previewState, screen.tweaks_schema, tokenVars, tweaksState])
-
-  useEffect(() => {
-    if (!ready) return
-    syncAllToFrame()
-  }, [ready, tokenVars, previewState, pinMode, designSystem?.id, syncAllToFrame])
-
-  useEffect(() => {
-    if (!ready || !liveTweak) return
-    postToFrame({
-      type: 'weft:host:set-tweak',
-      key: liveTweak.key,
-      value: liveTweak.value,
-      cssVar: liveTweak.cssVar,
-    })
-  }, [liveTweak, postToFrame, ready])
-
-  useEffect(() => {
-    if (!ready || !highlightSelector?.selector) return
-    postToFrame({
-      type: 'weft:host:highlight-selector',
-      selector: highlightSelector.selector,
-    })
-  }, [highlightSelector, postToFrame, ready])
-
-  useEffect(() => {
-    const onMessage = (ev: MessageEvent) => {
-      if (!cap?.bridge_nonce) return
-      if (ev.source !== iframeRef.current?.contentWindow) return
-      const data = ev.data as Record<string, unknown> | null
-      if (!data || data.nonce !== cap.bridge_nonce) return
-
-      if (data.type === 'weft:proto:ready') {
-        setReady(true)
-      } else if (data.type === 'weft:proto:navigate' && typeof data.targetSlug === 'string') {
-        onNavigateSlug(data.targetSlug)
-      } else if (data.type === 'weft:proto:observation' && data.observation && typeof data.observation === 'object') {
-        const rawObs = data.observation as ScreenObservationDTO
-        const enriched: ScreenObservationDTO = { ...rawObs, device, preview_state: rawObs.preview_state || previewState }
-        setLiveObs(enriched)
-        if (enriched.viewport_width <= 0 || enriched.viewport_height <= 0) {
-          if (zeroRetryRef.current < 2) {
-            zeroRetryRef.current += 1
-            window.setTimeout(() => postToFrame({ type: 'weft:host:observe' }), 220)
-          }
-          return
-        }
-        onLiveObservationChange?.(enriched)
-        const sig = `${contentKey}|${enriched.device}|${enriched.preview_state}|${enriched.viewport_width}x${enriched.viewport_height}|${enriched.scroll_width}|${enriched.horizontal_overflow}|${(enriched.runtime_errors ?? []).length}|${(enriched.broken_images ?? []).length}|${(enriched.unlabeled_controls ?? []).length}|${(enriched.contrast_samples ?? []).filter((c) => !c.passes_aa).length}`
-        if (onObservation && sig !== lastObsSigRef.current) {
-          lastObsSigRef.current = sig
-          onObservation(enriched)
-        }
-      } else if (data.type === 'weft:proto:pin' && typeof data.selector === 'string') {
-        setPendingPin({
-          selector: data.selector,
-          label: typeof data.label === 'string' ? data.label : data.selector,
-          xPct: typeof data.xPct === 'number' ? data.xPct : 50,
-          yPct: typeof data.yPct === 'number' ? data.yPct : 50,
-          outerHTML: typeof data.outerHTML === 'string' ? data.outerHTML : undefined,
-          styles: data.styles && typeof data.styles === 'object' ? (data.styles as Record<string, string>) : undefined,
-        })
-        setPinText('')
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [cap?.bridge_nonce, contentKey, device, onLiveObservationChange, onNavigateSlug, onObservation, postToFrame, previewState])
-
-  useEffect(() => {
-    if (!ready) return
-    const timer = window.setTimeout(() => postToFrame({ type: 'weft:host:observe' }), 240)
-    return () => window.clearTimeout(timer)
-  }, [device, postToFrame, ready])
-
-  const liveIssueCount = useMemo(() => {
-    if (!liveObs) return 0
-    return (
-      (liveObs.runtime_errors?.length ?? 0) +
-      (liveObs.broken_images?.length ?? 0) +
-      (liveObs.horizontal_overflow ? 1 : 0) +
-      (liveObs.unlabeled_controls?.length ?? 0) +
-      (liveObs.contrast_samples?.filter((c) => !c.passes_aa).length ?? 0)
-    )
-  }, [liveObs])
-
-  const frameWidthClass =
-    device === 'mobile' ? 'w-[390px] max-w-full' : device === 'tablet' ? 'w-[834px] max-w-full' : 'w-full'
-  const samplingLabel = locale === 'zh-CN' ? 'DOM · 采样中…' : 'DOM · Sampling…'
-  const obsPillLabel =
-    liveIssueCount > 0
-      ? `DOM: ${liveIssueCount} issue${liveIssueCount > 1 ? 's' : ''}`
-      : liveObs && liveObs.viewport_width > 0 && liveObs.viewport_height > 0
-        ? `DOM OK · ${liveObs.viewport_width}×${liveObs.viewport_height}`
-        : samplingLabel
-
-  const submitPin = () => {
-    if (!pendingPin || !pinText.trim()) return
-    onCreatePin({
-      selector: pendingPin.selector,
-      element_label: pendingPin.label,
-      x_pct: pendingPin.xPct,
-      y_pct: pendingPin.yPct,
-      body: pinText.trim(),
-    })
-    setPendingPin(null)
-    setPinText('')
-  }
-
-  const askAgentAboutPin = () => {
-    if (!pendingPin) return
-    const dims =
-      pendingPin.styles?.width && pendingPin.styles?.height
-        ? ` [${pendingPin.styles.width}×${pendingPin.styles.height}, font ${pendingPin.styles.fontSize || ''}]`
-        : ''
-    const note = pinText.trim() || 'Improve this element styling and accessibility'
-    const htmlCtx = pendingPin.outerHTML ? `\nHTML: ${pendingPin.outerHTML}` : ''
-    const prompt = `Edit element \`${pendingPin.selector}\`${dims} on screen "${screen.title}": ${note}${htmlCtx}`
-    useUIStore.getState().writeToAgent(prompt)
-    setPendingPin(null)
-    setPinText('')
+  const askAgent = (words: string) => {
+    if (!pressed) return
+    const { width, height, fontSize } = pressed.styles ?? {}
+    const measures = width && height ? ` [${width}×${height}, font ${fontSize || ''}]` : ''
+    const note = words || (zh ? '改进这个元素的样式和可读性' : 'Improve this element styling and accessibility')
+    useUIStore.getState().writeToAgent(`${zh ? `修改界面「${screen.title}」里的元素` : `On screen "${screen.title}", edit element`} \`${pressed.selector}\`${measures}: ${note}${pressed.outerHTML ? `\nHTML: ${pressed.outerHTML}` : ''}`)
+    setPressed(null)
   }
 
   return (
-    <div
-      data-testid="proto-preview-stage"
-      className="l8-preview-stage relative flex min-h-0 min-w-0 flex-1 flex-col"
-    >
-      {/* Leaf container: the badge row follows the width the preview column actually gets. */}
-      <div className="@container border-b border-[var(--line)] bg-[var(--bg-canvas)]">
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5">
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-            <Badge tone="ok" className="max-w-full whitespace-nowrap" title={t('proto.sandboxBadge')}>
-              <ShieldCheck className="h-3 w-3 shrink-0" />
-              <span className="truncate">{t('proto.sandboxBadge')}</span>
-            </Badge>
-            {cap && cap.stripped_external_scripts > 0 && (
-              <Badge
-                tone="star"
-                className="max-w-full whitespace-nowrap"
-                title={t('proto.strippedWarn', { count: cap.stripped_external_scripts })}
-              >
-                <AlertTriangle className="h-3 w-3 shrink-0" />
-                <span className="truncate">{t('proto.strippedWarn', { count: cap.stripped_external_scripts })}</span>
-              </Badge>
-            )}
-            {liveObs && (
-              <button
-                type="button"
-                data-testid="proto-live-obs-pill"
-                title="Re-run live DOM observation"
-                onClick={() => {
-                  lastObsSigRef.current = ''
-                  postToFrame({ type: 'weft:host:observe' })
-                }}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:border-[var(--line-strong)] cursor-pointer"
-              >
-                <Activity className={`h-3 w-3 ${liveIssueCount > 0 ? 'text-[var(--star)]' : 'text-[var(--ok)]'}`} />
-                <span>{obsPillLabel}</span>
-                <RefreshCw className="h-2.5 w-2.5 text-[var(--ink-3)]" />
-              </button>
-            )}
+    <div data-testid="proto-preview-stage" className="weft-stage" data-playing={playing || undefined}>
+      {stopped > 0 && !playing && <Say tone="warn" icon={<ShieldAlert size={16} />} testId="proto-stopped">{t('proto.strippedWarn', { count: stopped })}</Say>}
+      <div ref={ref} className="weft-stage-room">
+        <div className="weft-device-box" style={{ width: size.width * size.scale, height: size.height * size.scale }}>
+          <div className="weft-device" data-device={device}>
+            {cap.isError ? (
+              <EmptyState variant="error" fill icon={<TriangleAlert size={26} strokeWidth={1.6} />} title={zh ? '画面没有打开' : 'The screen did not open'} body={cap.error instanceof Error ? cap.error.message : undefined}
+                action={{ label: zh ? '再试一次' : 'Try again', onClick: () => void cap.refetch() }} />
+            ) : cap.data ? (
+              <iframe ref={frame} key={cap.data.url} data-testid="proto-sandbox-iframe" title={screen.title} src={cap.data.url} sandbox="allow-scripts" referrerPolicy="no-referrer"
+                style={{ width: size.width, height: size.height, transform: size.scale === 1 ? undefined : `scale(${size.scale})`, pointerEvents: dragging ? 'none' : undefined }} />
+            ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap font-mono text-[10px] text-[var(--ink-3)]">
-            <span>{screen.slug}</span>
-            <span className="@max-[479px]:hidden">·</span>
-            <span className="@max-[479px]:hidden">{device}</span>
-            <span className="@max-[479px]:hidden">·</span>
-            <span className="@max-[479px]:hidden">{previewState}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto p-3 pb-16 sm:p-4 sm:pb-16">
-        <div
-          className={`l8-preview-device flex h-full min-h-[480px] flex-col overflow-hidden ${frameWidthClass}`}
-        >
-          {capErr ? (
-            <div className="flex flex-1 items-center justify-center p-6 text-xs text-[var(--danger)]">
-              {capErr}
-            </div>
-          ) : cap?.url ? (
-            <iframe
-              ref={iframeRef}
-              key={`${screen.id}-${contentKey}-${cap.url}`}
-              data-testid="proto-sandbox-iframe"
-              title={screen.title}
-              src={cap.url}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              className={`h-full min-h-[480px] w-full flex-1 border-0 bg-[var(--bg-surface)] ${draggingRail ? 'pointer-events-none' : ''}`}
-            />
-          ) : (
-            <div className="flex flex-1 items-center justify-center p-6 text-xs text-[var(--ink-3)]">
-              Loading sandbox…
-            </div>
+          {writing && (
+            <ProtoPinComposer key={`${writing.selector}-${writing.xPct}-${writing.yPct}`} element={writing} onAskAgent={askAgent} onCancel={() => setPressed(null)}
+              onSave={(body) => { onCreateNote({ selector: writing.selector, element_label: writing.label, x_pct: writing.xPct, y_pct: writing.yPct, body }); setPressed(null) }} />
           )}
         </div>
       </div>
-
-      {pendingPin && (
-        <ProtoPinComposer
-          pendingPin={pendingPin}
-          pinText={pinText}
-          placeholder={t('proto.pinPromptPlaceholder')}
-          saveLabel={t('proto.pinSave')}
-          onChangeText={setPinText}
-          onAskAgent={askAgentAboutPin}
-          onSave={submitPin}
-          onCancel={() => setPendingPin(null)}
-        />
-      )}
     </div>
   )
 }

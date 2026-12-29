@@ -1,198 +1,102 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, Download, FileCode2 } from 'lucide-react'
+import { Check, Copy, Download, FileCode2, FileText, Palette, Waypoints } from 'lucide-react'
 import { exportPrototypeHandoff } from '../../api/endpoints/prototypes'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
+import { useUIStore } from '../../state/ui'
 
-function sanitizeFilename(raw: string): string {
-  const base = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gi, '-')
-    .replace(/^-+|-+$/g, '')
-  return base || 'weft-prototype'
+/** In the order somebody reads them, with what each is for. The screens come after them. */
+const FILES: readonly { name: string; Icon: typeof FileText; zh: string; en: string }[] = [
+  { name: 'PROTOTYPE.md', Icon: FileText, zh: '从这里读起', en: 'Read this first' },
+  { name: 'DESIGN.md', Icon: FileText, zh: '设计规范', en: 'The design system' },
+  { name: 'tokens.css', Icon: Palette, zh: '颜色、字体和圆角', en: 'Colours, fonts and corners' },
+  { name: 'flow.json', Icon: Waypoints, zh: '哪个按钮去哪个界面', en: 'Which button leads where' },
+]
+const rank = (name: string) => { const at = FILES.findIndex((file) => file.name === name); return at < 0 ? FILES.length : at }
+const fileName = (raw: string) => raw.trim().replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || 'prototype'
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 
-function buildFallbackStandaloneHTML(title: string, rawHtml: string, tokensCss?: string): string {
-  const trimmed = rawHtml.trim()
-  const tokenStyle = tokensCss ? `<style data-weft-tokens="1">\n${tokensCss}\n</style>` : ''
-  if (/<html[\s>]/i.test(trimmed) || /<!doctype/i.test(trimmed)) {
-    if (tokenStyle && /<head[^>]*>/i.test(trimmed)) {
-      return trimmed.replace(/<head[^>]*>/i, (m) => `${m}\n${tokenStyle}`)
-    }
-    return trimmed
-  }
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${title}</title>
-  ${tokenStyle}
-</head>
-<body>
-${trimmed}
-</body>
-</html>`
-}
-
-export function HandoffExportModal({
-  open,
-  prototypeId,
-  activeScreenSlug,
-  activeScreenHtml,
-  tokensCss,
-  onClose,
-}: {
+/** What whoever builds it gets: every file with what it is for, one at a time or all in one archive. */
+export function HandoffExportModal({ open, prototypeId, title, screenSlug, screenName, onClose }: {
   open: boolean
   prototypeId: string
-  activeScreenSlug?: string
-  activeScreenHtml?: string
-  tokensCss?: string
+  title: string
+  /** The screen somebody is at, so that its own file says so. */
+  screenSlug: string
+  screenName: string
   onClose: () => void
 }) {
   const t = useProtoPlaybookT()
-  const locale = useI18nStore((s) => s.locale)
-  const isZh = locale === 'zh-CN'
-  const [activeFile, setActiveFile] = useState('')
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
+  const [chosen, setChosen] = useState('')
   const [copied, setCopied] = useState(false)
-  const [downloaded, setDownloaded] = useState(false)
+  const [packing, setPacking] = useState(false)
+  const query = useQuery({ queryKey: ['prototype-handoff', prototypeId], queryFn: () => exportPrototypeHandoff(prototypeId), enabled: open && Boolean(prototypeId) })
+  const files = query.data?.files ?? {}
+  const names = Object.keys(files).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+  const now = files[chosen] === undefined ? names[0] ?? '' : chosen
+  const text = files[now] ?? ''
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['prototype-handoff', prototypeId],
-    queryFn: () => exportPrototypeHandoff(prototypeId),
-    enabled: open && Boolean(prototypeId),
-  })
-
-  const fileNames = Object.keys(data?.files ?? {}).sort()
-
-  const resolvedActiveFile =
-    activeFile && data?.files?.[activeFile]
-      ? activeFile
-      : fileNames.includes('PROTOTYPE.md')
-        ? 'PROTOTYPE.md'
-        : (fileNames[0] ?? '')
-  const content = resolvedActiveFile ? (data?.files?.[resolvedActiveFile] ?? '') : ''
-
-  const resolveStandaloneHtml = (): { filename: string; html: string } | null => {
-    const files = data?.files ?? {}
-    if (resolvedActiveFile.endsWith('.html') && files[resolvedActiveFile]) {
-      const base = resolvedActiveFile.split('/').pop() || 'prototype.html'
-      return { filename: base, html: files[resolvedActiveFile] }
-    }
-    if (activeScreenSlug) {
-      const matched = fileNames.find(
-        (name) => name.endsWith(`-${activeScreenSlug}.html`) || name.endsWith(`/${activeScreenSlug}.html`),
-      )
-      if (matched && files[matched]) {
-        return { filename: matched.split('/').pop() || `${activeScreenSlug}.html`, html: files[matched] }
-      }
-    }
-    const firstHtml = fileNames.find((name) => name.endsWith('.html'))
-    if (firstHtml && files[firstHtml]) {
-      return { filename: firstHtml.split('/').pop() || 'prototype.html', html: files[firstHtml] }
-    }
-    if (activeScreenHtml) {
-      const title = data?.title || activeScreenSlug || 'Weft Prototype'
-      return {
-        filename: `${sanitizeFilename(activeScreenSlug || title)}.html`,
-        html: buildFallbackStandaloneHTML(title, activeScreenHtml, tokensCss || files['tokens.css']),
-      }
-    }
-    return null
-  }
-
-  const standaloneTarget = resolveStandaloneHtml()
-
-  const handleCopy = async () => {
-    if (!content) return
-    await host.copyText(content).catch(() => {})
+  const copy = async () => {
+    await host.copyText(text).catch(() => {})
     setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    window.setTimeout(() => setCopied(false), 1500)
   }
-
-  const handleDownloadHtml = () => {
-    if (!standaloneTarget) return
-    const blob = new Blob([standaloneTarget.html], { type: 'text/html;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = standaloneTarget.filename
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
-    setDownloaded(true)
-    setTimeout(() => setDownloaded(false), 1800)
+  const saveOne = () => download(new Blob([text], { type: now.endsWith('.html') ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8' }), now.split('/').pop() || 'prototype.html')
+  const saveAll = async () => {
+    setPacking(true)
+    try {
+      const { default: JSZip } = await import('jszip')
+      const zip = new JSZip()
+      for (const name of names) zip.file(name, files[name])
+      download(await zip.generateAsync({ type: 'blob' }), `${fileName(title)}.zip`)
+    } catch {
+      useUIStore.getState().pushToast({ tone: 'error', title: zh ? '没有打包成功，请再试一次。' : 'The archive could not be made. Try again.' })
+    }
+    setPacking(false)
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t('proto.handoffTitle')}
-      subtitle={data?.title}
-      widthClass="max-w-3xl"
-    >
-      {isLoading ? (
-        <div className="py-10 text-center text-xs text-[var(--ink-3)]">Building bundle…</div>
-      ) : (
-        <div data-testid="proto-handoff-modal" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {fileNames.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  data-testid={`handoff-file-${name}`}
-                  onClick={() => setActiveFile(name)}
-                  className={`inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
-                    resolvedActiveFile === name
-                      ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] font-medium'
-                      : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <FileCode2 className="h-3 w-3" />
-                  <span>{name}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <Button
-                size="xs"
-                variant="secondary"
-                disabled={!standaloneTarget}
-                data-testid="proto-download-html-btn"
-                onClick={handleDownloadHtml}
-              >
-                {downloaded ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Download className="h-3 w-3" />}
-                <span>
-                  {downloaded
-                    ? isZh
-                      ? '已下载 HTML'
-                      : 'Downloaded'
-                    : isZh
-                      ? '下载独立 HTML 原型 (.html)'
-                      : 'Download Standalone HTML (.html)'}
-                </span>
-              </Button>
-
-              <Button size="xs" variant="primary" data-testid="handoff-copy-btn" onClick={handleCopy}>
-                {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                <span>{copied ? t('proto.copied') : t('proto.copyFile')}</span>
-              </Button>
-            </div>
-          </div>
-
-          <pre className="max-h-[52vh] overflow-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]">
-            {content}
-          </pre>
+    <Modal open={open} onClose={onClose} title={t('proto.handoffTitle')} subtitle={title} widthClass="max-w-4xl">
+      <AsyncState isLoading={query.isPending} error={query.isError ? query.error : undefined} onRetry={() => void query.refetch()}>
+        <div data-testid="proto-handoff-modal" className="weft-handoff">
+          <ul>
+            {names.map((name) => {
+              const known = FILES.find((file) => file.name === name)
+              const Icon = known?.Icon ?? FileCode2
+              const about = known ? (zh ? known.zh : known.en) : name.endsWith(`-${screenSlug}.html`) || name.endsWith(`/${screenSlug}.html`) ? (zh ? `界面「${screenName}」，双击就能打开` : `The screen “${screenName}”, opens by itself`) : zh ? '一个界面，双击就能打开' : 'A screen, opens by itself'
+              return (
+                <li key={name}>
+                  <button type="button" data-testid={`handoff-file-${name}`} aria-pressed={name === now} onClick={() => setChosen(name)}>
+                    <Icon size={16} strokeWidth={1.8} /><span><b>{name.split('/').pop()}</b><small>{about}</small></span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <pre tabIndex={0} aria-label={now}>{text}</pre>
+          <footer>
+            <Button variant="ghost" data-testid="handoff-copy-btn" onClick={() => void copy()}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? t('proto.copied') : t('proto.copyFile')}</Button>
+            <Button data-testid="proto-download-html-btn" onClick={saveOne}><Download size={15} />{zh ? '只下载这个' : 'Only this one'}</Button>
+            <Button variant="primary" data-testid="proto-download-all" loading={packing} onClick={() => void saveAll()}>{zh ? '全部下载' : 'Download all'}</Button>
+          </footer>
         </div>
-      )}
+      </AsyncState>
     </Modal>
   )
 }

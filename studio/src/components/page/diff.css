@@ -1,0 +1,18 @@
+/* What was taken away and what was put in, line by line. The same for a document, a screen and what an Agent proposes. */
+@layer components {
+  .weft-diff { color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+  .weft-diff[data-prose] { font-family: inherit; font-size: 13px; line-height: 22px; }
+  .weft-diff > li { display: grid; grid-template-columns: 36px 18px minmax(0, 1fr); padding: 1px 10px 1px 0; }
+  .weft-diff:not([data-numbered]) > li { grid-template-columns: 0 22px minmax(0, 1fr); padding-left: 6px; }
+  .weft-diff > li > small { overflow: hidden; color: var(--ink-3); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
+  .weft-diff > li > i { font-style: normal; text-align: center; user-select: none; }
+  .weft-diff > li > span { white-space: pre-wrap; }
+  .weft-diff > [data-kind="add"] { color: var(--ink); background: var(--ok-bg); }
+  .weft-diff > [data-kind="add"] > i { color: var(--ok); }
+  .weft-diff > [data-kind="del"] { color: var(--ink); background: var(--danger-bg); }
+  .weft-diff > [data-kind="del"] > i { color: var(--danger); }
+  .weft-diff > [data-kind="gap"] { color: var(--ink-3); }
+  .weft-diff mark { border-radius: 3px; color: inherit; }
+  .weft-diff > [data-kind="add"] mark { background: color-mix(in oklab, var(--ok) 24%, transparent); }
+  .weft-diff > [data-kind="del"] mark { background: color-mix(in oklab, var(--danger) 22%, transparent); }
+}

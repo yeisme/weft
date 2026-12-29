@@ -64,12 +64,8 @@
   .weft-swatches small { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
 
   /* ---- A file to read and write ---- */
-  .weft-source { display: block; width: 100%; max-width: 1180px; min-height: 420px; field-sizing: content; margin-block: 18px 32px; padding: 14px 0; color: var(--ink); background: transparent; border-top: 1px solid var(--ink); font-family: var(--font-mono); font-size: 12px; line-height: 20px; outline: none; resize: none; tab-size: 2; }
-  pre.weft-source { overflow: auto; white-space: pre; }
-
-  /* ---- The workbench ---- */
-  .l8-preview-stage { background-color: var(--bg-rail); }
-  .l8-preview-device { border: 1px solid var(--line-strong); border-radius: var(--radius-plate); background-color: var(--bg-surface); }
+  .weft-filetext { display: block; width: 100%; max-width: 1180px; min-height: 420px; field-sizing: content; margin-block: 18px 32px; padding: 14px 0; color: var(--ink); background: transparent; border-top: 1px solid var(--ink); border-radius: 0; font-family: var(--font-mono); font-size: 12px; line-height: 20px; outline: none; resize: none; tab-size: 2; }
+  pre.weft-filetext { overflow: auto; white-space: pre; }
 
   @media (max-width: 767px) {
     .weft-specimen { padding: 22px 18px 8px; }
