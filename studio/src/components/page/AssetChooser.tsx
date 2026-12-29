@@ -69,11 +69,11 @@ export function AssetField({ label, chosen, onChange, single, known = [], readOn
   const zh = useI18n().locale === 'zh-CN'
   const [draft, setDraft] = useState<string[] | null>(null)
   return (
-    <div className="flex flex-wrap items-center gap-2 py-1.5">
+    <div className="flex flex-wrap items-center gap-2 py-1.5 max-md:gap-x-4 max-md:gap-y-5 max-md:pt-3">
       {chosen.map((id) => (
         <Chosen key={id} id={id} asset={known.find((asset) => asset.id === id)} onRemove={readOnly ? undefined : () => onChange(chosen.filter((other) => other !== id))} />
       ))}
-      {!readOnly && <button type="button" className="weft-tool -ml-2.5" onClick={() => setDraft([...chosen])}><ImagePlus size={16} strokeWidth={1.8} /><span>{zh ? '选素材' : 'Choose assets'}</span></button>}
+      {!readOnly && <button type="button" className="weft-tool md:-ml-2.5" onClick={() => setDraft([...chosen])}><ImagePlus size={16} strokeWidth={1.8} /><span>{zh ? '选素材' : 'Choose assets'}</span></button>}
       {draft && (
         <Modal open onClose={() => setDraft(null)} title={label} widthClass="max-w-2xl">
           <AssetChooser chosen={draft} onChange={setDraft} single={single} />

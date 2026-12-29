@@ -224,9 +224,24 @@
   @media (max-width: 767px) {
     .weft-chip { height: 36px; padding-inline: 15px; }
     .weft-tool, .weft-icon-btn { min-width: 44px; height: 44px; }
-    /* It lies on a small picture, so only its reach is as large as a finger. */
-    .weft-chosen-asset > .weft-icon-btn { min-width: 0; width: 24px; height: 24px; }
-    .weft-chosen-asset > .weft-icon-btn::after { content: ""; position: absolute; inset: -10px; }
+    /* Keep the small mark on the picture. The native target stops short of the next action. */
+    .weft-chosen-asset > .weft-icon-btn {
+      top: -12px;
+      right: -6px;
+      width: 44px;
+      height: 44px;
+      background: transparent;
+      box-shadow: none;
+    }
+    .weft-chosen-asset > .weft-icon-btn::before {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      box-shadow: 0 0 0 1px var(--line-strong);
+    }
+    .weft-chosen-asset > .weft-icon-btn > svg { position: relative; }
     .weft-seg > :is(button, a) { height: 38px; font-size: 13px; }
     .weft-select { min-height: 44px; font-size: 15px; }
     .weft-menu-row { min-height: 44px; font-size: 15px; }
