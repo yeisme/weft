@@ -769,6 +769,24 @@ describe('Build document inspector · backlinks live in the right drawer, not un
 })
 
 describe('ProjectRevisionsDrawer: history, preview and reversible restore', () => {
+  it('names a same-minute restore before expanding it and keeps the heading out of the toast', async () => {
+    const items = REVISIONS.map((r, i) => ({ ...r, created_at: `2026-12-08T08:00:0${i}Z`, markdown_doc: i ? '## 二校' : '## 初稿' }))
+    mockProjectApi([], (url, method) => {
+      if (url === '/api/v1/projects/prj_01/revisions') return json({ items })
+      if (url.endsWith('/revisions/rev_2:restore') && method === 'POST') return json({ restored: true, revision_id: 'rev_2' })
+      return undefined
+    })
+    renderBuildPage()
+    await screen.findByTestId('build-more-btn')
+    clickOverflowAction('history')
+    const button = await screen.findByTestId('revision-restore-rev_2')
+    expect(button).toHaveAccessibleName(/二校/)
+    expect(screen.getByTestId('revision-open-rev_2')).toHaveTextContent('二校')
+    fireEvent.click(button)
+    await waitFor(() => expect(useUIStore.getState().toasts.at(-1)?.title).toContain('已回到上一版'))
+    expect(useUIStore.getState().toasts.at(-1)?.title).not.toContain('二校')
+  })
+
   it('lists revisions with line diffs and previews, then restores and undoes/redoes through the unified stack', async () => {
     const calls: RecordedCall[] = []
     mockProjectApi(calls, (url, method) => {

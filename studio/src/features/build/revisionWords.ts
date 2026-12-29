@@ -1,4 +1,5 @@
 import type { ProjectRevisionDTO } from '../../api/endpoints/changes'
+import { parseMarkdownBlocks } from '../../components/markdown/markdownBlocks'
 import { day } from '../../i18n/ago'
 import { diffLines } from './revisionDiff'
 import type { RevisionSnapshot } from './useProjectDocUndo'
@@ -28,6 +29,54 @@ export function versionsOf(records: readonly ProjectRevisionDTO[], current: Revi
 }
 
 export const sameState = (a: RevisionSnapshot, b: RevisionSnapshot) => a.title === b.title && a.summary === b.summary && a.doc === b.doc
+
+function versionsBack(distance: number, zh: boolean) {
+  if (distance === 1) return zh ? '上一版' : 'Previous version'
+  return zh ? `往前 ${distance} 版` : `${distance} versions back`
+}
+
+// The global toast may remain on screen after the writer has left the document.
+export function restoredVersion(when: string | undefined, distance: number, zh: boolean): string {
+  if (!when) return zh ? '已回到最早的版本' : 'Back to the oldest version'
+  if (!distance) return zh ? `已回到 ${when} 的版本` : `Back to the version of ${when}`
+  if (zh) return distance === 1 ? `已回到上一版 · ${when}` : `已恢复 ${distance} 版前的内容 · ${when}`
+  return distance === 1 ? `Restored previous version · ${when}` : `Restored from ${distance} versions back · ${when}`
+}
+
+// A cue is only for ambiguous times inside the drawer. Never excerpt prose or
+// links. Bound parsing even when an import adds many revisions of a long book.
+function shortHeading({ title, doc }: RevisionSnapshot): string {
+  const opening = doc.slice(0, 2048).split('<!--', 1)[0]
+  for (const block of parseMarkdownBlocks(opening)) {
+    if (block.type !== 'heading' || block.text.trim() === title.trim()) continue
+    return /^[\p{L}\p{M}\p{N} ·—-]{1,22}$/u.test(block.text) ? block.text : ''
+  }
+  return ''
+}
+
+/** Current and oldest already have distinct labels. Resolve only collisions in a displayed minute. */
+export function versionCues(versions: readonly Version[], zh: boolean): string[] {
+  const groups = new Map<number, number[]>()
+  const cues = versions.map(() => '')
+  versions.forEach((version, index) => {
+    if (!version.made) return
+    const minute = Math.floor(Date.parse(version.made.created_at) / 60000)
+    if (!Number.isFinite(minute)) return
+    const group = groups.get(minute)
+    if (group) group.push(index)
+    else groups.set(minute, [index])
+  })
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    const headings = group.map(i => shortHeading(versions[i].state))
+    group.forEach((index, i) => {
+      if (index === 0) return
+      const text = headings[i]
+      cues[index] = text && headings.indexOf(text) === headings.lastIndexOf(text) ? text : versionsBack(index, zh)
+    })
+  }
+  return cues
+}
 
 const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
 

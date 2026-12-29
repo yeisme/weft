@@ -15,7 +15,7 @@ import { useUndoStore } from '../../state/undoStore'
 import { undoTrouble } from '../../state/undoTrouble'
 import '../../components/page/page.css'
 import { RevisionCard } from './RevisionCard'
-import { versionsOf, whenWords, type Version } from './revisionWords'
+import { restoredVersion, versionCues, versionsOf, whenWords, type Version } from './revisionWords'
 import { projectUndoKey, type RevisionSnapshot } from './useProjectDocUndo'
 import './revisions.css'
 
@@ -93,10 +93,11 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
     () => versionsOf(records, { title: current.title, summary: current.summary, doc: current.doc }),
     [records, current.title, current.summary, current.doc],
   )
+  const cues = useMemo(() => versionCues(versions, zh), [versions, zh])
 
   const refresh = () => void qc.invalidateQueries({ queryKey: historyQueryKeys.revisions(projectId) })
 
-  const restore = async (version: Version) => {
+  const restore = async (version: Version, distance: number) => {
     const id = version.id
     if (!id || readOnly || restoringId) return
     setRestoreFailed(false)
@@ -134,7 +135,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
       // Nothing was asked beforehand, so the way back is offered right here.
       pushToast({
         tone: 'success',
-        title: zh ? (version.made ? `已回到 ${when} 的版本` : '已回到最早的版本') : (version.made ? `Back to the version of ${when}` : 'Back to the oldest version'),
+        title: restoredVersion(version.made ? when : undefined, cues[distance] ? distance : 0, zh),
         action: {
           label: zh ? '撤销' : 'Undo',
           run: () => void useUndoStore.getState().undoStep(step).catch((err: unknown) => pushToast(undoTrouble(err, zh ? '没能撤销' : 'Could not undo that'))),
@@ -189,13 +190,14 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
                 <RevisionCard
                   key={version.key}
                   version={version}
+                  cue={cues[i]}
                   before={versions[i + 1]?.state}
                   current={versions[0].state}
                   open={openKey === version.key}
                   readOnly={readOnly}
                   restoring={restoringId === null ? null : restoringId === version.id ? 'this' : 'other'}
                   onOpen={() => setOpenKey(openKey === version.key ? '' : version.key)}
-                  onRestore={() => void restore(version)}
+                  onRestore={() => void restore(version, i)}
                 />
               ))}
             </ol>

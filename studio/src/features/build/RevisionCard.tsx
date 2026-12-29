@@ -6,8 +6,9 @@ import { sameState, sizeWords, whenWords, whyWords, type Version } from './revis
 import type { RevisionSnapshot } from './useProjectDocUndo'
 
 /** One version in one line: when it was made, by what, and how much it changed. Pressing the line shows the change. */
-export function RevisionCard({ version, before, current, open, readOnly, restoring, onOpen, onRestore }: {
+export function RevisionCard({ version, cue, before, current, open, readOnly, restoring, onOpen, onRestore }: {
   version: Version
+  cue: string
   /** What was there before it. */
   before?: RevisionSnapshot
   current: RevisionSnapshot
@@ -23,6 +24,9 @@ export function RevisionCard({ version, before, current, open, readOnly, restori
   const isCurrent = !version.id
   const same = !isCurrent && sameState(version.state, current)
   const when = version.made ? whenWords(version.made.created_at, zh) : zh ? '更早' : 'Earlier'
+  const restoreLabel = version.made
+    ? (zh ? `回到 ${when} 的版本` : `Restore version from ${when}`)
+    : (zh ? '回到最早的版本' : 'Restore oldest version')
   // Comparing two long texts takes a moment, so it is not done again for every press in the list.
   const size = useMemo(() => (before ? sizeWords(before, version.state, zh) : []), [before, version.state, zh])
   const made = version.made && before
@@ -44,7 +48,7 @@ export function RevisionCard({ version, before, current, open, readOnly, restori
         <button type="button" className="weft-rev-open" aria-expanded={open} data-testid={`revision-open-${version.key}`} onClick={onOpen}>
           <span className="weft-line-sign"><ChevronRight size={15} aria-hidden="true" data-turn={open || undefined} /></span>
           <span className="weft-line-words">
-            <b>{when}{isCurrent && <em>{zh ? '现在这一版' : 'current version'}</em>}</b>
+            <b>{when}{isCurrent && <em>{zh ? '现在这一版' : 'current version'}</em>}{cue && <em>{cue}</em>}</b>
             <small data-wrap="" data-testid={`revision-diff-${version.key}`}>
               {clauses.map(({ words, after }, i) => (
                 <Fragment key={i}>
@@ -58,7 +62,7 @@ export function RevisionCard({ version, before, current, open, readOnly, restori
         {!isCurrent && !same && !readOnly && (
           <span className="weft-line-acts" data-on={restoring === 'this' || undefined}>
             <button type="button" className="weft-tool" data-testid={`revision-restore-${version.key}`} disabled={restoring !== null}
-              aria-label={zh ? `回到${version.made ? ` ${when} 的` : '最早的'}版本` : version.made ? `Restore version from ${when}` : 'Restore oldest version'}
+              aria-label={cue ? `${restoreLabel} · ${cue}` : restoreLabel}
               onClick={onRestore}>
               {restoring === 'this' ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <RotateCcw size={15} />}
               <span>{restoring === 'this' ? t('revisions.restoring') : zh ? '回到这一版' : 'Restore'}</span>

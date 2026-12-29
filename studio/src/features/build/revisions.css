@@ -15,7 +15,8 @@
   /* The line itself is what opens the change. */
   .weft-rev-open { display: flex; flex: 1; align-items: center; align-self: stretch; gap: 8px; min-width: 0; margin-left: -4px; border-radius: 6px; text-align: left; cursor: pointer; }
   /* The line that is open stays in sight while its change is read, and its way back with it. */
-  .weft-revs li > .weft-line[data-current] { position: sticky; z-index: 2; top: 0; background: linear-gradient(var(--bg-hover), var(--bg-hover)) var(--bg-elevated); }
+  .weft-revs li > .weft-line[data-current] { position: sticky; z-index: var(--z-header); top: 0; background: linear-gradient(var(--bg-hover), var(--bg-hover)) var(--bg-elevated); }
+  .weft-rev-open .weft-line-words > b { white-space: normal; overflow-wrap: anywhere; }
   .weft-rev-open svg { transition: transform var(--dur-micro) var(--ease-spring); }
   .weft-rev-open svg[data-turn] { transform: rotate(90deg); }
   .weft-rev-clause { display: inline-block; }
@@ -53,6 +54,5 @@
     .weft-rev-changes > .weft-seg { display: flex; gap: 8px; }
     .weft-rev-changes > .weft-seg > button { min-height: 44px; min-width: 44px; padding-inline: 6px; }
     .weft-rev-open { min-height: 44px; }
-    .weft-rev-open b { white-space: normal; }
   }
 }

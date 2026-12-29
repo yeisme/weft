@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import { diffLineWords } from './revisionDiff'
-import { sizeWords, versionsOf, whenWords, whyWords } from './revisionWords'
+import { restoredVersion, sizeWords, versionCues, versionsOf, whenWords, whyWords } from './revisionWords'
 
 const state = (doc: string, title = '纸样', summary = '') => ({ title, summary, doc })
 const record = (id: string, doc: string, created_at: string) => ({ id, project_id: 'prj', title: '纸样', summary: '', markdown_doc: doc, actor: 'user', reason: 'edit', char_count: doc.length, created_at })
 
 describe('the earlier versions of a document', () => {
+  it('distinguishes saves within a minute by the section in the saved version itself', () => {
+    const records = [
+      record('r2', '---\ntags: [proof]\n---\n# 纸样\n\n## 二校', '2026-12-29T10:00:18Z'),
+      record('r1', '## 初稿', '2026-12-29T10:00:01Z'),
+    ]
+    const versions = versionsOf(records, state('# 纸样\n\n## 定稿'))
+    expect(versionCues(versions, true)).toEqual(['', '二校', ''])
+    records[1].created_at = '2026-12-29T09:59:59Z'
+    expect(versionCues(versions, true)).toEqual(['', '', ''])
+  })
+
+  it('uses relative order for repeated headings, code, comments and references, without surfacing raw text', () => {
+    const docs = ['## Chapter', '~~~\n## Secret\n~~~', '<!--\n## Draft\n-->', '## [Name](weft://asset/id)', 'private body']
+    const records = docs.map((doc, i) => record(String(i), doc, '2026-12-29T10:00:00Z'))
+    const versions = versionsOf(records, state('## Chapter'))
+    expect(versionCues(versions, true)).toEqual(['', '上一版', '往前 2 版', '往前 3 版', '往前 4 版', ''])
+    expect(versionCues(versions, false)).toEqual(['', 'Previous version', '2 versions back', '3 versions back', '4 versions back', ''])
+  })
+
   it('pairs every state with the record that was taken as it was made', () => {
     // A record holds what was there before the change it notes, so each state is told by the record before its own.
     const records = [record('r2', 'two', '2026-12-29T10:00:00Z'), record('r1', 'one', '2026-12-29T09:00:00Z')]
@@ -25,6 +44,13 @@ describe('the earlier versions of a document', () => {
     expect(said(at(2026, 12, 20, 9, 0), true)).toBe('12月20日 09:00')
     expect(said(at(2025, 12, 20, 9, 0), false)).toBe('Dec 20, 2025 09:00')
     expect(whenWords('soon', true, now)).toBe('soon')
+  })
+
+  it('only adds relative order to the restore receipt for ambiguous saves', () => {
+    expect(restoredVersion('Today 08:00', 1, false)).toBe('Restored previous version · Today 08:00')
+    expect(restoredVersion('今天 08:00', 2, true)).toBe('已恢复 2 版前的内容 · 今天 08:00')
+    expect(restoredVersion('Today 08:01', 0, false)).toBe('Back to the version of Today 08:01')
+    expect(restoredVersion(undefined, 0, true)).toBe('已回到最早的版本')
   })
 
   it('says why in words and never in the code of the service', () => {
