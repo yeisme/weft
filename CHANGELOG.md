@@ -4,7 +4,7 @@
 
 - **Reading and writing share a quieter header.** Switch documents by name, change between writing and preview, or open More for appearance, language, history and export. When a document opens with its own name as a heading, you see it once. The original line stays editable and its links still work.
 - **Keyboard hints fit near screen edges.** When you close Export with Escape, the More label stays beside its button, including with reduced motion or a narrow window.
-- **Print or save as PDF** from the export window. Weft saves pending edits and uses the same private-asset filtering as the offline page. Choose a destination in the print dialog.
+- **Print or save as PDF** from More → Export or print. For a saved draft, the window tells you how many private assets will be left out before you export. Weft saves pending edits and uses the same private-asset filtering as the offline page. Choose a destination in the print dialog.
 - **The last lines scroll clear of the Agent.** Opening a dialog or the command palette puts the box out of the way and keeps your draft. Version history and shared links show the shape of the rows while they load.
 - **Phone search is easier to tap.** Global and page search use 16 px text in a 44 px field. The tools on a task board leave room for the title. In dark themes, bright white boards soften in the library and return to their original colour on focus, hover or Quick Look.
 - **Deliver and Insights have their own side bars.** Empty works say what they still need. Settings shows samples of the three interface fonts and keeps engine details under Technical diagnostics.
