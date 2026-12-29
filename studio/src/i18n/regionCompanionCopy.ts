@@ -63,7 +63,6 @@ const en = {
   // Companion pairing modal
   'pair.title': 'Something wants to connect',
   'pair.subtitle': 'Approve it only if it shows the same code.',
-  'pair.codeLabel': 'Code',
   'pair.clientLabel': 'Name',
   'pair.kindLabel': 'Kind',
   'pair.originLabel': 'Comes from',
@@ -95,30 +94,14 @@ const en = {
   'clients.title': 'Extensions and small tools',
   'clients.subtitle': 'What may get into your library. Their keys stay on this computer.',
   'clients.empty': 'None yet. Press “connect” in the Weft browser extension or in Raycast.',
-  'clients.active': 'Active',
   'clients.revoked': 'Shut out',
   'clients.lastUsed': 'last here {time}',
   'clients.neverUsed': 'never used',
-  'clients.pairedAt': 'Paired {date}',
   'clients.revoke': 'Shut out',
   'clients.revoking': 'Shutting out…',
   'clients.revokedToast': '{name} can no longer get in',
   'clients.loadError': 'The list could not be loaded.',
   'clients.retry': 'Retry',
-
-  // Wave 4B: Hover-Scrub & Animated Tiles
-  'mediaTile.videoScrubAria': 'Scrubbing at {time}',
-  'mediaTile.audioScrubAria': 'Preview position {time}',
-  'mediaTile.svgBadge': 'SVG',
-  'mediaTile.svgPlay': 'Play SVG animation',
-  'mediaTile.svgPause': 'Pause SVG animation',
-  'mediaTile.lottieBadge': 'Lottie',
-  'mediaTile.lottieIdleHint': 'Hover to play',
-  'mediaTile.lottieReducedHint': 'Press play to preview',
-  'mediaTile.lottiePlay': 'Play Lottie animation',
-  'mediaTile.lottiePause': 'Pause Lottie animation',
-  'mediaTile.lottieLoading': 'Loading animation…',
-  'mediaTile.lottieError': 'Animation preview unavailable',
 } as const
 
 export type RegionCompanionKey = keyof typeof en
@@ -181,7 +164,6 @@ const zhCN: Record<RegionCompanionKey, string> = {
   // 伴随工具配对审批弹窗
   'pair.title': '有工具想连接 Weft',
   'pair.subtitle': '两边显示的码一样，再点同意。',
-  'pair.codeLabel': '验证码',
   'pair.clientLabel': '名字',
   'pair.kindLabel': '种类',
   'pair.originLabel': '来自',
@@ -213,30 +195,14 @@ const zhCN: Record<RegionCompanionKey, string> = {
   'clients.title': '扩展和小工具',
   'clients.subtitle': '可以访问你素材库的东西。它们的钥匙只存在这台电脑上。',
   'clients.empty': '还没有。在 Weft 浏览器扩展或 Raycast 里点「连接」就会出现。',
-  'clients.active': '已启用',
   'clients.revoked': '已停用',
   'clients.lastUsed': '上次 {time}',
   'clients.neverUsed': '还没用过',
-  'clients.pairedAt': '配对于 {date}',
   'clients.revoke': '停用',
   'clients.revoking': '正在停用…',
   'clients.revokedToast': '{name} 不能再访问了',
   'clients.loadError': '列表没有加载出来。',
   'clients.retry': '重试',
-
-  // Wave 4B: 网格动媒擦洗与安全动图
-  'mediaTile.videoScrubAria': '预览进度 {time}',
-  'mediaTile.audioScrubAria': '试听定位 {time}',
-  'mediaTile.svgBadge': 'SVG',
-  'mediaTile.svgPlay': '播放 SVG 动效',
-  'mediaTile.svgPause': '暂停 SVG 动效',
-  'mediaTile.lottieBadge': 'Lottie',
-  'mediaTile.lottieIdleHint': '悬停播放',
-  'mediaTile.lottieReducedHint': '点击播放预览',
-  'mediaTile.lottiePlay': '播放 Lottie 动效',
-  'mediaTile.lottiePause': '暂停 Lottie 动效',
-  'mediaTile.lottieLoading': '正在加载动效…',
-  'mediaTile.lottieError': '动效预览暂不可用',
 }
 
 export const regionCompanionCopy = { 'zh-CN': zhCN, en } as const

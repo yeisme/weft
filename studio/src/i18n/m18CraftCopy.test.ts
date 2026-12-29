@@ -15,7 +15,6 @@ describe('M18 shared craft copy', () => {
 
   it('keeps zh-CN and en dictionaries at 100% key parity', () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
-    expect(Object.keys(en).length).toBeGreaterThanOrEqual(15)
   })
 
   it('has no empty strings and identical {placeholder} sets in both locales', () => {

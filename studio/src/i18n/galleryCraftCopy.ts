@@ -24,26 +24,15 @@ const en = {
   'pack.emptyBinaries': 'Could not download any selected files',
   'pack.failed': 'Could not pack .zip archive',
   'pack.manifestNote': 'Packed from Weft Studio selection',
-  'pack.agentBtn': '@Agent',
   'pack.agentAria': 'Send {count} selected items to Agent',
 
   // Interactive Fanning Folders
-  'folder.emptySheet': 'Empty folder',
   'folder.dropHint': 'Drop to file in {name}',
-  'folder.openAria': 'Open folder {name}',
-  'folder.previewAlt': 'Folder preview',
-  'folder.dirsShort': '{count} sub',
-
-  // Melting Sidebar Chrome
-  'chrome.expandSidebar': 'Expand sidebar',
-  'chrome.collapseSidebar': 'Collapse sidebar',
 
   // Tactile Paper Stack (Wave 4A)
   'paperDrag.draggingOne': 'Dragging 1 item',
   'paperDrag.draggingMany': 'Dragging {count} items',
   'paperDrag.dropReady': 'Release to attach',
-
-  // Unfiled Inbox Triage Deck (Wave 4A)
 } as const
 
 export type GalleryCraftKey = keyof typeof en
@@ -65,26 +54,15 @@ const zhCN: Record<GalleryCraftKey, string> = {
   'pack.emptyBinaries': '未能下载所选素材原件',
   'pack.failed': '打包 .zip 失败',
   'pack.manifestNote': '由 Weft Studio 框选打包导出',
-  'pack.agentBtn': '@Agent',
   'pack.agentAria': '将选中的 {count} 项发送给 Agent',
 
   // 扇形展开文件夹
-  'folder.emptySheet': '空文件夹',
   'folder.dropHint': '松手归档至 {name}',
-  'folder.openAria': '打开文件夹 {name}',
-  'folder.previewAlt': '文件夹预览',
-  'folder.dirsShort': '{count} 子目录',
-
-  // 融合侧栏开关
-  'chrome.expandSidebar': '展开左侧栏',
-  'chrome.collapseSidebar': '收起左侧栏',
 
   // 纸张物理拖拽叠卡（Wave 4A）
   'paperDrag.draggingOne': '正在拖拽 1 项素材',
   'paperDrag.draggingMany': '正在拖拽 {count} 项素材',
   'paperDrag.dropReady': '松手放入',
-
-  // 未归类极速分拣台（Wave 4A）
 }
 
 export const galleryCraftCopy = { 'zh-CN': zhCN, en } as const

@@ -1,20 +1,12 @@
-// M20 Lane 2 · copy for Vault, Asset Inspector, Search & Export upgrades.
-// English is the source of truth; zh-CN is typed `Record<M20VaultKey, string>`
+// Words of the library, its panel and its exports. English is the source of truth for the keys, and zh-CN is typed by it,
 // so missing translations fail `tsc`.
 import { useMemo } from 'react'
 import { useI18nStore, type StudioLocale } from './index'
 
 const en = {
-  // #16 Fuse.js Fuzzy Search
-  'search.fuzzyBadge': 'Fuzzy match',
-  'search.fuzzyHint': 'Typo-tolerant fuzzy ranking active',
-
   // #17 JSZip Batch Export
-  'zip.exportBtn': 'Download ZIP',
   'zip.exporting': 'Packing {done}/{total}…',
   'zip.exportDone': 'Exported {count} assets to ZIP',
-  'zip.exportFailed': 'Couldn’t build ZIP archive',
-  'zip.manifestNote': 'Exported from Weft Vault',
 
   // #18 Share QR Modal
   'qr.trigger': 'QR code',
@@ -27,30 +19,6 @@ const en = {
   'qr.downloadSvg': 'Download',
   'qr.qrAlt': 'QR code for {title}',
   'qr.error': 'The code could not be made',
-
-  // #19 Gallery Density & Frameless Caption Toggle
-  'density.label': 'Grid density',
-  'density.compact': 'Compact',
-  'density.comfortable': 'Comfortable',
-  'density.spacious': 'Spacious',
-  'density.captionsShow': 'Show titles',
-  'density.captionsHide': 'Frameless',
-  'density.captionsAria': 'Toggle card captions',
-
-  // #20 Visual Color Filter Strip Enhancement
-  'color.swatchMatchTooltip': '{hex} · {count} matching assets in vault',
-  'color.paperSwatches': 'Paper swatches',
-  'color.clearFilter': 'Clear color filter',
-
-  // #21 Media Spec & Copyable SHA-256 Inspector Card
-  'spec.title': 'Media Spec',
-  'spec.dimensions': 'Dimensions',
-  'spec.size': 'File size',
-  'spec.mime': 'MIME type',
-  'spec.created': 'Created',
-  'spec.sha256': 'SHA-256',
-  'spec.copyHash': 'Copy SHA-256',
-  'spec.hashCopied': 'SHA-256 copied',
 
   // #22 Quick Image Adjust & Filter Studio
   'adjust.trigger': 'Adjust picture',
@@ -72,20 +40,11 @@ const en = {
 
   // #23 Similar Assets Side-by-Side Diff View
   'similar.compareToggle': 'Compare',
-  'similar.compareTitle': 'Side-by-side comparison',
-  'similar.sizeDelta': 'Size delta',
-  'similar.dimLabel': 'Dimensions',
-  'similar.sharedTags': 'Shared tags',
-  'similar.missingTags': 'Tags to sync',
-  'similar.syncTags': 'Sync tags to this asset',
   'similar.syncedTags': 'Synced {count} tags',
   'similar.noTagDiff': 'Tags are already in sync',
 
-  // #24 Visual Smart Folder Rule Builder
-
   // #25 Search History & Save as Smart Folder
   'searchExt.removeRecent': 'Remove "{term}" from history',
-  'searchExt.saveSmartInline': 'Save as Smart Folder',
 
   // #26 Fast Vault Keyboard Flow Hint Pill
   'kbd.toggleHint': 'Keyboard shortcuts',
@@ -94,45 +53,14 @@ const en = {
   'kbd.rate': 'Rate 1–5',
   'kbd.toggleSelect': 'Select',
   'kbd.focusSearch': 'Search',
-
-  // #27 Enhanced Quick Capture
-
-  // #28 Pinned / Favorites Quick Reorder Helper
-  'pinned.title': 'Pinned spaces & quick jumps',
-  'pinned.moveUp': 'Move up',
-  'pinned.moveDown': 'Move down',
-  'pinned.unpin': 'Unpin',
-  'pinned.restore': 'Restore defaults',
-  'pinned.empty': 'All quick spaces unpinned.',
-  'pinned.libraryAll': 'All assets',
-  'pinned.curated': 'Curated stage',
-  'pinned.topRated': 'Top rated (4★+)',
-  'pinned.search': 'Global search',
-
-  // #29 Filtered Vault Type/Size Breakdown Bar
-  'stats.toggle': 'Vault breakdown',
-  'stats.totalSize': '{mb} MB total',
-  'stats.images': '{count} images',
-  'stats.audio': '{count} audio',
-  'stats.video': '{count} video',
-  'stats.interactive': '{count} interactive',
-  'stats.docs': '{count} docs',
-  'stats.items': '{count} loaded',
 } as const
 
 export type M20VaultKey = keyof typeof en
 
 const zhCN: Record<M20VaultKey, string> = {
-  // #16 Fuse.js Fuzzy Search
-  'search.fuzzyBadge': '模糊匹配',
-  'search.fuzzyHint': '已启用容错模糊排序',
-
   // #17 JSZip Batch Export
-  'zip.exportBtn': '打包下载 ZIP',
   'zip.exporting': '正在打包 {done}/{total}…',
   'zip.exportDone': '已导出 {count} 个素材为 ZIP',
-  'zip.exportFailed': '无法生成 ZIP 压缩包',
-  'zip.manifestNote': '导出自 Weft 资料库',
 
   // #18 Share QR Modal
   'qr.trigger': '二维码',
@@ -145,30 +73,6 @@ const zhCN: Record<M20VaultKey, string> = {
   'qr.downloadSvg': '下载',
   'qr.qrAlt': '{title} 的二维码',
   'qr.error': '二维码没能生成',
-
-  // #19 Gallery Density & Frameless Caption Toggle
-  'density.label': '网格密度',
-  'density.compact': '紧凑',
-  'density.comfortable': '标准',
-  'density.spacious': '舒展',
-  'density.captionsShow': '显示标题',
-  'density.captionsHide': '纯图无框',
-  'density.captionsAria': '切换卡片标题显示',
-
-  // #20 Visual Color Filter Strip Enhancement
-  'color.swatchMatchTooltip': '{hex} · 资料库中约 {count} 个匹配项',
-  'color.paperSwatches': '纸感色板',
-  'color.clearFilter': '清除颜色筛选',
-
-  // #21 Media Spec & Copyable SHA-256 Inspector Card
-  'spec.title': '媒体规格',
-  'spec.dimensions': '尺寸',
-  'spec.size': '文件大小',
-  'spec.mime': 'MIME 类型',
-  'spec.created': '创建时间',
-  'spec.sha256': 'SHA-256 摘要',
-  'spec.copyHash': '复制 SHA-256',
-  'spec.hashCopied': '已复制 SHA-256',
 
   // #22 Quick Image Adjust & Filter Studio
   'adjust.trigger': '调整图片',
@@ -190,20 +94,11 @@ const zhCN: Record<M20VaultKey, string> = {
 
   // #23 Similar Assets Side-by-Side Diff View
   'similar.compareToggle': '并排对比',
-  'similar.compareTitle': '相似素材并排对比',
-  'similar.sizeDelta': '体积差',
-  'similar.dimLabel': '尺寸',
-  'similar.sharedTags': '共同标签',
-  'similar.missingTags': '可同步标签',
-  'similar.syncTags': '一键同步标签到此素材',
   'similar.syncedTags': '已同步 {count} 个标签',
   'similar.noTagDiff': '标签已完全一致',
 
-  // #24 Visual Smart Folder Rule Builder
-
   // #25 Search History & Save as Smart Folder
   'searchExt.removeRecent': '从历史记录中移除“{term}”',
-  'searchExt.saveSmartInline': '保存为智能文件夹',
 
   // #26 Fast Vault Keyboard Flow Hint Pill
   'kbd.toggleHint': '键盘快捷键',
@@ -212,30 +107,6 @@ const zhCN: Record<M20VaultKey, string> = {
   'kbd.rate': '星级 1–5',
   'kbd.toggleSelect': '勾选',
   'kbd.focusSearch': '聚焦搜索',
-
-  // #27 Enhanced Quick Capture
-
-  // #28 Pinned / Favorites Quick Reorder Helper
-  'pinned.title': '置顶空间与快捷入口',
-  'pinned.moveUp': '上移',
-  'pinned.moveDown': '下移',
-  'pinned.unpin': '取消置顶',
-  'pinned.restore': '恢复默认',
-  'pinned.empty': '已取消全部置顶快捷入口。',
-  'pinned.libraryAll': '全部素材',
-  'pinned.curated': '精选阶段',
-  'pinned.topRated': '高分素材 (4★+)',
-  'pinned.search': '全局搜索',
-
-  // #29 Filtered Vault Type/Size Breakdown Bar
-  'stats.toggle': '资料库构成统计',
-  'stats.totalSize': '共 {mb} MB',
-  'stats.images': '{count} 图片',
-  'stats.audio': '{count} 音频',
-  'stats.video': '{count} 视频',
-  'stats.interactive': '{count} 交互',
-  'stats.docs': '{count} 文档',
-  'stats.items': '已加载 {count} 项',
 }
 
 export const m20VaultCopy: Record<StudioLocale, Record<M20VaultKey, string>> = {

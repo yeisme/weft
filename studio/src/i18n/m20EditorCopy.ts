@@ -46,13 +46,6 @@ export const M20_EDITOR_EN = {
   'table.copyCsv': 'Copy CSV',
   'table.copyMd': 'Copy Markdown',
   'table.copied': 'Copied',
-  'table.addRow': '+ Row',
-  'table.addCol': '+ Col',
-  'table.alignLeft': 'Align left',
-  'table.alignCenter': 'Align center',
-  'table.alignRight': 'Align right',
-  'code.wrapOn': 'Wrap',
-  'code.wrapOff': 'No wrap',
   'code.toggleWrap': 'Toggle soft wrap',
 
   // Feature 8: Reading Progress & Detailed Stats Popover
@@ -68,26 +61,12 @@ export const M20_EDITOR_EN = {
   // Feature 9: Footnotes
   'footnotes.title': 'Footnotes',
   'footnotes.backToRef': 'Back to reference',
-  'footnotes.jumpToNote': 'Jump to footnote {id}',
 
   // Feature 10: Wikilink Rich Hover Card
-  'wikilink.stage': 'Stage',
-  'wikilink.openProject': 'Open linked project',
   'wikilink.noSummary': 'No summary yet',
 
   // Feature 11: Live Block Actions Menu
-  'block.actionsAria': 'Block actions',
-  'block.moveUp': 'Move up',
-  'block.moveDown': 'Move down',
-  'block.duplicate': 'Duplicate',
-  'block.turnInto': 'Turn into',
-  'block.turnParagraph': 'Paragraph',
-  'block.turnH2': 'Heading 2',
-  'block.turnH3': 'Heading 3',
-  'block.turnQuote': 'Quote',
-  'block.turnCallout': 'Tip Callout',
   'block.turnBullet': 'Bullet List',
-  'block.delete': 'Delete block',
 
   // Feature 12: YAML Property Presets
   'props.templates': 'Templates',
@@ -158,13 +137,6 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   'table.copyCsv': '复制 CSV',
   'table.copyMd': '复制 Markdown',
   'table.copied': '已复制',
-  'table.addRow': '+ 加一行',
-  'table.addCol': '+ 加一列',
-  'table.alignLeft': '左对齐',
-  'table.alignCenter': '居中对齐',
-  'table.alignRight': '右对齐',
-  'code.wrapOn': '自动换行',
-  'code.wrapOff': '不换行',
   'code.toggleWrap': '切换自动换行',
 
   // Feature 8: Reading Progress & Detailed Stats Popover
@@ -180,26 +152,12 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   // Feature 9: Footnotes
   'footnotes.title': '脚注',
   'footnotes.backToRef': '返回正文引用',
-  'footnotes.jumpToNote': '跳转到脚注 {id}',
 
   // Feature 10: Wikilink Rich Hover Card
-  'wikilink.stage': '阶段',
-  'wikilink.openProject': '打开关联项目',
   'wikilink.noSummary': '暂无摘要',
 
   // Feature 11: Live Block Actions Menu
-  'block.actionsAria': '块操作菜单',
-  'block.moveUp': '上移',
-  'block.moveDown': '下移',
-  'block.duplicate': '创建副本',
-  'block.turnInto': '转换为',
-  'block.turnParagraph': '正文段落',
-  'block.turnH2': '二级标题',
-  'block.turnH3': '三级标题',
-  'block.turnQuote': '引用块',
-  'block.turnCallout': '提示卡片',
   'block.turnBullet': '无序列表',
-  'block.delete': '删除块',
 
   // Feature 12: YAML Property Presets
   'props.templates': '模板',
