@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Bot, Ellipsis } from 'lucide-react'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { ContextMenuItem } from '../../components/ui/ContextMenu'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { pressTask, under, type TaskActs } from './taskActs'
@@ -35,8 +36,12 @@ export function TaskCard({ task, show, testId, compact = false, held = false, la
       {!readOnly && (
         <div className="weft-block-acts">
           {tools}
-          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${st('canvas.dispatchAgent')} · ${task.title}`} title={st('canvas.dispatchAgent')} disabled={acts.runningTaskId === task.id} onClick={() => acts.onStageDispatch(task)}><Bot size={15} strokeWidth={1.8} /></button>
-          {onMenu && <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`task-more-${task.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${task.title}`} onClick={(e) => onMenu(task, under(e), more)}><Ellipsis size={15} /></button>}
+          <Tooltip label={st('canvas.dispatchAgent')}>
+            <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${st('canvas.dispatchAgent')} · ${task.title}`} disabled={acts.runningTaskId === task.id} onClick={() => acts.onStageDispatch(task)}><Bot size={15} strokeWidth={1.8} /></button>
+          </Tooltip>
+          {onMenu && <Tooltip label={zh ? '更多' : 'More'}>
+            <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`task-more-${task.id}`} aria-haspopup="menu" aria-label={`${zh ? '更多' : 'More'} · ${task.title}`} onClick={(e) => onMenu(task, under(e), more)}><Ellipsis size={15} /></button>
+          </Tooltip>}
         </div>
       )}
     </article>

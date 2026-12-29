@@ -37,6 +37,36 @@
   .weft-task-card[data-landing]::before { inset: -1px 0 auto; height: 2px; background: var(--signal); }
   .weft-task-card [data-fact="topic"] { max-width: 100%; }
 
+  /* Touch tools stay in the flow. A narrow lane needs the full line for the task. */
+  @media (max-width: 767px), (hover: none) {
+    .weft-board > .weft-column { container: task-column / inline-size; }
+    .weft-column > .weft-task-card { padding-block: 10px; }
+    .weft-task-card[data-compact] { padding-block: 8px; }
+    .weft-task-card > .weft-block-name { min-height: 44px; }
+    .weft-task-card > .weft-block-facts { margin-top: 0; }
+    .weft-task-card > .weft-block-acts {
+      position: relative;
+      inset: auto;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      background: transparent;
+      box-shadow: none;
+      opacity: 1;
+    }
+    .weft-task-card .weft-icon-btn { min-width: 44px; min-height: 44px; }
+    @container task-column (min-width: 288px) {
+      .weft-task-card:has(> .weft-block-acts) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 8px;
+      }
+      .weft-task-card > .weft-block-facts { grid-column: 1; }
+      .weft-task-card > .weft-block-acts { grid-area: 1 / 2 / 3; align-self: center; max-width: 96px; margin-top: 0; }
+    }
+  }
+
   /* ---- Lanes ---- A table: the states across, something else down. */
   .weft-lanes { display: flex; flex-direction: column; min-width: var(--lanes, 0); padding-top: 14px; }
   .weft-lane { border-top: 1px solid var(--line-strong); }
