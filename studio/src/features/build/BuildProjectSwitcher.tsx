@@ -82,7 +82,7 @@ function DocumentList({ projects, currentId, onPick, onNew }: { projects: Creato
       </div>
       {onNew && (
         <div className="mt-1 border-t border-[var(--line)] pt-1">
-          <button type="button" data-testid="build-switcher-new-btn" onClick={onNew} className="weft-menu-row"><Plus size={16} />{t('build.newProject')}</button>
+          <button type="button" data-testid="build-switcher-new-btn" onClick={onNew} className="weft-menu-row"><Plus size={16} /><span data-testid="build-header-new-project">{t('build.newProject')}</span></button>
         </div>
       )}
     </>

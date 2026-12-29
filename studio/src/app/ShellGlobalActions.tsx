@@ -28,7 +28,7 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
 
   const canOpenDetails = canOpenRightDetails(pathname, Boolean(useInspectorHost()?.selection))
   const isRightPinned = rightDrawerMode === 'pinned' && inspectorOpen
-  const showCapture = pathname !== '/insights' && pathname !== '/settings' && !pathname.startsWith('/settings/')
+  const showCapture = !/^\/(?:settings|insights|build)(?:\/|$)/.test(pathname)
 
   const openPanel = () => {
     if (canOpenDetails) setRightDrawerMode('pinned')

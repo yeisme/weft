@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react'
-import { Layers } from 'lucide-react'
+import { Slot, useSlot } from '../../components/page/Slots'
+import { useDocsT } from '../../i18n/m18DocsCopy'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
@@ -18,17 +19,19 @@ export function LinkedAssetsPopover({ project, readOnly, open, onOpenChange, anc
   onUpdated: () => void
 }) {
   const { t } = useI18n()
+  const dt = useDocsT()
+  const inStatus = useSlot('document-links')
   const [attaching, setAttaching] = useState(false)
   const count = project.assets?.length ?? 0
   return (
     <>
       <HeaderPopoverSurface open={open} onClose={() => onOpenChange(false)} triggerRef={anchorRef} role="dialog" width={344} ariaLabel={t('build.linkedAssets')} testId="build-linked-assets-popover"
-        trigger={
-          <button ref={buttonRef} type="button" data-testid="build-linked-assets-trigger" aria-haspopup="dialog" aria-expanded={open} aria-label={`${t('build.linkedAssets')} · ${count}`} title={t('build.linkedAssets')}
-            onClick={() => onOpenChange(!open)} className="weft-tool !gap-1 !px-2.5">
-            <Layers size={15} />{count > 0 && <span className="tabular-nums">{count}</span>}
-          </button>
-        }>
+        trigger={inStatus && (
+          <Slot name="document-links">
+            <button ref={buttonRef} type="button" data-testid="build-linked-assets-trigger" aria-haspopup="dialog" aria-expanded={open}
+              onClick={() => onOpenChange(!open)}>{dt('statusLinkedAssets', { count })}</button>
+          </Slot>
+        )}>
         <ProjectAssetStrip project={project} readOnly={readOnly} onInsertRef={(id, title) => { onInsertAssetRef(id, title); onOpenChange(false) }} onUpdated={onUpdated}
           onOpenAttachModal={() => { onOpenChange(false); setAttaching(true) }} />
       </HeaderPopoverSurface>

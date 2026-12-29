@@ -35,6 +35,7 @@ export interface BuildOverflowContext {
   hasScrollToBottom: boolean
   labels: {
     language: string
+    appearance: string
     linkedAssets: string
     syncTasks: string
     toPrototype?: string
@@ -52,6 +53,7 @@ export interface BuildOverflowContext {
   }
   actions: {
     onLanguage: () => void
+    onAppearance: () => void
     onLinkedAssets: () => void
     onSyncTasks: () => void
     onToPrototype?: () => void
@@ -83,7 +85,8 @@ export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[
     [
       ...(ctx.hasFindReplace ? [item('find', l.find, <Search size={16} />, close(a.onFind))] : []),
       item('format', l.formatBar, <Type size={16} />, close(a.onToggleFormatBar), { checked: ctx.formatBarOpen, disabled: !ctx.canFormat }),
-      item('language', l.language, <Languages size={16} />, close(a.onLanguage)),
+      item('typography', l.appearance, <span data-testid="build-header-typography" className="text-[14px] font-semibold">Aa</span>, close(a.onAppearance), { triggerId: 'build-typography-trigger' }),
+      item('language', l.language, <Languages size={16} />, close(a.onLanguage), { triggerId: 'build-language-trigger' }),
       item('assets', l.linkedAssets, <Layers size={16} />, close(a.onLinkedAssets), {
         trailing: ctx.projectAssetCount > 0 ? <span className="text-[12px] tabular-nums text-[var(--ink-3)]">{ctx.projectAssetCount}</span> : undefined,
       }),

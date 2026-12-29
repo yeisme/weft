@@ -2173,6 +2173,26 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     await waitFor(() => expect(screen.getByTestId('md-outline-nav')).toBeInTheDocument())
   })
 
+  it('opens appearance and languages from the menu and linked assets from the document count', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    const header = await screen.findByTestId('build-header')
+    const more = within(header).getByTestId('build-more-btn')
+    expect(within(header).queryByTestId('build-header-typography')).toBeNull()
+    expect(within(header).queryByTestId('build-language-trigger')).toBeNull()
+    expect(screen.getByTestId('md-status-linked')).toContainElement(screen.getByTestId('build-linked-assets-trigger'))
+    expect(screen.getByTestId('build-share-btn')).toHaveAccessibleName('分享')
+    fireEvent.click(more)
+    fireEvent.click(screen.getByTestId('build-typography-trigger'))
+    expect(screen.getByTestId('doc-typography-popover')).toBeVisible()
+    expect(screen.queryByTestId('build-more-popover')).toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(more).toHaveFocus()
+    fireEvent.click(more)
+    fireEvent.click(screen.getByTestId('build-language-trigger'))
+    expect(screen.getByTestId('build-language-popover')).toBeVisible()
+  })
+
   it('returns focus to the trigger after a header popover closes', async () => {
     mockProjectApi([])
     renderBuildPage()

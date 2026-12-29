@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { historyQueryKeys, getProjectBacklinks } from '../../api/endpoints/changes'
 import { computeMarkdownStats, countsWords } from '../../components/markdown/markdownBlocks'
+import { SlotHost } from '../../components/page/Slots'
 import { useI18n } from '../../i18n'
 import { documentLengthLabel, useDocsT } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
@@ -90,7 +91,12 @@ export function DocumentStatusBar({
         {stats.tasksTotal > 0 && (
           <span data-testid="md-status-tasks" title={mt('stats.tasks')}>{mt('outline.tasksProgress', { done: stats.tasksDone, total: stats.tasksTotal })}</span>
         )}
-        {linkedAssets > 0 && <span data-testid="md-status-linked">{dt('statusLinkedAssets', { count: linkedAssets })}</span>}
+        {linkedAssets > 0 && (
+          <div data-testid="md-status-linked">
+            <SlotHost name="document-links" />
+            <span className="weft-slot-rest">{dt('statusLinkedAssets', { count: linkedAssets })}</span>
+          </div>
+        )}
         {(backlinks > 0 || backlinksQuery.isError) && (
           <button type="button" data-testid="md-status-backlinks" aria-pressed={backlinksOpen} title={backlinksQuery.isError ? dt('statusBacklinksUnavailable') : dt('statusToggleBacklinks')}
             onClick={() => { if (backlinksQuery.isError) void backlinksQuery.refetch(); onToggleBacklinks() }}>

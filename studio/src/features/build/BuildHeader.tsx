@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { Check, ChevronDown, FileText, Languages, Share2 } from 'lucide-react'
+import { Check, ChevronDown, FileText, Share2 } from 'lucide-react'
 import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/translate'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
 import { WeftIconDisplay } from '../../components/icons/IconPicker'
-import { NewButton } from '../../components/page/NewButton'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { Slot, useSlot } from '../../components/page/Slots'
 import { TopBarSlot } from '../../components/ui/TopBarSlot'
 import { useI18n } from '../../i18n'
@@ -14,7 +14,7 @@ import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { useUIStore } from '../../state/ui'
 import { useWindowTitle } from '../../app/windowTitle'
 import { LinkedAssetsPopover } from './BuildHeaderPopovers'
-import { BuildHeaderOverflowMenu, HeaderIconBtn, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
+import { BuildHeaderOverflowMenu, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
 import { PublishNextStep, SaveStatusBadge, StageDot } from './BuildHeaderStage'
 import { DocumentTypographyPopover } from './DocumentTypographyPopover'
@@ -27,8 +27,7 @@ const STAGES: readonly ProjectStage[] = ['idea', 'building', 'realized', 'moneti
 const MODES: readonly BuildEditorMode[] = ['live', 'split', 'edit', 'preview']
 
 /** What the row shows follows its own width: it sits in the shell's top bar, between the search and the account. */
-const ROOMY = 'hidden md:@min-[520px]:inline-flex'
-const WIDE = 'hidden @min-[660px]:inline-flex'
+const ROOMY = 'hidden md:@min-[420px]:inline-flex'
 const QUIET = 'weft-tool !gap-1.5 !px-2.5'
 
 export interface BuildHeaderProps {
@@ -95,12 +94,11 @@ export function BuildHeader(props: BuildHeaderProps) {
   const [langOpen, setLangOpen] = useState(false)
   const [assetsOpen, setAssetsOpen] = useState(false)
   const [assetsAt, setAssetsAt] = useState<'button' | 'more'>('button')
-  const [modesInMenu, setModesInMenu] = useState(true)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const titleStuck = useUIStore((s) => s.buildScrolledPastTitle)
   const moreRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLButtonElement>(null)
   const assetsRef = useRef<HTMLButtonElement>(null)
-  const trackRef = useRef<HTMLDivElement>(null)
   const {
     project, projects, onSelectProject, onNew,
     saveState, dirty, saving, readOnly, syncingTasks, runningSkill, onToggleSummary, onChangeStage, onSave, onSyncTasks,
@@ -113,8 +111,10 @@ export function BuildHeader(props: BuildHeaderProps) {
   const showStickyTitle = titleStuck && !switcherOpen
   const stickyLabel = docTitle.trim() || dt('headerUntitled')
   useWindowTitle(stickyLabel, 2)
-  const translated = translations.length > 0 || bilingualView !== 'original'
 
+  const stageLabel = t(`stage.${project.stage}` as const)
+  const returnLabel = dt('headerScrollToTop', { title: stickyLabel })
+  const shareLabel = zh ? '分享' : 'Share'
   const canFormat = !readOnly && editorMode !== 'preview' && bilingualView === 'original'
   const modeLabel = (m: BuildEditorMode) => (m === 'live' ? mbt('mode.live') : m === 'split' ? mbt('mode.split') : m === 'edit' ? mbt('mode.source') : mbt('mode.preview'))
 
@@ -138,6 +138,7 @@ export function BuildHeader(props: BuildHeaderProps) {
     hasScrollToBottom: Boolean(onScrollToBottom),
     labels: {
       language: dt('headerLanguage'),
+      appearance: dt('headerAppearance'),
       linkedAssets: dt('headerLinkedAssets'),
       syncTasks: dt('headerSyncTasks'),
       toPrototype: zh ? '生成交互原型' : 'Generate prototype',
@@ -155,6 +156,7 @@ export function BuildHeader(props: BuildHeaderProps) {
     },
     actions: {
       onLanguage: () => setLangOpen(true),
+      onAppearance: () => setAppearanceOpen(true),
       onLinkedAssets: () => { setAssetsAt('more'); setAssetsOpen(true) },
       onSyncTasks,
       onToPrototype: onSynthesizePrototype,
@@ -180,14 +182,16 @@ export function BuildHeader(props: BuildHeaderProps) {
       <div className="weft-header-swap min-w-0" data-dimmed={showStickyTitle ? 'true' : undefined} inert={showStickyTitle}>
         <BuildProjectSwitcher projects={projects} activeId={project.id} onOpenChange={setSwitcherOpen} onSelectProject={onSelectProject} onNew={onNew} />
       </div>
-      <button type="button" data-testid="build-header-doc-title" data-visible={showStickyTitle ? 'true' : 'false'} aria-hidden={showStickyTitle ? undefined : true} tabIndex={showStickyTitle ? 0 : -1}
-        title={dt('headerScrollToTop', { title: stickyLabel })} aria-label={dt('headerScrollToTop', { title: stickyLabel })} onClick={onScrollToTop}
-        className="weft-sticky-title weft-tool max-w-full min-w-0 !justify-start justify-self-start !px-2.5 !text-[var(--ink)]">
-        <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">
-          <WeftIconDisplay icon={docIcon} fallback={<FileText size={15} className="text-[var(--ink-3)]" />} iconClassName="h-[15px] w-[15px] text-[var(--ink-2)]" emojiClassName="text-[14px] leading-none" />
-        </span>
-        <span className="min-w-0 truncate font-semibold">{stickyLabel}</span>
-      </button>
+      <Tooltip label={returnLabel} side="bottom" disabled={!showStickyTitle}>
+        <button type="button" data-testid="build-header-doc-title" data-visible={showStickyTitle ? 'true' : 'false'} aria-hidden={showStickyTitle ? undefined : true} tabIndex={showStickyTitle ? 0 : -1}
+          aria-label={returnLabel} onClick={onScrollToTop}
+          className="weft-sticky-title weft-tool max-w-full min-w-0 !justify-start justify-self-start !px-2.5 !text-[var(--ink)]">
+          <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">
+            <WeftIconDisplay icon={docIcon} fallback={<FileText size={15} className="text-[var(--ink-3)]" />} iconClassName="h-[15px] w-[15px] text-[var(--ink-2)]" emojiClassName="text-[14px] leading-none" />
+          </span>
+          <span className="min-w-0 truncate font-semibold">{stickyLabel}</span>
+        </button>
+      </Tooltip>
     </div>
   )
 
@@ -198,12 +202,14 @@ export function BuildHeader(props: BuildHeaderProps) {
 
         <HeaderPopoverSurface open={stageOpen} onClose={() => setStageOpen(false)} triggerRef={stageRef} width={184} align="start" ariaLabel={zh ? '阶段' : 'Stage'} testId="build-stage-popover"
           trigger={
-            <button ref={stageRef} type="button" data-testid="build-stage-trigger" title={t(`stage.${project.stage}` as const)} aria-label={t(`stage.${project.stage}` as const)} aria-haspopup="menu" aria-expanded={stageOpen}
-              disabled={readOnly} onClick={() => setStageOpen((v) => !v)} className={QUIET}>
-              <StageDot stage={project.stage} />
-              <span className="hidden @min-[340px]:inline">{t(`stage.${project.stage}` as const)}</span>
-              <ChevronDown size={13} className="text-[var(--ink-3)]" />
-            </button>
+            <Tooltip label={stageLabel} side="bottom" disabled={stageOpen}>
+              <button ref={stageRef} type="button" data-testid="build-stage-trigger" aria-label={stageLabel} aria-haspopup="menu" aria-expanded={stageOpen}
+                disabled={readOnly} onClick={() => setStageOpen((v) => !v)} className={QUIET}>
+                <StageDot stage={project.stage} />
+                <span className="hidden @min-[340px]:inline">{stageLabel}</span>
+                <ChevronDown size={13} className="text-[var(--ink-3)]" />
+              </button>
+            </Tooltip>
           }>
           {STAGES.map((st) => (
             <button key={st} type="button" role="menuitemradio" data-testid={`build-stage-${st}`} aria-checked={project.stage === st} disabled={readOnly} className="weft-menu-row"
@@ -215,30 +221,24 @@ export function BuildHeader(props: BuildHeaderProps) {
           ))}
         </HeaderPopoverSurface>
 
-        <div ref={trackRef} role="group" aria-label={t('build.blueprint')} data-testid="build-mode-track" className={`weft-seg ${ROOMY} shrink-0`}>
+        <PublishNextStep stage={project.stage} label={t('monetize.title')} />
+        <div role="group" aria-label={t('build.blueprint')} data-testid="build-mode-track" className={`weft-seg ${ROOMY} ml-2 shrink-0`}>
           {MODES.map((m) => (
-            <button key={m} type="button" data-testid={`build-mode-${m}`} aria-pressed={editorMode === m} onClick={() => onChangeEditorMode(m)}>{modeLabel(m)}</button>
+            <button key={m} type="button" data-testid={`build-mode-${m}`} aria-pressed={editorMode === m} onClick={() => onChangeEditorMode(m)}
+              className={m === 'live' || m === 'preview' || m === editorMode ? '' : 'weft-mode-extra'}>{modeLabel(m)}</button>
           ))}
         </div>
 
-        <div className="hidden min-w-1 flex-1 @min-[520px]:block" />
+        <div className="hidden min-w-1 flex-1 md:block" />
 
-        {/* The one next step once the work is real. Nothing else in the row competes with it. */}
-        <PublishNextStep stage={project.stage} label={t('monetize.title')} />
+        <Tooltip label={t('common.save')} keys={['⌘', 'S']} side="bottom" disabled={readOnly}>
+          <button type="button" data-testid="build-save-btn" data-state={saveState} aria-label={saveState === 'dirty' && !readOnly ? t('common.save') : undefined}
+            disabled={readOnly || !dirty || saving} onClick={onSave} className={`${ROOMY} ${QUIET} disabled:!opacity-100`}>
+            <SaveStatusBadge state={saveState} />
+          </button>
+        </Tooltip>
 
-        {/* It saves by itself; until it has, a press does it now. */}
-        <button type="button" data-testid="build-save-btn" data-state={saveState} aria-label={saveState === 'dirty' && !readOnly ? t('common.save') : undefined} title={readOnly ? undefined : `${t('common.save')} ⌘S`}
-          disabled={readOnly || !dirty || saving} onClick={onSave} className={`${ROOMY} ${QUIET} disabled:!opacity-100`}>
-          <SaveStatusBadge state={saveState} />
-        </button>
-
-        {/* A document with a translation says so; without one the languages wait in `⋯`. */}
-        <HeaderPopoverSurface open={langOpen} onClose={() => setLangOpen(false)} triggerRef={moreRef} role="dialog" width={340} ariaLabel={dt('headerLanguage')} testId="build-language-popover"
-          trigger={translated && (
-            <span className={WIDE}>
-              <HeaderIconBtn testId="build-language-trigger" label={dt('headerLanguage')} onClick={() => setLangOpen((v) => !v)} pressed={bilingualView !== 'original'} aria-haspopup="dialog" aria-expanded={langOpen}><Languages size={16} /></HeaderIconBtn>
-            </span>
-          )}>
+        <HeaderPopoverSurface open={langOpen} onClose={() => setLangOpen(false)} triggerRef={moreRef} role="dialog" width={340} ariaLabel={dt('headerLanguage')} testId="build-language-popover">
           <BilingualBar
             entityType="project"
             entityId={project.id}
@@ -256,26 +256,26 @@ export function BuildHeader(props: BuildHeaderProps) {
           />
         </HeaderPopoverSurface>
 
-        <span className={WIDE} data-testid="build-header-typography">
-          <DocumentTypographyPopover paragraphFocus={paragraphFocus} onParagraphFocusChange={onParagraphFocusChange} />
-        </span>
-        <span className={WIDE}>
-          <LinkedAssetsPopover project={project} readOnly={readOnly} open={assetsOpen} onOpenChange={(next) => { if (next) setAssetsAt('button'); setAssetsOpen(next) }}
-            buttonRef={assetsRef} anchorRef={assetsAt === 'more' ? moreRef : assetsRef} onInsertAssetRef={onInsertAssetRef} onUpdated={onUpdated} />
-        </span>
+        <DocumentTypographyPopover open={appearanceOpen} onClose={() => setAppearanceOpen(false)} anchorRef={moreRef}
+          paragraphFocus={paragraphFocus} onParagraphFocusChange={onParagraphFocusChange} />
+        <LinkedAssetsPopover project={project} readOnly={readOnly} open={assetsOpen} onOpenChange={(next) => { if (next) setAssetsAt('button'); setAssetsOpen(next) }}
+          buttonRef={assetsRef} anchorRef={assetsAt === 'more' ? moreRef : assetsRef} onInsertAssetRef={onInsertAssetRef} onUpdated={onUpdated} />
         {onOpenShareModal && (
-          <button type="button" data-testid="build-share-btn" onClick={onOpenShareModal} className={`${ROOMY} ${QUIET}`}><Share2 size={15} />{zh ? '分享' : 'Share'}</button>
+          <Tooltip label={shareLabel} side="bottom">
+            <button type="button" data-testid="build-share-btn" aria-label={shareLabel} onClick={onOpenShareModal} className={QUIET}>
+              <Share2 size={15} /><span className="hidden @min-[480px]:inline">{shareLabel}</span>
+            </button>
+          </Tooltip>
         )}
         <BuildHeaderOverflowMenu open={moreOpen} triggerRef={moreRef} groups={overflow} modeGroupLabel={t('build.blueprint')}
-          onOpenChange={(next) => { if (next) setModesInMenu(!trackRef.current?.offsetParent); setMoreOpen(next) }}
-          modes={modesInMenu ? MODES.map((m) => ({ id: m, label: modeLabel(m), active: editorMode === m, onSelect: onChangeEditorMode })) : undefined} />
+          onOpenChange={setMoreOpen}
+          modes={MODES.map((m) => ({ id: m, label: modeLabel(m), active: editorMode === m, onSelect: onChangeEditorMode }))} />
       </div>
     </div>
   )
   return (
     <>
       {inTopBar && <Slot name="name"><h1 className="weft-place">{lead}</h1></Slot>}
-      {inTopBar && onNew && <Slot name="main"><NewButton label={t('build.newProject')} onClick={onNew} testId="build-header-new-project" /></Slot>}
       <TopBarSlot>{row}</TopBarSlot>
     </>
   )

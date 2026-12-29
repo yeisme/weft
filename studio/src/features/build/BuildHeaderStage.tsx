@@ -1,4 +1,5 @@
 import { Check, Loader2, PackageCheck } from 'lucide-react'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { Link } from 'react-router-dom'
 import type { ProjectStage } from '../../api/types.gen'
 import { getStageColor } from '../../design/stageColors'
@@ -24,7 +25,11 @@ export function StageDot({ stage }: { stage: ProjectStage }) {
 export function PublishNextStep({ stage, label }: { stage: ProjectStage; label: string }) {
   if (stage !== 'realized' && stage !== 'monetized') return null
   return (
-    <Link to="/share" data-testid="build-publish-cta" data-stage={stage} title={label} aria-label={label} className="weft-tool hidden !gap-1.5 !px-2.5 md:@min-[600px]:inline-flex"><PackageCheck size={15} />{label}</Link>
+    <Tooltip label={label} side="bottom">
+      <Link to="/share" data-testid="build-publish-cta" data-stage={stage} aria-label={label} className="weft-icon-btn hidden md:@min-[500px]:inline-flex">
+        <PackageCheck size={15} />
+      </Link>
+    </Tooltip>
   )
 }
 

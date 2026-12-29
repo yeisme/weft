@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { useDocsT } from '../../i18n/m18DocsCopy'
-import { HeaderIconBtn, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
+import { HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
 import {
   DOC_SIZE_METRICS,
   useDocTypography,
@@ -59,21 +59,20 @@ function RadioRow<T extends string | number>({ name, label, options, value, onCh
  * `Aa`: the typeface, size and line length of the page, kept in `weft-doc-typography:v1`, and whether only the paragraph
  * under the cursor stays dark while writing.
  */
-export function DocumentTypographyPopover({ paragraphFocus, onParagraphFocusChange }: { paragraphFocus: boolean; onParagraphFocusChange: (next: boolean) => void }) {
+export function DocumentTypographyPopover({ paragraphFocus, onParagraphFocusChange, open, onClose, anchorRef }: {
+  paragraphFocus: boolean
+  onParagraphFocusChange: (next: boolean) => void
+  open: boolean
+  onClose: () => void
+  anchorRef: RefObject<HTMLButtonElement | null>
+}) {
   const dt = useDocsT()
   const [typo, setTypo] = useDocTypography()
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
   const patch = (next: Partial<DocTypography>) => setTypo({ ...typo, ...next, v: 1 })
   const metrics = DOC_SIZE_METRICS[typo.size]
 
   return (
-    <HeaderPopoverSurface open={open} onClose={() => setOpen(false)} triggerRef={triggerRef} role="dialog" width={312} ariaLabel={dt('typographyAppearance')} testId="doc-typography-popover"
-      trigger={
-        <HeaderIconBtn ref={triggerRef} testId="build-typography-trigger" label={dt('typographyAppearance')} onClick={() => setOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={open}>
-          <span className="text-[14px] font-semibold leading-none">Aa</span>
-        </HeaderIconBtn>
-      }>
+    <HeaderPopoverSurface open={open} onClose={onClose} triggerRef={anchorRef} role="dialog" width={312} ariaLabel={dt('typographyAppearance')} testId="doc-typography-popover">
       <p data-testid="doc-typography-sample" className={`${FONT_CLASS[typo.family]} mb-3 rounded-[10px] bg-[var(--bg-well)] px-3.5 py-3 text-[var(--ink)]`} style={{ fontSize: Math.max(12, metrics.px - 2), lineHeight: metrics.leading }}>
         {dt('typographyPreview')}
       </p>

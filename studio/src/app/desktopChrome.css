@@ -181,6 +181,10 @@ html[data-host="desktop"] body {
 /* The header shares the remaining stage width with two independently resizable rails.
    Collapse secondary labels before the project switcher disappears. */
 [data-testid="build-header-lead"] { min-width: 36px; }
+/* Keep writing and reading together. Source and Split also live in the menu at every width. */
+@container (max-width: 979px) {
+  [data-testid="build-mode-track"] > .weft-mode-extra { display: none; }
+}
 @container (max-width: 315px) {
   [data-testid="build-header-row-1"] { gap: 2px; }
   [data-testid="build-stage-trigger"] .whitespace-nowrap {
@@ -194,10 +198,11 @@ html[data-host="desktop"] body {
 @container (max-width: 250px) {
   [data-testid="build-project-switcher-trigger"] { gap: 2px; padding-inline: 4px; }
   [data-testid="build-stage-trigger"] { gap: 3px; }
-  [data-testid="build-header-row-1"] > [data-testid="build-publish-cta"] { margin-inline: 0; }
 }
 
 @media (max-width: 767px) {
   [data-testid="build-header-row-1"] :is(button, a) { min-width: 44px; min-height: 44px; }
   [data-testid="build-header-lead"] { min-width: 54px; }
+  [data-testid="build-header-row-1"] { gap: 8px; }
+  .weft-doc-facts [data-testid="build-linked-assets-trigger"] { min-height: 44px; }
 }

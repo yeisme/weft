@@ -33,6 +33,7 @@ export interface OverflowModeOption<T extends string = string> {
 export interface OverflowAction {
   id: OverflowActionId
   label: string
+  triggerId?: string
   icon: ReactNode
   /** Rendered at the trailing edge (e.g. a count). */
   trailing?: ReactNode
@@ -105,7 +106,7 @@ export function OverflowMenuItem({ action }: { action: OverflowAction }) {
     <button type="button" role={toggle ? 'menuitemcheckbox' : 'menuitem'} aria-checked={action.checked} data-testid={`build-overflow-${action.id}`} disabled={action.disabled} onClick={action.onSelect}
       className={`weft-menu-row ${action.danger ? '!text-[var(--danger)] [&>svg]:!text-current' : ''}`}>
       {action.icon}
-      <span className="min-w-0 flex-1 truncate">{action.label}</span>
+      <span data-testid={action.triggerId} className="min-w-0 flex-1 truncate">{action.label}</span>
       {action.trailing}
       {action.checked && <Check size={15} className="!text-[var(--signal)]" />}
     </button>
@@ -129,7 +130,7 @@ export function BuildHeaderOverflowMenu<TMode extends string>({
   const dt = useDocsT()
   const filled = groups.filter((group) => group.length > 0)
   return (
-    <HeaderPopoverSurface open={open} onClose={() => onOpenChange(false)} triggerRef={triggerRef} width={232} ariaLabel={dt('headerMoreActions')} testId="build-more-popover"
+    <HeaderPopoverSurface open={open} onClose={() => onOpenChange(false)} triggerRef={triggerRef} width={276} ariaLabel={dt('headerMoreActions')} testId="build-more-popover"
       trigger={
         <HeaderIconBtn ref={triggerRef} testId="build-more-btn" label={dt('headerMoreActions')} aria-haspopup="menu" aria-expanded={open} onClick={() => onOpenChange(!open)}>
           <MoreHorizontal size={17} />
