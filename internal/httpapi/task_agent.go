@@ -75,35 +75,31 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 		WriteError(w, err)
 		return
 	}
-	updatedSess, msg := turn.Session, turn.Message
-	if !turn.Async {
-		if updated, err := st.GetTask(r.Context(), taskID); err == nil {
-			task = updated
-		} else {
-			logTaskDispatchFailure("response", taskID, sess.ID, err)
-		}
-	}
-	msgMD, provMode := "", ""
-	var message *apitypes.AgentMessageDTO
-	if msg != nil {
-		msgMD = msg.ContentMarkdown
-		provMode = msg.ProviderMode
-		v := toAgentMessageDTO(*msg)
-		message = &v
-	}
-	status := 200
+	status := http.StatusOK
 	if turn.Async {
 		s.invalidateCacheDomains(projectMutationDomains...)
-		status = 202
+		status = http.StatusAccepted
+	} else if updated, err := st.GetTask(r.Context(), taskID); err == nil {
+		task = updated
+	} else {
+		logTaskDispatchFailure("response", taskID, sess.ID, err)
 	}
-	WriteJSON(w, status, apitypes.RunTaskAgentResponse{
-		Session: toAgentSessionDTO(updatedSess), Message: message, Async: turn.Async,
-		Task:            toTaskDTO(task),
-		SessionID:       updatedSess.ID,
-		RunID:           turn.RunID,
-		MessageMarkdown: msgMD,
-		ProviderMode:    provMode,
-	})
+	WriteJSON(w, status, taskTurnResponse(task, turn))
+}
+
+// A queued turn has a session and run ID, but no assistant message yet.
+func taskTurnResponse(task domain.CreatorTask, turn acp.TurnReceipt) apitypes.RunTaskAgentResponse {
+	response := apitypes.RunTaskAgentResponse{
+		Session: toAgentSessionDTO(turn.Session), SessionID: turn.Session.ID,
+		RunID: turn.RunID, Async: turn.Async, Task: toTaskDTO(task),
+	}
+	if msg := turn.Message; msg != nil {
+		message := toAgentMessageDTO(*msg)
+		response.Message = &message
+		response.MessageMarkdown = msg.ContentMarkdown
+		response.ProviderMode = msg.ProviderMode
+	}
+	return response
 }
 
 type taskReferences struct {
