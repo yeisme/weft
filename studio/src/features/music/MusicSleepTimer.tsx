@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Moon, X } from 'lucide-react'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
@@ -33,7 +33,7 @@ export function MusicSleepTimer({
     return () => clearInterval(id)
   }, [endAt, mode])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     const onPointerDown = (e: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {

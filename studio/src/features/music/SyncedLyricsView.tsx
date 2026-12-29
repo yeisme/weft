@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, Image as ImageIcon, Search, X } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { Button } from '../../components/ui/Button'
@@ -81,7 +81,7 @@ function SongLines({ raw, currentTime, onSeek, track }: SyncedLyricsViewProps) {
 
   // Escape ends choosing or searching. The player closes on the same key, so it must not hear of it.
   const busy = !posterOpen && (selectMode || query !== null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!busy) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
