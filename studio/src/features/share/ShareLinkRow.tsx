@@ -64,7 +64,7 @@ export function ShareLinkRow({ share, fresh, now, onMenu }: {
     <li>
       <div className="weft-line" data-tall="" data-testid={`share-row-${share.token}`} data-off={gone || undefined}>
         <div className="weft-line-words">
-          <b title={url}>{url.replace(/^https?:\/\//, '')}</b>
+          <Tooltip label={url}><b>{url.replace(/^https?:\/\//, '')}</b></Tooltip>
           <small data-wrap="">{factsOf(share, zh, ended).join(' · ')}</small>
         </div>
         <div className="weft-line-acts" data-on="">

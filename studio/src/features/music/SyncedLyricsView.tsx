@@ -230,6 +230,7 @@ function SongLines({ raw, currentTime, onSeek, track }: SyncedLyricsViewProps) {
                 type="button"
                 role={selectMode ? 'checkbox' : undefined}
                 aria-checked={selectMode ? isSelected : undefined}
+                aria-description={selectMode ? undefined : tM20('lyricsSeekHint')}
                 aria-disabled={shut || undefined}
                 aria-current={!selectMode && isActive ? 'true' : undefined}
                 data-lyric-state={isActive ? 'active' : Math.abs(index - active) === 1 ? 'near' : 'far'}
@@ -249,7 +250,7 @@ function SongLines({ raw, currentTime, onSeek, track }: SyncedLyricsViewProps) {
                   reading || query !== null,
                 )}${isSelected ? ' bg-[var(--bg-active)]' : selectMode && !shut ? ' hover:bg-[var(--bg-hover)]' : ''}${shut ? ' opacity-40' : ''}`}
               >
-                <span title={selectMode ? undefined : tM20('lyricsSeekHint')} className="mt-2 w-9 shrink-0 text-[12px] font-normal tabular-nums text-[var(--ink-2)]">
+                <span className="mt-2 w-9 shrink-0 text-[12px] font-normal tabular-nums text-[var(--ink-2)]">
                   {formatClock(line.timeSec)}
                 </span>
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

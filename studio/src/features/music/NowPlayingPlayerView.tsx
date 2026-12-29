@@ -3,6 +3,7 @@ import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from 'lu
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { Choice } from '../../components/page/PageBar'
 import { SetRow } from '../../components/page/Part'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore, type PlaybackSpeed } from '../../state/audioPlayerStore'
@@ -18,7 +19,11 @@ import { WavyAudioScrubber } from './WavyAudioScrubber'
 const SPEEDS: readonly PlaybackSpeed[] = [0.75, 1, 1.25, 1.5, 2]
 
 function ControlButton({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className="weft-player-key" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>{children}</button>
+  return (
+    <Tooltip label={label}>
+      <button type="button" className="weft-player-key" aria-label={label} aria-pressed={pressed} onClick={onClick}>{children}</button>
+    </Tooltip>
+  )
 }
 
 /** The song itself: its cover on one side, on the other its name, where it stands, and how it plays. */
@@ -57,7 +62,11 @@ export function NowPlayingPlayerView({ track, vinylMode = false }: { track: Audi
         <div className="weft-player-keys">
           <ControlButton label={t('shuffleToggle')} pressed={shuffle} onClick={toggleShuffle}><Shuffle size={19} /></ControlButton>
           <ControlButton label={t('previous')} onClick={prev}><SkipBack size={23} fill="currentColor" /></ControlButton>
-          <button type="button" data-testid="now-playing-toggle" aria-label={playing ? t('pause') : t('play')} onClick={togglePlay} className="weft-player-go">{playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" className="ml-0.5" />}</button>
+          <Tooltip label={playing ? t('pause') : t('play')}>
+            <button type="button" data-testid="now-playing-toggle" aria-label={playing ? t('pause') : t('play')} onClick={togglePlay} className="weft-player-go">
+              {playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" className="ml-0.5" />}
+            </button>
+          </Tooltip>
           <ControlButton label={t('next')} onClick={() => next()}><SkipForward size={23} fill="currentColor" /></ControlButton>
           <ControlButton label={repeatLabel} pressed={repeat !== 'off'} onClick={cycleRepeat}>{repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}</ControlButton>
         </div>

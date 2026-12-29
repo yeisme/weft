@@ -70,6 +70,7 @@
   --z-popover: 80;
   --z-canvas-popover: 82;
   --z-toast: 85;
+  --z-tooltip: 85;
   /* A menu opened from inside a modal (75) or popover (80): must stack above its own parent. */
   --z-nested-popover: 90;
 }

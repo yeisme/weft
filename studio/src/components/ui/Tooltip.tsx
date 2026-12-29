@@ -200,11 +200,11 @@ export function Tooltip({
                 top: coords.top,
                 left: clampedLeft ?? coords.left,
                 transform: transformBySide[coords.actualSide],
-                zIndex: 85,
+                zIndex: 'var(--z-tooltip)',
               }}
               className="weft-backdrop-enter pointer-events-none flex max-w-[calc(100vw-24px)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2.5 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
             >
-              <span>{label}</span>
+              <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{label}</span>
               {keys && keys.length > 0 && (
                 <span className="inline-flex items-center gap-0.5">
                   {keys.map((k, idx) => (
