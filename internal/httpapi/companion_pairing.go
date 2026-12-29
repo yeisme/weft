@@ -31,7 +31,7 @@ type pairingChallenge struct {
 	Kind          domain.CompanionClientKind
 	AllowedOrigin string
 	Scopes        []domain.CompanionScope
-	Status        string // "pending" | "approved" | "denied" | "claimed"
+	Status        string // "pending" | "approving" | "approved" | "denied" | "claimed"
 	CreatedAt     time.Time
 	ExpiresAt     time.Time
 	IssuedToken   string // held ONLY in memory until claimed once via GET, then wiped immediately
@@ -271,55 +271,85 @@ func (s *Server) handleCompanionPairAction(w http.ResponseWriter, r *http.Reques
 	isDeny := action == "deny" || req.Deny || (req.Approved != nil && !*req.Approved)
 
 	m := s.companionPairing
-	m.mu.Lock()
-	now := m.now()
-	m.pruneLocked(now)
-	ch, exists := m.challenges[challengeID]
-	if !exists {
-		m.mu.Unlock()
-		writeErrorCode(w, domain.ErrNotFound, "pairing challenge not found", nil)
+	decision, err := m.reservePairing(challengeID, req, isDeny)
+	if err != nil {
+		WriteError(w, err)
 		return
 	}
-	if !now.Before(ch.ExpiresAt) {
-		ch.IssuedToken = ""
-		m.mu.Unlock()
-		writeErrorCode(w, domain.ErrInvalidArgument, "pairing challenge has expired", nil)
-		return
-	}
-	if ch.Status != "pending" {
-		m.mu.Unlock()
-		writeErrorCode(w, domain.ErrRevisionConflict, "pairing challenge is already resolved", nil)
-		return
-	}
-
 	if isDeny {
-		ch.Status = "denied"
-		ch.IssuedToken = ""
-		dto := challengeToDTO(ch, now, "")
-		m.mu.Unlock()
 		s.publishEvent(r.Context(), domain.EventCompanionClientsUpdated, map[string]any{
 			"op":           "denied",
 			"challenge_id": challengeID,
 		})
 		w.Header().Set("Cache-Control", "no-store")
-		WriteJSON(w, http.StatusOK, dto)
+		WriteJSON(w, http.StatusOK, decision.denied)
 		return
 	}
 
+	rawToken, err := generateCompanionToken()
+	if err != nil {
+		m.restorePending(challengeID)
+		WriteError(w, domain.WrapError(domain.ErrInternal, "generate companion token", err))
+		return
+	}
+
+	created, err := st.CreateCompanionClient(r.Context(), decision.client, rawToken)
+	if err != nil {
+		m.restorePending(challengeID)
+		WriteError(w, err)
+		return
+	}
+
+	dto := m.completePairing(decision.challenge, created, rawToken)
+	s.publishEvent(r.Context(), domain.EventCompanionClientsUpdated, map[string]any{
+		"op":           "paired",
+		"challenge_id": challengeID,
+		"client_id":    created.ID,
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	WriteJSON(w, http.StatusOK, dto)
+}
+
+// The challenge pointer is only accessed under the manager lock. The HTTP
+// handler can persist the client snapshot without blocking other challenges.
+type pairingDecision struct {
+	challenge *pairingChallenge
+	client    domain.CompanionClient
+	denied    apitypes.PairingChallengeDTO
+}
+
+func (m *companionPairingManager) reservePairing(challengeID string, req apitypes.ApprovePairingRequest, isDeny bool) (pairingDecision, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	m.pruneLocked(now)
+	ch, exists := m.challenges[challengeID]
+	if !exists {
+		return pairingDecision{}, domain.NewError(domain.ErrNotFound, "pairing challenge not found")
+	}
+	if !now.Before(ch.ExpiresAt) {
+		ch.IssuedToken = ""
+		return pairingDecision{}, domain.NewError(domain.ErrInvalidArgument, "pairing challenge has expired")
+	}
+	if ch.Status != "pending" {
+		return pairingDecision{}, domain.NewError(domain.ErrRevisionConflict, "pairing challenge is already resolved")
+	}
+
+	if isDeny {
+		ch.Status = "denied"
+		ch.IssuedToken = ""
+		return pairingDecision{denied: challengeToDTO(ch, now, "")}, nil
+	}
 	if code := strings.TrimSpace(req.Code); code != "" {
 		if subtle.ConstantTimeCompare([]byte(code), []byte(ch.Code)) != 1 {
-			m.mu.Unlock()
-			writeErrorCode(w, domain.ErrInvalidArgument, "invalid pairing verification code", nil)
-			return
+			return pairingDecision{}, domain.NewError(domain.ErrInvalidArgument, "invalid pairing verification code")
 		}
 	}
 
 	clientName := ch.Name
 	if n := strings.TrimSpace(req.Name); n != "" {
 		if utf8.RuneCountInString(n) > 128 || strings.ContainsAny(n, "\r\n\x00") {
-			m.mu.Unlock()
-			writeErrorCode(w, domain.ErrInvalidArgument, "invalid companion client name", nil)
-			return
+			return pairingDecision{}, domain.NewError(domain.ErrInvalidArgument, "invalid companion client name")
 		}
 		clientName = n
 	}
@@ -327,47 +357,28 @@ func (s *Server) handleCompanionPairAction(w http.ResponseWriter, r *http.Reques
 	if len(req.Scopes) > 0 {
 		parsed, err := parseCompanionScopes(req.Scopes)
 		if err != nil {
-			m.mu.Unlock()
-			WriteError(w, err)
-			return
+			return pairingDecision{}, err
 		}
 		clientScopes = parsed
 	}
-	clientKind := ch.Kind
-	allowedOrigin := ch.AllowedOrigin
-	// Mark in-flight under lock to prevent duplicate concurrent approvals of the same challenge.
 	ch.Status = "approving"
-	m.mu.Unlock()
+	return pairingDecision{challenge: ch, client: domain.CompanionClient{
+		Name: clientName, Kind: ch.Kind, AllowedOrigin: ch.AllowedOrigin, Scopes: clientScopes,
+	}}, nil
+}
 
-	rawToken, err := generateCompanionToken()
-	if err != nil {
-		m.mu.Lock()
-		if cur, ok := m.challenges[challengeID]; ok && cur.Status == "approving" {
-			cur.Status = "pending"
-		}
-		m.mu.Unlock()
-		WriteError(w, domain.WrapError(domain.ErrInternal, "generate companion token", err))
-		return
-	}
-
-	created, err := st.CreateCompanionClient(r.Context(), domain.CompanionClient{
-		Name:          clientName,
-		Kind:          clientKind,
-		AllowedOrigin: allowedOrigin,
-		Scopes:        clientScopes,
-	}, rawToken)
-	if err != nil {
-		m.mu.Lock()
-		if cur, ok := m.challenges[challengeID]; ok && cur.Status == "approving" {
-			cur.Status = "pending"
-		}
-		m.mu.Unlock()
-		WriteError(w, err)
-		return
-	}
-
+func (m *companionPairingManager) restorePending(challengeID string) {
 	m.mu.Lock()
-	now = m.now()
+	if cur, ok := m.challenges[challengeID]; ok && cur.Status == "approving" {
+		cur.Status = "pending"
+	}
+	m.mu.Unlock()
+}
+
+func (m *companionPairingManager) completePairing(ch *pairingChallenge, created domain.CompanionClient, rawToken string) apitypes.PairingChallengeDTO {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
 	ch.Name = created.Name
 	ch.Scopes = created.Scopes
 	ch.Client = &created
@@ -376,16 +387,7 @@ func (s *Server) handleCompanionPairAction(w http.ResponseWriter, r *http.Reques
 	if grace := now.Add(companionClaimGraceWindow); grace.After(ch.ExpiresAt) {
 		ch.ExpiresAt = grace
 	}
-	dto := challengeToDTO(ch, now, "")
-	m.mu.Unlock()
-
-	s.publishEvent(r.Context(), domain.EventCompanionClientsUpdated, map[string]any{
-		"op":           "paired",
-		"challenge_id": challengeID,
-		"client_id":    created.ID,
-	})
-	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusOK, dto)
+	return challengeToDTO(ch, now, "")
 }
 
 func (s *Server) handleCompanionPairPoll(w http.ResponseWriter, r *http.Request) {
