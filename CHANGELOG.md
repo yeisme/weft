@@ -2,6 +2,10 @@
 
 ## Unreleased · Batch 3: no cards, and one place for each thing
 
+- **Document history shows what changed.** Compare a version with the previous one or with today’s draft, read the whole version, and undo a restore. If the draft cannot be saved, it stays in place. Find and replace treats punctuation literally and waits for the input method.
+- **Pick up to four lines of synced lyrics** to make a 1080 × 1350 PNG, with or without the cover. Download the poster or save it in the library. Scrolling through the lyrics pauses following until you return to the playing line.
+- **Export a document or share a live link.** Save one offline HTML file, copy formatted text, or download the outline or Markdown. The web page, clipboard and shared view leave private assets out. Set a passcode and expiry when making a link, switch it off later, and see when only this computer can open it.
+- **Clipper lets you choose what to keep.** Save a link or include the page text. Neither choice uploads the raw page HTML. Pick a folder with the keyboard and choose from the same five themes as Studio, in Chinese or English.
 - **A page is an index.** Tasks, topics, documents, prototypes, the Playbook, tags, music, insights, search, delivery and settings are set in one way: names in a column at the left, what belongs to them at the right, a hairline between entries, pictures straight on the page. Nothing stands in a box, and a shadow is only under what floats. What can be done with an entry shows when you point at it, and more of it is behind `⋯` or the right button.
 - **The side bar follows the page.** Folders and tags in the library, documents in Build, today and the topics in Tasks, playlists in Music, the parts of the settings in Settings. A task dropped on a topic there belongs to it.
 - **All settings on one page.** What lay on the pages for AI and for sync, in a popover and in the sign-in dialog is under `/settings` now, with a search that knows the words people use: type "dark" and it finds the colour theme. `⌘,` opens it. Old links lead to the right part. Signing in, and claiming what you collected before, are under Account.

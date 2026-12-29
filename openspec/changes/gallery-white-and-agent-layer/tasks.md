@@ -40,10 +40,10 @@ The owner decided on 2026-12-27: the side bar follows the page, all settings on 
 - [x] 5.8 Files, classes and token names of the old look that nothing used any more
 - [x] 5.9 Visual design system: 4.12 and the sections about single pages
 - [x] 5.10 What every page waits for: no parser in the first bundle, and a test that watches it
-- [ ] 5.11 The workbench of a prototype and its design check
-- [ ] 5.12 Canvas: the cards, and one stop for the Tab key instead of eleven, the rest by arrow keys or menu
-- [ ] 5.13 Decision matrix, timeline of a run, comparison of changes, lyrics editor and poster, generated blocks in documents, the page for people without Weft
-- [ ] 5.14 Words of the interface that no page uses any more (`i18n/`)
+- [x] 5.11 The workbench of a prototype and its design check
+- [x] 5.12 Canvas: the cards, and one stop for the Tab key instead of eleven, the rest by arrow keys or menu
+- [x] 5.13 Decision matrix, timeline of a run, comparison of changes, lyrics editor and poster, generated blocks in documents, the page for people without Weft
+- [x] 5.14 Words of the interface that no page uses any more (`i18n/`)
 
 ## 6. Acceptance
 
