@@ -253,3 +253,40 @@ func TestProviderModelsPreviewDoesNotFollowRedirects(t *testing.T) {
 		t.Fatalf("redirect -> %d %s (followed %d times)", res.Code, res.Body.String(), landed.Load())
 	}
 }
+
+func TestProviderChangesPreserveUneditedFields(t *testing.T) {
+	srv, _ := newTestServer(t)
+	const route = "/api/v1/agent/providers"
+	const sample = "local-fixture-value"
+	call := func(method, tail string, body map[string]any, status int) []byte {
+		t.Helper()
+		res := doJSONReq(t, srv, method, route+tail, builtinToken, body)
+		if res.Code != status || strings.Contains(res.Body.String(), sample) {
+			t.Fatalf("%s returned %d, expected %d and a public response", method, res.Code, status)
+		}
+		return res.Body.Bytes()
+	}
+	var p apitypes.AgentProviderDTO
+	created := call(http.MethodPost, "", map[string]any{"kind": "openai", "name": "Press", "base_url": "https://example.test/v1", "api_key": sample, "default_model": "editor"}, http.StatusCreated)
+	if json.Unmarshal(created, &p) != nil || p.ID == "" || !p.HasAPIKey {
+		t.Fatal("provider not created")
+	}
+	path := "/" + p.ID
+	call(http.MethodPatch, path, map[string]any{"base_url": "https://other.example.test/v1"}, http.StatusBadRequest)
+	call(http.MethodPost, path+":unknown", nil, http.StatusNotFound)
+	call(http.MethodPatch, path, map[string]any{"name": "Edition"}, http.StatusOK)
+	var listed struct{ Items []apitypes.AgentProviderDTO }
+	if json.Unmarshal(call(http.MethodGet, "", nil, http.StatusOK), &listed) != nil || len(listed.Items) != 1 {
+		t.Fatal("single provider missing")
+	}
+	current := listed.Items[0]
+	if !current.HasAPIKey || current.Name != "Edition" || current.DefaultModel != p.DefaultModel || current.BaseURL != p.BaseURL || current.CreatedAt != p.CreatedAt {
+		t.Error("partial change did not keep existing provider values")
+	}
+	var cleared apitypes.AgentProviderDTO
+	if json.Unmarshal(call(http.MethodPatch, path, map[string]any{"clear_api_key": true}, http.StatusOK), &cleared) != nil || cleared.HasAPIKey {
+		t.Error("clear was not applied")
+	}
+	call(http.MethodDelete, path, nil, http.StatusOK)
+	call(http.MethodPatch, path, map[string]any{"name": "Old"}, http.StatusNotFound)
+}

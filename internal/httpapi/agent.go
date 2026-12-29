@@ -101,19 +101,7 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, missing("unknown provider action"))
 			return
 		}
-		start, key := time.Now(), ""
-		if s.creds != nil {
-			key, _ = s.creds.GetToken(current.CredentialRef)
-		}
-		_, err = (agent.Runner{Client: s.agentHTTPClient}).Complete(ctx, current.AgentProvider, key, "", "Connectivity test", "Reply OK.")
-		msg := "Provider responded"
-		if err != nil {
-			msg = domain.RedactSensitiveText(strings.TrimSpace(err.Error()))
-			if msg == "" {
-				msg = "Provider unavailable or request rejected"
-			}
-		}
-		WriteJSON(w, http.StatusOK, map[string]any{"ok": err == nil, "latency_ms": time.Since(start).Milliseconds(), "message": msg})
+		s.testAgentProvider(w, ctx, current)
 		return
 	}
 	if r.Method == http.MethodDelete {
@@ -127,6 +115,26 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 		return
 	}
+	s.writeAgentProvider(w, r, st, current)
+}
+
+func (s *Server) testAgentProvider(w http.ResponseWriter, ctx context.Context, current store.ProviderRecord) {
+	start, key := time.Now(), ""
+	if s.creds != nil {
+		key, _ = s.creds.GetToken(current.CredentialRef)
+	}
+	_, err := (agent.Runner{Client: s.agentHTTPClient}).Complete(ctx, current.AgentProvider, key, "", "Connectivity test", "Reply OK.")
+	msg := "Provider responded"
+	if err != nil {
+		msg = domain.RedactSensitiveText(strings.TrimSpace(err.Error()))
+		if msg == "" {
+			msg = "Provider unavailable or request rejected"
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"ok": err == nil, "latency_ms": time.Since(start).Milliseconds(), "message": msg})
+}
+
+func (s *Server) writeAgentProvider(w http.ResponseWriter, r *http.Request, st *store.Store, current store.ProviderRecord) {
 	input := struct {
 		domain.AgentProvider
 		APIKey      *string `json:"api_key"`
@@ -148,7 +156,8 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 	} else if input.APIKey != nil {
 		newKey = *input.APIKey
 	}
-	if err = agent.NormalizeProvider(&p.AgentProvider); err == nil {
+	err := agent.NormalizeProvider(&p.AgentProvider)
+	if err == nil {
 		err = domain.ValidatePublicData(p.AgentProvider, oldKey, newKey)
 	}
 	if err != nil {
@@ -160,29 +169,38 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, status := time.Now().UTC(), http.StatusOK
-	if id == "" {
+	if current.ID == "" {
 		status, p.ID, p.CreatedAt = http.StatusCreated, "prov_"+store.NewULID(), now
 	}
 	p.UpdatedAt = now
-	if s.creds != nil && (p.CredentialRef == "" || input.APIKey != nil || input.ClearAPIKey) {
-		p.CredentialRef = "agent-key-" + store.NewULID()
-		if err = s.creds.SetToken(p.CredentialRef, newKey); err != nil {
-			WriteError(w, err)
-			return
-		}
-	}
-	if err = st.SaveProvider(ctx, p); err != nil {
-		if s.creds != nil && p.CredentialRef != current.CredentialRef {
-			_ = s.creds.DeleteToken(p.CredentialRef)
-		}
+	if err := s.saveAgentProvider(r.Context(), st, p, newKey, input.APIKey != nil || input.ClearAPIKey); err != nil {
 		WriteError(w, err)
 		return
 	}
-	if s.creds != nil && current.CredentialRef != "" && p.CredentialRef != current.CredentialRef {
-		_ = s.creds.DeleteToken(current.CredentialRef)
-	}
 	p.HasAPIKey = newKey != ""
 	WriteJSON(w, status, toProviderDTO(p))
+}
+
+// The old credential remains usable until its replacement is durable. If the
+// record cannot be saved, only discard the newly allocated credential.
+func (s *Server) saveAgentProvider(ctx context.Context, st *store.Store, p store.ProviderRecord, newKey string, replaceKey bool) error {
+	previous := p.CredentialRef
+	if s.creds != nil && (p.CredentialRef == "" || replaceKey) {
+		p.CredentialRef = "agent-key-" + store.NewULID()
+		if err := s.creds.SetToken(p.CredentialRef, newKey); err != nil {
+			return err
+		}
+	}
+	if err := st.SaveProvider(ctx, p); err != nil {
+		if s.creds != nil && p.CredentialRef != previous {
+			_ = s.creds.DeleteToken(p.CredentialRef)
+		}
+		return err
+	}
+	if s.creds != nil && previous != "" && p.CredentialRef != previous {
+		_ = s.creds.DeleteToken(previous)
+	}
+	return nil
 }
 
 func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
