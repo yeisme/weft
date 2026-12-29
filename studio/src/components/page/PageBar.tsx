@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import './page.css'
 
 /** The one line above what a page shows: what there is on the left, how to look at it on the right. */
@@ -27,8 +27,24 @@ interface KindsProps<T extends string> {
 
 /** A few kinds of things of which one, or all, are shown. They are words on the line of the page, not buttons. */
 export function Kinds<T extends string>({ label, value, onChange, options }: KindsProps<T>) {
+  const track = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = track.current
+    if (!row) return
+    // A font change can move the last word without resizing the row.
+    const update = () => row.toggleAttribute('data-at-end', row.scrollWidth - row.clientWidth - row.scrollLeft < 1)
+    update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(row)
+    for (const tab of row.children) observer?.observe(tab)
+    row.addEventListener('scroll', update, { passive: true })
+    return () => {
+      row.removeEventListener('scroll', update)
+      observer?.disconnect()
+    }
+  }, [options.length])
   return (
-    <div role="group" aria-label={label} className="weft-tabs">
+    <div ref={track} role="group" aria-label={label} className="weft-tabs" data-kinds="">
       {options.map((option) => (
         <button key={option.value} type="button" className="weft-tab" data-testid={option.testId} aria-pressed={option.value === value}
           onClick={() => { if (option.value !== value) onChange(option.value) }}>

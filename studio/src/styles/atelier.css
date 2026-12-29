@@ -242,7 +242,8 @@
       box-shadow: 0 0 0 1px var(--line-strong);
     }
     .weft-chosen-asset > .weft-icon-btn > svg { position: relative; }
-    .weft-seg > :is(button, a) { height: 38px; font-size: 13px; }
+    .weft-seg { gap: 8px; }
+    .weft-seg > :is(button, a) { min-width: 44px; height: 44px; font-size: 13px; }
     .weft-select { min-height: 44px; font-size: 15px; }
     .weft-menu-row { min-height: 44px; font-size: 15px; }
   }

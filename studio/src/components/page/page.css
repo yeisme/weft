@@ -345,18 +345,30 @@
 
   @media (max-width: 767px) {
     /* The same left edge as the name above and the content below: 16px. */
-    .weft-page-bar { gap: 4px; margin-inline: 16px; }
+    .weft-page-bar { gap: 8px; height: 45px; margin: 0 16px 8px; }
+    .weft-page-left { gap: 8px; }
     .weft-tabs {
-      gap: 20px;
+      gap: 16px;
       padding-right: 20px;
       scroll-padding-right: 20px;
       -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
       mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
     }
-    .weft-tab { min-width: 28px; justify-content: center; font-size: 14px; }
+    .weft-tabs[data-kinds] { padding-right: 0; }
+    .weft-tab { min-width: 44px; min-height: 44px; justify-content: center; font-size: 14px; }
     .weft-tab:first-child { justify-content: flex-start; }
-    .weft-page-tools { gap: 0; margin-right: -12px; }
-    .weft-page-tools .weft-tool { min-width: 40px; }
+    .weft-page-tools { gap: 8px; margin-right: -12px; }
+    .weft-page-tools .weft-tool { min-width: 44px; }
+    @container page-tools (max-width: 428px) {
+      .weft-page-left > .weft-tabs {
+        gap: 8px;
+        scroll-padding-right: 12px;
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent);
+      }
+      .weft-page-left > .weft-tabs > .weft-tab { font-size: 13px; }
+    }
+    .weft-tabs[data-at-end] { -webkit-mask-image: none; mask-image: none; }
     .weft-page-search > .weft-search { height: 44px; }
     .weft-page-search .weft-bare-input { height: 44px; font-size: 16px; }
     .weft-page-search .weft-icon-btn { min-width: 44px; min-height: 44px; }

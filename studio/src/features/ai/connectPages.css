@@ -76,8 +76,7 @@
 
   @media (max-width: 767px) {
     .weft-guide-bar > .weft-search { flex: 1 1 100%; margin-block: 6px; }
-    /* As on the line of the page: the last word fades where there are more to scroll to. */
-    :is(.weft-subtabs, .weft-guide-bar) > .weft-tabs { -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+    .weft-subtabs, .weft-guide-bar > .weft-tabs { height: 45px; }
     .weft-snippet[data-indent], .weft-opened[data-indent] { padding-left: 0; }
     /* The words before the made-up messages take their own line, so none of the four is left alone on one. */
     .weft-tail-line [role="group"] > span { flex-basis: 100%; }
