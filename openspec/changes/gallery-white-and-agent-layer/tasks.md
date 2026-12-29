@@ -49,6 +49,7 @@ The owner decided on 2026-12-27: the side bar follows the page, all settings on 
 - [x] 5.17 Give Deliver and Insights their own directories, check empty works, distinguish interface and document type choices, and fold engine diagnostics.
 - [x] 5.18 Print the filtered offline page, soften bright boards on dark walls and offer both papers and PNG copy from the lyrics poster.
 - [x] 5.19 Distinguish direct Markdown download from Export or print. Preview the saved draft’s omitted asset count without reading any picture data, then use the count from the actual export.
+- [x] 5.20 Distinguish saves within one minute by section or relative order. Keep section names out of the global restore notice.
 
 ## 6. Acceptance
 
