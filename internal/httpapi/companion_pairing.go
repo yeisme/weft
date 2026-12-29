@@ -100,6 +100,9 @@ func parseCompanionScopes(raw []string) ([]domain.CompanionScope, error) {
 
 func (m *companionPairingManager) pruneLocked(now time.Time) {
 	for id, ch := range m.challenges {
+		if ch.Status == "approving" {
+			continue
+		}
 		if now.After(ch.ExpiresAt) {
 			ch.IssuedToken = ""
 			if now.After(ch.ExpiresAt.Add(companionExpiredRetention)) {
@@ -107,24 +110,28 @@ func (m *companionPairingManager) pruneLocked(now time.Time) {
 			}
 		}
 	}
-	if len(m.challenges) <= maxPendingPairingChallenges {
-		return
+}
+
+// Called before inserting a challenge, with m.mu held. In-flight clients and
+// unclaimed approvals must remain reachable until the extension can poll them.
+func (m *companionPairingManager) makeRoomLocked() bool {
+	if len(m.challenges) < maxPendingPairingChallenges {
+		return true
 	}
-	// Evict oldest challenges when cap is reached to bound memory usage.
-	for len(m.challenges) > maxPendingPairingChallenges {
-		var oldestID string
-		var oldestTime time.Time
-		for id, ch := range m.challenges {
-			if oldestID == "" || ch.CreatedAt.Before(oldestTime) {
-				oldestID, oldestTime = id, ch.CreatedAt
-			}
+	var oldest *pairingChallenge
+	for _, ch := range m.challenges {
+		if ch.Status == "approving" || ch.IssuedToken != "" {
+			continue
 		}
-		if oldestID == "" {
-			break
+		if oldest == nil || ch.CreatedAt.Before(oldest.CreatedAt) {
+			oldest = ch
 		}
-		m.challenges[oldestID].IssuedToken = ""
-		delete(m.challenges, oldestID)
 	}
+	if oldest == nil {
+		return false
+	}
+	delete(m.challenges, oldest.ChallengeID)
+	return true
 }
 
 func challengeToDTO(ch *pairingChallenge, now time.Time, includeToken string) apitypes.PairingChallengeDTO {
@@ -223,6 +230,11 @@ func (s *Server) handleCompanionPairStart(w http.ResponseWriter, r *http.Request
 	m.mu.Lock()
 	now := m.now()
 	m.pruneLocked(now)
+	if !m.makeRoomLocked() {
+		m.mu.Unlock()
+		writeErrorCode(w, domain.ErrRepoBusy, "pairing approvals are busy, please retry", nil)
+		return
+	}
 	ch := &pairingChallenge{
 		ChallengeID:   challengeID,
 		Code:          code,
