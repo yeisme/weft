@@ -3,6 +3,7 @@ package httpapi
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -107,18 +108,9 @@ func (s *Server) handleExportShare(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	var series store.ShareSeriesRecord
-	if strings.TrimSpace(req.SeriesID) == "" {
-		series, err = st.CreateShareSeries(r.Context(), req.SourceKind, project.ID, project.Title, string(req.Visibility), req.Locale)
-	} else {
-		series, err = st.GetShareSeries(r.Context(), req.SeriesID)
-	}
+	series, err := resolveExportSeries(r.Context(), st, req, project)
 	if err != nil {
 		WriteError(w, err)
-		return
-	}
-	if series.SourceID != project.ID || series.Visibility != string(req.Visibility) {
-		WriteError(w, domain.NewError(domain.ErrInvalidArgument, "share series does not match the requested project or visibility"))
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventShareProgress, map[string]any{"phase": "started", "operation": "export", "series_id": series.ID, "visibility": req.Visibility})
@@ -135,82 +127,13 @@ func (s *Server) handleExportShare(w http.ResponseWriter, r *http.Request) {
 	s.publishEvent(r.Context(), domain.EventShareProgress, map[string]any{"phase": "packed", "operation": "export", "series_id": series.ID, "visibility": req.Visibility, "bytes": buf.Len()})
 	payload := buf.Bytes()
 	if req.Visibility == apitypes.ShareSealed {
-		codes, err := st.ListShareCodesForExport(r.Context(), series.ID)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		if len(codes) == 0 {
-			WriteError(w, domain.NewError(domain.ErrInvalidArgument, "sealed export requires at least one active share code"))
-			return
-		}
-		var idBytes [16]byte
-		if _, err := rand.Read(idBytes[:]); err != nil {
-			WriteError(w, err)
-			return
-		}
-		packID := hex.EncodeToString(idBytes[:])
-		cek := make([]byte, 32)
-		if _, err := rand.Read(cek); err != nil {
-			WriteError(w, err)
-			return
-		}
-		version := uint32(series.LatestVersion + 1)
-		content, err := sharecrypto.EncryptContent(cek, packID, version, payload)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		type keyEntry struct {
-			CodeID  string `json:"code_id"`
-			Wrapped string `json:"wrapped"`
-		}
-		entries := make([]keyEntry, 0, len(codes))
-		for _, code := range codes {
-			wrapped, err := sharecrypto.WrapContentKey(code.Code, packID, version, cek)
-			if err != nil {
-				WriteError(w, err)
-				return
-			}
-			entries = append(entries, keyEntry{CodeID: code.CodeID, Wrapped: base64.RawURLEncoding.EncodeToString(wrapped)})
-		}
-		keys, _ := json.Marshal(map[string]any{"schema": "weft.keys.v3", "pack_id": packID, "version": version, "entries": entries})
-		var sealed bytes.Buffer
-		zw := zip.NewWriter(&sealed)
-		files := map[string][]byte{
-			"weft/site.json":          []byte(fmt.Sprintf(`{"schema":"weft.site.v3","pack_id":"%s","visibility":"sealed","version":%d}`, packID, version)),
-			"weft/sealed/content.enc": content,
-			"weft/sealed/keys.json":   keys,
-			"robots.txt":              []byte("User-agent: *\nDisallow: /\n"),
-			"_headers":                []byte("/weft/objects/*\n  Content-Security-Policy: sandbox\n"),
-			"UPLOAD.md":               []byte(shareUploadInstructions("sealed")),
-		}
-		if err := addShareViewer(files, "Weft Share", "noindex", true); err != nil {
-			WriteError(w, err)
-			return
-		}
-		for name, data := range files {
-			entry, err := zw.Create(name)
-			if err != nil {
-				WriteError(w, err)
-				return
-			}
-			if _, err := entry.Write(data); err != nil {
-				WriteError(w, err)
-				return
-			}
-		}
-		if err := zw.Close(); err != nil {
-			WriteError(w, err)
-			return
-		}
-		payload = sealed.Bytes()
+		payload, err = buildSealedShareArchive(r.Context(), st, series, payload)
 	} else {
 		payload, err = buildPublicShareArchive(payload, string(req.Visibility), project.Title, project.Summary)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
+	}
+	if err != nil {
+		WriteError(w, err)
+		return
 	}
 	hash := sha256.Sum256(payload)
 	digest := hex.EncodeToString(hash[:])
@@ -233,6 +156,72 @@ func (s *Server) handleExportShare(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Weft-Share-SHA256", digest)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(payload)
+}
+
+func resolveExportSeries(ctx context.Context, st *store.Store, req apitypes.ShareExportRequest, project domain.CreatorProject) (store.ShareSeriesRecord, error) {
+	var err error
+	var series store.ShareSeriesRecord
+	if strings.TrimSpace(req.SeriesID) == "" {
+		series, err = st.CreateShareSeries(ctx, req.SourceKind, project.ID, project.Title, string(req.Visibility), req.Locale)
+	} else {
+		series, err = st.GetShareSeries(ctx, req.SeriesID)
+	}
+	if err != nil {
+		return store.ShareSeriesRecord{}, err
+	}
+	if series.SourceID != project.ID || series.Visibility != string(req.Visibility) {
+		return store.ShareSeriesRecord{}, domain.NewError(domain.ErrInvalidArgument, "share series does not match the requested project or visibility")
+	}
+	return series, nil
+}
+
+func buildSealedShareArchive(ctx context.Context, st *store.Store, series store.ShareSeriesRecord, payload []byte) ([]byte, error) {
+	codes, err := st.ListShareCodesForExport(ctx, series.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(codes) == 0 {
+		return nil, domain.NewError(domain.ErrInvalidArgument, "sealed export requires at least one active share code")
+	}
+	var idBytes [16]byte
+	if _, err := rand.Read(idBytes[:]); err != nil {
+		return nil, err
+	}
+	packID := hex.EncodeToString(idBytes[:])
+	cek := make([]byte, 32)
+	if _, err := rand.Read(cek); err != nil {
+		return nil, err
+	}
+	version := uint32(series.LatestVersion + 1)
+	content, err := sharecrypto.EncryptContent(cek, packID, version, payload)
+	if err != nil {
+		return nil, err
+	}
+	type keyEntry struct {
+		CodeID  string `json:"code_id"`
+		Wrapped string `json:"wrapped"`
+	}
+	entries := make([]keyEntry, 0, len(codes))
+	for _, code := range codes {
+		wrapped, err := sharecrypto.WrapContentKey(code.Code, packID, version, cek)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, keyEntry{CodeID: code.CodeID, Wrapped: base64.RawURLEncoding.EncodeToString(wrapped)})
+	}
+	keys, _ := json.Marshal(map[string]any{"schema": "weft.keys.v3", "pack_id": packID, "version": version, "entries": entries})
+	files := map[string][]byte{
+		"weft/site.json":          []byte(fmt.Sprintf(`{"schema":"weft.site.v3","pack_id":"%s","visibility":"sealed","version":%d}`, packID, version)),
+		"weft/sealed/content.enc": content,
+		"weft/sealed/keys.json":   keys,
+		"robots.txt":              []byte("User-agent: *\nDisallow: /\n"),
+		"_headers":                []byte("/weft/objects/*\n  Content-Security-Policy: sandbox\n"),
+		"UPLOAD.md":               []byte(shareUploadInstructions("sealed")),
+	}
+	if err := addShareViewer(files, "Weft Share", "noindex", true); err != nil {
+		return nil, err
+	}
+	return zipShareFiles(files)
 }
 
 func validShareVisibility(value apitypes.ShareVisibility) bool {
@@ -263,6 +252,10 @@ func buildPublicShareArchive(content []byte, visibility, title, summary string) 
 	if err := addShareViewer(files, title, map[bool]string{true: "noindex", false: "index"}[visibility == "unlisted"], false); err != nil {
 		return nil, err
 	}
+	return zipShareFiles(files)
+}
+
+func zipShareFiles(files map[string][]byte) ([]byte, error) {
 	var out bytes.Buffer
 	zw := zip.NewWriter(&out)
 	names := make([]string, 0, len(files))

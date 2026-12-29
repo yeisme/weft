@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -183,11 +184,34 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		shareDTO.ViewCount++
 	}
 	names := sharedNames(p)
+	assets, coverURL := s.publicShareAssets(r.Context(), st, p, rec.Token, names)
+	translations := publicShareTranslations(p, trs, names)
+	tags := make([]string, 0, len(p.Tags))
+	for _, tag := range p.Tags {
+		tags = append(tags, workpage.PublicText(SanitizeString(tag)))
+	}
+
+	WriteJSON(w, http.StatusOK, apitypes.PublicShareViewResponse{
+		Share:        shareDTO,
+		ProjectID:    p.ID,
+		Slug:         p.Slug,
+		Title:        title,
+		Summary:      workpage.PublicText(SanitizeString(p.Summary)),
+		Stage:        string(p.Stage),
+		MarkdownDoc:  workpage.PublicMarkdown(p.MarkdownDoc, names, workpage.Chinese(p.Title, p.MarkdownDoc), false),
+		CoverURL:     coverURL,
+		Tags:         tags,
+		Assets:       assets,
+		Translations: translations,
+	})
+}
+
+func (s *Server) publicShareAssets(ctx context.Context, st *store.Store, p domain.CreatorProject, token string, names map[string]string) ([]apitypes.PublicShareAssetDTO, string) {
 	assets := make([]apitypes.PublicShareAssetDTO, 0, len(p.Assets))
 	coverURL := ""
-	tokenPrefix := "/api/v1/public/shares/" + rec.Token + "/assets/"
+	tokenPrefix := "/api/v1/public/shares/" + token + "/assets/"
 	gatherer := s.pageGatherer(st)
-	for _, pa := range gatherer.WithCover(r.Context(), p).Assets {
+	for _, pa := range gatherer.WithCover(ctx, p).Assets {
 		a := pa.Asset
 		if a == nil || a.Blob == nil || a.PackExclusionReason() != "" {
 			continue
@@ -225,7 +249,10 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 			PreviewURL: previewURL,
 		})
 	}
+	return assets, coverURL
+}
 
+func publicShareTranslations(p domain.CreatorProject, trs []domain.ContentTranslation, names map[string]string) []apitypes.PublicShareTranslationDTO {
 	var translations []apitypes.PublicShareTranslationDTO
 	sourceHash := translate.ComputeSourceHash(p.Title, p.Summary, "", p.MarkdownDoc)
 	for _, tr := range trs {
@@ -238,25 +265,7 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 			MarkdownDoc: workpage.PublicMarkdown(tr.MarkdownDoc, names, strings.HasPrefix(tr.Locale, "zh"), false),
 		})
 	}
-
-	tags := make([]string, 0, len(p.Tags))
-	for _, tag := range p.Tags {
-		tags = append(tags, workpage.PublicText(SanitizeString(tag)))
-	}
-
-	WriteJSON(w, http.StatusOK, apitypes.PublicShareViewResponse{
-		Share:        shareDTO,
-		ProjectID:    p.ID,
-		Slug:         p.Slug,
-		Title:        title,
-		Summary:      workpage.PublicText(SanitizeString(p.Summary)),
-		Stage:        string(p.Stage),
-		MarkdownDoc:  workpage.PublicMarkdown(p.MarkdownDoc, names, workpage.Chinese(p.Title, p.MarkdownDoc), false),
-		CoverURL:     coverURL,
-		Tags:         tags,
-		Assets:       assets,
-		Translations: translations,
-	})
+	return translations
 }
 
 func (s *Server) handlePublicShareAssetContent(w http.ResponseWriter, r *http.Request) {
