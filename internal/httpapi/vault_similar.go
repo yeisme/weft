@@ -58,6 +58,15 @@ func (s *Server) handleSimilarAssets(w http.ResponseWriter, r *http.Request) {
 		target = a
 	}
 
+	candidates, hashes := s.similarityCandidates(ctx)
+	items := s.rankSimilarAssets(target, candidates, hashes, limit)
+	WriteJSON(w, http.StatusOK, apitypes.SimilarAssetsResponse{
+		AssetID: target.ID,
+		Items:   items,
+	})
+}
+
+func (s *Server) similarityCandidates(ctx context.Context) ([]domain.Asset, map[string]uint64) {
 	var candidates []domain.Asset
 	if s.index != nil {
 		candidates = s.index.Search(index.SearchRequest{
@@ -76,6 +85,10 @@ func (s *Server) handleSimilarAssets(w http.ResponseWriter, r *http.Request) {
 		phashBySHA = loadBlobPHashMap(ctx, st)
 	}
 
+	return candidates, phashBySHA
+}
+
+func (s *Server) rankSimilarAssets(target domain.Asset, candidates []domain.Asset, phashBySHA map[string]uint64, limit int) []apitypes.SimilarAssetItemDTO {
 	targetPHash, targetHasPHash := resolveAssetPHash(target, phashBySHA)
 	targetTags := normalizedAssetTagSet(target.Tags)
 	targetKind, targetPalette := assetVisualMeta(target)
@@ -147,10 +160,7 @@ func (s *Server) handleSimilarAssets(w http.ResponseWriter, r *http.Request) {
 	for i, s := range scored {
 		items[i] = s.item
 	}
-	WriteJSON(w, http.StatusOK, apitypes.SimilarAssetsResponse{
-		AssetID: target.ID,
-		Items:   items,
-	})
+	return items
 }
 
 func loadBlobPHashMap(ctx context.Context, st *store.Store) map[string]uint64 {
