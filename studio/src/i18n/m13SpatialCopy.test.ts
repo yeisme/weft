@@ -29,12 +29,12 @@ describe('m13SpatialCopy i18n dictionary parity', () => {
     expect(formatM13SpatialCopy('en', 'filter.activeCount', { count: 2 })).toBe('2 active')
     expect(
       formatM13SpatialCopy('zh-CN', 'canvas.boardHydratedToast', { name: '瑞士排版', count: 5 }),
-    ).toBe('已为「瑞士排版」话题画布生成 5 张卡片')
+    ).toBe('「瑞士排版」的画布已经放上 5 张卡片')
     expect(
       formatM13SpatialCopy('en', 'canvas.exportProjectToast', { title: 'Swiss Kit', count: 4 }),
     ).toBe('Created the document “Swiss Kit” with 4 linked assets')
     expect(formatM13SpatialCopy('zh-CN', 'canvas.autoLayoutToast', { count: 6 })).toBe(
-      '已整理 6 张卡片排版',
+      '排好了 6 张卡片',
     )
     expect(
       formatM13SpatialCopy('en', 'canvas.searchMatchRatio', { current: 2, total: 5 }),

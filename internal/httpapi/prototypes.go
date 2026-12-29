@@ -476,38 +476,10 @@ func (s *Server) handlePrototypeAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, err)
 			return
 		}
-		boardID := p.CanvasBoardID
-		if boardID == "" {
-			boardID = "default"
-		}
-		nodeIDs := map[string]string{}
-		createdNodes := 0
-		for i, sc := range p.Screens {
-			node, cErr := st.CreateCanvasNode(r.Context(), domain.CanvasNode{
-				BoardID: boardID,
-				Kind:    domain.CanvasNodePrototype,
-				RefID:   p.ID + ":" + sc.ID,
-				Title:   sc.Title,
-				BodyMD:  fmt.Sprintf("`%s` · `%s`", p.ArtifactKind, sc.DeviceType),
-				X:       float64(80 + i*340),
-				Y:       120,
-				W:       280,
-				H:       190,
-				Meta:    map[string]any{"prototype_id": p.ID, "screen_id": sc.ID, "device_type": string(sc.DeviceType), "slug": sc.Slug},
-			})
-			if cErr == nil {
-				nodeIDs[sc.ID] = node.ID
-				createdNodes++
-			}
-		}
-		for _, edge := range p.Flow {
-			if fromNode, ok1 := nodeIDs[edge.FromScreenID]; ok1 {
-				if toNode, ok2 := nodeIDs[edge.ToScreenID]; ok2 {
-					_, _ = st.CreateCanvasEdge(r.Context(), domain.CanvasEdge{
-						BoardID: boardID, SourceNodeID: fromNode, TargetNodeID: toNode, Label: edge.Label, Style: domain.CanvasEdgeFlow,
-					})
-				}
-			}
+		boardID, createdNodes, err := st.PlacePrototypeOnCanvas(r.Context(), p)
+		if err != nil {
+			WriteError(w, err)
+			return
 		}
 		s.publishEvent(r.Context(), domain.EventCanvasUpdated, map[string]any{"board_id": boardID, "source": "prototype:" + p.ID})
 		WriteJSON(w, http.StatusOK, map[string]any{"board_id": boardID, "created_nodes": createdNodes})

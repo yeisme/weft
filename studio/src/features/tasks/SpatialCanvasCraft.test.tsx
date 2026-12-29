@@ -314,7 +314,7 @@ describe('Phase 3A canvas craft regressions', () => {
     fireEvent.keyDown(body, { key: 'Delete' })
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
 
-    const title = screen.getAllByLabelText('便签卡')[0] as HTMLInputElement
+    const title = screen.getByTestId('canvas-note-title-n_child') as HTMLInputElement
     title.focus()
     fireEvent.keyDown(title, { key: 'Backspace' })
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
@@ -498,7 +498,7 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
         kind: 'note',
         title: 'Architecture Note',
         body_md: [
-          '参考素材 @[暖纸风格稿](weft://asset/ast_1)',
+          '参考素材 @[暖纸风格稿](weft://asset/ast_1)，见 @[Review layout](weft://task/tsk_1)',
           '',
           '```json',
           '{"title":"存储对比","metrics":[{"label":"安全性","local":"高","cloud":"中"}]}',
@@ -617,7 +617,8 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
     fireEvent.click(chips[0])
     expect(onOpenAsset).toHaveBeenCalledWith('ast_1')
 
-    // Asset summary also renders live task mention chip instead of dead plain text
+    // What is on the board is the file itself, as the library shows it, and not a summary of it in a card
+    expect(screen.getByTestId('canvas-node-n_asset_doc').querySelector('.obj-face')).not.toBeNull()
     const taskChip = screen.getByTestId('weft-task-chip-tsk_1')
     fireEvent.click(taskChip)
     expect(onOpenTask).toHaveBeenCalledWith(tasks[0])
@@ -688,7 +689,8 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
     )
 
     expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'box')
-    fireEvent.click(screen.getByTestId('canvas-node-send-agent-n_child'))
+    fireEvent.click(screen.getByTestId('canvas-node-more-n_child'))
+    fireEvent.click(screen.getByTestId('context-menu-item-send-to-agent'))
     await waitFor(() => expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'thread'))
     await waitFor(() =>
       expect((screen.getByTestId('floating-agent-input') as HTMLTextAreaElement).value).toContain('inside the frame'),

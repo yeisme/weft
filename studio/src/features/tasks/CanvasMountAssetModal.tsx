@@ -1,132 +1,22 @@
-import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { FileText, Search, Star, X } from 'lucide-react'
-import type { AssetDTO } from '../../api/types.gen'
+import { useState } from 'react'
+import { AssetChooser } from '../../components/page/AssetChooser'
+import { Button } from '../../components/ui/Button'
+import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
-import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { pictureUrl } from '../vault/media/mediaKind'
+import { useCanvasCopyT } from './canvasCopy'
 
-export interface CanvasMountAssetModalProps {
-  open: boolean
-  assets: readonly AssetDTO[]
-  onSelect: (asset: AssetDTO) => void
-  onClose: () => void
-}
-
-export function CanvasMountAssetModal({
-  open,
-  assets,
-  onSelect,
-  onClose,
-}: CanvasMountAssetModalProps) {
+/** The library as pictures, to put as many of them on the board as one likes. */
+export function CanvasMountAssetModal({ onChosen, onClose }: { onChosen: (ids: string[]) => void; onClose: () => void }) {
   const { t } = useI18n()
-  const { st } = useM13SpatialT()
-  const [query, setQuery] = useState('')
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return assets.slice(0, 24)
-    return assets
-      .filter((a) =>
-        `${a.title} ${a.summary ?? ''} ${a.excerpt ?? ''}`.toLowerCase().includes(q),
-      )
-      .slice(0, 24)
-  }, [assets, query])
-
-  if (!open || typeof document === 'undefined') return null
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[4px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        data-testid="canvas-mount-asset-modal"
-        className="w-full max-w-md overflow-hidden weft-popover rounded-[var(--radius-card)]"
-      >
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
-          <h3 className="text-xs font-semibold text-[var(--ink)]">
-            {st('canvas.mountAssetTitle')}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="p-3">
-          <div className="mb-2.5 flex h-8 items-center gap-2 weft-field rounded-[var(--radius-control-sm)] px-2.5">
-            <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              data-testid="canvas-mount-asset-search"
-              placeholder={st('canvas.mountAssetSearch')}
-              className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
-            />
-          </div>
-
-          <div className="max-h-72 space-y-1 overflow-y-auto">
-            {filtered.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[var(--ink-3)]">
-                {st('canvas.mountAssetEmpty')}
-              </div>
-            ) : (
-              filtered.map((asset) => {
-                const thumbUrl = pictureUrl(asset)
-                return (
-                  <button
-                    key={asset.id}
-                    type="button"
-                    data-testid={`canvas-mount-pick-${asset.id}`}
-                    onClick={() => {
-                      onSelect(asset)
-                      onClose()
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-[10px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-rail)]">
-                      {thumbUrl ? (
-                        <img
-                          src={thumbUrl}
-                          alt={asset.title}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <FileText className="h-4 w-4 text-[var(--ink-3)]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-medium text-[var(--ink)]">
-                        {asset.title || asset.id}
-                      </div>
-                      <div className="truncate text-[10.5px] text-[var(--ink-3)]">
-                        {t(`stage.${asset.stage}` as const)}
-                      </div>
-                    </div>
-                    {asset.rating > 0 && (
-                      <span className="inline-flex items-center gap-0.5 font-mono text-[10px] text-[var(--star)]">
-                        <Star className="h-2.5 w-2.5 fill-current" />
-                        {asset.rating}
-                      </span>
-                    )}
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </div>
+  const ct = useCanvasCopyT()
+  const [chosen, setChosen] = useState<string[]>([])
+  return (
+    <Modal open onClose={onClose} title={ct('placeMany')} widthClass="max-w-2xl">
+      <div data-testid="canvas-mount-asset-modal"><AssetChooser chosen={chosen} onChange={setChosen} /></div>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" disabled={!chosen.length} data-testid="canvas-mount-asset-done" onClick={() => { onChosen(chosen); onClose() }}>{chosen.length > 1 ? ct('placeCount', { count: chosen.length }) : ct('placeMany')}</Button>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   )
 }

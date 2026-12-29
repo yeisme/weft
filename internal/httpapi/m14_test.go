@@ -81,7 +81,7 @@ func TestM14CanvasPowerEndpoints(t *testing.T) {
 	if mdResp.BoardID != "default" || mdResp.Title == "" || mdResp.NodeCount != len(layout1.Nodes) {
 		t.Fatalf("unexpected export-markdown metadata: %+v", mdResp)
 	}
-	for _, want := range []string{"# ", "## ", "@[", "](weft://asset/", "> **", "## 关联脉络 / Relations", "->"} {
+	for _, want := range []string{"# ", "## ", "@[", "](weft://asset/", "> **", "## 它们之间的关系", "->"} {
 		if !strings.Contains(mdResp.Markdown, want) {
 			t.Fatalf("exported markdown missing %q:\n%s", want, mdResp.Markdown)
 		}

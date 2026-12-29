@@ -1,17 +1,22 @@
-import { useEffect, useMemo, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { useEffect, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { TaskDTO } from '../../api/endpoints/tasks'
+import type { AssetDTO } from '../../api/types.gen'
 import { useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
-import { buildCanvasContextItems } from './canvasContextItems'
+import { buildCanvasContextItems, type CanvasContextBuilderParams } from './canvasContextItems'
 import { screenToWorld, snapCoord, type CanvasViewport } from './canvasHelpers'
+
+const NOTHING: ContextMenuItem[] = []
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return Boolean(target.closest('input, textarea, [contenteditable="true"], [role="textbox"]'))
 }
 
-export interface UseCanvasStageActionsOptions {
+type MenuDoes = Omit<CanvasContextBuilderParams, 'worldX' | 'worldY' | 'node' | 'linkedTask' | 'linkedAsset' | 'readOnly' | 'st'>
+
+export interface UseCanvasStageActionsOptions extends MenuDoes {
   stageRef: RefObject<HTMLDivElement | null>
   readOnly: boolean
   snapToGrid: boolean
@@ -24,107 +29,64 @@ export interface UseCanvasStageActionsOptions {
   setSelectedEdgeId: (id: string | null) => void
   removeNodes: (targets: readonly CanvasNodeDTO[]) => Promise<boolean>
   removeEdge: (edge: CanvasEdgeDTO) => Promise<void>
-  tasksById: Map<string, TaskDTO>
+  tasksById: ReadonlyMap<string, TaskDTO>
+  assetsById: ReadonlyMap<string, AssetDTO>
   st: (key: M13SpatialCopyKey, params?: Record<string, string | number>) => string
-  onRunAgent: (task: TaskDTO) => void
-  onSendToAgent?: (node: CanvasNodeDTO) => void
-  onOpenDetail: (node: CanvasNodeDTO) => void
-  onDuplicate: (node: CanvasNodeDTO) => void
-  onToggleCollapse: (node: CanvasNodeDTO) => void
-  onCycleColor: (node: CanvasNodeDTO) => void
-  onCycleVariant?: (node: CanvasNodeDTO) => void
-  onDeleteNode: (node: CanvasNodeDTO) => void
-  onNewTask: (x: number, y: number) => void
-  onNewNote: (x: number, y: number) => void
-  onNewFrame: (x: number, y: number) => void
-  onOpenMountAsset: (x: number, y: number) => void
-  onFitView: () => void
   getCenterWorld: () => { x: number; y: number }
 }
 
-/** Delete / Backspace removal (#34) + the stage / node context menus. */
+/** The Delete key, and the menus of the board and of what lies on it. */
 export function useCanvasStageActions(o: UseCanvasStageActionsOptions) {
-  const ctxMenu = useContextMenu<{ worldX: number; worldY: number; node?: CanvasNodeDTO }>()
+  const ctxMenu = useContextMenu<{ worldX: number; worldY: number; nodeId?: string }>()
+
+  /** Takes away what is chosen: a line, or cards. */
+  const removeChosen = () => {
+    if (o.readOnly) return false
+    if (o.selectedEdgeId) {
+      const edge = o.edges.find((item) => item.id === o.selectedEdgeId)
+      if (!edge) return false
+      o.setSelectedEdgeId(null)
+      void o.removeEdge(edge)
+      return true
+    }
+    const targets = o.nodes.filter((node) => o.selectedIds.has(node.id))
+    if (!targets.length) return false
+    o.setSelectedIds(new Set())
+    void o.removeNodes(targets)
+    return true
+  }
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return
-      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
-      if (o.readOnly || isEditableTarget(e.target)) return
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return
       if (document.querySelector('[role="dialog"], [role="menu"]')) return
-      if (o.selectedEdgeId) {
-        const edge = o.edges.find((item) => item.id === o.selectedEdgeId)
-        if (edge) {
-          e.preventDefault()
-          o.setSelectedEdgeId(null)
-          void o.removeEdge(edge)
-        }
-        return
+      if (e.key === 'Escape' && !e.defaultPrevented && (o.selectedIds.size || o.selectedEdgeId)) {
+        o.setSelectedIds(new Set())
+        o.setSelectedEdgeId(null)
       }
-      const targets = o.nodes.filter((n) => o.selectedIds.has(n.id))
-      if (targets.length === 0) return
-      // Never swallow Backspace while a canvas title/note editor owns the caret.
-      e.preventDefault()
-      o.setSelectedIds(new Set())
-      void o.removeNodes(targets)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && removeChosen()) e.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    o.edges,
-    o.nodes,
-    o.readOnly,
-    o.removeEdge,
-    o.removeNodes,
-    o.selectedEdgeId,
-    o.selectedIds,
-    o.setSelectedEdgeId,
-    o.setSelectedIds,
-  ])
+  })
 
-  const openStageContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+  const openStageMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     const rect = o.stageRef.current?.getBoundingClientRect()
     const world = rect ? screenToWorld(e.clientX, e.clientY, rect, o.viewport) : o.getCenterWorld()
-    ctxMenu.openMenu(e, {
-      worldX: snapCoord(world.x, o.snapToGrid),
-      worldY: snapCoord(world.y, o.snapToGrid),
-    })
+    ctxMenu.openMenu(e, { worldX: snapCoord(world.x, o.snapToGrid), worldY: snapCoord(world.y, o.snapToGrid) })
   }
-
-  const openNodeContextMenu = (e: ReactMouseEvent, node: CanvasNodeDTO) => {
+  const openNodeMenu = (node: CanvasNodeDTO, at: { x: number; y: number }) => {
     o.setSelectedIds(new Set([node.id]))
-    ctxMenu.openMenu(e, { worldX: node.x, worldY: node.y, node })
+    ctxMenu.openAt(at.x, at.y, { worldX: node.x, worldY: node.y, nodeId: node.id })
   }
 
-  const contextItems = useMemo<ContextMenuItem[]>(() => {
-    const ctx = ctxMenu.menu.data
-    if (!ctx) return []
-    const linkedTask =
-      ctx.node?.kind === 'task' && ctx.node.ref_id ? o.tasksById.get(ctx.node.ref_id) : undefined
-    return buildCanvasContextItems({
-      worldX: ctx.worldX,
-      worldY: ctx.worldY,
-      node: ctx.node,
-      linkedTask,
-      readOnly: o.readOnly,
-      st: o.st,
-      onRunAgent: o.onRunAgent,
-      onSendToAgent: o.onSendToAgent,
-      onOpenDetail: o.onOpenDetail,
-      onDuplicate: o.onDuplicate,
-      onToggleCollapse: o.onToggleCollapse,
-      onCycleColor: o.onCycleColor,
-      onCycleVariant: o.onCycleVariant,
-      onDeleteNode: o.onDeleteNode,
-      onNewTask: o.onNewTask,
-      onNewNote: o.onNewNote,
-      onNewFrame: o.onNewFrame,
-      onOpenMountAsset: o.onOpenMountAsset,
-      onFitView: o.onFitView,
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctxMenu.menu.data])
+  const about = ctxMenu.menu.open ? ctxMenu.menu.data : undefined
+  const node = about?.nodeId ? o.nodes.find((item) => item.id === about.nodeId) : undefined
+  const contextItems = about && (node || !about.nodeId) ? buildCanvasContextItems({
+    ...o, worldX: about.worldX, worldY: about.worldY, node,
+    linkedTask: node?.kind === 'task' && node.ref_id ? o.tasksById.get(node.ref_id) : undefined,
+    linkedAsset: node?.kind === 'asset' && node.ref_id ? o.assetsById.get(node.ref_id) : undefined,
+  }) : NOTHING
 
-  return { ctxMenu, openStageContextMenu, openNodeContextMenu, contextItems }
+  return { ctxMenu, menuNode: node, openStageMenu, openNodeMenu, contextItems, removeChosen }
 }

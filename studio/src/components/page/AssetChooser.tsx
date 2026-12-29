@@ -34,7 +34,7 @@ export function AssetChooser({ chosen, onChange, single = false }: Choosing) {
           const picture = pictureUrl(asset)
           return (
             <button key={asset.id} type="button" className="weft-sample" aria-pressed={chosen.includes(asset.id)} title={asset.title} data-testid={`choose-${asset.id}`} onClick={() => toggle(asset.id)}>
-              <span className="weft-chooser-face">{picture ? <img src={picture} alt="" loading="lazy" /> : <FileText size={20} strokeWidth={1.6} aria-hidden="true" />}</span>
+              <span className="weft-chooser-face">{picture ? <img src={picture} alt="" loading="lazy" /> : <KindMark asset={asset} size={20} />}</span>
               <span className="weft-sample-name"><span className="truncate">{asset.title}</span></span>
             </button>
           )

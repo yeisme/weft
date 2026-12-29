@@ -5,7 +5,10 @@ import { Popover } from '../ui/Popover'
 
 const MENU_WIDTH = 208
 
-/** A menu held at the right edge of a button. */
+/** Under a button and in line with it: at its left edge in the left half of the window, so that it does not hang over what lies beside the page. */
+const under = (box: DOMRect) => ({ x: box.left < window.innerWidth / 2 ? box.left : box.right - MENU_WIDTH, y: box.bottom + 6 })
+
+/** A menu held at a button. */
 export function ToolMenu({ name, label, icon, text, items, testId, menuTestId, chevron = false }: {
   name: string
   /** What the button is called for whoever cannot see it. */
@@ -22,7 +25,7 @@ export function ToolMenu({ name, label, icon, text, items, testId, menuTestId, c
   const toggle = () => {
     const box = button.current?.getBoundingClientRect()
     if (!at) window.dispatchEvent(new CustomEvent('weft:close-popovers', { detail: { except: name } }))
-    setAt(at || !box ? null : { x: box.right - MENU_WIDTH, y: box.bottom + 6 })
+    setAt(at || !box ? null : under(box))
   }
   return (
     <>

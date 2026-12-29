@@ -25,8 +25,8 @@ describe('M20 Lane 3 Canvas / Topics / Insights copy', () => {
   })
 
   it('interpolates parameters cleanly', () => {
-    expect(translateM20Canvas('en', 'canvas.arrangeDone', { count: 4 })).toBe('Arranged 4 node(s)')
-    expect(translateM20Canvas('zh-CN', 'canvas.arrangeDone', { count: 4 })).toBe('已整理 4 个节点')
+    expect(translateM20Canvas('en', 'canvas.arrangeDone', { count: 4 })).toBe('Tidied up 4 cards')
+    expect(translateM20Canvas('zh-CN', 'canvas.arrangeDone', { count: 4 })).toBe('排好了 4 张卡片')
     expect(translateM20Canvas('en', 'insights.goalProgressLabel', { done: 7, target: 10 })).toBe(
       '7 / 10 assets this week',
     )

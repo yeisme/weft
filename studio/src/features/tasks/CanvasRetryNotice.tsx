@@ -1,5 +1,5 @@
 import type { TaskDTO } from '../../api/endpoints/tasks'
-import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useI18n } from '../../i18n'
 import type { useSpatialCanvasController } from './useSpatialCanvasController'
 
 interface CanvasRetryNoticeProps {
@@ -8,30 +8,18 @@ interface CanvasRetryNoticeProps {
   tasksById: ReadonlyMap<string, TaskDTO>
 }
 
+/** What did not work, and the way to try it again. */
 export function CanvasRetryNotice({ ctrl, readOnly, tasksById }: CanvasRetryNoticeProps) {
-  const { locale } = useM13SpatialT()
-  const isZh = locale === 'zh-CN'
+  const zh = useI18n().locale === 'zh-CN'
   if (!ctrl.loadFailed && (readOnly || !ctrl.pendingMounts.length)) return null
   return (
-    <div
-      role="alert"
-      className="absolute left-1/2 top-16 z-40 max-h-48 -translate-x-1/2 overflow-auto weft-popover rounded-[var(--radius-card)] p-3 text-sm"
-      onPointerDown={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-    >
-      {ctrl.loadFailed && (
-        <div>
-          {isZh ? '画布加载失败' : 'Canvas failed to load'}
-          <button className="ml-3 underline" onClick={() => void ctrl.reload()}>{isZh ? '重试' : 'Retry'}</button>
-        </div>
-      )}
+    <div role="alert" className="weft-canvas-say weft-popover max-h-48 flex-col overflow-auto" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {ctrl.loadFailed && <p className="flex items-center gap-2">{zh ? '这张画布没能打开' : 'This board could not be opened'}<button type="button" className="weft-tool" onClick={() => void ctrl.reload()}>{zh ? '重试' : 'Retry'}</button></p>}
       {!readOnly && ctrl.pendingMounts.map((request) => (
-        <div key={request.ref_id}>
-          {isZh ? '任务已创建，未能确认已添加到画布' : 'Task created, canvas placement unconfirmed'} · {request.title || tasksById.get(request.ref_id)?.title || request.ref_id}
-          <button className="ml-3 underline" disabled={ctrl.mountBusy} onClick={() => void ctrl.retryMount(request)}>
-            {isZh ? '重试添加到画布' : 'Retry placement'}
-          </button>
-        </div>
+        <p key={request.ref_id} className="flex items-center gap-2">
+          <span>{zh ? '任务已经建好，但没能放到画布上' : 'The task is made, but it could not be put on the board'} · {request.title || tasksById.get(request.ref_id)?.title || request.ref_id}</span>
+          <button type="button" className="weft-tool shrink-0" disabled={ctrl.mountBusy} onClick={() => void ctrl.retryMount(request)}>{zh ? '重试添加到画布' : 'Retry placement'}</button>
+        </p>
       ))}
     </div>
   )

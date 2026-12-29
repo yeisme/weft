@@ -316,6 +316,18 @@ func (s *Store) BuildCanvasBoardMarkdown(ctx context.Context, boardID string) (s
 	title := s.resolveCanvasBoardTitle(ctx, bid, nodes)
 	frames, byFrame, loose := PartitionCanvasNodes(nodes)
 
+	// One language, the one the board is written in.
+	han := containsCJK(title)
+	for _, n := range nodes {
+		han = han || containsCJK(n.Title) || containsCJK(n.BodyMD)
+	}
+	pick := func(zh, en string) string {
+		if han {
+			return zh
+		}
+		return en
+	}
+
 	var b strings.Builder
 	b.WriteString("# " + title + "\n")
 
@@ -325,23 +337,25 @@ func (s *Store) BuildCanvasBoardMarkdown(ctx context.Context, boardID string) (s
 			fTitle = f.ID
 		}
 		if !(len(frames) == 1 && frameIndex == 0 && strings.EqualFold(strings.TrimSpace(fTitle), strings.TrimSpace(title))) {
-			b.WriteString("\n## " + fTitle + "\n\n")
+			writeCanvasPart(&b, "\n## "+fTitle+"\n\n")
 		}
 		children := byFrame[f.ID]
 		if len(children) == 0 {
-			b.WriteString("_（空分组 / Empty frame）_\n")
+			b.WriteString(pick("_这个分组还是空的_\n", "_Nothing in this group yet_\n"))
 			continue
 		}
 		for _, c := range children {
-			b.WriteString(s.formatCanvasNodeMarkdown(ctx, c))
+			writeCanvasPart(&b, s.formatCanvasNodeMarkdown(ctx, c))
 		}
 	}
 
-	if len(loose) > 0 {
-		b.WriteString("\n## 画布卡片 / Canvas Cards\n\n")
-		for _, c := range loose {
-			b.WriteString(s.formatCanvasNodeMarkdown(ctx, c))
-		}
+	var others strings.Builder
+	for _, c := range loose {
+		writeCanvasPart(&others, s.formatCanvasNodeMarkdown(ctx, c))
+	}
+	if others.Len() > 0 {
+		writeCanvasPart(&b, pick("\n## 其他卡片\n\n", "\n## Other cards\n\n"))
+		writeCanvasPart(&b, others.String())
 	}
 
 	if len(edges) > 0 {
@@ -349,11 +363,14 @@ func (s *Store) BuildCanvasBoardMarkdown(ctx context.Context, boardID string) (s
 		for _, n := range nodes {
 			t := strings.TrimSpace(n.Title)
 			if t == "" {
-				t = n.ID
+				t = singleLineExcerpt(n.BodyMD, 24)
+			}
+			if t == "" {
+				t = pick("便签", "Note")
 			}
 			nodeTitles[n.ID] = t
 		}
-		b.WriteString("\n## 关联脉络 / Relations\n\n")
+		writeCanvasPart(&b, pick("\n## 它们之间的关系\n\n", "\n## How they relate\n\n"))
 		for _, e := range edges {
 			src := nodeTitles[e.SourceNodeID]
 			if src == "" {
@@ -373,6 +390,14 @@ func (s *Store) BuildCanvasBoardMarkdown(ctx context.Context, boardID string) (s
 	}
 
 	return title, strings.TrimSpace(b.String()) + "\n", nodes, edges, nil
+}
+
+// writeCanvasPart adds a card to the text. A note keeps a blank line around itself, and one is enough.
+func writeCanvasPart(b *strings.Builder, part string) {
+	for strings.HasPrefix(part, "\n") && strings.HasSuffix(b.String(), "\n\n") {
+		part = part[1:]
+	}
+	b.WriteString(part)
 }
 
 func (s *Store) resolveCanvasBoardTitle(ctx context.Context, boardID string, nodes []domain.CanvasNode) string {
@@ -475,7 +500,20 @@ func (s *Store) formatCanvasNodeMarkdown(ctx context.Context, n domain.CanvasNod
 		sb.WriteString("\n")
 		return sb.String()
 
-	default: // note, topic
+	case domain.CanvasNodeNote:
+		// A note is text, and text goes into a document as it was written: its paragraphs, lists and tables, and all of it.
+		switch {
+		case title == "" && body == "":
+			return ""
+		case body == "":
+			return fmt.Sprintf("- **%s**\n", title)
+		case title == "":
+			return "\n" + body + "\n\n"
+		default:
+			return fmt.Sprintf("\n**%s**\n\n%s\n\n", title, body)
+		}
+
+	default: // topic, prototype
 		if title == "" {
 			title = n.ID
 		}

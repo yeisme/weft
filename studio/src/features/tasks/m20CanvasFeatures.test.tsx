@@ -8,11 +8,13 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { TopicCard } from '../topics/TopicCard'
 import { computeArrangeLayout } from './canvasArrange'
-import { CanvasBatchBar } from './CanvasBatchBar'
 import { CanvasEdgesLayer } from './CanvasEdgesLayer'
 import { buildCanvasSvgSnapshot } from './canvasExportSvg'
 import { computeOrthogonalBetweenNodes, resolveNodeVariant } from './canvasHelpers'
+import type { CanvasNodeActs } from './canvasActs'
+import { buildCanvasContextItems } from './canvasContextItems'
 import { CanvasNodeCard } from './CanvasNodeCard'
+import { CanvasPickBar } from './CanvasPickBar'
 import { CanvasSearchOverlay } from './CanvasSearchOverlay'
 import { CanvasToolbar } from './CanvasToolbar'
 import { TasksKanbanView } from './TasksKanbanView'
@@ -133,7 +135,7 @@ describe('M20 Lane 3 Canvas, Topics & Insights Features', () => {
     const onArrangeMode = vi.fn()
     render(
       <QueryClientProvider client={createStudioQueryClient()}>
-        <CanvasToolbar boardId="default" nodeCount={2} snapToGrid searchOpen={false} isAutoLayouting={false} canUndo={false} canRedo={false} readOnly={false} selectedCount={0} onArrangeMode={onArrangeMode}
+        <CanvasToolbar board={{ boardId: 'default', nodeCount: 2, nodes: SAMPLE_NODES, edges: SAMPLE_EDGES, edgeRouting: 'bezier' }} snapToGrid searchOpen={false} isAutoLayouting={false} canUndo={false} canRedo={false} readOnly={false} onArrangeMode={onArrangeMode}
           onAddTask={nothing} onAddNote={nothing} onAddFrame={nothing} onOpenMountAsset={nothing} onToggleSnap={nothing} onToggleSearch={nothing} onAutoLayout={nothing} onExportedProject={nothing} onUndo={nothing} onRedo={nothing} />
       </QueryClientProvider>,
     )
@@ -142,80 +144,51 @@ describe('M20 Lane 3 Canvas, Topics & Insights Features', () => {
     expect(onArrangeMode).toHaveBeenCalledWith('row-flow')
   })
 
-  it('F32: CanvasBatchBar triggers batch color, align, duplicate, delete, and clear', () => {
-    const onBatchColor = vi.fn()
-    const onAlignLeft = vi.fn()
-    const onAlignTop = vi.fn()
-    const onDuplicate = vi.fn()
-    const onDelete = vi.fn()
-    const onClear = vi.fn()
-    render(
-      <CanvasBatchBar
-        selectedCount={2}
-        readOnly={false}
-        onBatchColor={onBatchColor}
-        onAlignLeft={onAlignLeft}
-        onAlignTop={onAlignTop}
-        onDuplicate={onDuplicate}
-        onDelete={onDelete}
-        onClear={onClear}
-      />,
-    )
+  it('F32: what is chosen can be coloured, aligned, joined, copied and deleted from one bar', () => {
+    const does = { onColor: vi.fn(), onAlign: vi.fn(), onConnect: vi.fn(), onDuplicate: vi.fn(), onDelete: vi.fn(), onClear: vi.fn() }
+    render(<CanvasPickBar count={2} {...does} />)
+    expect(screen.getByTestId('canvas-batch-count')).toHaveTextContent('已选 2 项')
+    // The colours and the ways to align open above their buttons, and close with the choice.
+    fireEvent.click(screen.getByTestId('canvas-batch-color'))
     fireEvent.click(screen.getByTestId('canvas-batch-color-sage'))
-    fireEvent.click(screen.getByTestId('canvas-batch-align-left'))
-    fireEvent.click(screen.getByTestId('canvas-batch-align-top'))
-    fireEvent.click(screen.getByTestId('canvas-batch-duplicate'))
-    fireEvent.click(screen.getByTestId('canvas-batch-delete'))
-    fireEvent.click(screen.getByTestId('canvas-batch-clear'))
-
-    expect(onBatchColor).toHaveBeenCalledWith('sage')
-    expect(onAlignLeft).toHaveBeenCalledTimes(1)
-    expect(onAlignTop).toHaveBeenCalledTimes(1)
-    expect(onDuplicate).toHaveBeenCalledTimes(1)
-    expect(onDelete).toHaveBeenCalledTimes(1)
-    expect(onClear).toHaveBeenCalledTimes(1)
+    expect(does.onColor).toHaveBeenCalledWith('sage')
+    expect(screen.queryByTestId('canvas-batch-color-sage')).toBeNull()
+    for (const axis of ['left', 'top']) {
+      fireEvent.click(screen.getByTestId('canvas-batch-align'))
+      fireEvent.click(screen.getByTestId(`canvas-batch-align-${axis}`))
+      expect(does.onAlign).toHaveBeenLastCalledWith(axis)
+    }
+    for (const [id, does_] of [['connect', does.onConnect], ['duplicate', does.onDuplicate], ['delete', does.onDelete], ['clear', does.onClear]] as const) {
+      fireEvent.click(screen.getByTestId(`canvas-batch-${id}`))
+      expect(does_).toHaveBeenCalledTimes(1)
+    }
   })
 
-  it('F33: CanvasEdgesLayer supports orthogonal & dashed routing and CanvasNodeCard renders node variants', () => {
-    const ortho = computeOrthogonalBetweenNodes(SAMPLE_NODES[0], SAMPLE_NODES[1])
-    expect(ortho.path).toContain('L ')
+  it('offers only what makes sense for a line that is chosen', () => {
+    render(<CanvasPickBar count={0} line="交付衔接" onColor={vi.fn()} onAlign={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onClear={vi.fn()} />)
+    const bar = within(screen.getByTestId('canvas-edge-selected-hint'))
+    expect(bar.getByTestId('canvas-batch-count')).toHaveTextContent('连线「交付衔接」')
+    expect(bar.getAllByRole('button').map((button) => button.getAttribute('data-testid'))).toEqual(['canvas-batch-delete', 'canvas-batch-clear'])
+  })
 
-    const map = new Map(SAMPLE_NODES.map((n) => [n.id, n]))
-    const { container } = render(
-      <CanvasEdgesLayer
-        edges={SAMPLE_EDGES}
-        nodesById={map}
-        draftConnection={null}
-        readOnly={false}
-        edgeRouting="orthogonal"
-        onDeleteEdge={vi.fn()}
-      />,
-    )
+  it('F33: lines can run in steps, and the sign of a card is read on it and set in its menu', () => {
+    expect(computeOrthogonalBetweenNodes(SAMPLE_NODES[0], SAMPLE_NODES[1]).path).toContain('L ')
+    const { container } = render(<CanvasEdgesLayer edges={SAMPLE_EDGES} nodesById={new Map(SAMPLE_NODES.map((n) => [n.id, n]))} draftConnection={null} readOnly={false} edgeRouting="orthogonal" onDeleteEdge={vi.fn()} />)
     expect(container.querySelector('[data-edge-routing="orthogonal"]')).toBeInTheDocument()
 
     expect(resolveNodeVariant(SAMPLE_NODES[0])).toBe('milestone')
-    const onSetVariant = vi.fn()
-    render(
-      <CanvasNodeCard
-        node={SAMPLE_NODES[0]}
-        selected
-        isConnectTarget={false}
-        readOnly={false}
-        runningTaskId={null}
-        onPointerDownNode={vi.fn()}
-        onStartResize={vi.fn()}
-        onStartConnect={vi.fn()}
-        onFinishConnect={vi.fn()}
-        onContextMenuNode={vi.fn()}
-        onToggleCollapse={vi.fn()}
-        onInlineSaveNote={vi.fn()}
-        onOpenNodeDetail={vi.fn()}
-        onSetVariant={onSetVariant}
-      />,
-    )
-    expect(screen.getByTestId('canvas-node-variant-badge-n1')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('canvas-node-variant-cycle-n1'))
-    expect(onSetVariant).toHaveBeenCalledWith(SAMPLE_NODES[0], 'checklist')
+    render(<QueryClientProvider client={createStudioQueryClient()}><CanvasNodeCard node={SAMPLE_NODES[0]} selected readOnly={false} runningTaskId={null} acts={new Proxy({} as CanvasNodeActs, { get: () => vi.fn() })} /></QueryClientProvider>)
+    expect(screen.getByTestId('canvas-node-variant-badge-n1')).toHaveTextContent('里程碑')
+
+    const onVariant = vi.fn()
+    const none = vi.fn()
+    const items = buildCanvasContextItems({
+      worldX: 0, worldY: 0, node: SAMPLE_NODES[0], readOnly: false, st: (key) => key, onVariant, onRunAgent: none, onToggleTask: none, onSendToAgent: none, onOpenDetail: none, onWrite: none, onConnect: none, onDuplicate: none,
+      onToggleCollapse: none, onColor: none, onDeleteNode: none, onNewTask: none, onNewNote: none, onNewFrame: none, onOpenMountAsset: none, onFitView: none,
+    })
+    render(<>{items.find((item) => item.id === 'variant')!.row!(none)}</>)
+    fireEvent.click(screen.getByTestId('canvas-mark-checklist'))
+    expect(onVariant).toHaveBeenCalledWith(SAMPLE_NODES[0], 'checklist')
   })
 
   it('F34: buildCanvasSvgSnapshot produces standalone SVG with board title, nodes, and edges', () => {

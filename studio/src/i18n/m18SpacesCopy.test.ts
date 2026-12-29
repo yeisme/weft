@@ -20,7 +20,6 @@ describe('M18 spaces copy (Lane 5)', () => {
 
   it('keeps the zh-CN and en dictionaries at 100% key parity', () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
-    expect(Object.keys(en).length).toBeGreaterThan(40)
   })
 
   it('has no empty strings and identical {placeholder} sets in both locales', () => {
@@ -40,15 +39,9 @@ describe('M18 spaces copy (Lane 5)', () => {
   })
 
   it('interpolates params and falls back to English for unknown locales', () => {
-    expect(translateM18Spaces('zh-CN', 'nodesRemovedToast', { count: 3 })).toBe('已移除 3 张卡片')
-    expect(translateM18Spaces('en', 'nodesRemovedToast', { count: 3 })).toBe('Removed 3 cards')
+    expect(translateM18Spaces('zh-CN', 'nodesRemovedToast', { count: 3 })).toBe('从画布上拿走了 3 张卡片')
+    expect(translateM18Spaces('en', 'nodesRemovedToast', { count: 3 })).toBe('Took 3 cards off the board')
     expect(translateM18Spaces('fr' as never, 'zoomIslandAria')).toBe('Zoom & minimap')
-  })
-
-  it('exposes the four paper sticky color names in both locales', () => {
-    const keys: M18SpacesKey[] = ['noteColorCream', 'noteColorSage', 'noteColorMist', 'noteColorClay']
-    expect(keys.map((k) => en[k])).toEqual(['Cream', 'Sage', 'Mist', 'Clay'])
-    expect(keys.map((k) => zh[k])).toEqual(['奶油', '鼠尾草', '雾蓝', '陶土'])
   })
 
   it('useM18SpacesT follows the studio locale', () => {

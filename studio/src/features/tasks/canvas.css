@@ -1,0 +1,173 @@
+/* The board. What lies on it is itself and not a card: a picture with its name under it, a note as a piece of coloured paper,
+   a task or a topic as words under one hairline, a group as a ground under what belongs together. Tools come with the pointer.
+   `--px` is one pixel of the screen, whatever the zoom: what is there to be pressed or to be followed keeps its size. */
+@layer components {
+  .weft-world { --px: calc(1px / var(--zoom, 1)); --title: clamp(15px, calc(9.5 * var(--px)), 26px); --small: clamp(12px, calc(8.5 * var(--px)), 22px); position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+  .weft-board-stage { position: relative; flex: 1; width: 100%; height: 100%; min-height: 480px; overflow: hidden; background-color: var(--bg-canvas); container: stage / inline-size; touch-action: none; cursor: default; }
+  .weft-board-stage[data-mode="pan"] { cursor: grab; }
+  .weft-board-stage[data-panning] { cursor: grabbing; }
+
+  /* ---- A card ---- */
+  .weft-node { --edge: calc(5 * var(--px)); position: absolute; border-radius: var(--radius-plate); color: var(--ink); outline: none; user-select: none; -webkit-user-select: none; cursor: default; }
+  .weft-node:focus-visible { outline: none; box-shadow: none; }
+  .weft-node::after { content: ""; position: absolute; z-index: 1; inset: calc(-1 * var(--edge)); border-radius: calc(var(--radius-plate) + 3px); pointer-events: none; }
+  .weft-node:is([data-selected], [data-search-match], [data-takes]:hover)::after { box-shadow: 0 0 0 calc(2 * var(--px)) var(--signal); }
+  .weft-node[data-search-match]::after { box-shadow: 0 0 0 calc(2 * var(--px)) var(--signal), 0 0 0 calc(8 * var(--px)) color-mix(in srgb, var(--signal) 22%, transparent); }
+  .weft-node:focus-visible::after { box-shadow: 0 0 0 calc(2 * var(--px)) var(--focus-ring); }
+  .weft-node[data-takes] { cursor: crosshair; }
+
+  /* Words stand on what is there already. The ground under them reaches a little further, so that dots and lines keep off. */
+  .weft-node:is([data-face="words"], [data-face="line"]) { --edge: 10px; display: flex; flex-direction: column; padding-top: 12px; border-radius: 0; }
+  .weft-node:is([data-face="words"], [data-face="line"])::before { content: ""; position: absolute; z-index: -1; inset: -9px; border-radius: 4px; background: linear-gradient(var(--line-strong), var(--line-strong)) 9px 9px / calc(100% - 18px) 1px no-repeat var(--ground); }
+  .weft-node[data-face="line"] { justify-content: center; padding: 0 28px 0 0; }
+  .weft-node[data-face="paper"] { display: flex; flex-direction: column; padding: 14px 16px 12px; background: var(--paper); }
+  @media (hover: hover) and (pointer: fine) {
+    .weft-node:is([data-face="words"], [data-face="line"]):hover::before { background: color-mix(in oklab, var(--ink) 7%, var(--bg-canvas)); }
+  }
+
+  .weft-node-head { display: flex; flex: none; align-items: flex-start; gap: 10px; min-width: 0; }
+  .weft-node-head > .weft-tick { margin-top: calc((var(--title) * 1.4 - 18px) / 2); }
+  .weft-node-head > .weft-dot { margin-top: calc((var(--title) * 1.4 - 8px) / 2); }
+  .weft-node-head > small { flex: none; color: var(--ink-3); font-size: var(--small); font-variant-numeric: tabular-nums; }
+  .weft-node-name { flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: var(--title); line-height: 1.4; font-weight: 600; letter-spacing: -.006em; overflow-wrap: anywhere; text-wrap: pretty; }
+  h3.weft-node-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  .weft-node-name[data-done] { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-control); }
+  input.weft-node-name { width: 100%; background: none; }
+  .weft-node :is(input, textarea):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+  .weft-node-facts { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 4px; color: var(--ink-3); font-size: var(--small); line-height: 1.55; font-variant-numeric: tabular-nums; }
+  .weft-node-facts:empty { display: none; }
+  .weft-node-facts > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .weft-node-facts > .weft-meter { flex: 1; min-width: 40px; }
+  .weft-node-new { color: var(--signal); font-weight: 500; }
+  .weft-node-head:has(> .weft-tick) ~ * { margin-left: 28px; }
+  .weft-node-head:has(> .weft-dot) ~ * { margin-left: 18px; }
+  /* It runs out at the foot instead of being cut through a line. */
+  .weft-node-text { flex: 1; min-height: 0; margin-top: 6px; overflow: hidden; color: var(--ink-2); font-size: 13px; line-height: 1.62; overflow-wrap: anywhere; white-space: pre-line; -webkit-mask: linear-gradient(#000 calc(100% - 22px), transparent); mask: linear-gradient(#000 calc(100% - 22px), transparent); }
+
+  .weft-node-caption { position: absolute; inset: auto 0 0; height: 20px; overflow: hidden; color: var(--ink-2); font-size: var(--small); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; background: var(--ground); box-shadow: 0 2px 0 3px var(--ground); }
+  .weft-node:is(:hover, [data-selected]) > .weft-node-caption { color: var(--ink); }
+  .weft-node .weft-node-screen { position: absolute; inset: 0 0 28px; overflow: hidden; border-radius: inherit; background: var(--bg-tile); }
+  .weft-node .weft-node-screen > .weft-screen { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  .weft-node .weft-node-screen::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); }
+
+  /* ---- Paper ---- */
+  .weft-node-paper { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .weft-node-paper > .weft-node-name { flex: none; }
+  .weft-node-prose { flex: 1; min-height: 0; margin-top: 4px; overflow-y: auto; color: var(--ink); font-size: 13.5px; line-height: 1.62; overflow-wrap: anywhere; scrollbar-width: none; }
+  .weft-node-prose > p { color: var(--ink-3); }
+  .weft-node-prose:first-child, .weft-node-facts:empty:first-child + .weft-node-prose { margin-top: 0; }
+  .weft-node-prose .weft-prose { max-width: none; font-size: inherit; line-height: inherit; }
+  textarea.weft-node-prose { width: 100%; resize: none; background: none; }
+  textarea.weft-node-prose::placeholder, input.weft-node-name::placeholder { color: var(--ink-3); opacity: 1; font-weight: 400; }
+
+  /* ---- A group ---- */
+  .weft-node[data-face="group"] { border-radius: 14px; background: var(--ground); }
+  .weft-node[data-face="group"]::after { border-radius: 17px; }
+  .weft-node-area-head { padding: 13px 20px 0; }
+  .weft-node-area-head .weft-node-head { align-items: baseline; }
+  .weft-node-area-head .weft-node-head > .weft-dot { align-self: center; margin-top: 0; }
+  .weft-node-area-head .weft-node-head ~ p { margin-left: 0; }
+  .weft-node-area-head .weft-node-name { flex: 0 1 auto; -webkit-line-clamp: 1; }
+  .weft-node-area-head input.weft-node-name { flex: 1; }
+  .weft-node-area-head > p { margin-top: 1px; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-node[data-face="group"]:has(> .weft-node-unfold) > .weft-node-area-head { padding: 0 34px 0 16px; line-height: 42px; }
+
+  /* From afar the names are what is left to read. */
+  .weft-world[data-far] :is(.weft-node-text, .weft-node-area-head > p, .weft-node-prose, .weft-cord > text) { display: none; }
+
+  /* ---- What comes with the pointer ---- */
+  /* They stand above the card and never on it. The strip below them keeps the pointer on the card on its way up. */
+  .weft-node-tools { position: absolute; z-index: 3; bottom: calc(100% + var(--edge) + 3 * var(--px)); right: calc(-1 * var(--edge)); display: flex; gap: 1px; padding: 1px; border-radius: 15px; background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); opacity: 0; pointer-events: none; transform: scale(min(1 / var(--zoom, 1), 1.9)); transform-origin: 100% 100%; }
+  .weft-node-tools::after { content: ""; position: absolute; inset: 100% 0 auto; height: 16px; }
+  .weft-node-tools [draggable] { cursor: grab; }
+  .weft-node-unfold { position: absolute; top: 7px; right: 0; }
+  .weft-node[data-selected] > .weft-node-tools { opacity: 1; pointer-events: auto; }
+
+  .weft-port { position: absolute; z-index: 4; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; opacity: 0; pointer-events: none; cursor: crosshair; transform: scale(min(1 / var(--zoom, 1), 1.7)); }
+  .weft-port::before { content: ""; width: 9px; height: 9px; border: 2px solid var(--signal); border-radius: 50%; background: var(--bg-canvas); }
+  .weft-port:is(:hover, :focus-visible)::before { background: var(--signal); }
+  .weft-node[data-selected] > .weft-port { opacity: 1; pointer-events: auto; }
+  .weft-node[data-face="words"] > .weft-port[data-side="right"], .weft-node[data-face="line"] > .weft-port[data-side="right"] { margin-left: -2px; }
+  .weft-node[data-face="words"] > .weft-port[data-side="left"], .weft-node[data-face="line"] > .weft-port[data-side="left"] { margin-left: -22px; }
+
+  .weft-node-size { position: absolute; z-index: 5; right: -6px; bottom: -6px; width: 18px; height: 18px; cursor: nwse-resize; }
+  .weft-node-size::before { content: ""; position: absolute; right: 2px; bottom: 2px; width: 9px; height: 9px; border: 2px solid var(--signal); border-radius: 2px; background: var(--bg-canvas); opacity: 0; transform: scale(min(1 / var(--zoom, 1), 1.7)); transform-origin: 100% 100%; }
+  .weft-node[data-selected] > .weft-node-size::before { opacity: 1; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-node:hover > .weft-node-tools, .weft-node:hover > .weft-port[data-side="right"] { opacity: 1; pointer-events: auto; }
+  }
+  @media (pointer: coarse) {
+    .weft-node-tools > .weft-icon-btn { width: 44px; height: 44px; }
+    .weft-node-tools > [draggable] { display: none; }
+    .weft-node-tools { border-radius: 23px; }
+    .weft-port { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+    .weft-node-size { right: -14px; bottom: -14px; width: 40px; height: 40px; }
+    .weft-node-size::before { right: 12px; bottom: 12px; }
+  }
+
+  /* ---- Lines ---- */
+  .weft-cords { position: absolute; top: 0; left: 0; z-index: 12; overflow: visible; pointer-events: none; }
+  .weft-cord { color: color-mix(in oklab, var(--line-control) 82%, var(--bg-canvas)); }
+  .weft-cords :is(path, marker path) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .weft-cord-reach { stroke: transparent; stroke-width: calc(16 * var(--px)); pointer-events: stroke; cursor: pointer; }
+  .weft-cord-reach[data-still] { cursor: default; }
+  .weft-cord-line { stroke: currentColor; stroke-width: calc(1.5 * var(--px)); }
+  .weft-cord[data-dashed] > .weft-cord-line { stroke-dasharray: calc(5 * var(--px)) calc(5 * var(--px)); }
+  .weft-cord:not([data-selected]):has(> .weft-cord-reach:hover) { color: var(--ink); }
+  .weft-cord[data-selected] { color: var(--signal); }
+  .weft-cord[data-selected] > .weft-cord-line { stroke-width: calc(2 * var(--px)); }
+  #weft-canvas-arrow path { stroke: var(--line-control); stroke-width: 1.5; }
+  #weft-canvas-arrow-active path { stroke: var(--signal); stroke-width: 1.5; }
+  .weft-cord > text { fill: var(--ink-2); font-size: 12px; dominant-baseline: central; paint-order: stroke; stroke-width: 5px; stroke-linejoin: round; }
+  .weft-cord-cut { pointer-events: auto; cursor: pointer; outline: none; }
+  .weft-cord-cut > g { transform: scale(calc(1 / var(--zoom, 1))); }
+  .weft-cord-cut circle { fill: var(--signal); stroke: var(--bg-canvas); stroke-width: 2; }
+  .weft-cord-cut path { stroke: var(--bg-canvas); stroke-width: 1.8; }
+  .weft-cord-cut:focus-visible circle { stroke: var(--focus-ring); }
+
+  .weft-guides { position: absolute; z-index: 60; inset: 0; pointer-events: none; }
+  .weft-guides > i { position: absolute; background: var(--signal); }
+  .weft-guides > [data-guide-axis="x"] { width: var(--px); }
+  .weft-guides > [data-guide-axis="y"] { height: var(--px); }
+  .weft-marquee { position: absolute; z-index: 70; border-radius: calc(3 * var(--px)); background: color-mix(in srgb, var(--signal) 8%, transparent); box-shadow: inset 0 0 0 var(--px) var(--signal); pointer-events: none; }
+
+  /* ---- What lies over the board ---- */
+  .weft-canvas-tools { display: flex; align-items: center; gap: 2px; margin-left: -12px; white-space: nowrap; }
+  .weft-canvas-hint { position: absolute; z-index: 20; bottom: 20px; left: 24px; color: var(--ink-3); font-size: 12px; line-height: 18px; pointer-events: none; opacity: 0; }
+  .weft-canvas-hint[data-empty], .weft-board-stage:hover > .weft-canvas-hint { opacity: 1; }
+  @container stage (max-width: 1240px) { .weft-canvas-hint { display: none; } }
+
+  .weft-canvas-view { position: absolute; z-index: 36; right: 20px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .weft-canvas-zoom { display: flex; align-items: center; height: 36px; padding: 0 3px; border-radius: 18px; background: color-mix(in srgb, var(--bg-canvas) 92%, transparent); }
+  .weft-canvas-zoom > .weft-canvas-percent { min-width: 46px; height: 30px; border-radius: 15px; color: var(--ink-2); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .weft-canvas-zoom > .weft-canvas-percent:hover { color: var(--ink); background: var(--bg-hover); }
+  .weft-canvas-map { display: block; border-radius: 10px; background: color-mix(in oklab, var(--ink) 4%, var(--bg-canvas)); outline: none; touch-action: none; cursor: crosshair; }
+  .weft-canvas-map:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+  .weft-canvas-map rect { fill: color-mix(in oklab, var(--ink) 34%, var(--bg-canvas)); }
+  .weft-canvas-map [data-group] { fill: color-mix(in oklab, var(--ink) 9%, var(--bg-canvas)); }
+  .weft-canvas-map [data-selected] { fill: var(--signal); }
+  .weft-canvas-map [data-view] { fill: none; stroke: var(--ink-3); stroke-width: 1; }
+  @container stage (max-width: 1120px) { .weft-canvas-view { bottom: calc(var(--composer-clear, 100px) + 6px); } }
+
+  .weft-canvas-find { position: absolute; z-index: 40; top: 12px; right: 20px; width: 320px; max-width: calc(100% - 40px); }
+  .weft-canvas-find > div:first-child { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 6px 0 14px; color: var(--ink-3); }
+  .weft-canvas-find input { flex: 1; min-width: 0; margin-left: 8px; color: var(--ink); font-size: 14px; background: none; outline: none; }
+  .weft-canvas-find small { flex: none; margin-right: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-canvas-say { position: absolute; z-index: 40; top: 14px; left: 50%; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 40px); padding: 7px 16px; border-radius: 18px; color: var(--ink); font-size: 13px; line-height: 20px; transform: translateX(-50%); }
+
+  @media (max-width: 767px) {
+    .weft-canvas-hint { display: none; }
+    .weft-canvas-view { right: 12px; bottom: calc(var(--mobile-nav-h, 64px) + env(safe-area-inset-bottom) + 20px); }
+    .weft-canvas-zoom { height: 48px; border-radius: 24px; }
+    .weft-canvas-map { display: none; }
+    .weft-canvas-find { right: 12px; max-width: calc(100% - 24px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.weft-node-tools, .weft-port, .weft-canvas-hint):not([data-reduced-motion="true"] *) { transition: opacity var(--dur-micro) var(--ease-spring); }
+  }
+  @media (forced-colors: active) {
+    .weft-node:is([data-face="words"], [data-face="line"], [data-face="paper"], [data-face="group"]) { outline: 1px solid CanvasText; }
+    .weft-node[data-selected] { outline: 2px solid Highlight; }
+  }
+}

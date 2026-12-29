@@ -54,7 +54,7 @@ describe('useCanvasBatchActions request feedback', () => {
     expect(useUndoStore.getState().past).toHaveLength(0)
     expect(useUIStore.getState().toasts.at(-1)).toMatchObject({
       tone: 'warning',
-      title: 'Recolor failed for 1 cards. Please retry.',
+      title: 'Could not recolour 1 of them. Please try again.',
     })
   })
 
@@ -105,7 +105,7 @@ describe('useCanvasBatchActions request feedback', () => {
     expect(duplicateNode).toHaveBeenCalledTimes(2)
     expect(useUIStore.getState().toasts.at(-1)).toMatchObject({
       tone: 'warning',
-      title: 'Duplicate failed for 1 cards. Please retry.',
+      title: 'Could not copy 1 of them. Please try again.',
     })
   })
 })

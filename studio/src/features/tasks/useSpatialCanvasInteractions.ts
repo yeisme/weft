@@ -10,8 +10,7 @@ import {
 import type { BatchLayoutItem, CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { DraftConnectionState } from './CanvasEdgesLayer'
 import {
-  CANVAS_NUDGE_STEP,
-  clampCanvasZoom,
+  computeFirstView,
   computeFitViewport,
   rectIntersectsNode,
   screenToWorld,
@@ -22,10 +21,21 @@ import {
 } from './canvasHelpers'
 import { useCanvasCopyT } from './canvasCopy'
 import { DEFAULT_CANVAS_VIEWPORT, loadCanvasViewport, saveCanvasViewport } from './canvasViewportStore'
+import { nextZoom, zoomAt } from './canvasZoom'
 import { computeSmartGuides, type GuideLine } from './smartGuides'
+import { usePinchZoom } from './usePinchZoom'
 
 type DragInteraction =
-  | { kind: 'pan'; startClientX: number; startClientY: number; startX: number; startY: number }
+  | {
+      kind: 'pan'
+      startClientX: number
+      startClientY: number
+      startX: number
+      startY: number
+      moved: boolean
+      /** The card under the finger. If the finger stays where it is, it meant the card and not the board. */
+      tapped?: string
+    }
   | {
       kind: 'move'
       startClientX: number
@@ -51,8 +61,11 @@ export interface UseSpatialInteractionsOptions {
   /** Board whose pan + zoom are remembered under `weft-canvas-viewport:v1:<board>` (#6). */
   boardId: string
   stageRef: RefObject<HTMLDivElement | null>
+  /** What is seen on the board. */
   nodes: readonly CanvasNodeDTO[]
-  nodesById: Map<string, CanvasNodeDTO>
+  /** With what lies in folded groups, which moves along with them. */
+  allNodes?: readonly CanvasNodeDTO[]
+  nodesById: ReadonlyMap<string, CanvasNodeDTO>
   focusNodeId?: string | null
   readOnly: boolean
   snapToGrid: boolean
@@ -109,6 +122,7 @@ export function useSpatialCanvasInteractions({
   boardId,
   stageRef,
   nodes,
+  allNodes = nodes,
   nodesById,
   focusNodeId = null,
   readOnly,
@@ -135,8 +149,12 @@ export function useSpatialCanvasInteractions({
   const [marquee, setMarquee] = useState<CanvasRect | null>(null)
   const [draftConnect, setDraftConnect] = useState<DraftConnectionState | null>(null)
   const [guides, setGuides] = useState<GuideLine[]>([])
+  /** The card a line starts from, while its other end is still to be pressed. */
+  const [linkFrom, setLinkFrom] = useState<string | null>(null)
 
   const dragRef = useRef<DragInteraction | null>(null)
+  /** The press that is going on did something of its own already, so the click that follows it does nothing more. */
+  const spentRef = useRef(false)
   const capturedRef = useRef<{ el: CapturableElement; pointerId: number } | null>(null)
   const didInitialFitRef = useRef(restoredViewport !== null)
   const focusedRef = useRef<string | null>(null)
@@ -172,6 +190,11 @@ export function useSpatialCanvasInteractions({
     fitNodes(nodes)
   }, [fitNodes, nodes])
 
+  const firstView = useCallback(() => {
+    const el = stageRef.current
+    setViewport(computeFirstView(nodes, el?.clientWidth || stageSize.w, el?.clientHeight || stageSize.h))
+  }, [nodes, stageRef, stageSize.h, stageSize.w])
+
   const panToNode = useCallback(
     (target: CanvasNodeDTO) => {
       const el = stageRef.current
@@ -199,7 +222,7 @@ export function useSpatialCanvasInteractions({
     if (!target) {
       if (!didInitialFitRef.current) {
         didInitialFitRef.current = true
-        fitView()
+        firstView()
       }
       return
     }
@@ -215,15 +238,15 @@ export function useSpatialCanvasInteractions({
       setViewport({ zoom: 1, x: Math.round(w / 2 - cx), y: Math.round(h / 2 - cy) })
     })
     return () => cancelAnimationFrame(raf)
-  }, [fitView, focusNodeId, nodes, stageRef, stageSize.h, stageSize.w])
+  }, [firstView, focusNodeId, nodes, stageRef, stageSize.h, stageSize.w])
 
   // Before the first picture, or the cards would jump into place.
   useLayoutEffect(() => {
     if (!didInitialFitRef.current && !focusNodeId && nodes.length > 0) {
       didInitialFitRef.current = true
-      fitView()
+      firstView()
     }
-  }, [fitView, focusNodeId, nodes.length])
+  }, [firstView, focusNodeId, nodes.length])
 
   useEffect(() => {
     const el = stageRef.current
@@ -240,16 +263,9 @@ export function useSpatialCanvasInteractions({
         const cx = e.clientX - rect.left
         const cy = e.clientY - rect.top
         const clampedDy = Math.max(-140, Math.min(140, rawDy))
-        const zoomFactor = Math.exp(-clampedDy * 0.0015)
-        setViewport((prev) => {
-          const nextZoom = clampCanvasZoom(Number((prev.zoom * zoomFactor).toFixed(4)))
-          const ratio = nextZoom / prev.zoom
-          return {
-            zoom: nextZoom,
-            x: Math.round(cx - (cx - prev.x) * ratio),
-            y: Math.round(cy - (cy - prev.y) * ratio),
-          }
-        })
+        // A pinch on a trackpad comes as many small steps, a wheel as a few large ones.
+        const zoomFactor = Math.exp(-clampedDy * (e.ctrlKey && !e.metaKey && Math.abs(clampedDy) < 40 ? 0.01 : 0.0015))
+        setViewport((prev) => zoomAt(prev, prev.zoom * zoomFactor, cx, cy))
         return
       }
 
@@ -318,16 +334,22 @@ export function useSpatialCanvasInteractions({
     }
   }, [])
 
+  const zoomTo = useCallback((next: (zoom: number) => number) => {
+    setViewport((prev) => zoomAt(prev, next(prev.zoom), stageSize.w / 2, stageSize.h / 2))
+  }, [stageSize.h, stageSize.w])
+  const zoomBy = useCallback((way: 1 | -1) => zoomTo((zoom) => nextZoom(zoom, way)), [zoomTo])
+  const zoomOne = useCallback(() => zoomTo(() => 1), [zoomTo])
+
   const commitMove = useCallback(
     (drag: Extract<DragInteraction, { kind: 'move' }>) => {
       const before: BatchLayoutItem[] = drag.initial.map((i) => ({ id: i.id, x: i.x, y: i.y }))
       const after: BatchLayoutItem[] = drag.initial
-        .map((i) => nodesById.get(i.id))
+        .map((i) => allNodes.find((n) => n.id === i.id))
         .filter((n): n is CanvasNodeDTO => Boolean(n))
         .map((n) => ({ id: n.id, x: n.x, y: n.y }))
       commitGeometryMove(before, after)
     },
-    [commitGeometryMove, nodesById],
+    [allNodes, commitGeometryMove],
   )
 
   const commitResize = useCallback(
@@ -352,7 +374,10 @@ export function useSpatialCanvasInteractions({
       setGuides([])
       releaseCapturedPointer()
       if (!drag) return
-      if (drag.kind === 'move' && drag.moved) commitMove(drag)
+      if (drag.kind === 'pan' && drag.tapped && !drag.moved && pointer) {
+        spentRef.current = true
+        setSelectedIds(new Set([drag.tapped]))
+      } else if (drag.kind === 'move' && drag.moved) commitMove(drag)
       else if (drag.kind === 'resize' && drag.moved) commitResize(drag)
       else if (drag.kind === 'connect') {
         setDraftConnect(null)
@@ -385,6 +410,20 @@ export function useSpatialCanvasInteractions({
     }
   }, [finishDrag])
 
+  // A second finger takes the board. What the first had begun ends where it is.
+  usePinchZoom(stageRef, setViewport, () => { spentRef.current = true; finishDrag() })
+
+  useEffect(() => {
+    if (!linkFrom) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setLinkFrom(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [linkFrom])
+
   const getCenterWorld = useCallback(() => {
     return {
       x: snapCoord((stageSize.w / 2 - viewport.x) / viewport.zoom - 130, snapToGrid),
@@ -392,11 +431,18 @@ export function useSpatialCanvasInteractions({
     }
   }, [snapToGrid, stageSize.h, stageSize.w, viewport.x, viewport.y, viewport.zoom])
 
+  const beginPan = (e: ReactPointerEvent, tapped?: string) => {
+    setIsPanning(true)
+    dragRef.current = { kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, startX: viewport.x, startY: viewport.y, moved: false, tapped }
+  }
+
   const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button === 2) return
     const rect = stageRef.current?.getBoundingClientRect()
     if (!rect) return
+    spentRef.current = false
     setSelectedEdgeId(null)
+    setLinkFrom(null)
     const wantsMarquee =
       e.button === 0 &&
       !spacePressed &&
@@ -409,21 +455,35 @@ export function useSpatialCanvasInteractions({
       return
     }
     setSelectedIds(new Set())
-    setIsPanning(true)
-    dragRef.current = {
-      kind: 'pan',
-      startClientX: e.clientX,
-      startClientY: e.clientY,
-      startX: viewport.x,
-      startY: viewport.y,
-    }
+    beginPan(e)
     capturePointerOn(stageRef.current, e.pointerId)
+  }
+
+  const linkTo = (targetId: string) => {
+    if (linkFrom && linkFrom !== targetId) void addEdge(linkFrom, targetId)
+    setLinkFrom(null)
   }
 
   const handleNodePointerDown = (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || spacePressed) return
     e.stopPropagation()
+    spentRef.current = false
     setSelectedEdgeId(null)
+    if (linkFrom) {
+      spentRef.current = true
+      linkTo(node.id)
+      return
+    }
+    // A button or a link in a card is pressed, and nothing is dragged by it.
+    if (e.target instanceof Element && e.target !== e.currentTarget && e.target.closest('button, a, [role="button"]')) {
+      setSelectedIds((prev) => (prev.has(node.id) ? prev : new Set([node.id])))
+      return
+    }
+    // A finger moves the board, also where cards lie. It moves a card once that is chosen.
+    if (e.pointerType === 'touch' && !selectedIds.has(node.id) && interactionMode === 'pan') {
+      beginPan(e, node.id)
+      return
+    }
     const nextSel = new Set(e.shiftKey ? selectedIds : selectedIds.has(node.id) ? selectedIds : [])
     if (e.shiftKey && selectedIds.has(node.id)) {
       nextSel.delete(node.id)
@@ -433,10 +493,10 @@ export function useSpatialCanvasInteractions({
     nextSel.add(node.id)
     setSelectedIds(nextSel)
     if (readOnly) return
-    capturePointerOn(stageRef.current, e.pointerId)
 
-    // Frames carry their contained children (#5): one undo restores every position.
-    const initial = withFrameChildren(nodes, nextSel)
+    // Frames carry their contained children (#5): one undo restores every position. The pointer is only held once it moves:
+    // held from the start, the click that ends a mere press would go to the board and not to what was pressed.
+    const initial = withFrameChildren(allNodes, nextSel)
     dragRef.current = {
       kind: 'move',
       startClientX: e.clientX,
@@ -486,6 +546,12 @@ export function useSpatialCanvasInteractions({
     const drag = dragRef.current
     if (!drag) return
     if (drag.kind === 'pan') {
+      if (!drag.moved) {
+        if (Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) <= 3) return
+        drag.moved = true
+        spentRef.current = Boolean(drag.tapped)
+        capturePointerOn(stageRef.current, e.pointerId)
+      }
       setViewport((prev) => ({
         ...prev,
         x: Math.round(drag.startX + (e.clientX - drag.startClientX)),
@@ -494,8 +560,12 @@ export function useSpatialCanvasInteractions({
     } else if (drag.kind === 'move') {
       const rawDx = (e.clientX - drag.startClientX) / viewport.zoom
       const rawDy = (e.clientY - drag.startClientY) / viewport.zoom
-      if (Math.abs(rawDx) > 2 || Math.abs(rawDy) > 2) drag.moved = true
-      if (!drag.moved) return
+      if (!drag.moved) {
+        if (Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) <= 3) return
+        drag.moved = true
+        spentRef.current = true
+        capturePointerOn(stageRef.current, e.pointerId)
+      }
       const movingIds = new Set(drag.initial.map((i) => i.id))
       const moving = nodes.filter((n) => movingIds.has(n.id))
       const snap = computeSmartGuides(moving, nodes, rawDx, rawDy, viewport.zoom)
@@ -518,8 +588,8 @@ export function useSpatialCanvasInteractions({
       const dx = (e.clientX - drag.startClientX) / viewport.zoom
       const dy = (e.clientY - drag.startClientY) / viewport.zoom
       drag.moved = true
-      const nextW = Math.max(180, snapCoord(drag.startW + dx, snapToGrid))
-      const nextH = Math.max(100, snapCoord(drag.startH + dy, snapToGrid))
+      const nextW = Math.max(96, snapCoord(drag.startW + dx, snapToGrid))
+      const nextH = Math.max(80, snapCoord(drag.startH + dy, snapToGrid))
       applyLocalNodes((prev) =>
         prev.map((n) => (n.id === drag.nodeId ? { ...n, w: nextW, h: nextH } : n)),
       )
@@ -549,8 +619,8 @@ export function useSpatialCanvasInteractions({
     }
   }
 
-  const handleStagePointerUp = () => {
-    finishDrag()
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    finishDrag({ clientX: e.clientX, clientY: e.clientY })
   }
 
   /** `pointercancel` (window blur, touch scroll takeover): commit what moved, drop the rest. */
@@ -569,7 +639,7 @@ export function useSpatialCanvasInteractions({
   const nudgeNode = useCallback(
     (node: CanvasNodeDTO, dx: number, dy: number) => {
       if (readOnly || (dx === 0 && dy === 0)) return
-      const group = withFrameChildren(nodes, new Set([node.id]))
+      const group = withFrameChildren(allNodes, new Set([node.id]))
       const before: BatchLayoutItem[] = group.map((item) => ({ id: item.id, x: item.x, y: item.y }))
       const after: BatchLayoutItem[] = group.map((item) => ({
         id: item.id,
@@ -586,7 +656,7 @@ export function useSpatialCanvasInteractions({
       setSelectedIds(new Set([node.id]))
       commitGeometryMove(before, after, ct('nudgeUndo'))
     },
-    [applyLocalNodes, commitGeometryMove, ct, nodes, readOnly],
+    [allNodes, applyLocalNodes, commitGeometryMove, ct, readOnly],
   )
 
   const focusNode = useCallback((node: CanvasNodeDTO) => {
@@ -594,10 +664,23 @@ export function useSpatialCanvasInteractions({
     setSelectedIds((prev) => (prev.has(node.id) && prev.size === 1 ? prev : new Set([node.id])))
   }, [])
 
+  /** Whether the click that comes now belongs to something the press has done already. */
+  const isSpent = useCallback(() => {
+    const spent = spentRef.current
+    spentRef.current = false
+    return spent
+  }, [])
+
   return {
     stageSize,
     viewport,
     setViewport,
+    zoomBy,
+    zoomOne,
+    linkFrom,
+    setLinkFrom,
+    linkTo,
+    isSpent,
     selectedIds,
     setSelectedIds,
     selectedEdgeId,
@@ -607,7 +690,6 @@ export function useSpatialCanvasInteractions({
     marquee,
     draftConnect,
     guides,
-    nudgeStep: CANVAS_NUDGE_STEP,
     fitView,
     fitNodes,
     panToNode,

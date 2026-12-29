@@ -15,18 +15,9 @@ export interface UseCanvasNodeCreatorsOptions {
     color?: string
     z_index?: number
   }) => Promise<CanvasNodeDTO | null>
-  createTaskNodeAt: (x: number, y: number) => Promise<unknown>
+  createTaskNodeAt: (x: number, y: number) => Promise<{ node: CanvasNodeDTO } | null>
   /** Sticky identity color: a `design/swatches.ts` id (never a semantic --ok/--signal/--danger token). */
   defaultNoteColor?: string
-}
-
-export interface CanvasNodeCreators {
-  editingNoteId: string | null
-  setEditingNoteId: (id: string | null) => void
-  createNoteAt: (x: number, y: number, focusAfter?: boolean) => Promise<CanvasNodeDTO | null>
-  createFrameAt: (x: number, y: number) => Promise<void>
-  addTaskAtCenter: () => void
-  getCenterWorld: () => { x: number; y: number }
 }
 
 /** Note / frame / task creation shared by the toolbar, context menu and double-click. */
@@ -42,7 +33,7 @@ export function useCanvasNodeCreators(
     async (x: number, y: number) => {
       const created = await createNode({
         kind: 'note',
-        title: st('canvas.defaultNoteTitle'),
+        title: '',
         body_md: '',
         x,
         y,
@@ -53,12 +44,12 @@ export function useCanvasNodeCreators(
       if (created) setEditingNoteId(created.id)
       return created
     },
-    [createNode, defaultNoteColor, st],
+    [createNode, defaultNoteColor],
   )
 
   const createFrameAt = useCallback(
-    (x: number, y: number) =>
-      void createNode({
+    async (x: number, y: number) => {
+      const created = await createNode({
         kind: 'frame',
         title: st('canvas.defaultFrameTitle'),
         x,
@@ -66,17 +57,20 @@ export function useCanvasNodeCreators(
         w: 440,
         h: 300,
         z_index: 1,
-      }),
+      })
+      if (created) setEditingNoteId(created.id)
+    },
     [createNode, st],
   )
 
-  const addTaskAtCenter = useCallback(
-    (getCenterWorld: () => { x: number; y: number }) => {
-      const c = getCenterWorld()
-      void createTaskNodeAt(c.x, c.y)
+  /** A task begins with its name, written where it stands. */
+  const createTaskAt = useCallback(
+    async (x: number, y: number) => {
+      const made = await createTaskNodeAt(x, y)
+      if (made) setEditingNoteId(made.node.id)
     },
     [createTaskNodeAt],
   )
 
-  return { editingNoteId, setEditingNoteId, createNoteAt, createFrameAt, addTaskAtCenter }
+  return { editingNoteId, setEditingNoteId, createNoteAt, createFrameAt, createTaskAt }
 }

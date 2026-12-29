@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
@@ -17,184 +17,74 @@ export interface CanvasSearchOverlayProps {
   onClose: () => void
 }
 
-export function filterCanvasSearchEntries(
-  entries: readonly CanvasSearchEntry[],
-  rawQuery: string,
-): CanvasSearchEntry[] {
-  const q = rawQuery.trim().toLowerCase()
-  if (!q) return []
-  return entries.filter((entry) => {
-    const hay = `${entry.title} ${entry.body} ${entry.node.kind} ${entry.kindLabel}`.toLowerCase()
-    return hay.includes(q)
-  })
+/** Rows that are listed. Further ones are reached with the arrow keys. */
+const LISTED = 8
+
+export function filterCanvasSearchEntries(entries: readonly CanvasSearchEntry[], rawQuery: string): CanvasSearchEntry[] {
+  const words = rawQuery.trim().toLowerCase()
+  if (!words) return []
+  return entries.filter((entry) => `${entry.title} ${entry.body} ${entry.node.kind} ${entry.kindLabel}`.toLowerCase().includes(words))
 }
 
-export function CanvasSearchOverlay({
-  open,
-  entries,
-  onFocusMatch,
-  onClose,
-}: CanvasSearchOverlayProps) {
+/** Finds a card and brings it to the middle, while the board stays in sight. */
+export function CanvasSearchOverlay({ open, entries, onFocusMatch, onClose }: CanvasSearchOverlayProps) {
   const { st } = useM13SpatialT()
-  const inputRef = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
-
+  const [active, setActive] = useState(0)
   const matches = useMemo(() => filterCanvasSearchEntries(entries, query), [entries, query])
-  const clampedIndex = matches.length > 0 ? Math.min(activeIndex, matches.length - 1) : 0
+  const at = matches.length > 0 ? Math.min(active, matches.length - 1) : 0
 
   useEffect(() => {
     if (!open) return
-    const raf = requestAnimationFrame(() => {
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    })
-    return () => cancelAnimationFrame(raf)
+    const frame = requestAnimationFrame(() => { field.current?.focus(); field.current?.select() })
+    return () => cancelAnimationFrame(frame)
   }, [open])
-
   if (!open) return null
 
-  const handleClose = () => {
-    onFocusMatch(null)
-    onClose()
+  const close = () => { onFocusMatch(null); onClose() }
+  const write = (next: string) => {
+    setQuery(next)
+    setActive(0)
+    onFocusMatch(filterCanvasSearchEntries(entries, next)[0]?.node ?? null)
   }
-
-  const handleQueryChange = (nextQuery: string) => {
-    setQuery(nextQuery)
-    setActiveIndex(0)
-    const nextMatches = filterCanvasSearchEntries(entries, nextQuery)
-    onFocusMatch(nextMatches[0]?.node ?? null)
+  const step = (way: number) => {
+    if (!matches.length) return
+    const next = (at + way + matches.length) % matches.length
+    setActive(next)
+    onFocusMatch(matches[next].node)
   }
-
-  const stepMatch = (delta: number) => {
-    if (matches.length === 0) return
-    const nextIdx = (clampedIndex + delta + matches.length) % matches.length
-    setActiveIndex(nextIdx)
-    const hit = matches[nextIdx]
-    if (hit) onFocusMatch(hit.node)
+  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    const does: Record<string, () => void> = { Escape: close, ArrowDown: () => step(1), ArrowUp: () => step(-1), Enter: () => step(e.shiftKey ? -1 : 1) }
+    const act = does[e.key]
+    if (!act || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    act()
   }
-
-  const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      handleClose()
-      return
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      stepMatch(1)
-      return
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      stepMatch(-1)
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      stepMatch(e.shiftKey ? -1 : 1)
-    }
-  }
-
-  const hasQuery = query.trim().length > 0
+  const button = (testId: string, label: string, Icon: typeof X, onClick: () => void, disabled = false) => (
+    <button type="button" className="weft-icon-btn" data-size="sm" data-testid={testId} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon size={15} strokeWidth={1.8} /></button>
+  )
+  const asked = query.trim().length > 0
 
   return (
-    <div
-      data-testid="canvas-search-overlay"
-      role="search"
-      aria-label={st('canvas.searchNodes')}
-      onPointerDown={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      className="absolute top-3.5 right-3.5 z-[80] w-80 max-w-[calc(100%-28px)] overflow-hidden weft-popover rounded-[var(--radius-card-sm)]"
-    >
-      <div className="flex items-center gap-1.5 px-2.5 py-2">
-        <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          data-testid="canvas-search-input"
-          placeholder={st('canvas.searchPlaceholder')}
-          onChange={(e) => handleQueryChange(e.target.value)}
-          onKeyDown={handleKeyDown}
-          className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-        />
-
-        {hasQuery && (
-          <span
-            data-testid="canvas-search-count"
-            className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums text-[var(--ink-2)]"
-          >
-            {matches.length > 0
-              ? st('canvas.searchMatchRatio', { current: clampedIndex + 1, total: matches.length })
-              : st('canvas.searchNoMatch')}
-          </span>
-        )}
-
-        <button
-          type="button"
-          data-testid="canvas-search-prev"
-          aria-label={st('canvas.searchPrev')}
-          title={st('canvas.searchPrev')}
-          disabled={matches.length === 0}
-          onClick={() => stepMatch(-1)}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35 cursor-pointer"
-        >
-          <ChevronUp className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          data-testid="canvas-search-next"
-          aria-label={st('canvas.searchNext')}
-          title={st('canvas.searchNext')}
-          disabled={matches.length === 0}
-          onClick={() => stepMatch(1)}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35 cursor-pointer"
-        >
-          <ChevronDown className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          data-testid="canvas-search-close"
-          aria-label={st('canvas.searchClose')}
-          title={st('canvas.searchClose')}
-          onClick={handleClose}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+    <div role="search" aria-label={st('canvas.searchNodes')} data-testid="canvas-search-overlay" className="weft-canvas-find weft-popover z-[80] rounded-[var(--radius-card)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <div>
+        <Search size={15} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+        <input ref={field} type="text" className="weft-bare-input" value={query} data-testid="canvas-search-input" aria-label={st('canvas.searchNodes')} placeholder={st('canvas.searchPlaceholder')} onChange={(e) => write(e.target.value)} onKeyDown={keys} />
+        {asked && <small data-testid="canvas-search-count" role="status">{matches.length > 0 ? st('canvas.searchMatchRatio', { current: at + 1, total: matches.length }) : st('canvas.searchNoMatch')}</small>}
+        {asked && matches.length > 1 && button('canvas-search-prev', st('canvas.searchPrev'), ChevronUp, () => step(-1))}
+        {asked && matches.length > 1 && button('canvas-search-next', st('canvas.searchNext'), ChevronDown, () => step(1))}
+        {button('canvas-search-close', st('canvas.searchClose'), X, close)}
       </div>
-
-      {hasQuery && matches.length > 0 && (
-        <div
-          data-testid="canvas-search-results"
-          className="max-h-44 overflow-y-auto border-t border-[var(--line)] bg-[var(--bg-surface)] p-1"
-        >
-          {matches.slice(0, 6).map((item, idx) => {
-            const active = idx === clampedIndex
-            return (
-              <button
-                key={item.node.id}
-                type="button"
-                data-testid={`canvas-search-hit-${item.node.id}`}
-                onClick={() => {
-                  setActiveIndex(idx)
-                  onFocusMatch(item.node)
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--signal-bg)] font-medium text-[var(--signal)]'
-                    : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
-                }`}
-              >
-                <span className="truncate">{item.title || item.kindLabel}</span>
-                <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)]">
-                  {item.kindLabel}
-                </span>
-              </button>
-            )
-          })}
+      {asked && matches.length > 0 && (
+        <div data-testid="canvas-search-results" className="border-t border-[var(--line)] p-1.5">
+          {matches.slice(0, LISTED).map(({ node, title, kindLabel }, i) => (
+            <button key={node.id} type="button" className="weft-menu-row" data-testid={`canvas-search-hit-${node.id}`} aria-current={i === at || undefined} onClick={() => { setActive(i); onFocusMatch(node) }}>
+              <span className="min-w-0 flex-1 truncate">{title || kindLabel}</span>
+              <span className="weft-rail-count">{kindLabel}</span>
+            </button>
+          ))}
         </div>
       )}
     </div>

@@ -1,76 +1,126 @@
 import { useCallback } from 'react'
 import { useI18nStore, type StudioLocale } from '../../i18n'
 
-/**
- * Self-contained bilingual copy for the Phase 3A Spatial Canvas craft work. `src/i18n/**` belongs to
- * another lane, so new canvas strings live here with the same "en is the source of truth, zh-CN is
- * typed against it" contract used by `features/music/musicMetaCopy.ts`.
- */
+/** What is said on the board and nowhere else, beside those who say it. Both languages have the same keys. */
 export const canvasCopy = {
   'zh-CN': {
-    nextStep: '生成落地蓝图',
-    nextStepShort: '落地',
-    nextStepAria: '下一步：从画布生成落地项目',
-    nextStepHint: '把画布卡片与关联素材一键转成 Build 项目',
-    nextStepBusy: '正在生成…',
     cardAria: '画布卡片：{title}',
+    keysHint: '方向键移动，回车打开，按 M 看能做什么',
     noteEditorAria: '便签内容',
-    resizeAria: '调整卡片尺寸',
-    nudgeUndo: '微调画布卡片位置',
+    noteTitle: '标题',
+    resizeAria: '调整大小',
+    nudgeUndo: '移动画布上的卡片',
     selectEdgeAria: '选中连线 {label}',
     edgeDeleteAria: '删除连线 {label}',
-    toggleCollapseAria: '折叠或展开卡片 {title}',
-    minimapHint: '拖动画布小地图可平移视图',
-    batchColorToast: '已更新 {count} 张卡片的身份色',
-    batchColorFailed: '{count} 张卡片改色失败，请重试',
-    batchDuplicateFailed: '{count} 张卡片复制失败，请重试',
-    batchColorUndo: '修改卡片身份色',
+    edgeChosen: '已选中一条连线',
+    edgeNamed: '连线「{label}」',
+    minimapHint: '拖动小地图移动画面，也可以用方向键',
+    batchColorToast: '{count} 张卡片换了颜色',
+    batchColorFailed: '{count} 张卡片没能换颜色，请再试一次',
+    batchDuplicateFailed: '{count} 张卡片没能复制，请再试一次',
+    batchColorUndo: '给卡片换颜色',
+    open: '打开',
+    write: '写字',
+    rename: '改名',
+    done: '标记完成',
+    notDone: '改回待办',
+    handOver: '交给 Agent 做',
+    ask: '问问 Agent',
+    connectTo: '连到…',
+    connectHint: '点一下要连到的卡片，按 Esc 取消',
+    connectTwo: '连起来',
+    duplicate: '复制一张',
+    fold: '折起来',
+    unfold: '展开',
+    color: '颜色',
+    noColor: '不要颜色',
+    mark: '标记',
+    markNone: '无',
+    markMilestone: '里程碑',
+    markChecklist: '清单',
+    takeOff: '从画布上拿走',
+    deleteNote: '删除便签',
+    deleteGroup: '删除分组，里面的留下',
+    align: '对齐',
+    more: '更多',
+    unread: '未读',
+    parts: '{done} / {total} 个模块',
+    gone: '这件素材已经不在了',
+    inGroup: '里面的 {count} 张',
+    emptyGroup: '把卡片拖进来，它们就一起移动。',
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    zoomWhole: '看到全部',
+    zoomOne: '回到 100%',
+    map: '小地图',
+    placeMany: '放到画布上',
+    placeCount: '放上 {count} 件',
   },
   en: {
-    nextStep: 'Create Build blueprint',
-    nextStepShort: 'Build',
-    nextStepAria: 'Next step: turn this canvas into a Build project',
-    nextStepHint: 'Convert canvas cards and linked assets into a Build project',
-    nextStepBusy: 'Creating…',
     cardAria: 'Canvas card: {title}',
-    noteEditorAria: 'Sticky note body',
-    resizeAria: 'Resize card',
-    nudgeUndo: 'Nudge canvas card',
-    selectEdgeAria: 'Select connector {label}',
-    edgeDeleteAria: 'Delete connector {label}',
-    toggleCollapseAria: 'Collapse or expand card {title}',
-    minimapHint: 'Drag the canvas minimap to pan the view',
-    batchColorToast: 'Recolored {count} cards',
-    batchColorFailed: 'Recolor failed for {count} cards. Please retry.',
-    batchDuplicateFailed: 'Duplicate failed for {count} cards. Please retry.',
-    batchColorUndo: 'Recolor canvas cards',
+    keysHint: 'Arrow keys move it, Enter opens it, M shows what can be done',
+    noteEditorAria: 'What the note says',
+    noteTitle: 'Title',
+    resizeAria: 'Resize',
+    nudgeUndo: 'Move a card on the board',
+    selectEdgeAria: 'Select the line {label}',
+    edgeDeleteAria: 'Delete the line {label}',
+    edgeChosen: 'One line selected',
+    edgeNamed: 'Line “{label}”',
+    minimapHint: 'Drag the small map to move the view, or use the arrow keys',
+    batchColorToast: 'Recoloured: {count}',
+    batchColorFailed: 'Could not recolour {count} of them. Please try again.',
+    batchDuplicateFailed: 'Could not copy {count} of them. Please try again.',
+    batchColorUndo: 'Recolour cards',
+    open: 'Open',
+    write: 'Write',
+    rename: 'Rename',
+    done: 'Mark as done',
+    notDone: 'Not done',
+    handOver: 'Hand to an agent',
+    ask: 'Ask the agent',
+    connectTo: 'Connect to…',
+    connectHint: 'Press the card it should lead to, Esc to leave it',
+    connectTwo: 'Connect',
+    duplicate: 'Duplicate',
+    fold: 'Fold',
+    unfold: 'Unfold',
+    color: 'Colour',
+    noColor: 'No colour',
+    mark: 'Mark',
+    markNone: 'None',
+    markMilestone: 'Milestone',
+    markChecklist: 'Checklist',
+    takeOff: 'Take off the board',
+    deleteNote: 'Delete the note',
+    deleteGroup: 'Delete the group, keep what is in it',
+    align: 'Align',
+    more: 'More',
+    unread: 'Unread',
+    parts: '{done} of {total} parts',
+    gone: 'This asset is no longer there',
+    inGroup: 'In it ({count})',
+    emptyGroup: 'Drag cards into it and they move together.',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomWhole: 'Show everything',
+    zoomOne: 'Back to 100%',
+    map: 'Small map',
+    placeMany: 'Put on the board',
+    placeCount: 'Put {count} on the board',
   },
 } as const
 
 export type CanvasCopyKey = keyof (typeof canvasCopy)['zh-CN']
-export type CanvasCopyT = (
-  key: CanvasCopyKey,
-  params?: Record<string, string | number>,
-) => string
+export type CanvasCopyT = (key: CanvasCopyKey, params?: Record<string, string | number>) => string
 
-export function translateCanvasCopy(
-  locale: StudioLocale,
-  key: CanvasCopyKey,
-  params?: Record<string, string | number>,
-): string {
-  const dict = canvasCopy[locale] ?? canvasCopy.en
-  let text: string = dict[key] ?? canvasCopy.en[key]
-  if (params) {
-    for (const [k, v] of Object.entries(params)) text = text.replaceAll(`{${k}}`, String(v))
-  }
+export function translateCanvasCopy(locale: StudioLocale, key: CanvasCopyKey, params?: Record<string, string | number>): string {
+  let text: string = (canvasCopy[locale] ?? canvasCopy.en)[key] ?? canvasCopy.en[key]
+  for (const [name, value] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, String(value))
   return text
 }
 
 export function useCanvasCopyT(): CanvasCopyT {
   const locale = useI18nStore((s) => s.locale)
-  return useCallback(
-    (key: CanvasCopyKey, params?: Record<string, string | number>) =>
-      translateCanvasCopy(locale, key, params),
-    [locale],
-  )
+  return useCallback((key: CanvasCopyKey, params?: Record<string, string | number>) => translateCanvasCopy(locale, key, params), [locale])
 }

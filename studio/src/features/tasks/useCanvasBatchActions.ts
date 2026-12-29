@@ -6,7 +6,6 @@ import { dispatchRegisterUndo } from '../../state/undoStore'
 import { computeArrangeLayout, type CanvasArrangeMode } from './canvasArrange'
 import { useCanvasCopyT } from './canvasCopy'
 import {
-  resolveNodeVariant,
   snapCoord,
   type CanvasNodeVariant,
   type CanvasNoteColor,
@@ -77,7 +76,7 @@ export function useCanvasBatchActions({
   )
 
   const handleBatchColor = useCallback(
-    async (color: CanvasNoteColor) => {
+    async (color: CanvasNoteColor | '') => {
       if (readOnly) return
       const selected = getSelectedNodes()
       if (selected.length === 0) return
@@ -169,16 +168,6 @@ export function useCanvasBatchActions({
     [patchNode, readOnly],
   )
 
-  const handleCycleVariant = useCallback(
-    (node: CanvasNodeDTO) => {
-      const current = resolveNodeVariant(node)
-      const order: CanvasNodeVariant[] = ['sticky', 'milestone', 'checklist']
-      const next = order[(order.indexOf(current) + 1) % order.length]
-      handleSetVariant(node, next)
-    },
-    [handleSetVariant],
-  )
-
   return {
     handleArrangeMode,
     handleBatchColor,
@@ -186,6 +175,5 @@ export function useCanvasBatchActions({
     handleBatchDuplicate,
     handleBatchDelete,
     handleSetVariant,
-    handleCycleVariant,
   }
 }

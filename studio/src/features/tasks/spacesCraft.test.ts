@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { PAPER_SWATCHES } from '../../design/swatches'
 import {
-  CANVAS_COLOR_CYCLE,
+  CANVAS_SWATCHES,
   CANVAS_FRAME_GUTTER,
   CANVAS_FRAME_HEADER,
   CANVAS_FRAME_INSET,
@@ -10,7 +10,6 @@ import {
   CANVAS_NOTE_COLORS,
   CANVAS_SNAP_PX,
   canvasTint,
-  cycleCanvasColor,
   frameContains,
   resolveNoteColor,
   resolveNoteSwatch,
@@ -107,14 +106,9 @@ describe('M18 #34 paper sticky identity colors & frame grouping', () => {
     expect(resolveNoteColor('wisteria', 'note')).toBe('wisteria')
   })
 
-  it('cycles through neutral + the four identity swatches and writes only swatch ids', () => {
-    expect([...CANVAS_COLOR_CYCLE]).toEqual(['', ...CANVAS_NOTE_COLORS])
-    expect(cycleCanvasColor(undefined, 'note')).toBe('sage') // ochre → sage
-    expect(cycleCanvasColor('amber', 'note')).toBe('sage') // legacy amber ≡ ochre
-    expect(cycleCanvasColor('blue')).toBe('terracotta') // legacy blue ≡ mist → terracotta
-    expect(cycleCanvasColor('terracotta')).toBe('')
-    const swatchIds = PAPER_SWATCHES.map((s) => s.id)
-    expect(CANVAS_COLOR_CYCLE.every((c) => c === '' || swatchIds.includes(c))).toBe(true)
+  it('offers the four identity swatches with their pigments, and nothing that only one theme knows', () => {
+    expect(CANVAS_SWATCHES.map((swatch) => swatch.id)).toEqual([...CANVAS_NOTE_COLORS])
+    for (const { id, hex } of CANVAS_SWATCHES) expect(PAPER_SWATCHES.find((s) => s.id === id)?.hex).toBe(hex)
   })
 
   it('derives note tints from PAPER_SWATCHES hexes, never semantic --ok/--signal/--danger', () => {

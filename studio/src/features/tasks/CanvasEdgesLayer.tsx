@@ -1,11 +1,9 @@
+import { memo, useMemo } from 'react'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
-import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useCanvasCopyT } from './canvasCopy'
-import {
-  computeBezierBetweenNodes,
-  computeOrthogonalBetweenNodes,
-  type CanvasEdgeRouting,
-} from './canvasHelpers'
+import { computeBezierBetweenNodes, computeOrthogonalBetweenNodes, effectiveNodeHeight, type CanvasEdgeRouting } from './canvasHelpers'
+import { meet, placeCross, placeWords } from './canvasLines'
+import { groundOf } from './canvasLook'
 
 export interface DraftConnectionState {
   sourceId: string
@@ -17,210 +15,70 @@ export interface DraftConnectionState {
 
 export interface CanvasEdgesLayerProps {
   edges: readonly CanvasEdgeDTO[]
-  nodesById: Map<string, CanvasNodeDTO>
+  nodesById: ReadonlyMap<string, CanvasNodeDTO>
   draftConnection: DraftConnectionState | null
   readOnly: boolean
-  layer?: 'all' | 'lines' | 'labels'
   edgeRouting?: CanvasEdgeRouting
   selectedEdgeId?: string | null
   onSelectEdge?: (edge: CanvasEdgeDTO | null) => void
   onDeleteEdge: (edge: CanvasEdgeDTO) => void
 }
 
-function estimateLabelWidth(label: string): number {
-  let px = 0
-  for (const ch of label) {
-    px += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 10.5 : 6.2
-  }
-  return Math.max(54, Math.ceil(px) + 18)
+const Tip = ({ id }: { id: string }) => (
+  <marker id={id} viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 2 1.6 L 8.4 5 L 2 8.4" /></marker>
+)
+
+function draftPath({ startX, startY, currentX, currentY }: DraftConnectionState): string {
+  const dx = currentX - startX
+  const bend = Math.max(40, Math.min(160, Math.abs(dx) * 0.45)) * (dx >= 0 ? 1 : -1)
+  return `M ${startX} ${startY} C ${startX + bend} ${startY}, ${currentX - bend} ${currentY}, ${currentX} ${currentY}`
 }
 
-export function CanvasEdgesLayer({
-  edges,
-  nodesById,
-  draftConnection,
-  readOnly,
-  layer = 'all',
-  edgeRouting = 'bezier',
-  selectedEdgeId = null,
-  onSelectEdge,
-  onDeleteEdge,
-}: CanvasEdgesLayerProps) {
-  const { st } = useM13SpatialT()
+/**
+ * The lines between the cards, with what is said about them. A click chooses a line and takes nothing away:
+ * that takes the cross which then lies on it, or the Delete key.
+ */
+export const CanvasEdgesLayer = memo(function CanvasEdgesLayer({ edges, nodesById, draftConnection, readOnly, edgeRouting = 'bezier', selectedEdgeId = null, onSelectEdge, onDeleteEdge }: CanvasEdgesLayerProps) {
   const ct = useCanvasCopyT()
-  const showLines = layer === 'all' || layer === 'lines'
-  const showLabels = layer === 'all' || layer === 'labels'
-
+  const { cards, groups } = useMemo(() => {
+    const boxes = [...nodesById.values()].map((node) => ({ node, x: node.x, y: node.y, w: node.w, h: effectiveNodeHeight(node) }))
+    return { cards: boxes.filter(({ node }) => node.kind !== 'frame'), groups: boxes.filter(({ node }) => node.kind === 'frame') }
+  }, [nodesById])
+  const lines = useMemo(() => edges.flatMap((edge) => {
+    const source = nodesById.get(edge.source_node_id)
+    const target = nodesById.get(edge.target_node_id)
+    if (!source || !target || source.id === target.id) return []
+    return [{ edge, curve: edgeRouting === 'orthogonal' ? computeOrthogonalBetweenNodes(source, target) : computeBezierBetweenNodes(source, target) }]
+  }), [edgeRouting, edges, nodesById])
+  const places = useMemo(() => placeWords(lines.flatMap(({ edge, curve }) => (edge.label ? [{ id: edge.id, curve, words: edge.label }] : [])), cards), [cards, lines])
   return (
-    <svg
-      data-testid={layer === 'labels' ? 'canvas-edge-labels-layer' : 'canvas-edges-layer'}
-      className="pointer-events-none absolute left-0 top-0 z-0 overflow-visible"
-      width="1"
-      height="1"
-    >
-      {showLines && (
-        <defs>
-          <marker
-            id="weft-canvas-arrow"
-            viewBox="0 0 10 10"
-            refX="8"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--ink-3)" />
-          </marker>
-          <marker
-            id="weft-canvas-arrow-active"
-            viewBox="0 0 10 10"
-            refX="8"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto-start-reverse"
-          >
-            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--signal)" />
-          </marker>
-        </defs>
-      )}
-
-      {edges.map((edge) => {
-        const source = nodesById.get(edge.source_node_id)
-        const target = nodesById.get(edge.target_node_id)
-        if (!source || !target) return null
-        const { path, midX, midY } =
-          edgeRouting === 'orthogonal'
-            ? computeOrthogonalBetweenNodes(source, target)
-            : computeBezierBetweenNodes(source, target)
-        const isDashed = edge.style === 'dashed' || edgeRouting === 'dashed'
-        const strokeColor = edge.color || 'var(--line-strong)'
-        const pillW = edge.label ? estimateLabelWidth(edge.label) : 0
-        const isSelected = selectedEdgeId === edge.id
-        const edgeName = edge.label || st('canvas.kindNote')
-
+    <svg className="weft-cords" data-testid="canvas-edges-layer" width="1" height="1">
+      <defs><Tip id="weft-canvas-arrow" /><Tip id="weft-canvas-arrow-active" /></defs>
+      {lines.map(({ edge, curve }) => {
+        const { path } = curve
+        const chosen = selectedEdgeId === edge.id
+        const words = chosen ? undefined : places.get(edge.id)
+        const under = words && groups.find((group) => meet(words.box, group))?.node
+        const cross = chosen && !readOnly ? placeCross(curve, cards) : null
+        const drop = () => { if (!readOnly) onDeleteEdge(edge) }
         return (
-          <g
-            key={edge.id}
-            className="group/edge pointer-events-auto"
-            data-selected={isSelected ? 'true' : undefined}
-            data-edge-routing={edgeRouting}
-          >
-            {showLines && (
-              <>
-                {/* Wide invisible hit target: a click SELECTS the connector (#4) and never deletes
-                    it; removal needs the explicit ✕ affordance below or the Delete key. */}
-                <path
-                  d={path}
-                  fill="none"
-                  stroke="transparent"
-                  strokeWidth={14}
-                  data-testid={`canvas-edge-${edge.id}`}
-                  data-selected={isSelected ? 'true' : undefined}
-                  className={readOnly ? 'cursor-default' : 'cursor-pointer'}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (readOnly) return
-                    onSelectEdge?.(isSelected ? null : edge)
-                  }}
-                >
-                  <title>{ct('selectEdgeAria', { label: edge.label || '' })}</title>
-                </path>
-                <path
-                  d={path}
-                  fill="none"
-                  stroke={strokeColor}
-                  strokeWidth={1.75}
-                  strokeDasharray={isDashed ? '5 4' : undefined}
-                  markerEnd="url(#weft-canvas-arrow)"
-                  className="pointer-events-none"
-                />
-                {isSelected && (
-                  <>
-                    <path
-                      d={path}
-                      data-testid={`canvas-edge-selected-${edge.id}`}
-                      fill="none"
-                      stroke="var(--signal)"
-                      strokeWidth={3}
-                      strokeOpacity={0.55}
-                      markerEnd="url(#weft-canvas-arrow-active)"
-                      className="pointer-events-none"
-                    />
-                    <g
-                      data-testid={`canvas-edge-delete-${edge.id}`}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={ct('edgeDeleteAria', { label: edgeName })}
-                      className="pointer-events-auto cursor-pointer rounded-full"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (!readOnly) onDeleteEdge(edge)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key !== 'Enter' && e.key !== ' ') return
-                        e.preventDefault()
-                        e.stopPropagation()
-                        if (!readOnly) onDeleteEdge(edge)
-                      }}
-                    >
-                      <circle cx={midX} cy={midY} r={10} fill="var(--bg-surface)" stroke="var(--signal)" strokeWidth={1.25} />
-                      <path
-                        d={`M ${midX - 4} ${midY - 4} L ${midX + 4} ${midY + 4} M ${midX + 4} ${midY - 4} L ${midX - 4} ${midY + 4}`}
-                        stroke="var(--signal)"
-                        strokeWidth={1.5}
-                        strokeLinecap="round"
-                      />
-                    </g>
-                  </>
-                )}
-              </>
-            )}
-            {showLabels && edge.label && (
-              <g transform={`translate(${midX}, ${midY})`} className="pointer-events-none">
-                <rect
-                  x={-pillW / 2}
-                  y={-10}
-                  width={pillW}
-                  height={20}
-                  rx={10}
-                  fill="var(--bg-surface)"
-                  stroke="var(--line-strong)"
-                  strokeWidth={1}
-                />
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill="var(--ink-2)"
-                  fontSize="10"
-                  fontWeight="500"
-                >
-                  {edge.label}
-                </text>
+          <g key={edge.id} className="weft-cord" data-selected={chosen ? 'true' : undefined} data-dashed={edge.style === 'dashed' || edgeRouting === 'dashed' || undefined} data-edge-routing={edgeRouting} style={edge.color ? { color: edge.color } : undefined}>
+            {/* As wide as a finger, and not to be seen. */}
+            <path className="weft-cord-reach" d={path} data-testid={`canvas-edge-${edge.id}`} data-selected={chosen ? 'true' : undefined} data-still={readOnly || undefined} onClick={(e) => { e.stopPropagation(); if (!readOnly) onSelectEdge?.(chosen ? null : edge) }}>
+              <title>{edge.label || ct('selectEdgeAria', { label: '' }).trim()}</title>
+            </path>
+            <path className="weft-cord-line" d={path} data-testid={chosen ? `canvas-edge-selected-${edge.id}` : undefined} markerEnd={`url(#weft-canvas-arrow${chosen ? '-active' : ''})`} />
+            {words && <text x={words.x} y={words.y} textAnchor={words.anchor} style={{ stroke: groundOf(under ?? undefined) }}>{words.words}</text>}
+            {cross && (
+              <g className="weft-cord-cut" role="button" tabIndex={0} aria-label={ct('edgeDeleteAria', { label: edge.label ?? '' })} data-testid={`canvas-edge-delete-${edge.id}`} transform={`translate(${cross.x} ${cross.y})`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); drop() }}
+                onKeyDown={(e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); e.stopPropagation(); drop() }}>
+                <g><circle r="11" /><path d="M -4 -4 L 4 4 M 4 -4 L -4 4" /></g>
               </g>
             )}
           </g>
         )
       })}
-
-      {showLines && draftConnection && (() => {
-        const { startX, startY, currentX, currentY } = draftConnection
-        const dx = currentX - startX
-        const curve = Math.max(40, Math.min(160, Math.abs(dx) * 0.45))
-        const dir = dx >= 0 ? 1 : -1
-        const d = `M ${startX} ${startY} C ${startX + dir * curve} ${startY}, ${currentX - dir * curve} ${currentY}, ${currentX} ${currentY}`
-        return (
-          <path
-            d={d}
-            fill="none"
-            stroke="var(--signal)"
-            strokeWidth={2}
-            strokeDasharray="6 4"
-            markerEnd="url(#weft-canvas-arrow-active)"
-            className="pointer-events-none"
-          />
-        )
-      })()}
+      {draftConnection && <g className="weft-cord" data-selected="true" data-dashed="true"><path className="weft-cord-line" d={draftPath(draftConnection)} markerEnd="url(#weft-canvas-arrow-active)" /></g>}
     </svg>
   )
-}
+})

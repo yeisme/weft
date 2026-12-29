@@ -25,7 +25,12 @@ import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { translate } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { dispatchRegisterUndo } from '../../state/undoStore'
-import { cycleCanvasColor } from './canvasHelpers'
+import { frameOwnership } from './canvasArrange'
+import { placeFor } from './canvasLook'
+
+/** What the daemon adds to a card for each answer. The rest of `meta` belongs to the card and goes where it goes. */
+const TOLD: ReadonlySet<string> = new Set(['rating', 'stage', 'media_kind', 'thumb_url', 'status', 'priority', 'assignee_kind'])
+const ownMeta = (node: CanvasNodeDTO) => Object.fromEntries(Object.entries(node.meta ?? {}).filter(([key]) => !TOLD.has(key)))
 
 interface HistoryEntry {
   label: string
@@ -298,16 +303,9 @@ export function useSpatialCanvasController(
 
   const mountAssetNodeAt = useCallback(
     async (asset: AssetDTO, x: number, y: number) => {
-      await addNode({
-        kind: 'asset',
-        ref_id: asset.id,
-        title: asset.title || asset.id,
-        body_md: asset.summary || asset.excerpt || '',
-        x,
-        y,
-        w: 256,
-        h: 196,
-      })
+      const place = placeFor(asset)
+      await addNode({ kind: 'asset', ref_id: asset.id, title: asset.title || asset.id, body_md: asset.summary || asset.excerpt || '', x, y, ...place })
+      return place
     },
     [addNode],
   )
@@ -343,6 +341,7 @@ export function useSpatialCanvasController(
         h: node.h,
         color: node.color,
         collapsed: node.collapsed,
+        meta: ownMeta(node),
       })
       if (!created) return false
       pushToast({ tone: 'success', title: st('canvas.nodeDuplicatedToast') })
@@ -351,11 +350,15 @@ export function useSpatialCanvasController(
     [addNode, pushToast, st],
   )
 
-  const cycleNodeColor = useCallback(
+  /** Folds a card to its name. A group takes along what lies on it, and gives it back when it is unfolded. */
+  const foldNode = useCallback(
     (node: CanvasNodeDTO) => {
-      void patchNode(node, { color: cycleCanvasColor(node.color, node.kind) })
+      const collapsed = !node.collapsed
+      if (node.kind !== 'frame') return void patchNode(node, { collapsed })
+      const inside = collapsed ? nodes.filter((other) => frameOwnership(nodes).get(other.id)?.id === node.id).map((other) => other.id) : []
+      void patchNode(node, { collapsed, meta: { ...node.meta, inside } })
     },
-    [patchNode],
+    [nodes, patchNode],
   )
 
   const removeNode = useCallback(
@@ -386,6 +389,7 @@ export function useSpatialCanvasController(
               color: node.color,
               collapsed: node.collapsed,
               z_index: node.z_index,
+              meta: ownMeta(node),
             })
             restoredId = recreated.id
             invalidateBoard()
@@ -530,6 +534,7 @@ export function useSpatialCanvasController(
                 color: n.color,
                 collapsed: n.collapsed,
                 z_index: n.z_index,
+                meta: ownMeta(n),
               })
               restored.set(n.id, recreated.id)
               applyLocalNodes((prev) => [...prev, recreated])
@@ -699,7 +704,7 @@ export function useSpatialCanvasController(
     mountAssetNodeAt,
     patchNode,
     duplicateNode,
-    cycleNodeColor,
+    foldNode,
     removeNode,
     removeNodes,
     addEdge,

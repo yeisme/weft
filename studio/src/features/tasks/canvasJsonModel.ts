@@ -4,31 +4,6 @@ export type NoteMarkdownSegment =
   | { kind: 'markdown'; content: string }
   | { kind: 'json' | 'weft-ui'; raw: string }
 
-export type CanvasStructuredModel =
-  | { kind: 'weft-ui'; specs: UiSpec[] }
-  | {
-      kind: 'matrix'
-      title?: string
-      labelHeader?: string
-      columns: string[]
-      rows: Array<{ label: string; values: string[] }>
-    }
-  | {
-      kind: 'metrics'
-      title?: string
-      items: Array<{ label: string; value: string; delta?: string; hint?: string }>
-    }
-  | {
-      kind: 'kv'
-      title?: string
-      entries: Array<{ key: string; value: string }>
-    }
-  | {
-      kind: 'list'
-      title?: string
-      items: Array<{ title: string; subtitle?: string; badge?: string }>
-    }
-
 type Rec = Record<string, unknown>
 
 const MAX_ITEMS = 16
@@ -49,7 +24,7 @@ function text(v: unknown, max = 140): string {
   return ''
 }
 
-export function formatJsonScalar(v: unknown, max = 120): string {
+function formatJsonScalar(v: unknown, max = 120): string {
   const direct = text(v, max)
   if (direct) return direct
   if (Array.isArray(v)) {
@@ -133,132 +108,72 @@ export function splitNoteMarkdownSegments(markdown: string): NoteMarkdownSegment
   return segments
 }
 
-function buildFromArray(arr: unknown[], title?: string, labelHeader?: string): CanvasStructuredModel | null {
-  const slice = arr.slice(0, MAX_ITEMS)
-  if (slice.length === 0) return null
+type Entry = { key: string; value: string }
+/** Pairs of a name and a value: the name in front, as a dictionary has it. */
+const pairs = (entries: Entry[], title?: string): UiSpec => ({ kind: 'cards', title, items: entries.map(({ key, value }) => ({ tag: key, title: value, tone: 'signal' })) })
+const entriesOf = (obj: Rec, skip?: string): Entry[] => Object.entries(obj).filter(([key]) => key !== skip).slice(0, MAX_ITEMS).map(([key, value]) => ({ key, value: formatJsonScalar(value) })).filter((entry) => entry.value)
 
+function figureOfList(list: unknown[], title?: string, corner?: string): UiSpec | null {
+  const slice = list.slice(0, MAX_ITEMS)
   const records = slice.filter(isRec)
-  if (records.length === slice.length) {
-    // 1. Check if records look like KPI metrics: has label + value, and no multi-column comparison keys
-    const metricItems = records.flatMap((rec) => {
-      const lbl = pickKey(rec, LABEL_KEYS)?.value ?? ''
-      const val = pickKey(rec, VALUE_KEYS)?.value ?? ''
-      if (!lbl || !val) return []
-      const extraKeys = Object.keys(rec).filter(
-        (k) => !LABEL_KEYS.includes(k) && !VALUE_KEYS.includes(k) && !SUBTITLE_KEYS.includes(k) && !BADGE_KEYS.includes(k),
-      )
-      if (extraKeys.length > 0) return []
-      return [
-        {
-          label: lbl,
-          value: val,
-          delta: text(rec.delta ?? rec.change, 24) || undefined,
-          hint: pickKey(rec, SUBTITLE_KEYS)?.value || undefined,
-        },
-      ]
+  if (records.length && records.length === slice.length) {
+    // Numbers with a name, and nothing else in them.
+    const numbers = records.flatMap((rec) => {
+      const label = pickKey(rec, LABEL_KEYS)?.value
+      const value = pickKey(rec, VALUE_KEYS)?.value
+      if (!label || !value || Object.keys(rec).some((key) => ![LABEL_KEYS, VALUE_KEYS, SUBTITLE_KEYS, BADGE_KEYS].some((known) => known.includes(key)))) return []
+      return [{ label, value, delta: text(rec.delta ?? rec.change, 24) || undefined, trend: 'flat' as const, hint: pickKey(rec, SUBTITLE_KEYS)?.value }]
     })
-    if (metricItems.length === records.length) {
-      return { kind: 'metrics', title, items: metricItems }
-    }
+    if (numbers.length === records.length) return { kind: 'metrics', title, items: numbers }
 
-    // 2. Check if records form a comparison matrix (label key + 2+ other column keys)
-    const firstLabel = pickKey(records[0], LABEL_KEYS)
-    const labelKey = firstLabel?.key
-    const colSet: string[] = []
-    for (const rec of records) {
-      for (const k of Object.keys(rec)) {
-        if (k === labelKey) continue
-        if (!colSet.includes(k) && colSet.length < MAX_COLS) colSet.push(k)
-      }
-    }
-    if (labelKey && colSet.length >= 2) {
+    // The same things said of several: a table.
+    const labelKey = pickKey(records[0], LABEL_KEYS)?.key
+    const columns = [...new Set(records.flatMap((rec) => Object.keys(rec)))].filter((key) => key !== labelKey).slice(0, MAX_COLS)
+    if (labelKey && columns.length >= 2) {
       return {
-        kind: 'matrix',
-        title,
-        labelHeader,
-        columns: colSet,
-        rows: records.map((rec) => ({
-          label: formatJsonScalar(rec[labelKey], 60) || '—',
-          values: colSet.map((c) => formatJsonScalar(rec[c], 60) || '—'),
-        })),
+        kind: 'comparison', title,
+        columns: [...(corner ? [corner] : []), ...columns].map((label) => ({ label, highlight: false })),
+        rows: records.map((rec) => ({ label: formatJsonScalar(rec[labelKey], 60) || '—', values: columns.map((key) => formatJsonScalar(rec[key], 60) || '—') })),
       }
     }
 
-    // 3. Fallback: titled list rows
-    const listItems = records.flatMap((rec) => {
-      const lbl = pickKey(rec, LABEL_KEYS)?.value
-      const val = pickKey(rec, VALUE_KEYS)?.value
-      const sub = pickKey(rec, SUBTITLE_KEYS)?.value
-      const badge = pickKey(rec, BADGE_KEYS)?.value
-      const itemTitle = lbl || val || formatJsonScalar(rec, 80)
-      if (!itemTitle) return []
-      return [{ title: itemTitle, subtitle: sub || (lbl && val ? val : undefined), badge: badge || undefined }]
+    const items = records.flatMap((rec) => {
+      const label = pickKey(rec, LABEL_KEYS)?.value
+      const value = pickKey(rec, VALUE_KEYS)?.value
+      const name = label || value || formatJsonScalar(rec, 80)
+      return name ? [{ title: name, body: pickKey(rec, SUBTITLE_KEYS)?.value || (label && value) || undefined, tag: pickKey(rec, BADGE_KEYS)?.value, tone: 'signal' as const }] : []
     })
-    if (listItems.length > 0) return { kind: 'list', title, items: listItems }
+    if (items.length) return { kind: 'cards', title, items }
   }
-
-  const plainItems = slice
-    .map((item) => ({ title: formatJsonScalar(item, 100) }))
-    .filter((item) => Boolean(item.title))
-  return plainItems.length > 0 ? { kind: 'list', title, items: plainItems } : null
+  const items = slice.map((item) => ({ title: formatJsonScalar(item, 100), tone: 'signal' as const })).filter((item) => item.title)
+  return items.length ? { kind: 'cards', title, items } : null
 }
 
-/** Parses `weft-ui` or arbitrary structured JSON into a compact canvas card model. */
-export function parseCanvasStructuredData(
-  raw: string,
-  lang: 'json' | 'weft-ui' = 'json',
-): CanvasStructuredModel | null {
-  if (!raw.trim()) return null
-
-  if (lang === 'weft-ui') {
-    const ui = parseWeftUi(raw)
-    const specs = ui.ok ? ui.specs.filter(specHasContent) : []
-    return specs.length > 0 ? { kind: 'weft-ui', specs } : null
-  }
+/** What a fenced `weft-ui` or `json` block shows. Any data that is a list, a table or a few pairs can be drawn; for the rest this is empty. */
+export function figuresOf(raw: string, lang: 'json' | 'weft-ui' = 'json'): UiSpec[] {
+  const written = (): UiSpec[] => { const ui = parseWeftUi(raw); return ui.ok ? ui.specs.filter(specHasContent) : [] }
+  if (lang === 'weft-ui') return raw.trim() ? written() : []
 
   const parsed = parseJsonSafe(raw)
-  if (parsed === undefined || parsed === null) return null
-
-  if (Array.isArray(parsed)) {
-    return buildFromArray(parsed)
-  }
-
-  if (!isRec(parsed)) return null
-
+  const one = (figure: UiSpec | null) => (figure ? [figure] : [])
+  if (Array.isArray(parsed)) return one(figureOfList(parsed))
+  if (!isRec(parsed)) return []
   if ('type' in parsed || 'kind' in parsed || 'component' in parsed) {
-    const ui = parseWeftUi(raw)
-    const specs = ui.ok ? ui.specs.filter(specHasContent) : []
-    if (specs.length > 0) return { kind: 'weft-ui', specs }
+    const specs = written()
+    if (specs.length) return specs
   }
 
-  const title = pickKey(parsed, ['title', 'name', 'heading', 'subject'])?.value
-  const labelHeader = text(parsed.labelHeader ?? parsed.dimensionHeader, 32) || undefined
-
-  for (const arrayKey of ['metrics', 'rows', 'items', 'features', 'entries', 'data', 'stats', 'cards'] as const) {
-    const candidate = parsed[arrayKey]
-    if (Array.isArray(candidate) && candidate.length > 0) {
-      const model = buildFromArray(candidate, title, labelHeader)
-      if (model) return model
-    }
+  const named = pickKey(parsed, ['title', 'name', 'heading', 'subject'])
+  for (const key of ['metrics', 'rows', 'items', 'features', 'entries', 'data', 'stats', 'cards']) {
+    const list = parsed[key]
+    const figure = Array.isArray(list) ? figureOfList(list, named?.value, text(parsed.labelHeader ?? parsed.dimensionHeader, 32)) : null
+    if (figure) return [figure]
   }
-
-  for (const mapKey of ['keyValues', 'pairs', 'fields', 'properties', 'attributes'] as const) {
-    const mapVal = parsed[mapKey]
-    if (isRec(mapVal)) {
-      const entries = Object.entries(mapVal)
-        .slice(0, MAX_ITEMS)
-        .map(([key, val]) => ({ key, value: formatJsonScalar(val) }))
-        .filter((e) => Boolean(e.value))
-      if (entries.length > 0) return { kind: 'kv', title, entries }
-    }
+  for (const key of ['keyValues', 'pairs', 'fields', 'properties', 'attributes']) {
+    const map = parsed[key]
+    const entries = isRec(map) ? entriesOf(map) : []
+    if (entries.length) return [pairs(entries, named?.value)]
   }
-
-  const titleKey = pickKey(parsed, ['title', 'name', 'heading', 'subject'])?.key
-  const entries = Object.entries(parsed)
-    .filter(([k]) => k !== titleKey)
-    .slice(0, MAX_ITEMS)
-    .map(([key, val]) => ({ key, value: formatJsonScalar(val) }))
-    .filter((e) => Boolean(e.value))
-
-  return entries.length > 0 ? { kind: 'kv', title, entries } : null
+  const entries = entriesOf(parsed, named?.key)
+  return entries.length ? [pairs(entries, named?.value)] : []
 }

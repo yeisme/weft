@@ -1,4 +1,4 @@
-/* What is only about tasks: how the facts of a line stand under each other, lanes, and the tools of the canvas. */
+/* What is only about tasks: how the facts of a line stand under each other, and lanes. The board has a sheet of its own (canvas.css). */
 @layer components {
   /* The facts stand in columns, so that a day is found by looking down and not by reading. */
   .weft-task-line .weft-line-facts { display: grid; grid-template-columns: 24px 76px 60px 156px 62px; gap: 10px; }
@@ -53,13 +53,4 @@
   .weft-lane-add:hover { color: var(--ink); background: var(--bg-hover); }
   .weft-lane .weft-column:is(:hover, :focus-within) > .weft-lane-add { opacity: 1; }
   @media (hover: none) { .weft-lane-add { opacity: 1; } }
-
-  /* ---- The board without edges ---- */
-  .weft-canvas-tools { display: flex; align-items: center; gap: 2px; margin-left: -12px; white-space: nowrap; }
-  .weft-canvas-hint { position: absolute; z-index: 20; bottom: 12px; left: 24px; color: var(--ink-3); font-size: 12px; line-height: 18px; pointer-events: none; opacity: 0; }
-  .weft-canvas-hint[data-empty], .group\/stage:hover > .weft-canvas-hint { opacity: 1; }
-
-  @media (max-width: 767px) {
-    .weft-canvas-hint { display: none; }
-  }
 }

@@ -43,7 +43,7 @@ export function useBenchActions(id: string, screenId: string, zh: boolean) {
   const dropNote = useMutation({ mutationFn: (noteId: string) => deletePrototypeAnnotation(id, noteId), onSuccess: refresh, onError })
   const system = useMutation({ mutationFn: (systemId: string) => updatePrototype(id, { design_system_id: systemId }), onSuccess: refresh, onError })
   const tweaks = useMutation({ mutationFn: (values: Record<string, unknown>) => updatePrototype(id, { tweaks_state: values }), onSuccess: () => qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototype(id) }), onError })
-  const canvas = useMutation({ mutationFn: () => syncPrototypeToCanvas(id), onSuccess: (res) => say({ tone: 'success', title: t('proto.syncedCanvas', { count: res.created_nodes }) }), onError })
+  const canvas = useMutation({ mutationFn: () => syncPrototypeToCanvas(id), onSuccess: (res) => say({ tone: 'success', title: res.created_nodes ? t('proto.syncedCanvas', { count: res.created_nodes }) : zh ? '这些界面已经在画布上了' : 'These screens are on the canvas already' }), onError })
   const keep = useMutation({
     mutationFn: () => triggerDistill({ prototype_id: id, screen_id: screenId, locale }),
     onSuccess: (res) => { void qc.invalidateQueries({ queryKey: ['playbook-inbox'] }); say({ tone: 'success', title: t('proto.distilledToast', { count: res.total }) }) },

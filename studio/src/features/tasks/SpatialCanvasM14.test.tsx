@@ -397,7 +397,7 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    expect(await screen.findByText('画布加载失败')).toBeInTheDocument()
+    expect(await screen.findByText('这张画布没能打开')).toBeInTheDocument()
     expect(screen.queryByTestId('canvas-empty-state')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByTestId('canvas-node-cn_top_frame')).toBeInTheDocument()
@@ -512,7 +512,7 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
       expect(screen.getByTestId('canvas-node-cn_note_1')).toHaveStyle({ left: '640px', top: '64px' })
     })
 
-    expect(undoEvents.some((ev) => ev.label === '整理画布排版')).toBe(true)
+    expect(undoEvents.some((ev) => ev.label === '整理画布')).toBe(true)
 
     // Undo restores previous coordinates via :batch-layout
     fireEvent.click(screen.getByTestId('canvas-undo-btn'))

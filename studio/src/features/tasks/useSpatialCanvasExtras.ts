@@ -25,10 +25,10 @@ export interface UseSpatialCanvasExtrasOptions {
   viewport: CanvasViewport
   snapToGrid: boolean
   readOnly: boolean
-  tasksById: Map<string, TaskDTO>
-  topicsById: Map<string, TopicDTO>
-  assetsById: Map<string, AssetDTO>
-  digestsById: Map<string, ResearchDigestDTO>
+  tasksById: ReadonlyMap<string, TaskDTO>
+  topicsById: ReadonlyMap<string, TopicDTO>
+  assetsById: ReadonlyMap<string, AssetDTO>
+  digestsById: ReadonlyMap<string, ResearchDigestDTO>
   st: (key: M13SpatialCopyKey, params?: Record<string, string | number>) => string
   getCenterWorld: () => { x: number; y: number }
   fitNodes: (targetNodes: readonly CanvasNodeDTO[]) => void
@@ -38,6 +38,7 @@ export interface UseSpatialCanvasExtrasOptions {
   onOpenTask: (task: TaskDTO) => void
   onOpenAsset: (assetId: string) => void
   onOpenTopic: (topicId: string) => void
+  onOpenPrototype: (prototypeId: string, screenId?: string) => void
 }
 
 export function useSpatialCanvasExtras({
@@ -60,6 +61,7 @@ export function useSpatialCanvasExtras({
   onOpenTask,
   onOpenAsset,
   onOpenTopic,
+  onOpenPrototype,
 }: UseSpatialCanvasExtrasOptions) {
   const animTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -173,13 +175,15 @@ export function useSpatialCanvasExtras({
         onOpenAsset(node.ref_id)
       } else if (node.kind === 'topic' && node.ref_id) {
         onOpenTopic(node.ref_id)
+      } else if (node.kind === 'prototype' && typeof node.meta?.prototype_id === 'string') {
+        onOpenPrototype(node.meta.prototype_id, typeof node.meta.screen_id === 'string' ? node.meta.screen_id : undefined)
       } else if (node.kind === 'digest' && node.ref_id) {
         const dig = digestsById.get(node.ref_id)
         if (dig?.target_kind === 'topic') onOpenTopic(dig.target_id)
         else if (dig?.target_kind === 'asset') onOpenAsset(dig.target_id)
       }
     },
-    [digestsById, onOpenAsset, onOpenTask, onOpenTopic, tasksById],
+    [digestsById, onOpenAsset, onOpenPrototype, onOpenTask, onOpenTopic, tasksById],
   )
 
   const closeSearch = useCallback(() => {
