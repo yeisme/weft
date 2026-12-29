@@ -148,11 +148,9 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 	msg := "Applied proposal"
 	switch prop.Kind {
 	case "tag_batch":
-		var addTags []domain.AssetTag
-		for _, raw := range stringSlice(prop.PatchPayload["add_tags"]) {
-			if t, err := domain.ParseTag(raw); err == nil {
-				addTags = append(addTags, t)
-			}
+		addTags, removeTags, err := proposedTags(prop.PatchPayload)
+		if err != nil {
+			return domain.AgentRun{}, "", "", err
 		}
 		var stagePtr *domain.AssetStage
 		if st, ok := prop.PatchPayload["stage"].(string); ok && st != "" {
@@ -160,7 +158,7 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 			stagePtr = &s
 		}
 		res, err := e.store.BatchMutateAssets(ctx, store.BatchMutationSpec{
-			Actor: "skill:" + run.AgentID, Summary: prop.Title, AssetIDs: stringSlice(prop.PatchPayload["asset_ids"]), Stage: stagePtr, AddTags: addTags,
+			Actor: "skill:" + run.AgentID, Summary: prop.Title, AssetIDs: stringSlice(prop.PatchPayload["asset_ids"]), Stage: stagePtr, AddTags: addTags, RemoveTags: removeTags,
 		})
 		if err != nil {
 			return domain.AgentRun{}, "", "", err
@@ -198,9 +196,15 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 			}
 			msg = "Created Build project with realization blueprint"
 		} else {
-			if cur, gErr := e.store.GetProject(ctx, projID); gErr == nil {
-				_, _ = e.store.SaveProjectRevision(ctx, cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "agent", "proposal:"+prop.Title)
+			cur, err := e.store.GetProject(ctx, projID)
+			if err != nil {
+				return domain.AgentRun{}, "", "", err
 			}
+			added, _ := prop.PatchPayload["append_md"].(string)
+			if doc, err = proposedDoc(cur.MarkdownDoc, doc, added); err != nil {
+				return domain.AgentRun{}, "", "", err
+			}
+			_, _ = e.store.SaveProjectRevision(ctx, cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "agent", "proposal:"+prop.Title)
 			if _, err := e.store.UpdateProject(ctx, projID, store.ProjectPatch{MarkdownDoc: &doc}); err != nil {
 				return domain.AgentRun{}, "", "", err
 			}
@@ -269,6 +273,57 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 		e.index.SyncTelemetry(ctx, e.store)
 	}
 	return run, changeID, msg, nil
+}
+
+// proposedTags is what a proposal puts on its assets and what it takes off them. Another name for a tag is both, on
+// these assets only: that is what was looked at and accepted. A tag that cannot be read must not be left out in silence.
+func proposedTags(payload map[string]any) (add, remove []domain.AssetTag, err error) {
+	one := func(key string) []string {
+		raw, _ := payload[key].(string)
+		if raw = strings.TrimSpace(raw); raw == "" {
+			return nil
+		}
+		return []string{raw}
+	}
+	parse := func(raw ...string) (tags []domain.AssetTag, err error) {
+		for _, each := range raw {
+			tag, err := domain.ParseTag(each)
+			if err != nil {
+				return nil, err
+			}
+			tags = append(tags, tag)
+		}
+		return tags, nil
+	}
+	from, to := one("rename_from"), one("rename_to")
+	if len(from) != len(to) {
+		from, to = nil, nil
+	}
+	if add, err = parse(append(stringSlice(payload["add_tags"]), to...)...); err != nil {
+		return nil, nil, err
+	}
+	remove, err = parse(append(stringSlice(payload["remove_tags"]), from...)...)
+	return add, remove, err
+}
+
+// proposedDoc is a document after a proposal was accepted: rewritten, or as it is with something added at its end.
+// A proposal that brings neither must not leave an empty document behind.
+func proposedDoc(now, rewritten, added string) (string, error) {
+	rewritten, added = strings.TrimRight(rewritten, " \t\r\n"), strings.TrimSpace(added)
+	if rewritten == "" && added == "" {
+		return "", domain.NewError(domain.ErrInvalidArgument, "the proposal has no text for the document")
+	}
+	doc := strings.TrimRight(now, " \t\r\n")
+	if rewritten != "" {
+		doc = rewritten
+	}
+	switch {
+	case added == "":
+		return doc + "\n", nil
+	case doc == "":
+		return added + "\n", nil
+	}
+	return doc + "\n\n" + added + "\n", nil
 }
 
 func (e *Engine) resolveSkill(ctx context.Context, slugOrID string) (domain.AgentProfile, error) {
