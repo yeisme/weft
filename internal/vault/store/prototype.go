@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -297,9 +298,11 @@ func (s *Store) ListPrototypes(ctx context.Context, filter PrototypeFilter) ([]d
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		screens, _ := s.ListPrototypeScreens(ctx, out[i].ID)
-		out[i].Screens = screens
+	// Read only the matches, keeping each query below SQLite's variable limit.
+	for batch := range slices.Chunk(out, 400) {
+		if err := s.loadPrototypeScreens(ctx, batch); err != nil {
+			return nil, fmt.Errorf("list prototype screens: %w", err)
+		}
 	}
 	return out, nil
 }
@@ -528,12 +531,40 @@ func scanPrototype(row rowScanner) (domain.Prototype, error) {
 
 // --- Prototype Screens, Revisions & Annotations ---
 
+const selectPrototypeScreens = `SELECT id, prototype_id, parent_screen_id, variant_kind, title, slug, device_type,
+	position, x, y, w, h, html_blob_sha256, tweaks_schema_json, states_json,
+	critique_json, revision, created_at, updated_at
+	FROM prototype_screens`
+
+// Attach screens without changing the prototype order or turning an empty list into null.
+func (s *Store) loadPrototypeScreens(ctx context.Context, batch []domain.Prototype) error {
+	parents := make(map[string]*domain.Prototype, len(batch))
+	ids := make([]any, len(batch))
+	for i := range batch {
+		p := &batch[i]
+		p.Screens = []domain.PrototypeScreen{}
+		parents[p.ID] = p
+		ids[i] = p.ID
+	}
+	rows, err := s.db.QueryContext(ctx, selectPrototypeScreens+` WHERE prototype_id IN (`+placeholders(len(ids))+`)
+		ORDER BY prototype_id, position, created_at`, ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		screen, err := scanPrototypeScreen(rows)
+		if err != nil {
+			return err
+		}
+		p := parents[screen.PrototypeID]
+		p.Screens = append(p.Screens, screen)
+	}
+	return rows.Err()
+}
+
 func (s *Store) ListPrototypeScreens(ctx context.Context, prototypeID string) ([]domain.PrototypeScreen, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, prototype_id, parent_screen_id, variant_kind, title, slug, device_type,
-		       position, x, y, w, h, html_blob_sha256, tweaks_schema_json, states_json,
-		       critique_json, revision, created_at, updated_at
-		FROM prototype_screens WHERE prototype_id = ? ORDER BY position ASC, created_at ASC`, prototypeID)
+	rows, err := s.db.QueryContext(ctx, selectPrototypeScreens+` WHERE prototype_id = ? ORDER BY position ASC, created_at ASC`, prototypeID)
 	if err != nil {
 		return nil, err
 	}
@@ -550,11 +581,7 @@ func (s *Store) ListPrototypeScreens(ctx context.Context, prototypeID string) ([
 }
 
 func (s *Store) GetPrototypeScreen(ctx context.Context, screenID string) (domain.PrototypeScreen, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT id, prototype_id, parent_screen_id, variant_kind, title, slug, device_type,
-		       position, x, y, w, h, html_blob_sha256, tweaks_schema_json, states_json,
-		       critique_json, revision, created_at, updated_at
-		FROM prototype_screens WHERE id = ? LIMIT 1`, strings.TrimSpace(screenID))
+	row := s.db.QueryRowContext(ctx, selectPrototypeScreens+` WHERE id = ? LIMIT 1`, strings.TrimSpace(screenID))
 	sc, err := scanPrototypeScreen(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.PrototypeScreen{}, domain.NewError(domain.ErrNotFound, "prototype screen not found")
