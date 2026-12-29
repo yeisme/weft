@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Replace, Search, X } from 'lucide-react'
 import { splitMarkdownIntoSourceBlocks } from '../../components/markdown/liveMarkdownBlocks'
 import { Tooltip } from '../../components/ui/Tooltip'
@@ -81,13 +81,11 @@ export function BuildFindReplaceBar({
   }
   const showReplace = replaceOverride ?? initialReplaceOpen
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
-    const frame = requestAnimationFrame(() => {
-      findInputRef.current?.focus()
-      findInputRef.current?.select()
-    })
-    return () => cancelAnimationFrame(frame)
+    const input = findInputRef.current
+    input?.focus({ preventScroll: true })
+    input?.select()
   }, [open, initialReplaceOpen])
 
   const matches = useMemo(

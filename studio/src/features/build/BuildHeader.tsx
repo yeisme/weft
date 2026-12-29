@@ -119,7 +119,11 @@ export function BuildHeader(props: BuildHeaderProps) {
   const modeLabel = (m: BuildEditorMode) => (m === 'live' ? mbt('mode.live') : m === 'split' ? mbt('mode.split') : m === 'edit' ? mbt('mode.source') : mbt('mode.preview'))
 
   const overflow = buildOverflowActions({
-    closeMenu: () => setMoreOpen(false),
+    closeMenu: () => {
+      // A dialog opened by this action needs a stable opener, not the menu item about to unmount.
+      moreRef.current?.focus({ preventScroll: true })
+      setMoreOpen(false)
+    },
     projectStage: project.stage,
     projectAssetCount: (project.assets ?? []).length,
     readOnly,

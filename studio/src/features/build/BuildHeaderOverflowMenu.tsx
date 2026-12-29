@@ -1,6 +1,7 @@
 import { Fragment, forwardRef, useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { Check, MoreHorizontal } from 'lucide-react'
 import { Popover } from '../../components/ui/Popover'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 
 export type OverflowActionId =
@@ -58,13 +59,15 @@ export const HeaderIconBtn = forwardRef<HTMLButtonElement, HeaderIconBtnProps>(f
   ref,
 ) {
   return (
-    <button ref={ref} type="button" data-testid={testId} aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className={`weft-icon-btn ${className}`} {...rest}>
-      {children}
-    </button>
+    <Tooltip label={label} disabled={rest['aria-expanded'] === true}>
+      <button ref={ref} type="button" data-testid={testId} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className={`weft-icon-btn ${className}`} {...rest}>
+        {children}
+      </button>
+    </Tooltip>
   )
 })
 
-/** A menu or a small dialog held at a header button. However it is dismissed, focus goes back to that button. */
+/** Restore a lost focus without taking it from a field or sheet opened by the selected action. */
 export function HeaderPopoverSurface({
   open, onClose, triggerRef, width = 236, ariaLabel, testId, role = 'menu', align = 'end', trigger, children,
 }: {
@@ -82,7 +85,7 @@ export function HeaderPopoverSurface({
 }) {
   const wasOpen = useRef(open)
   useEffect(() => {
-    if (wasOpen.current && !open) triggerRef.current?.focus()
+    if (wasOpen.current && !open && document.activeElement === document.body) triggerRef.current?.focus({ preventScroll: true })
     wasOpen.current = open
   }, [open, triggerRef])
 

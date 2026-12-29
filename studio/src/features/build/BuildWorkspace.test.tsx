@@ -2184,6 +2184,34 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     expect(trigger).toHaveFocus()
   })
 
+  it('hands focus directly from the overflow menu to Find before the first keystroke', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    const trigger = await screen.findByTestId('build-more-btn')
+    trigger.focus()
+    fireEvent.click(trigger)
+    const find = screen.getByTestId('build-overflow-find')
+    find.focus()
+    fireEvent.click(find)
+    expect(screen.getByTestId('build-find-input')).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    expect(screen.queryByTestId('build-more-popover')).toBeNull()
+  })
+
+  it('returns focus from Export to the visible menu button after a keyboard selection', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    const trigger = await screen.findByTestId('build-more-btn')
+    fireEvent.click(trigger)
+    const item = screen.getByTestId('build-overflow-exportModal')
+    item.focus()
+    fireEvent.click(item)
+    const sheet = screen.getByRole('dialog')
+    expect(sheet).toContainElement(document.activeElement as HTMLElement)
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    expect(trigger).toHaveFocus()
+  })
+
   it('saves the current draft before a revision restore replaces it', async () => {
     const calls: RecordedCall[] = []
     mockProjectApi(calls, (url, method) => {
