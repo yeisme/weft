@@ -484,6 +484,14 @@ describe('FloatingMiniPlayer', () => {
 })
 
 describe('NowPlayingSheet', () => {
+  it('allows a full 8px between the mobile header targets and the sticky lyric controls', () => {
+    const phoneRules = (file: string) => readFileSync(`src/features/music/${file}.css`, 'utf8')
+      .split('@media (max-width: 767px)')[1].split('\n  }')[0]
+    // The shared tabs normally overhang their row to meet the page rule.
+    expect(phoneRules('musicCraft')).toMatch(/\.weft-player-head \.weft-tabs \{[^}]*margin-bottom: 0;/)
+    expect(phoneRules('lyrics')).toMatch(/\.weft-lyric-tools > div \{[^}]*top: 8px;/)
+  })
+
   const openSheet = (tab: 'player' | 'lyrics' | 'queue' = 'player') =>
     act(() => {
       player().playQueue([TRACKS[0], TRACKS[1]], 0, false)
