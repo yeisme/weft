@@ -380,6 +380,7 @@
     .weft-lead > p:not(.weft-words) { font-size: 17px; line-height: 27px; }
     .weft-running, .weft-steps { font-size: 15px; line-height: 24px; }
     .weft-pairs > div { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; font-size: 15px; }
+    .weft-number { height: 44px; font-size: 16px; }
     .weft-column-write { height: 46px; }
     .weft-column-write > input { font-size: 16px; }
     .weft-tick { width: 22px; height: 22px; }

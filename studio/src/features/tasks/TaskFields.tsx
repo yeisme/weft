@@ -7,6 +7,7 @@ import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { DocsIcon, DoingIcon, DoneIcon, ReviewIcon } from '../../components/icons/places'
 import { AssetField } from '../../components/page/AssetChooser'
 import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { agentName } from '../ai/agentLabels'
 import { AgentFigure, yarnOf } from '../ai/layer/AgentFigure'
@@ -91,7 +92,9 @@ export function TaskFields({ values, onChange, topics, agents, projects, assets,
           ...(values.project_id && !projects.some((item) => item.id === values.project_id) ? [{ value: values.project_id, label: zh ? '另一份文档' : 'Another document', icon: sign(<DocsIcon size={15} />) }] : []),
           ...projects.map((item) => ({ value: item.id, label: item.title || (zh ? '没有名字' : 'Untitled'), icon: sign(<DocsIcon size={15} />) })),
         ], (project_id) => onChange({ project_id }), { without: none, beside: values.project_id && onOpenProject
-          ? <button type="button" className="weft-icon-btn" data-size="sm" data-testid="task-open-project-btn" aria-label={zh ? '打开文档' : 'Open the document'} title={zh ? '打开文档' : 'Open the document'} onClick={() => onOpenProject(values.project_id)}><ArrowUpRight size={15} strokeWidth={1.9} /></button> : undefined })}
+          ? <Tooltip label={zh ? '打开文档' : 'Open the document'}>
+            <button type="button" className="weft-icon-btn" data-size="sm" data-testid="task-open-project-btn" aria-label={zh ? '打开文档' : 'Open the document'} onClick={() => onOpenProject(values.project_id)}><ArrowUpRight size={15} strokeWidth={1.9} /></button>
+          </Tooltip> : undefined })}
         {brief && row(zh ? '标签' : 'Tags', tags)}
         {brief && row(zh ? '素材' : 'Assets', things)}
       </div>

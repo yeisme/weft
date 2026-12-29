@@ -115,5 +115,14 @@
   .weft-task-runs small { display: flex; gap: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
   .weft-task-runs em { color: var(--ink-2); font-style: normal; }
   .weft-task-runs em[data-tone="bad"] { color: var(--danger); }
-  @media (pointer: coarse), (max-width: 767px) { .weft-task-row { min-height: 44px; } .weft-task-head + .weft-panel-sub { margin-left: 32px; } .weft-task-text { font-size: 15px; line-height: 23px; } .weft-task-read .weft-prose { font-size: 15px; line-height: 24px; } .weft-task-any > input { width: 150px; } }
+  @media (pointer: coarse), (max-width: 767px) {
+    .weft-task-row { min-height: 44px; }
+    .weft-task-row > .weft-icon-btn { min-height: 44px; }
+    .weft-task-head { gap: 27px; }
+    .weft-task-head > .weft-panel-title { min-height: 44px; }
+    .weft-task-head + .weft-panel-sub { margin-left: 49px; }
+    .weft-task-text { font-size: 16px; line-height: 24px; }
+    .weft-task-read .weft-prose { font-size: 15px; line-height: 24px; }
+    .weft-task-any > input { width: 150px; font-size: 16px; }
+  }
 }
