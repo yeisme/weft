@@ -12,6 +12,7 @@ import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { queryKeys } from '../../state/queryClient'
 import { Peek } from './Peek'
 import { useHoverPreview } from './useHoverPreview'
+import { useHandedOut } from './useNamedAsset'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
 export const WIKILINK_PREVIEW_WIDTH = 248
@@ -126,6 +127,7 @@ function RouterWikilink({ target, label }: { target: string; label: string }) {
 /** `[[Target|alias]]`: a word that leads to another document, with a look at it when the pointer rests there. */
 export function WikilinkChip({ target, label }: { target: string; label: string }) {
   const inRouter = useInRouterContext()
+  if (useHandedOut()) return <span data-testid={`weft-wikilink-${target}`} className="weft-mention" data-plain=""><span>{label}</span></span>
   return inRouter ? (
     <RouterWikilink target={target} label={label} />
   ) : (

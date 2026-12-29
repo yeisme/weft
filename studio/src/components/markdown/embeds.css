@@ -1,0 +1,152 @@
+/*
+ * What a document holds besides its words: a picture, a film, a sound, a link, a file, its own contents, a formula, a drawing and a
+ * small page. Each lies in the text as itself. One quiet line below says its name, and what can be done with it comes to the end of
+ * that line with the pointer. The same rules hold in a document, in an Agent's answer, on a note of the canvas and on a shared page.
+ * Not in a layer, because the rules of the prose around it are not either.
+ */
+.weft-embed { --embed-gap: 22px; margin-block: var(--embed-gap); min-width: 0; color: var(--ink); font: 13px/20px var(--font-sans); overflow-wrap: anywhere; }
+:where(.weft-prose-compact) .weft-embed { --embed-gap: 12px; }
+.weft-embed :is(button, input):focus-visible, button.weft-embed:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+
+/* ---- The line below ---- */
+.weft-embed-line { display: flex; align-items: center; gap: 12px; min-height: 28px; margin-top: 4px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.weft-embed-name { min-width: 0; overflow: hidden; color: var(--ink-2); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.weft-embed-aside { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.weft-embed-name { cursor: pointer; text-decoration: underline transparent 1px; text-underline-offset: 3px; }
+button.weft-embed-name:hover, button.weft-embed:hover .weft-embed-name { color: var(--ink); text-decoration-color: currentColor; }
+.weft-embed-acts { display: flex; flex: none; align-items: center; gap: 2px; margin-inline: auto -7px; }
+.weft-embed-acts > .weft-tool { height: 26px; padding-inline: 10px; font-size: 12px; }
+@media (hover: hover) and (pointer: fine) {
+  .weft-embed-acts { opacity: 0; }
+  .weft-embed:is(:hover, :focus-within) .weft-embed-acts, .weft-embed-acts:has([aria-pressed="true"], [aria-expanded="true"]) { opacity: 1; }
+}
+.weft-embed-note { margin-top: 4px; color: var(--ink-3); font: 12px/18px var(--font-sans); }
+.weft-embed-note[data-tone="warn"] { color: var(--star); }
+.weft-embed-note[data-tone="danger"] { color: var(--danger); }
+.weft-embed-source { display: block; max-height: 360px; margin: 0; padding: 12px 14px; overflow: auto; border-radius: var(--radius-control); color: var(--ink-2); background: var(--bg-well); font: 12px/19px var(--font-mono); text-align: start; white-space: pre-wrap; word-break: break-all; }
+
+/* ---- A picture, a film ---- As large as the text is wide, never higher than the window. */
+.weft-picture { display: block; width: fit-content; max-width: 100%; text-align: start; }
+button.weft-picture { cursor: pointer; }
+.weft-picture-face { position: relative; display: block; width: fit-content; max-width: 100%; border-radius: var(--radius-plate); }
+.weft-picture-face > img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(72vh, 680px); border-radius: inherit; }
+/* A white picture on a white page still has an edge. */
+.weft-picture-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); pointer-events: none; }
+.weft-film { display: block; width: min(100%, calc(min(72vh, 680px) * var(--ratio, 1.7778))); aspect-ratio: var(--ratio, 1.7778); border-radius: var(--radius-plate); background: #000; }
+.weft-film-none { display: grid; place-content: center; justify-items: center; gap: 8px; aspect-ratio: 16 / 9; padding: 20px; border-radius: var(--radius-plate); color: var(--ink-3); background: var(--bg-tile); text-align: center; }
+
+/* ---- A sound, a link, a file ---- A line between two hairlines. Two that follow each other share the one between them. */
+.weft-embed-row { display: flex; align-items: center; gap: 14px; padding-block: 12px; border-block: 1px solid var(--line); }
+.weft-embed-row + .weft-embed-row { margin-top: calc(-1px - var(--embed-gap)); }
+
+.weft-sound { flex-wrap: wrap; row-gap: 6px; }
+.weft-sound-key { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--bg-canvas); background: var(--ink); cursor: pointer; }
+.weft-embed .weft-sound-key:focus-visible { border-radius: 50%; }
+.weft-sound-words { flex: 1 1 150px; min-width: 0; }
+.weft-sound-words > * { display: block; max-width: 100%; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.weft-sound-words > .weft-embed-name { color: var(--ink); font-weight: 550; }
+.weft-sound-words > span:last-child:not(:first-child) { color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.weft-sound-wave { position: relative; flex: 3 1 170px; min-width: 0; height: 30px; }
+.weft-sound-wave > svg { display: block; width: 100%; height: 100%; fill: var(--line-control); }
+.weft-sound-wave > svg > [data-heard] { fill: var(--ink); }
+.weft-sound-wave > i { position: absolute; inset: 14px 0; border-radius: 1px; background: linear-gradient(to right, var(--ink) var(--share, 0%), var(--line-strong) var(--share, 0%)); }
+.weft-sound-wave > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.weft-sound-wave > input:disabled { cursor: default; }
+.weft-sound-wave:has(> input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.weft-sound-time { flex: none; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.weft-sound > .weft-embed-acts { margin-left: 0; }
+
+.weft-link { position: relative; align-items: flex-start; gap: 20px; }
+.weft-link-words { flex: 1; min-width: 0; }
+.weft-link-name { display: -webkit-box; overflow: hidden; color: var(--ink); font-size: 15px; line-height: 23px; font-weight: 600; text-align: start; cursor: pointer; text-decoration: underline transparent 1px; text-underline-offset: 3px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.weft-link-name::after { content: ""; position: absolute; inset: 0; }
+.weft-link:has(> .weft-link-words > .weft-link-name:hover) .weft-link-name { text-decoration-color: currentColor; }
+.weft-link-excerpt { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--ink-2); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.weft-link-host { display: flex; align-items: center; gap: 4px; min-height: 26px; margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.weft-link-host > svg { flex: none; }
+.weft-link-host > .weft-embed-acts { position: relative; z-index: 1; margin-inline: 8px 0; }
+.weft-link > img { flex: none; width: 136px; aspect-ratio: 4 / 3; border-radius: var(--radius-plate); object-fit: cover; object-position: top; }
+
+.weft-file { width: 100%; text-align: start; }
+button.weft-file { cursor: pointer; }
+.weft-file-sign { display: grid; flex: none; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 4px; color: var(--ink-3); }
+.weft-file-sign > img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.weft-file-words { flex: 1; min-width: 0; }
+.weft-file-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weft-file-words > .weft-embed-name { color: var(--ink); font-weight: 550; text-decoration: underline transparent 1px; text-underline-offset: 3px; }
+.weft-file-words > :last-child:not(:first-child) { color: var(--ink-3); font-size: 12px; line-height: 18px; }
+
+/* ---- Contents ---- */
+.weft-toc { padding-block: 6px 10px; border-block: 1px solid var(--line); }
+.weft-toc[data-closed] { padding-bottom: 6px; }
+.weft-toc-head { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; color: var(--ink-3); font-size: 12px; line-height: 18px; cursor: pointer; }
+.weft-toc-head:hover { color: var(--ink); }
+.weft-toc-head > svg { transition: transform var(--dur-micro) var(--ease-spring); }
+.weft-toc[data-closed] .weft-toc-head > svg { transform: rotate(-90deg); }
+.weft-toc-none { padding-block: 2px; color: var(--ink-3); }
+.weft-toc-item { display: block; max-width: 100%; padding: 3px 0 3px calc(var(--depth, 0) * 18px); overflow: hidden; color: var(--ink-2); font-size: 14px; line-height: 22px; text-align: start; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-decoration: underline transparent 1px; text-underline-offset: 3px; }
+.weft-toc-item[data-top] { color: var(--ink); }
+.weft-toc-item:hover { color: var(--ink); text-decoration-color: currentColor; }
+.weft-toc-item[aria-current] { color: var(--signal); font-weight: 550; }
+
+/* ---- A formula ---- */
+.weft-formula { position: relative; display: block; margin-block: 1em; }
+.weft-formula-set { display: block; padding-block: 2px; overflow: auto hidden; text-align: center; }
+.weft-formula-set .katex-display { margin-block: 4px; }
+.weft-formula-copy { position: absolute; top: -2px; right: 0; opacity: 0; }
+.weft-formula:is(:hover, :focus-within) > .weft-formula-copy { opacity: 1; }
+@media (hover: none) { .weft-formula-copy { opacity: 1; } }
+.weft-formula-raw { display: block; margin-block: 1em; color: var(--ink-3); font: 12px/19px var(--font-mono); text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+.weft-formula-inline { border-radius: 3px; cursor: copy; }
+.weft-formula-inline:hover { background: var(--bg-hover); }
+.weft-formula-inline:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.weft-formula-wrong { display: block; }
+.weft-formula-wrong > * { display: block; }
+
+/* ---- A drawing, a small page ---- */
+/* The fill is set around the drawing, so one that says "none" keeps that, and one that says nothing takes the ink of the theme. */
+.weft-drawing { display: block; width: 100%; overflow: hidden; color: var(--ink); fill: currentColor; text-align: start; cursor: zoom-in; }
+.weft-drawing > svg { display: block; max-width: min(100%, var(--svg-cap, 100%)); height: auto; max-height: 440px; overflow: hidden; }
+/* Dark lines on a dark page need paper under them. */
+.weft-drawing[data-paper] { padding: 16px; border-radius: var(--radius-plate); color: #171717; background: #faf9f6; }
+.weft-drawing-stage { max-height: 66vh; overflow: auto; border-radius: var(--radius-plate); color: var(--ink); background: var(--bg-well); }
+.weft-drawing-stage[data-paper] { color: #171717; background: #faf9f6; }
+.weft-drawing-stage > div { margin-inline: auto; padding: 16px; fill: currentColor; }
+.weft-drawing-stage > div > svg { display: block; width: 100%; height: auto; overflow: hidden; }
+.weft-drawing-zoom { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 10px; }
+.weft-drawing-zoom > .weft-tool { min-width: 64px; font-variant-numeric: tabular-nums; }
+.weft-small-page { display: block; width: 100%; height: 240px; border: 1px solid var(--line); border-radius: var(--radius-plate); background: var(--bg-surface); }
+.weft-small-page[data-tall] { height: min(80vh, 640px); }
+
+/* ---- In a line of words ---- A picture in a sentence stays small, one that has the line for itself does not. A blank waits for its word. */
+.weft-inline-picture { display: inline-block; max-width: 100%; max-height: 256px; margin-block: 4px; border-radius: var(--radius-plate); vertical-align: middle; }
+.weft-inline-picture:only-child { max-height: min(72vh, 680px); }
+.weft-blank { margin-inline: 1px; padding-inline: 4px; border-radius: 4px; color: var(--star); background: var(--star-bg); font: 500 .88em/1.5 var(--font-mono); cursor: pointer; }
+.weft-blank:hover { text-decoration: underline 1px; text-underline-offset: 3px; }
+.weft-blank:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* ---- A footnote ---- Its number in the text, and the note itself over it. */
+.weft-fn { position: relative; margin-inline: 1px; font-size: .74em; line-height: 0; }
+.weft-fn > button { padding: 4px 2px; color: var(--signal); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; text-decoration: underline transparent 1px; text-underline-offset: 2px; }
+.weft-fn > button:hover { text-decoration-color: currentColor; }
+.weft-fn > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 4px; }
+.weft-fn-note { position: fixed; z-index: 80; display: block; padding: 10px 12px; border-radius: 12px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); font: 13px/20px var(--font-sans); text-align: start; overflow-wrap: anywhere; pointer-events: none; }
+
+/* ---- What the editor does with a whole block ---- On its upper edge at the right, while the pointer is on it. */
+.weft-block-tools { position: absolute; z-index: 10; top: -15px; right: 4px; display: flex; gap: 1px; padding: 2px; border-radius: 15px; background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); opacity: 0; transition: opacity var(--dur-micro) var(--ease-spring); }
+[data-block-kind]:is(:hover, :focus-within) > div > .weft-block-tools { opacity: 1; }
+/* There the pencil opens the source, so nothing else has to offer it in the same corner. */
+.weft-block-tools ~ * :is(.weft-formula-copy, .ui-result-actions:not([data-on])) { display: none; }
+.weft-block-tools > [data-danger]:hover { color: var(--danger); background: var(--danger-bg); }
+
+@media (max-width: 767px) {
+  .weft-embed-line { min-height: 44px; margin-top: 0; }
+  .weft-embed-acts, .weft-formula-copy { opacity: 1; }
+  .weft-embed-acts > .weft-tool, .weft-embed-acts > .weft-icon-btn { height: 44px; }
+  button.weft-embed-name, .weft-toc-head { min-height: 44px; }
+  .weft-sound-words > button.weft-embed-name { min-height: 0; }
+  .weft-sound-key { width: 44px; height: 44px; }
+  .weft-toc-item { padding-block: 11px; }
+  .weft-link { gap: 14px; }
+  .weft-link > img { width: 96px; }
+}

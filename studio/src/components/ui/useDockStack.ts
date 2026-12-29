@@ -88,7 +88,7 @@ export function calculateDockStack({
   }
 
   const miniPlayerClassName = agentVisible
-    ? 'bottom-[4.5rem] md:bottom-[5.5rem] z-[55]'
+    ? 'bottom-[4.5rem] md:bottom-[var(--composer-clear,5.5rem)] z-[55]'
     : 'bottom-3 md:bottom-4 z-[55]'
 
   // The bottom of a desk belongs to the Agent, the player and what is ticked, so messages come in at the top right, as on

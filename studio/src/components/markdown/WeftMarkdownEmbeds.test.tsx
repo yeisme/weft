@@ -53,6 +53,12 @@ function renderMd(content: string, props: Partial<React.ComponentProps<typeof We
 
 const lastToast = () => useUIStore.getState().toasts.at(-1)
 
+/** Opens the small menu a button holds and presses one of its lines. */
+const pick = (menu: string, item: string) => {
+  fireEvent.click(screen.getByTestId(menu))
+  fireEvent.click(screen.getByTestId(`context-menu-item-${item}`))
+}
+
 // ---------------------------------------------------------------------------------------------
 // §4.1 LaTeX
 // ---------------------------------------------------------------------------------------------
@@ -101,7 +107,7 @@ describe('LaTeX · offline KaTeX rendering', () => {
     await waitFor(() => expect(document.querySelectorAll('.katex-display')).toHaveLength(3), KATEX_WAIT)
     for (const block of screen.getAllByTestId('weft-math-block')) {
       expect(block.tagName).toBe('SPAN') // phrasing content, laid out as a block
-      expect(block).toHaveClass('block')
+      expect(block).toHaveClass('weft-formula')
     }
     expect(document.querySelector('p div, li > p div, td div')).toBeNull()
     const warnings = errors.mock.calls.map((args) => args.map(String).join(' ')).filter((m) => /descendant|validateDOMNesting|hydration/i.test(m))
@@ -280,7 +286,7 @@ describe('SVG fences · sanitized inline render', () => {
     }
     expect(block.innerHTML).not.toMatch(/javascript:|alert\(/i)
     expect(block.querySelector('circle')).not.toBeNull() // the harmless part is still drawn
-    expect(screen.getByTestId('weft-svg-sanitized')).toHaveTextContent(/Removed \d+ unsafe part/)
+    expect(screen.getByTestId('weft-svg-sanitized')).toHaveTextContent(/Unsafe parts left out: \d+/)
   })
 
   it('never lets the SVG take over the page: no class, no fixed positioning, ids namespaced per card', () => {
@@ -307,29 +313,37 @@ describe('SVG fences · sanitized inline render', () => {
     )
     const caps = screen.getAllByTestId('weft-svg-render').map((el) => el.style.getPropertyValue('--svg-cap'))
     expect(caps).toEqual(['400px', '120px', ''])
-    // The cap is a ceiling on top of "never wider than the card".
-    expect(screen.getAllByTestId('weft-svg-render')[0].className).toContain('max-w-[min(100%,var(--svg-cap,100%))]')
-    // The lightbox is for looking closer: it must not inherit the card's cap.
-    fireEvent.click(screen.getAllByTestId('weft-svg-inspect')[1])
+    // The cap is a ceiling on top of "never wider than the text".
+    expect(readFileSync('src/components/markdown/embeds.css', 'utf8')).toMatch(/\.weft-drawing > svg \{[^}]*max-width: min\(100%, var\(--svg-cap, 100%\)\)/)
+    // Looking closer must not inherit the cap.
+    fireEvent.click(screen.getAllByTestId('weft-svg-render')[1])
     expect(screen.getByTestId('weft-svg-lightbox-stage').style.getPropertyValue('--svg-cap')).toBe('')
   })
 
   it('toggles between the drawing and the original source (as text, never as markup)', () => {
     renderMd(fence('svg', HOSTILE_SVG))
-    const toggle = screen.getByTestId('weft-svg-toggle-source')
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    pick('weft-svg-more', 'svg-source')
     expect(screen.queryByTestId('weft-svg-render')).toBeNull()
     expect(screen.getByTestId('weft-svg-source')).toHaveTextContent('<script>alert(2)</script>')
     expect(document.querySelector('script')).toBeNull()
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByTestId('weft-svg-show-drawing'))
     expect(screen.getByTestId('weft-svg-render')).toBeInTheDocument()
+  })
+
+  it('puts paper under dark lines on a dark page only, and under any drawing on request', () => {
+    const dark = '<svg viewBox="0 0 9 9"><path d="M0 0h9" stroke="#111111"/></svg>'
+    renderMd(fence('svg', dark))
+    const drawing = () => screen.getByTestId('weft-svg-render')
+    expect(drawing()).not.toHaveAttribute('data-paper')
+    act(() => useUIStore.setState({ theme: 'midnight' }))
+    expect(drawing()).toHaveAttribute('data-paper')
+    pick('weft-svg-more', 'svg-paper')
+    expect(drawing()).not.toHaveAttribute('data-paper')
   })
 
   it('opens an inspect lightbox that closes on Escape and on the backdrop, not on a click inside', () => {
     renderMd(fence('svg', GOOD_SVG))
-    fireEvent.click(screen.getByTestId('weft-svg-inspect'))
+    fireEvent.click(screen.getByTestId('weft-svg-render'))
     let dialog = screen.getByRole('dialog')
     expect(within(dialog).getByTestId('weft-svg-lightbox-stage').querySelector('svg')).not.toBeNull()
 
@@ -347,7 +361,7 @@ describe('SVG fences · sanitized inline render', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
 
     // …and when focus is outside the overlay (the page body), Escape still reaches the Modal's own listener.
-    fireEvent.click(screen.getByTestId('weft-svg-inspect'))
+    fireEvent.click(screen.getByTestId('weft-svg-render'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     ;(document.activeElement as HTMLElement).blur()
     fireEvent.keyDown(document.body, { key: 'Escape' })
@@ -358,7 +372,7 @@ describe('SVG fences · sanitized inline render', () => {
     const outer = vi.fn()
     window.addEventListener('keydown', outer)
     renderMd(fence('svg', GOOD_SVG))
-    fireEvent.click(screen.getByTestId('weft-svg-inspect'))
+    fireEvent.click(screen.getByTestId('weft-svg-render'))
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(outer).not.toHaveBeenCalled()
@@ -367,7 +381,7 @@ describe('SVG fences · sanitized inline render', () => {
 
   it('keeps Tab inside the open lightbox: the Modal focus trap still sees keys typed in it', () => {
     renderMd(fence('svg', GOOD_SVG))
-    fireEvent.click(screen.getByTestId('weft-svg-inspect'))
+    fireEvent.click(screen.getByTestId('weft-svg-render'))
     const dialog = screen.getByRole('dialog')
     const focusables = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled])'))
     const [first, last] = [focusables[0], focusables[focusables.length - 1]]
@@ -381,7 +395,7 @@ describe('SVG fences · sanitized inline render', () => {
 
   it('zooms inside the lightbox within sane bounds', () => {
     renderMd(fence('svg', GOOD_SVG))
-    fireEvent.click(screen.getByTestId('weft-svg-inspect'))
+    fireEvent.click(screen.getByTestId('weft-svg-render'))
     const reset = screen.getByTestId('weft-svg-zoom-reset')
     expect(reset).toHaveTextContent('100%')
     fireEvent.click(screen.getByTestId('weft-svg-zoom-in'))
@@ -408,7 +422,7 @@ describe('SVG fences · sanitized inline render', () => {
     })
     try {
       renderMd(fence('svg', HOSTILE_SVG))
-      fireEvent.click(screen.getByTestId('weft-svg-download'))
+      pick('weft-svg-more', 'svg-download')
       expect(names[0]).toMatch(/^ai-svg-\d{8}-\d{6}\.svg$/)
       expect(created[0].type).toContain('image/svg+xml')
       const text = await created[0].text()
@@ -439,13 +453,13 @@ describe('SVG fences · Save to Vault', () => {
     expect(text).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)
     expect(text).not.toMatch(/script|foreignObject|onload|javascript|alert/i)
 
-    await waitFor(() => expect(lastToast()).toMatchObject({ tone: 'success', title: 'Saved to Vault' }))
+    await waitFor(() => expect(lastToast()).toMatchObject({ tone: 'success', title: 'Saved to the library' }))
     const keys = invalidate.mock.calls.map(([filters]) => (filters as { queryKey: unknown[] }).queryKey)
     expect(keys).toEqual(expect.arrayContaining([['vaultAssets'], ['vaultFacets']]))
     // One save per drawing: the button settles on "Saved" and cannot double-post.
     const save = screen.getByTestId('weft-svg-save')
     expect(save).toBeDisabled()
-    expect(save).toHaveAttribute('aria-label', 'Saved to Vault')
+    expect(save).toHaveAttribute('aria-label', 'Saved to the library')
   })
 
   it('names an untitled drawing so repeated saves stay distinguishable (zh-CN copy)', async () => {
@@ -462,7 +476,7 @@ describe('SVG fences · Save to Vault', () => {
     vi.mocked(ingestAsset).mockRejectedValue(new Error('vault is full'))
     renderMd(fence('svg', GOOD_SVG))
     fireEvent.click(screen.getByTestId('weft-svg-save'))
-    await waitFor(() => expect(lastToast()).toMatchObject({ tone: 'error', title: 'Couldn’t save the SVG' }))
+    await waitFor(() => expect(lastToast()).toMatchObject({ tone: 'error', title: 'Couldn’t save the drawing' }))
     expect(screen.getByTestId('weft-svg-save')).not.toBeDisabled()
   })
 
@@ -473,16 +487,14 @@ describe('SVG fences · Save to Vault', () => {
     cleanup()
     useUIStore.setState({ daemonReadonly: false })
     renderMd(fence('svg', '<svg viewBox="0 0 1 1"><rect></svg>'))
-    for (const id of ['weft-svg-save', 'weft-svg-download', 'weft-svg-inspect', 'weft-svg-toggle-source']) {
-      expect(screen.getByTestId(id)).toBeDisabled()
-    }
+    for (const id of ['weft-svg-save', 'weft-svg-more', 'weft-svg-render']) expect(screen.queryByTestId(id)).toBeNull()
   })
 })
 
 describe('SVG fences · degrade gracefully', () => {
   it('shows a half-streamed SVG quietly, as source', () => {
     renderMd(fence('svg', '<svg viewBox="0 0 10 10"><rect width="5"'))
-    expect(screen.getByTestId('weft-svg-streaming')).toHaveTextContent('still being written')
+    expect(screen.getByTestId('weft-svg-streaming')).toHaveTextContent('Still being drawn')
     expect(screen.getByTestId('weft-svg-source')).toHaveTextContent('<rect width="5"')
     expect(screen.queryByTestId('weft-svg-invalid')).toBeNull()
   })
@@ -623,7 +635,7 @@ describe('weft-ui · declarative cards', () => {
   it('stays quiet while a card is still streaming, and explains a card that is wrong', () => {
     const partial = ['```weft-ui', '{"type":"metrics","items":[{"label":"a"'].join('\n')
     renderMd(partial, { streaming: true })
-    expect(screen.getByTestId('weft-ui-streaming')).toHaveTextContent('still being written')
+    expect(screen.getByTestId('weft-ui-streaming')).toHaveTextContent('Still being written')
     expect(screen.queryByTestId('weft-ui-source')).toBeNull()
     cleanup()
 
@@ -638,11 +650,11 @@ describe('weft-ui · declarative cards', () => {
     cleanup()
 
     renderMd(fence('weft-ui', '{"type":"sparkles"}'))
-    expect(screen.getByTestId('weft-ui-invalid')).toHaveTextContent('Unsupported card type “sparkles”')
+    expect(screen.getByTestId('weft-ui-invalid')).toHaveTextContent('“sparkles” cannot be drawn yet')
     cleanup()
 
     renderMd(fence('weft-ui', '{"type":"metrics","items":[]}'))
-    expect(screen.getByTestId('weft-ui-invalid')).toHaveTextContent('no content yet')
+    expect(screen.getByTestId('weft-ui-invalid')).toHaveTextContent('nothing in here yet')
     expect(screen.getByTestId('weft-ui-toggle-source')).toBeDisabled()
   })
 
@@ -669,7 +681,7 @@ describe('html-preview · sandboxed iframe', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
     expect(frame.getAttribute('sandbox')).not.toMatch(/same-origin|forms|popups|modals|top-navigation|downloads/)
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
-    expect(frame.getAttribute('title')).toBe('Sandboxed HTML preview')
+    expect(frame.getAttribute('title')).toBe('Small page')
     expect(frame.getAttribute('src')).toBeNull()
     // The agent's markup lives inside the frame's document, not in this one.
     expect(document.getElementById('hi')).toBeNull()
@@ -720,9 +732,9 @@ describe('html-preview · sandboxed iframe', () => {
     vi.useFakeTimers()
     const view = renderMd(fence('html-preview', '<p>one</p>'))
     const frame = screen.getByTestId('weft-html-preview-frame')
-    expect(frame).toHaveClass('h-60')
+    expect(frame).not.toHaveAttribute('data-tall')
     fireEvent.click(screen.getByTestId('weft-html-toggle-expand'))
-    expect(frame).toHaveClass('h-[min(80vh,640px)]')
+    expect(frame).toHaveAttribute('data-tall')
     expect(screen.getByTestId('weft-html-toggle-expand')).toHaveAttribute('aria-pressed', 'true')
 
     view.rerender(
@@ -739,7 +751,7 @@ describe('html-preview · sandboxed iframe', () => {
     fireEvent.click(screen.getByTestId('weft-html-toggle-source'))
     expect(screen.queryByTestId('weft-html-preview-frame')).toBeNull()
     expect(screen.getByTestId('weft-html-source')).toHaveTextContent('<p>two</p>')
-    expect(screen.getByTestId('weft-html-toggle-expand')).toBeDisabled()
+    expect(screen.queryByTestId('weft-html-toggle-expand')).toBeNull()
   })
 
   it('refuses to run an oversized document and shows its source instead', () => {
@@ -753,9 +765,7 @@ describe('html-preview · sandboxed iframe', () => {
   it('is honest that the app\'s security policy may stop scripts, while the sandbox note stays out of the way of the source view', () => {
     renderMd(fence('html-preview', PAGE))
     const note = screen.getByTestId('weft-html-note')
-    expect(note).toHaveTextContent('Isolated sandbox with no access to this app.')
-    expect(note).toHaveTextContent('security policy may stop scripts from running')
-    expect(note).toHaveTextContent('markup and styles still render')
+    expect(note).toHaveTextContent('Runs on its own. Scripts may not run.')
     fireEvent.click(screen.getByTestId('weft-html-toggle-source'))
     expect(screen.queryByTestId('weft-html-note')).toBeNull()
     fireEvent.click(screen.getByTestId('weft-html-toggle-source'))
@@ -765,7 +775,7 @@ describe('html-preview · sandboxed iframe', () => {
   it('says the same in zh-CN', () => {
     setStudioLocale('zh-CN')
     renderMd(fence('html-preview', PAGE))
-    expect(screen.getByTestId('weft-html-note')).toHaveTextContent('应用的安全策略可能会阻止脚本运行')
+    expect(screen.getByTestId('weft-html-note')).toHaveTextContent('隔离运行，脚本可能不执行')
   })
 })
 
@@ -784,31 +794,34 @@ describe('MarkdownVideoEmbed · weft://asset video', () => {
     expect(video.controls).toBe(true)
     expect(video.hasAttribute('playsinline')).toBe(true)
     expect(video.getAttribute('preload')).toBe('metadata')
-    expect(video.getAttribute('poster')).toBe(`/api/v1/vault/assets/ast_v1/content?variant=thumb256&v=${PREVIEW_VERSION}`)
+    expect(video.getAttribute('poster')).toBe(`/api/v1/vault/assets/ast_v1/content?variant=preview1024&v=${PREVIEW_VERSION}`)
     expect(video.getAttribute('src')).toBe('/api/v1/vault/assets/ast_v1/content?variant=original')
-    expect(video).toHaveClass('aspect-video', 'w-full', 'max-w-full')
-    expect(card).toHaveClass('max-w-full')
+    expect(video.style.getPropertyValue('--ratio')).toBe('') // 16:9 until the film says otherwise
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1080 })
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1920 })
+    fireEvent.loadedMetadata(video)
+    expect(video.style.getPropertyValue('--ratio')).toBe('0.5625')
     expect(screen.queryByTestId('weft-asset-card-ast_v1')).toBeNull()
     expect(screen.queryByTestId('weft-audio-embed-ast_v1')).toBeNull()
   })
 
-  it('offers 0.75x · 1x · 1.25x · 1.5x · 2x, applies the choice, and follows the native speed menu', () => {
+  it('offers 0.75× · 1× · 1.25× · 1.5× · 2×, applies the choice, and follows the native speed menu', () => {
     renderMd('weft://asset/ast_v1', { assetMetaMap: VIDEO_META })
     const video = screen.getByTestId('weft-video-player-ast_v1') as HTMLVideoElement
-    const group = screen.getByRole('group', { name: 'Playback speed' })
-    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['0.75x', '1x', '1.25x', '1.5x', '2x'])
-    expect(screen.getByTestId('weft-video-speed-1')).toHaveAttribute('aria-pressed', 'true')
+    const speed = screen.getByTestId('weft-video-speed-ast_v1')
+    expect(speed).toHaveTextContent('1×')
+    fireEvent.click(speed)
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitemradio').map((line) => line.textContent)).toEqual(['0.75×', '1×', '1.25×', '1.5×', '2×'])
 
-    fireEvent.click(screen.getByTestId('weft-video-speed-1.5'))
+    fireEvent.click(screen.getByTestId('context-menu-item-speed-1.5'))
     expect(video.playbackRate).toBe(1.5)
-    expect(screen.getByTestId('weft-video-speed-1.5')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('weft-video-speed-1')).toHaveAttribute('aria-pressed', 'false')
+    expect(speed).toHaveTextContent('1.5×')
 
     video.playbackRate = 0.75 // changed from the browser's own controls
     fireEvent(video, new Event('ratechange'))
-    expect(screen.getByTestId('weft-video-speed-0.75')).toHaveAttribute('aria-pressed', 'true')
+    expect(speed).toHaveTextContent('0.75×')
 
-    fireEvent.click(screen.getByTestId('weft-video-speed-2'))
+    pick('weft-video-speed-ast_v1', 'speed-2')
     expect(video.playbackRate).toBe(2)
     video.playbackRate = 1 // a new source resets the element; the user's choice is re-applied on metadata
     fireEvent.loadedMetadata(video)
@@ -863,7 +876,7 @@ describe('MarkdownVideoEmbed · weft://asset video', () => {
     fireEvent.error(screen.getByTestId('weft-video-player-ast_v1'))
     expect(screen.getByTestId('weft-video-error-ast_v1')).toHaveTextContent('This video can’t be played here.')
     expect(screen.queryByTestId('weft-video-player-ast_v1')).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Playback speed' })).toBeNull()
+    expect(screen.queryByTestId('weft-video-speed-ast_v1')).toBeNull()
   })
 
   it('pauses the music player when a video starts, never two soundtracks at once', () => {
@@ -915,8 +928,10 @@ describe('MarkdownVideoEmbed · weft://asset video', () => {
     )
     fireEvent.click(screen.getByTestId('weft-video-player-ast_v1'))
     expect(screen.queryByTestId('live-md-active-1')).toBeNull()
-    fireEvent.click(screen.getByTestId('weft-video-speed-2'))
+    pick('weft-video-speed-ast_v1', 'speed-2')
     expect(screen.queryByTestId('live-md-active-1')).toBeNull()
+    fireEvent.click(screen.getByTestId('live-card-edit-1')) // the pencil is what opens it
+    expect(screen.getByTestId('live-md-active-1')).toBeInTheDocument()
   })
 })
 
@@ -953,5 +968,44 @@ describe('offline contract · nothing here may need a relaxed CSP or a CDN', () 
     expect(cdn).toEqual([])
     expect(readFileSync('index.html', 'utf8')).not.toMatch(/https?:\/\/(?!www\.w3\.org)/)
     expect(JSON.parse(readFileSync('package.json', 'utf8') as string).dependencies.katex).toMatch(/^\^?0\./)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------
+// A document that was handed to somebody (`uiMode="readonly"`)
+// ---------------------------------------------------------------------------------------------
+describe('a page that was handed to somebody', () => {
+  const DOC = [
+    '说到 @[封面](weft://asset/ast_pic) 、@[收尾](weft://task/tsk_1) 、[[另一份文档]] 和 #排版。',
+    '@[封面](weft://asset/ast_pic)',
+    '@[开场](weft://asset/ast_film)',
+    '@[雨声](weft://asset/ast_rain)',
+    '@[没人认得](weft://asset/ast_lost)',
+    fence('svg', '<svg viewBox="0 0 9 9"><rect width="9" height="9"/></svg>'),
+  ].join('\n\n')
+  const META: Record<string, AssetPreviewMeta> = {
+    ast_pic: { title: '封面', media_kind: 'image', preview_url: '/api/v1/public/shares/t/assets/ast_pic/content?variant=preview1024' },
+    ast_film: { title: '开场', media_kind: 'video' },
+    ast_rain: { title: '雨声', media_kind: 'audio' },
+  }
+
+  it('asks the vault for nothing, leads nowhere, and does not offer what cannot be played', async () => {
+    const fetching = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }))
+    setStudioLocale('zh-CN')
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter><WeftMarkdown content={DOC} showToolbar={false} hideMeta uiMode="readonly" assetMetaMap={META} /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('weft-asset-card-ast_pic').querySelector('img')).toHaveAttribute('src', META.ast_pic.preview_url)
+    expect(screen.getByTestId('weft-asset-card-ast_film')).toHaveTextContent('开场')
+    expect(screen.getByTestId('weft-asset-card-ast_film')).toHaveTextContent('这里不能播放')
+    expect(screen.getByTestId('weft-asset-card-ast_rain')).toHaveTextContent('这里不能播放')
+    expect(screen.getByTestId('weft-asset-card-ast_lost')).toHaveTextContent('没人认得')
+    expect(document.querySelector('video, audio')).toBeNull()
+    for (const id of ['weft-task-chip-tsk_1', 'weft-tag-chip-排版', 'weft-wikilink-另一份文档', 'weft-asset-card-ast_pic']) expect(screen.getByTestId(id).tagName, id).not.toBe('BUTTON')
+    expect(screen.queryByTestId('weft-svg-save')).toBeNull() // whoever reads it has no library to put it in
+    await act(async () => { await Promise.resolve() })
+    expect(fetching).not.toHaveBeenCalled()
   })
 })

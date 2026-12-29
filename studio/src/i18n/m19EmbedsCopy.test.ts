@@ -15,18 +15,15 @@ describe('M19 Wave 2A embeds copy', () => {
     }
   })
 
-  it('is genuinely translated: every zh-CN string is Chinese except a short list of format names', () => {
-    const FORMAT_NAMES = new Set<EmbedsKey>(['svg.badge'])
+  it('is genuinely translated: every zh-CN string is Chinese', () => {
     for (const key of keys) {
-      if (FORMAT_NAMES.has(key)) continue
       expect(embedsCopy['zh-CN'][key], key).toMatch(/\p{Script=Han}/u)
       expect(embedsCopy['zh-CN'][key], key).not.toBe(embedsCopy.en[key])
     }
   })
 
   it('interpolates and leaves unknown placeholders visible rather than swallowing them', () => {
-    expect(translateEmbeds('en', 'svg.sanitized', { count: 3 })).toBe('Removed 3 unsafe part(s)')
-    expect(translateEmbeds('en', 'svg.sanitized')).toBe('Removed {count} unsafe part(s)')
-    expect(translateEmbeds('en', 'video.speedOption', { rate: 1.25 })).toBe('Play at 1.25×')
+    expect(translateEmbeds('en', 'svg.sanitized', { count: 3 })).toBe('Unsafe parts left out: 3')
+    expect(translateEmbeds('en', 'svg.sanitized')).toBe('Unsafe parts left out: {count}')
   })
 })

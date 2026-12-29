@@ -1,6 +1,7 @@
 import { formatTagLabel } from '../../api/endpoints/vault'
 import type { AssetDTO, ProjectAssetLinkDTO } from '../../api/types.gen'
 import type { AssetPreviewMeta } from '../../components/markdown/AssetRefChip'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 export type MarkdownInsertAction =
   | 'h1'
@@ -129,12 +130,15 @@ export function toAssetMeta(a: AssetDTO): AssetPreviewMeta {
     title: a.title,
     media_kind: a.blob?.media_kind,
     tags: (a.tags ?? []).map(formatTagLabel),
-    thumb_url: a.thumb_url,
+    thumb_url: pictureUrl(a),
     summary: a.summary,
     source_type: a.source_type,
     source_url: a.source_url,
     excerpt: a.excerpt,
-    preview_url: a.preview_url,
+    preview_url: pictureUrl(a, 'preview1024'),
+    width: a.blob?.width,
+    height: a.blob?.height,
+    duration_ms: a.blob?.duration_ms,
   }
 }
 

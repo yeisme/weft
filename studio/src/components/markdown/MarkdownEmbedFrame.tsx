@@ -1,76 +1,62 @@
 import type { MouseEvent, ReactNode } from 'react'
+import './embeds.css'
 
 /**
- * The shared Craft-grade card chrome of every rich embed (SVG, generative UI, HTML preview, video):
- * a hairline card, a quiet rail header with a mono badge, and a right-aligned action cluster.
- * Clicks stop here so a Live-editor block never starts editing underneath a card control.
+ * Something that lies in a document as itself, and one quiet line below it: its name, and what can be done with it. A press on one
+ * of its buttons stays there; a press beside them reaches the block of the editor, which then opens to be written in.
  */
-export function EmbedFrame({
-  testId,
-  label,
-  icon,
-  badge,
-  caption,
-  actions,
-  footer,
-  children,
-}: {
+export function EmbedFrame({ testId, label, name, open, aside, actions, footer, children }: {
   testId: string
-  /** Accessible name of the whole card. */
+  /** What the whole of it is called for whoever cannot see it. */
   label: string
-  icon: ReactNode
-  badge: string
-  caption?: ReactNode
+  name: ReactNode
+  /** Its name leads there. */
+  open?: { label: string; testId?: string; run: () => void }
+  /** Said after the name. */
+  aside?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div
-      data-testid={testId}
-      role="group"
-      aria-label={label}
-      className="my-2.5 max-w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)]"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-          <span className="shrink-0 text-[var(--ink-2)]">{icon}</span>
-          <span className="shrink-0 rounded-[var(--radius-micro)] border border-[var(--line)] bg-[var(--bg-surface)] px-1 font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--ink-2)]">
-            {badge}
-          </span>
-          {caption && <span className="min-w-0 truncate">{caption}</span>}
-        </span>
-        {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
-      </div>
+    <div data-testid={testId} role="group" aria-label={label} className="weft-embed">
       {children}
+      <div className="weft-embed-line">
+        <EmbedName open={open}>{name}</EmbedName>
+        {aside && <span className="weft-embed-aside">{aside}</span>}
+        {actions && <div className="weft-embed-acts">{actions}</div>}
+      </div>
       {footer}
     </div>
   )
 }
 
-export function EmbedAction({
-  label,
-  icon,
-  onClick,
-  testId,
-  pressed,
-  disabled,
-  withLabel = false,
-}: {
+/** The name of a thing. It opens the thing itself where there is somewhere to open it. */
+export function EmbedName({ open, children }: { open?: { label: string; testId?: string; run: () => void }; children: ReactNode }) {
+  if (!open) return <span className="weft-embed-name">{children}</span>
+  return (
+    <button type="button" data-testid={open.testId} title={open.label} className="weft-embed-name" onClick={(e) => { e.stopPropagation(); open.run() }}>
+      {children}
+    </button>
+  )
+}
+
+export function EmbedAction({ label, icon, onClick, testId, pressed, disabled, withLabel = false }: {
   label: string
   icon: ReactNode
   onClick: (e: MouseEvent<HTMLButtonElement>) => void
   testId: string
-  /** Toggle state (`aria-pressed`); leave undefined for plain actions. */
+  /** On or off. Left out for something that is done once. */
   pressed?: boolean
   disabled?: boolean
-  /** Show the text next to the icon (primary actions); otherwise it is the tooltip / accessible name. */
+  /** Says its words beside the icon. */
   withLabel?: boolean
 }) {
   return (
     <button
       type="button"
       data-testid={testId}
+      data-size={withLabel ? undefined : 'sm'}
       title={label}
       aria-label={label}
       aria-pressed={pressed}
@@ -79,11 +65,7 @@ export function EmbedAction({
         e.stopPropagation()
         onClick(e)
       }}
-      className={`inline-flex min-h-8 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-default disabled:opacity-60 md:min-h-6 cursor-pointer ${
-        pressed
-          ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-          : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-      }`}
+      className={withLabel ? 'weft-tool' : 'weft-icon-btn'}
     >
       {icon}
       {withLabel && <span>{label}</span>}
@@ -91,30 +73,12 @@ export function EmbedAction({
   )
 }
 
-/**
- * Muted one-line status under a card (sanitizer notes, "still being written…"). A `div`, not a `p`:
- * cards render inside `.weft-prose`, whose unlayered `p { margin }` would beat these utilities.
- */
+/** What there is to know about it: that something was left out, that it is still being written. */
 export function EmbedNote({ children, tone = 'muted', testId }: { children: ReactNode; tone?: 'muted' | 'warn'; testId?: string }) {
-  return (
-    <div
-      data-testid={testId}
-      role="status"
-      className={`border-t border-[var(--line)] px-3 py-1.5 text-[11px] ${tone === 'warn' ? 'bg-[var(--star-bg)] text-[var(--star)]' : 'text-[var(--ink-3)]'}`}
-    >
-      {children}
-    </div>
-  )
+  return <div data-testid={testId} role="status" data-tone={tone} className="weft-embed-note">{children}</div>
 }
 
-/** The raw fence text, shown when a card cannot (or should not) be drawn. */
+/** The words it is written in, for when it cannot be drawn or somebody wants to read them. */
 export function EmbedSource({ code, testId }: { code: string; testId: string }) {
-  return (
-    <pre
-      data-testid={testId}
-      className="max-h-[360px] overflow-auto whitespace-pre-wrap break-all bg-[var(--bg-well)] px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]"
-    >
-      {code}
-    </pre>
-  )
+  return <pre data-testid={testId} className="weft-embed-source">{code}</pre>
 }

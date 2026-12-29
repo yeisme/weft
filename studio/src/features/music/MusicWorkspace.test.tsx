@@ -1461,7 +1461,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     act(() => player().playQueue([TRACKS[0]], 0, false))
     const mini = screen.getByTestId('floating-mini-player')
     expect(screen.getByTestId('weft-center-stage').contains(mini)).toBe(true)
-    expect(mini.className).toContain('md:bottom-[5.5rem]')
+    expect(mini.className).toContain('md:bottom-[var(--composer-clear,5.5rem)]')
     // The Agent sheet lies over it. jsdom applies no stylesheet, so the sheet's layer is read from the token it uses.
     const sheet = (await screen.findByTestId('floating-agent-bar')).parentElement!
     const layer = /--z-agent-layer:\s*(\d+)/.exec(readFileSync('src/styles/paperTokens.css', 'utf8'))![1]

@@ -1,19 +1,15 @@
-import { useContext } from 'react'
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
-import { getAsset } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { labelFacts } from '../../features/vault/objects/objectFacts'
 import { objectKind, objectText, speaksForItself } from '../../features/vault/objects/objectKind'
 import { ObjectLook } from '../../features/vault/objects/ObjectLook'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
-import { queryKeys } from '../../state/queryClient'
 import { PreviewLoadingOrbit } from '../ui/DwellRing'
 import type { AssetPreviewMeta } from './AssetRefChip'
 import { Peek } from './Peek'
 import type { HoverPreviewPlacement } from './useHoverPreview'
+import { useNamedAsset } from './useNamedAsset'
 
-const FALLBACK_QUERY_CLIENT = new QueryClient()
 export const ASSET_PREVIEW_WIDTH = 272
 export const ASSET_PREVIEW_HEIGHT = 310
 const ROOM = ASSET_PREVIEW_WIDTH - 24
@@ -35,14 +31,7 @@ export function AssetPreviewPopover({ assetId, title, meta, placement, previewPr
 }) {
   const zh = useI18n().locale === 'zh-CN'
   const dt = useDocsT()
-  const client = useContext(QueryClientContext)
-  const query = useQuery({
-    queryKey: queryKeys.vaultAsset(assetId),
-    queryFn: ({ signal }) => getAsset(assetId, signal),
-    enabled: Boolean(client) && Boolean(assetId),
-    staleTime: 60_000,
-    retry: false,
-  }, client ?? FALLBACK_QUERY_CLIENT)
+  const query = useNamedAsset(assetId)
   const name = meta?.title?.trim() || title?.trim() || query.data?.title?.trim() || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
   const asset = query.data ?? (meta && !query.isLoading ? fromMeta(assetId, name, meta) : undefined)
   const kind = asset && objectKind(asset)

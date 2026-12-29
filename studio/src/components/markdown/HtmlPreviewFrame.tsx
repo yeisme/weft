@@ -35,7 +35,8 @@ export function HtmlPreviewFrame({ html, expanded }: { html: string; expanded: b
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
-      className={`block w-full border-0 bg-[var(--bg-surface)] ${expanded ? 'h-[min(80vh,640px)]' : 'h-60'}`}
+      data-tall={expanded || undefined}
+      className="weft-small-page"
     />
   )
 }

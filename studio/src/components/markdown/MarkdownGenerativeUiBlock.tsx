@@ -1,12 +1,12 @@
 import { useContext, useMemo, useState } from 'react'
-import { AppWindow, Code2, Copy, Eye, Maximize2, Minimize2 } from 'lucide-react'
+import { Code2, Copy, Eye, Maximize2, Minimize2 } from 'lucide-react'
 import { host } from '../../host'
 import { useUIStore } from '../../state/ui'
 import { useI18n } from '../../i18n'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
 import { UiSpecView } from './GenerativeUiParts'
 import { parseWeftUiStreaming, specHasContent } from './generativeUiSpec'
-import { HTML_PREVIEW_MAX_CHARS } from './htmlPreviewDoc'
+import { HTML_PREVIEW_MAX_CHARS, htmlPageName } from './htmlPreviewDoc'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame'
 import { EmbedAction, EmbedFrame, EmbedNote, EmbedSource } from './MarkdownEmbedFrame'
 import { MDX_UI_ROOT_TAGS, parseMdxUiStreaming } from './mdxGenerativeUi'
@@ -92,52 +92,35 @@ function ResultBlock({ kind, code, unclosed, line }: {
   )
 }
 
-/** A ```html-preview fence: the agent's HTML in an isolated, scripts-only sandbox with the theme injected. */
+/** A ```html-preview fence: a small page of its own, in an isolated, scripts-only sandbox with the theme injected. */
 function HtmlPreviewCard({ code }: { code: string }) {
   const et = useEmbedsT()
   const [showSource, setShowSource] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const tooLarge = code.length > HTML_PREVIEW_MAX_CHARS
   const runnable = !tooLarge && code.trim().length > 0
+  const running = runnable && !showSource
 
   return (
     <EmbedFrame
       testId="weft-html-preview"
       label={et('html.badge')}
-      icon={<AppWindow className="h-3 w-3" />}
-      badge={et('html.badge')}
-      actions={
+      name={htmlPageName(code) || et('html.badge')}
+      // Honest about the limit: the sandbox inherits the app's CSP, which may refuse inline scripts.
+      aside={running && <span data-testid="weft-html-note" title={et('html.note')}>{et('html.note')}</span>}
+      actions={runnable && (
         <>
-          <EmbedAction
-            testId="weft-html-toggle-source"
-            label={showSource || !runnable ? et('html.showPreview') : et('html.showSource')}
-            icon={showSource ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
-            pressed={showSource}
-            disabled={!runnable}
-            onClick={() => setShowSource((v) => !v)}
-          />
-          <EmbedAction
-            testId="weft-html-toggle-expand"
-            label={expanded ? et('html.collapse') : et('html.expand')}
-            icon={expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            pressed={expanded}
-            disabled={!runnable || showSource}
-            onClick={() => setExpanded((v) => !v)}
-          />
+          <EmbedAction testId="weft-html-toggle-source" label={showSource ? et('html.showPreview') : et('html.showSource')} icon={showSource ? <Eye size={14} /> : <Code2 size={14} />}
+            pressed={showSource} onClick={() => setShowSource((v) => !v)} />
+          {running && (
+            <EmbedAction testId="weft-html-toggle-expand" label={expanded ? et('html.collapse') : et('html.expand')} icon={expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              pressed={expanded} onClick={() => setExpanded((v) => !v)} />
+          )}
         </>
-      }
-      footer={
-        tooLarge ? (
-          <EmbedNote testId="weft-html-too-large" tone="warn">
-            {et('html.tooLarge')}
-          </EmbedNote>
-        ) : runnable && !showSource ? (
-          // Honest about the limit: the sandbox inherits the app's CSP, which may refuse inline scripts.
-          <EmbedNote testId="weft-html-note">{et('html.note')}</EmbedNote>
-        ) : null
-      }
+      )}
+      footer={tooLarge && <EmbedNote testId="weft-html-too-large" tone="warn">{et('html.tooLarge')}</EmbedNote>}
     >
-      {runnable && !showSource ? <HtmlPreviewFrame html={code} expanded={expanded} /> : <EmbedSource code={code} testId="weft-html-source" />}
+      {running ? <HtmlPreviewFrame html={code} expanded={expanded} /> : <EmbedSource code={code} testId="weft-html-source" />}
     </EmbedFrame>
   )
 }

@@ -48,7 +48,7 @@ export function deterministicPeaks(seed: string, count: number): number[] {
  * Minimal playable track for a vault asset the audio library has not catalogued (yet). Lets the
  * library card start playback in the global player even when `/api/v1/audio/library` is unavailable.
  */
-export function trackFromAsset(asset: AssetDTO): AudioTrackDTO {
+export function trackFromAsset(asset: Pick<AssetDTO, 'id' | 'title' | 'rating' | 'updated_at' | 'blob'>): AudioTrackDTO {
   return {
     asset_id: asset.id,
     title: asset.title || asset.id,

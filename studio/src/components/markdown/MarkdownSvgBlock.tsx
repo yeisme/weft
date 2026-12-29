@@ -1,30 +1,23 @@
 import { useContext, useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { QueryClientContext } from '@tanstack/react-query'
-import { Check, Code2, Contrast, Download, Eye, Loader2, Maximize2, Minus, Plus, Shapes, Upload } from 'lucide-react'
+import { Check, Code2, Contrast, Download, Eye, Loader2, Minus, MoreHorizontal, Plus, Upload } from 'lucide-react'
 import { ingestAsset } from '../../api/endpoints/vault'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { ToolMenu } from '../page/PageTools'
 import { Modal } from '../ui/Modal'
 import { EmbedAction, EmbedFrame, EmbedNote, EmbedSource } from './MarkdownEmbedFrame'
 import { downloadSvgFile, svgDisplayCap, svgFilename, svgStamp, svgTitle, svgUsesDarkInk } from './svgExport'
 import { sanitizeSvg } from './svgSanitizer'
+import { useHandedOut } from './useNamedAsset'
 
 let prefixSeq = 0
 /** One id namespace per card instance: two diagrams in a page may both define `#grad`. */
 const nextIdPrefix = () => `wsvg${(prefixSeq += 1)}-`
 
-/**
- * Layout for the injected `<svg>`. `fill` is set on the WRAPPER (it inherits), never on the svg
- * itself: a root `fill="none"` attribute must keep winning over it, while shapes that name no fill
- * pick up the theme ink instead of default black. `--svg-cap` (set per card from the viewBox) stops a
- * tiny viewBox-only graphic from being stretched across the whole card.
- */
-const SVG_STAGE_CLASS =
-  '[fill:currentColor] [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-h-[440px] [&>svg]:max-w-[min(100%,var(--svg-cap,100%))] [&>svg]:overflow-hidden'
-
-function SvgLightbox({ svg, title, paperCanvas, onClose }: { svg: string; title: string; paperCanvas: boolean; onClose: () => void }) {
+function SvgLightbox({ svg, title, paper, onClose }: { svg: string; title: string; paper: boolean; onClose: () => void }) {
   const et = useEmbedsT()
   const [zoom, setZoom] = useState(1)
   const step = (delta: number) => setZoom((z) => Math.min(4, Math.max(0.5, Math.round((z + delta) * 100) / 100)))
@@ -43,31 +36,14 @@ function SvgLightbox({ svg, title, paperCanvas, onClose }: { svg: string; title:
         onClose()
       }}
     >
-      <Modal open onClose={onClose} title={title} subtitle={et('svg.lightboxTitle')} widthClass="max-w-5xl">
-        <div className="mb-2 flex items-center justify-end gap-1">
-          <EmbedAction testId="weft-svg-zoom-out" label={et('svg.zoomOut')} icon={<Minus className="h-3.5 w-3.5" />} onClick={() => step(-0.25)} disabled={zoom <= 0.5} />
-          <button
-            type="button"
-            data-testid="weft-svg-zoom-reset"
-            title={et('svg.zoomReset')}
-            onClick={() => setZoom(1)}
-            className="min-w-12 rounded-[var(--radius-chip)] px-1.5 py-1 text-center font-mono text-[10px] tabular-nums text-[var(--ink-2)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <EmbedAction testId="weft-svg-zoom-in" label={et('svg.zoomIn')} icon={<Plus className="h-3.5 w-3.5" />} onClick={() => step(0.25)} disabled={zoom >= 4} />
+      <Modal open onClose={onClose} title={title} widthClass="max-w-5xl">
+        <div className="weft-drawing-stage" data-paper={paper || undefined}>
+          <div data-testid="weft-svg-lightbox-stage" style={{ width: `${zoom * 100}%` }} dangerouslySetInnerHTML={{ __html: svg }} />
         </div>
-        <div
-          className={`max-h-[66vh] overflow-auto rounded-[var(--radius-control)] border border-[var(--line)] p-3 ${
-            paperCanvas ? 'bg-[#FAF9F6] text-[#171717]' : 'bg-[var(--bg-well)] text-[var(--ink)]'
-          }`}
-        >
-          <div
-            data-testid="weft-svg-lightbox-stage"
-            style={{ width: `${zoom * 100}%` }}
-            className={`mx-auto ${SVG_STAGE_CLASS} [&>svg]:max-h-none [&>svg]:w-full`}
-            dangerouslySetInnerHTML={{ __html: svg }}
-          />
+        <div className="weft-drawing-zoom">
+          <EmbedAction testId="weft-svg-zoom-out" label={et('svg.zoomOut')} icon={<Minus size={14} />} onClick={() => step(-0.25)} disabled={zoom <= 0.5} />
+          <button type="button" data-testid="weft-svg-zoom-reset" title={et('svg.zoomReset')} onClick={() => setZoom(1)} className="weft-tool">{Math.round(zoom * 100)}%</button>
+          <EmbedAction testId="weft-svg-zoom-in" label={et('svg.zoomIn')} icon={<Plus size={14} />} onClick={() => step(0.25)} disabled={zoom >= 4} />
         </div>
       </Modal>
     </div>,
@@ -76,16 +52,17 @@ function SvgLightbox({ svg, title, paperCanvas, onClose }: { svg: string; title:
 }
 
 /**
- * A fenced ```svg / ```weft-svg block (§4.2). The source is sanitized by `sanitizeSvg` (allowlist,
- * no scripts / foreignObject / external refs) and drawn inline; it can be inspected full-size,
- * downloaded, or saved to the vault as a real `.svg` asset. A source that cannot be drawn safely
- * (or is still streaming in) falls back to showing the text, never to throwing.
+ * A fenced ```svg / ```weft-svg block (§4.2): the drawing itself. The source is sanitized by `sanitizeSvg` (allowlist, no scripts
+ * / foreignObject / external refs); a press on the drawing brings it closer, and it can be downloaded or saved to the vault as a
+ * real `.svg` asset. A source that cannot be drawn safely (or is still streaming in) is shown as text, never thrown.
  */
 export function MarkdownSvgBlock({ code }: { code: string }) {
   const et = useEmbedsT()
   const qc = useContext(QueryClientContext)
+  const handedOut = useHandedOut()
   const pushToast = useUIStore((s) => s.pushToast)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const night = useUIStore((s) => s.theme === 'dark' || s.theme === 'midnight')
   const [idPrefix] = useState(nextIdPrefix)
   const result = useMemo(() => sanitizeSvg(code, { idPrefix }), [code, idPrefix])
   const [showSource, setShowSource] = useState(false)
@@ -94,11 +71,11 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
   const [savedCode, setSavedCode] = useState<string | null>(null)
   const [paperOverride, setPaperOverride] = useState<boolean | null>(null)
 
-  const drawable = result.ok
   const streaming = !result.ok && result.reason === 'parse' && !/<\/svg\s*>\s*$/i.test(code.trim())
   const title = result.ok ? svgTitle(result.svg) : null
   const cap = result.ok ? svgDisplayCap(result.svg) : null
-  const paperCanvas = paperOverride ?? (result.ok ? svgUsesDarkInk(result.svg) : false)
+  // Dark lines are drawn for a white page. On a dark one they get paper under them.
+  const paper = paperOverride ?? (night && result.ok && svgUsesDarkInk(result.svg))
 
   /** The standalone copy (original ids) used for download and the vault. */
   const standalone = () => {
@@ -133,49 +110,37 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
   }
 
   const saved = savedCode === code
-  const icon = <Shapes className="h-3 w-3" />
   return (
     <EmbedFrame
       testId="weft-svg-block"
-      label={et('svg.caption')}
-      icon={icon}
-      badge={et('svg.badge')}
-      caption={title ?? et('svg.caption')}
-      actions={
+      label={title ?? et('svg.caption')}
+      name={title ?? et('svg.caption')}
+      actions={result.ok && (
         <>
-          <EmbedAction
-            testId="weft-svg-toggle-source"
-            label={showSource || !drawable ? et('svg.showPreview') : et('svg.showSource')}
-            icon={showSource ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
-            pressed={showSource}
-            disabled={!drawable}
-            onClick={() => setShowSource((v) => !v)}
-          />
-          <EmbedAction
-            testId="weft-svg-toggle-paper"
-            label={et('svg.togglePaper')}
-            icon={<Contrast className="h-3.5 w-3.5" />}
-            pressed={paperCanvas}
-            disabled={!drawable || showSource}
-            onClick={() => setPaperOverride(!paperCanvas)}
-          />
-          <EmbedAction testId="weft-svg-inspect" label={et('svg.inspect')} icon={<Maximize2 className="h-3.5 w-3.5" />} disabled={!drawable} onClick={() => setLightbox(true)} />
-          <EmbedAction testId="weft-svg-download" label={et('svg.download')} icon={<Download className="h-3.5 w-3.5" />} disabled={!drawable} onClick={download} />
-          <EmbedAction
-            testId="weft-svg-save"
-            withLabel
-            label={saving ? et('svg.saving') : saved ? et('svg.saved') : et('svg.saveToVault')}
-            icon={saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : saved ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" /> : <Upload className="h-3.5 w-3.5" />}
-            disabled={!drawable || saving || saved || daemonReadonly}
-            onClick={() => void saveToVault()}
-          />
+          {!handedOut && (
+            <EmbedAction
+              testId="weft-svg-save"
+              withLabel
+              label={saving ? et('svg.saving') : saved ? et('svg.saved') : et('svg.saveToVault')}
+              icon={saving ? <Loader2 size={14} className="animate-spin" /> : saved ? <Check size={14} /> : <Upload size={14} />}
+              disabled={saving || saved || daemonReadonly}
+              onClick={() => void saveToVault()}
+            />
+          )}
+          {showSource ? (
+            <EmbedAction testId="weft-svg-show-drawing" label={et('svg.showPreview')} icon={<Eye size={14} />} pressed onClick={() => setShowSource(false)} />
+          ) : (
+            <ToolMenu name={idPrefix} label={et('svg.more')} icon={<MoreHorizontal size={14} />} testId="weft-svg-more" items={[
+              { id: 'svg-source', label: et('svg.showSource'), icon: <Code2 size={14} />, onSelect: () => setShowSource(true) },
+              { id: 'svg-paper', label: et('svg.togglePaper'), icon: <Contrast size={14} />, checked: paper, onSelect: () => setPaperOverride(!paper) },
+              { id: 'svg-download', label: et('svg.download'), icon: <Download size={14} />, onSelect: download },
+            ]} />
+          )}
         </>
-      }
+      )}
       footer={
         result.ok && result.removed > 0 ? (
-          <EmbedNote testId="weft-svg-sanitized" tone="warn">
-            {et('svg.sanitized', { count: result.removed })}
-          </EmbedNote>
+          <EmbedNote testId="weft-svg-sanitized" tone="warn">{et('svg.sanitized', { count: result.removed })}</EmbedNote>
         ) : !result.ok ? (
           <EmbedNote testId={streaming ? 'weft-svg-streaming' : 'weft-svg-invalid'} tone={streaming ? 'muted' : 'warn'}>
             {streaming ? et('svg.streaming') : et('svg.invalid')}
@@ -184,27 +149,25 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
       }
     >
       {result.ok && !showSource ? (
-        <div className="p-2.5">
-          <button
-            type="button"
-            data-testid="weft-svg-render"
-            aria-label={et('svg.inspect')}
-            style={cap ? ({ '--svg-cap': `${cap}px` } as CSSProperties) : undefined}
-            onClick={(e) => {
-              e.stopPropagation()
-              setLightbox(true)
-            }}
-            className={`block w-full cursor-zoom-in overflow-hidden rounded-[var(--radius-control-sm)] p-3 text-left transition-colors ${SVG_STAGE_CLASS} ${
-              paperCanvas ? 'border border-[var(--line)] bg-[#FAF9F6] text-[#171717]' : 'text-[var(--ink)]'
-            }`}
-            dangerouslySetInnerHTML={{ __html: result.svg }}
-          />
-        </div>
+        <button
+          type="button"
+          data-testid="weft-svg-render"
+          data-paper={paper || undefined}
+          aria-label={et('svg.inspect')}
+          title={et('svg.inspect')}
+          style={cap ? ({ '--svg-cap': `${cap}px` } as CSSProperties) : undefined}
+          onClick={(e) => {
+            e.stopPropagation()
+            setLightbox(true)
+          }}
+          className="weft-drawing"
+          dangerouslySetInnerHTML={{ __html: result.svg }}
+        />
       ) : (
         <EmbedSource code={code} testId="weft-svg-source" />
       )}
       {lightbox && result.ok && (
-        <SvgLightbox svg={result.svg} title={title ?? et('svg.caption')} paperCanvas={paperCanvas} onClose={() => setLightbox(false)} />
+        <SvgLightbox svg={result.svg} title={title ?? et('svg.caption')} paper={paper} onClose={() => setLightbox(false)} />
       )}
     </EmbedFrame>
   )

@@ -166,7 +166,7 @@ describe('weft-ui asset comparison', () => {
     rerender(view(a, b))
     expect(screen.getByRole('combobox', { name: '素材 A' })).toHaveTextContent('Lake')
     rerender(view(a, a))
-    expect(screen.getByTestId('weft-ui-invalid')).toHaveTextContent('素材对照数据无效')
+    expect(screen.getByTestId('weft-ui-invalid')).toHaveTextContent('这组对照的数据不对')
     expect(screen.queryByRole('link')).toBeNull()
   })
 })

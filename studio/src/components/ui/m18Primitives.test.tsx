@@ -210,7 +210,7 @@ describe('useDockStack', () => {
     expect(wide.current.batchDock.offset).toBe('above-agent')
     expect(wide.current.miniPlayer.island).toBe(false)
     expect(wide.current.miniPlayer.className).toContain('bottom-[4.5rem]')
-    expect(wide.current.miniPlayer.className).toContain('md:bottom-[5.5rem]')
+    expect(wide.current.miniPlayer.className).toContain('md:bottom-[var(--composer-clear,5.5rem)]')
     // The bottom of a desk is taken, so messages come in at the top.
     expect(wide.current.toastViewport).toMatchObject({ from: 'top', className: expect.stringContaining('top-16') })
 

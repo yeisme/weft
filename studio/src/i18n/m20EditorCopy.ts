@@ -52,9 +52,8 @@ export const M20_EDITOR_EN = {
   'export.downloaded': 'Downloaded',
 
   // Feature 6: Dynamic TOC
-  'toc.title': 'Table of Contents',
+  'toc.title': 'Contents',
   'toc.empty': 'No headings yet',
-  'toc.headingCount': '{count} sections',
 
   // Feature 7: Table & Code Block Controls
   'table.copyCsv': 'Copy CSV',
@@ -179,9 +178,8 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   'export.downloaded': '已下载',
 
   // Feature 6: Dynamic TOC
-  'toc.title': '文档目录',
-  'toc.empty': '暂无标题',
-  'toc.headingCount': '{count} 个章节',
+  'toc.title': '目录',
+  'toc.empty': '还没有标题',
 
   // Feature 7: Table & Code Block Controls
   'table.copyCsv': '复制 CSV',

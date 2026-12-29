@@ -12,6 +12,7 @@ import { stripMarkdownToPlainText } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
 import { Peek } from './Peek'
 import { HOVER_PREVIEW_DELAY_MS, useHoverPreview, type HoverPreviewPlacement } from './useHoverPreview'
+import { useHandedOut } from './useNamedAsset'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
 const ENTITY_PREVIEW_WIDTH = 248
@@ -261,6 +262,7 @@ function RouterEntityRefChip(props: EntityRefChipProps) {
 
 export function EntityRefChip(props: EntityRefChipProps) {
   const inRouter = useInRouterContext()
+  if (useHandedOut()) return <span data-testid={`weft-${props.kind}-chip-${props.entityId}`} className="weft-mention" data-plain=""><span>{props.label?.trim() || props.entityId}</span></span>
   if (inRouter) return <RouterEntityRefChip {...props} />
   return (
     <EntityRefChipView
@@ -313,6 +315,7 @@ function RouterTagRefChip({ tag, onTagClick }: TagRefChipProps) {
 
 export function TagRefChip(props: TagRefChipProps) {
   const inRouter = useInRouterContext()
+  if (useHandedOut()) return <span data-testid={`weft-tag-chip-${props.tag}`} className="weft-mention" data-tag="" data-plain=""><span>#{props.tag}</span></span>
   if (inRouter) return <RouterTagRefChip {...props} />
   return (
     <TagRefChipView tag={props.tag} onActivate={() => props.onTagClick?.(props.tag)} />

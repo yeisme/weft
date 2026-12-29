@@ -33,17 +33,10 @@
 /* The source button comes with the pointer. While the source shows, it stands in a row of its own. */
 .ui-result-actions { position: absolute; z-index: 1; top: 8px; right: 0; display: flex; align-items: center; gap: 2px; opacity: 0; }
 .ui-result:is(:hover, :focus-within) > .ui-result-actions { opacity: 1; }
-[data-block-kind="code"]:is(:hover, :focus-within) .ui-result-actions { opacity: 1; }
 .ui-result-actions[data-on] { position: static; justify-content: flex-end; opacity: 1; }
 .ui-result-actions button { justify-content: center; min-width: var(--result-key); min-height: var(--result-key); border-radius: 8px; color: var(--ink-2); }
 .ui-result[data-tools] .ui-result-body > .ui-figure:first-child > .ui-figure-head,
 .ui-result[data-tools] .ui-result-body > .ui-figure:first-child:not(:has(> .ui-figure-head)) { padding-inline-end: calc(var(--result-key) + 4px); }
-/* In the editor its own tools (copy, duplicate, delete) float at the top right of the block's row, which may be wider than
-   the text. The button for the source is placed by that row too, so that it stands just before them. */
-[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result { position: static; }
-[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result > .ui-result-actions:not([data-on]) { right: 80px; }
-[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result > .ui-result-actions[data-on] { margin-right: 72px; }
-[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result > .ui-result-body > .ui-figure:first-child > .ui-figure-head { padding-inline-end: calc(var(--result-key) + 76px); }
 .ui-result[data-source] { border-top: 1px solid var(--line); }
 .ui-result pre { margin: 0; border-radius: var(--radius-control); }
 .ui-result :is(pre, [role="status"]) { clear: both; }

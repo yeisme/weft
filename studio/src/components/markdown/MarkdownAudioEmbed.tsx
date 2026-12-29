@@ -1,14 +1,17 @@
-import { useContext, type ReactNode } from 'react'
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, ListMusic, Music, Pause, Play } from 'lucide-react'
-import { audioLibraryQuery, type AudioTrackDTO } from '../../api/endpoints/audio'
-import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import type { CSSProperties, ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ListMusic, Pause, Play } from 'lucide-react'
+import { audioLibraryQuery } from '../../api/endpoints/audio'
+import type { AssetDTO } from '../../api/types.gen'
+import { resamplePeaks, trackFromAsset } from '../../features/music/audioPeaks'
+import { formatClock } from '../../features/music/musicFormat'
 import { useI18n } from '../../i18n'
-import { queryKeys } from '../../state/queryClient'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import type { AssetPreviewMeta } from './AssetRefChip'
+import { EmbedAction, EmbedName } from './MarkdownEmbedFrame'
+import { useAnswers, useHandedOut, useNamedAsset } from './useNamedAsset'
 
-const FALLBACK_QUERY_CLIENT = new QueryClient()
+const BARS = 64
 
 export interface MarkdownAudioEmbedProps {
   assetId: string
@@ -19,174 +22,64 @@ export interface MarkdownAudioEmbedProps {
   fallback?: ReactNode
 }
 
-export function formatClock(totalSec: number): string {
-  const safe = Number.isFinite(totalSec) && totalSec > 0 ? Math.floor(totalSec) : 0
-  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`
-}
-
-/** Minimal playable track for assets that are not (yet) indexed in the audio library. */
-function trackFromAsset(assetId: string, title: string, durationMs: number): AudioTrackDTO {
-  return {
-    asset_id: assetId,
-    title,
-    artist: '',
-    album: '',
-    album_artist: '',
-    track_num: 0,
-    disc_num: 0,
-    genre: '',
-    release_year: 0,
-    codec: '',
-    sample_rate: 0,
-    bit_depth: 0,
-    bitrate_kbps: 0,
-    channels: 0,
-    is_hires: false,
-    duration_ms: durationMs,
-    audio_url: resolveAssetMediaUrl(assetId, 'original'),
-    accent_color: '',
-    waveform_peaks: [],
-    lyrics_lrc: '',
-    play_count: 0,
-    last_position_ms: 0,
-    rating: 0,
-    tags: [],
-    updated_at: '',
-  }
-}
-
-export function MarkdownAudioEmbed({
-  assetId,
-  title,
-  meta,
-  onInspect,
-  fallback = null,
-}: MarkdownAudioEmbedProps) {
+/**
+ * A sound in a text: play, its name, how it runs, and how long it is. The bars are the sound itself, or there are none. It plays
+ * in the player that stays while one goes from page to page.
+ */
+function SoundLine({ asset, onInspect }: { asset: Parameters<typeof trackFromAsset>[0]; onInspect?: (assetId: string) => void }) {
   const { t } = useI18n()
-  const ctxQueryClient = useContext(QueryClientContext)
-  const client = ctxQueryClient ?? FALLBACK_QUERY_CLIENT
-  const knownKind = meta?.media_kind
-
-  const assetQuery = useQuery(
-    {
-      queryKey: queryKeys.vaultAsset(assetId),
-      queryFn: ({ signal }) => getAsset(assetId, signal),
-      enabled: Boolean(ctxQueryClient) && !knownKind && Boolean(assetId),
-      staleTime: 60_000,
-      retry: false,
-    },
-    client,
-  )
-  const isAudio = (knownKind ?? assetQuery.data?.blob?.media_kind) === 'audio'
-
-  const libraryQuery = useQuery(
-    { ...audioLibraryQuery, enabled: Boolean(ctxQueryClient) && isAudio, retry: false },
-    client,
-  )
-
-  const isCurrent = useAudioPlayerStore((s) => s.queue[s.currentIndex]?.asset_id === assetId)
-  const playing = useAudioPlayerStore((s) => s.playing)
-  const currentTimeSec = useAudioPlayerStore((s) => s.currentTimeSec)
-  const durationSec = useAudioPlayerStore((s) => s.durationSec)
-
-  if (!isAudio) return <>{fallback}</>
-
-  const indexed = libraryQuery.data?.tracks.find((tr) => tr.asset_id === assetId)
-  const displayTitle =
-    indexed?.title?.trim() ||
-    meta?.title?.trim() ||
-    title?.trim() ||
-    assetQuery.data?.title?.trim() ||
-    t('mdx.audio.untitled')
-  const track = indexed ?? trackFromAsset(assetId, displayTitle, 0)
-  const totalSec = isCurrent && durationSec > 0 ? durationSec : track.duration_ms / 1000
-  const elapsedSec = isCurrent ? Math.min(currentTimeSec, totalSec || currentTimeSec) : 0
-  const isPlaying = isCurrent && playing
-  const subtitle = track.artist?.trim() || t('mdx.audio.unknownArtist')
-
-  const toggle = () => {
-    const store = useAudioPlayerStore.getState()
-    if (isCurrent) store.togglePlay()
-    else store.playTrack(track)
-  }
+  const { client, live } = useAnswers()
+  const id = asset.id
+  const { data: found } = useQuery({ ...audioLibraryQuery, enabled: live, retry: false, select: (library) => library.tracks?.find((track) => track.asset_id === id) }, client)
+  const track = found ?? trackFromAsset(asset)
+  const player = useAudioPlayerStore.getState
+  const held = useAudioPlayerStore((s) => s.queue[s.currentIndex]?.asset_id === id)
+  // Only the strip that is heard follows the clock.
+  const playing = useAudioPlayerStore((s) => s.playing && s.queue[s.currentIndex]?.asset_id === id)
+  const clock = useAudioPlayerStore((s) => (s.queue[s.currentIndex]?.asset_id === id ? s.currentTimeSec : 0))
+  const known = useAudioPlayerStore((s) => (s.queue[s.currentIndex]?.asset_id === id ? s.durationSec : 0))
+  const length = known > 0 ? known : track.duration_ms / 1000
+  const now = length > 0 ? Math.min(clock, length) : clock
+  const heard = length > 0 ? now / length : 0
+  const name = track.title.trim() || t('mdx.audio.untitled')
+  const peaks = resamplePeaks(track.waveform_peaks, BARS)
 
   return (
-    <div
-      data-testid={`weft-audio-embed-${assetId}`}
-      data-playing={isPlaying ? 'true' : 'false'}
-      onClick={(e) => e.stopPropagation()}
-      className="my-2.5 flex items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2"
-    >
-      <button
-        type="button"
-        data-testid={`weft-audio-play-${assetId}`}
-        aria-label={isPlaying ? t('mdx.audio.pause') : t('mdx.audio.play')}
-        aria-pressed={isPlaying}
-        onClick={toggle}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--ink)] text-[var(--bg-surface)] shadow-xs transition-transform active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
-      >
-        {isPlaying ? (
-          <Pause className="h-3.5 w-3.5 fill-current" />
-        ) : (
-          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
-        )}
+    <div data-testid={`weft-audio-embed-${id}`} data-playing={playing ? 'true' : 'false'} role="group" aria-label={name} className="weft-embed weft-embed-row weft-sound">
+      <button type="button" data-testid={`weft-audio-play-${id}`} aria-label={playing ? t('mdx.audio.pause') : t('mdx.audio.play')} aria-pressed={playing} onClick={() => player().playTrack(track)} className="weft-sound-key">
+        {playing ? <Pause size={14} className="fill-current" /> : <Play size={14} className="translate-x-px fill-current" />}
       </button>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Music className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-          <button
-            type="button"
-            title={t('mdx.audio.inspect')}
-            onClick={() => onInspect?.(assetId)}
-            className="min-w-0 truncate text-left text-xs font-semibold text-[var(--ink)] hover:text-[var(--signal)] cursor-pointer"
-          >
-            {displayTitle}
-          </button>
-          <span className="shrink-0 truncate text-[10px] text-[var(--ink-3)]">· {subtitle}</span>
-        </div>
-        <div className="mt-1 flex items-center gap-2">
-          <input
-            type="range"
-            data-testid={`weft-audio-seek-${assetId}`}
-            aria-label={t('mdx.audio.seek')}
-            min={0}
-            max={totalSec > 0 ? totalSec : 1}
-            step={0.1}
-            value={elapsedSec}
-            disabled={!isCurrent || totalSec <= 0}
-            onChange={(e) => useAudioPlayerStore.getState().seekTo(Number(e.target.value))}
-            className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--ink)] disabled:cursor-default disabled:opacity-60"
-          />
-          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-            {formatClock(elapsedSec)} / {formatClock(totalSec)}
-          </span>
-        </div>
+      <div className="weft-sound-words">
+        <EmbedName open={onInspect && { label: t('mdx.audio.inspect'), run: () => onInspect(id) }}>{name}</EmbedName>
+        {track.artist.trim() && <span>{track.artist}</span>}
       </div>
-
-      {isCurrent && (
-        <button
-          type="button"
-          data-testid={`weft-audio-open-${assetId}`}
-          title={t('mdx.audio.openPlayer')}
-          aria-label={t('mdx.audio.openPlayer')}
-          onClick={() => useAudioPlayerStore.getState().openSheet('player')}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <ListMusic className="h-3.5 w-3.5" />
-        </button>
-      )}
-      {onInspect && (
-        <button
-          type="button"
-          title={t('mdx.audio.inspect')}
-          aria-label={t('mdx.audio.inspect')}
-          onClick={() => onInspect(assetId)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </button>
+      <div className="weft-sound-wave" data-md-interactive="" style={{ '--share': `${heard * 100}%` } as CSSProperties}>
+        {peaks ? (
+          <svg viewBox={`0 0 ${BARS * 4 - 1.6} 30`} preserveAspectRatio="none" aria-hidden="true">
+            {peaks.map((p, i) => <rect key={i} data-heard={(i + 0.5) / BARS <= heard || undefined} x={i * 4} y={15 - p * 14} width="2.4" height={Math.max(1.6, p * 28)} rx="1.2" />)}
+          </svg>
+        ) : <i />}
+        <input type="range" data-testid={`weft-audio-seek-${id}`} aria-label={t('mdx.audio.seek')} aria-valuetext={`${formatClock(now)} / ${formatClock(length)}`}
+          min={0} max={length > 0 ? length : 1} step={0.1} value={now} disabled={!held || length <= 0} onChange={(e) => player().seekTo(Number(e.target.value))} />
+      </div>
+      <span className="weft-sound-time">{held ? `${formatClock(now)} / ${formatClock(length)}` : length > 0 && formatClock(length)}</span>
+      {held && (
+        <div className="weft-embed-acts">
+          <EmbedAction testId={`weft-audio-open-${id}`} label={t('mdx.audio.openPlayer')} icon={<ListMusic size={14} />} onClick={() => player().openSheet('player')} />
+        </div>
       )}
     </div>
   )
+}
+
+/** `weft://asset/<id>` that points at a sound. On a page that was handed to somebody only pictures are given out, so there it is a name. */
+export function MarkdownAudioEmbed({ assetId, title, meta, onInspect, fallback = null }: MarkdownAudioEmbedProps) {
+  const { t } = useI18n()
+  const knownKind = meta?.media_kind
+  const handedOut = useHandedOut()
+  const asset = useNamedAsset(assetId, !knownKind).data
+  if (handedOut || (knownKind ?? asset?.blob?.media_kind) !== 'audio') return <>{fallback}</>
+
+  const known = asset ?? { id: assetId, rating: 0, updated_at: '', blob: { duration_ms: meta?.duration_ms } as AssetDTO['blob'] }
+  return <SoundLine asset={{ ...known, title: meta?.title?.trim() || title?.trim() || asset?.title?.trim() || t('mdx.audio.untitled') }} onInspect={onInspect} />
 }

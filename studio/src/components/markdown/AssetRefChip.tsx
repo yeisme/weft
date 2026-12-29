@@ -1,20 +1,18 @@
-import { useContext, useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, FileCode2, FileText, Film, Globe, Image as ImageIcon, Music } from 'lucide-react'
-import { formatTagLabel, getAsset } from '../../api/endpoints/vault'
+import { FileText, Film, Globe, Image as ImageIcon, Music, type LucideIcon } from 'lucide-react'
+import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { buildLibraryUrl } from '../../app/router'
 import { useI18n } from '../../i18n'
-import { useCraftT } from '../../i18n/craftCopy'
-import { queryKeys } from '../../state/queryClient'
+import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
 import { HoverDwellRing } from '../ui/DwellRing'
+import './embeds.css'
 import './peek.css'
 import { AssetPreviewPopover, ASSET_PREVIEW_HEIGHT, ASSET_PREVIEW_WIDTH } from './AssetPreviewPopover'
 import { HOVER_PREVIEW_DELAY_MS, useHoverPreview } from './useHoverPreview'
+import { useHandedOut, useNamedAsset } from './useNamedAsset'
 import { pictureUrl } from '../../features/vault/media/mediaKind'
-
-const FALLBACK_QUERY_CLIENT = new QueryClient()
 
 export interface AssetPreviewMeta {
   title?: string
@@ -27,7 +25,13 @@ export interface AssetPreviewMeta {
   source_url?: string
   excerpt?: string
   preview_url?: string
+  width?: number
+  height?: number
+  duration_ms?: number
 }
+
+const SIGNS: Record<string, LucideIcon> = { image: ImageIcon, audio: Music, video: Film, interactive: Globe, document: FileText }
+const shortId = (id: string) => (id.length > 16 ? `${id.slice(0, 12)}…` : id)
 
 interface AssetRefChipProps {
   assetId: string
@@ -36,7 +40,7 @@ interface AssetRefChipProps {
   onInspect?: (assetId: string) => void
 }
 
-/** Warm neutral editorial chip (#29): `--bg-well` fill, 1px `--line` hairline, `--ink` text, 16×16 rounded thumb. */
+/** An asset named in a sentence: a word of it, with a look at the thing when the pointer rests there. */
 function AssetRefChipInner({
   assetId,
   title,
@@ -44,37 +48,16 @@ function AssetRefChipInner({
   onInspect,
 }: AssetRefChipProps) {
   const { t } = useI18n()
-  const ctxQueryClient = useContext(QueryClientContext)
   const chipRef = useRef<HTMLSpanElement>(null)
   const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null)
 
   const explicitTitle = title?.trim() || meta?.title?.trim()
-  const assetQuery = useQuery(
-    {
-      queryKey: queryKeys.vaultAsset(assetId),
-      queryFn: ({ signal }) => getAsset(assetId, signal),
-      enabled: Boolean(ctxQueryClient) && !explicitTitle && Boolean(assetId),
-      staleTime: 60_000,
-      retry: false,
-    },
-    ctxQueryClient ?? FALLBACK_QUERY_CLIENT,
-  )
-
-  const cleanTitle = explicitTitle || assetQuery.data?.title?.trim()
-  const kind = meta?.media_kind || assetQuery.data?.blob?.media_kind || 'image'
-  const thumbUrl = meta?.thumb_url || pictureUrl(assetQuery.data)
+  const { data: asset } = useNamedAsset(assetId, !explicitTitle)
+  const cleanTitle = explicitTitle || asset?.title?.trim()
+  const thumbUrl = meta?.thumb_url || pictureUrl(asset)
   const showImageThumb = thumbUrl && failedThumbUrl !== thumbUrl
-  const displayLabel = cleanTitle || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
-  const KindIcon =
-    kind === 'audio'
-      ? Music
-      : kind === 'video'
-        ? Film
-        : kind === 'interactive'
-          ? Globe
-          : kind === 'document'
-            ? FileText
-            : ImageIcon
+  const displayLabel = cleanTitle || shortId(assetId)
+  const KindIcon = SIGNS[meta?.media_kind || asset?.blob?.media_kind || 'image'] ?? FileText
 
   const preview = useHoverPreview({
     anchorRef: chipRef,
@@ -148,7 +131,9 @@ function RouterAssetRefChip(props: AssetRefChipProps) {
 
 export function AssetRefChip(props: AssetRefChipProps) {
   const inRouter = useInRouterContext()
-  return inRouter ? <RouterAssetRefChip {...props} /> : <AssetRefChipInner {...props} />
+  // Whoever was handed this page sees what the thing looks like, but the library it lies in is not theirs to go to.
+  const handedOut = useHandedOut()
+  return inRouter && !handedOut ? <RouterAssetRefChip {...props} /> : <AssetRefChipInner {...props} />
 }
 
 interface AssetPreviewCardProps {
@@ -158,91 +143,53 @@ interface AssetPreviewCardProps {
   onInspect?: (assetId: string) => void
 }
 
+/** An asset on a line of its own. A picture is the picture; anything that has no looks here is one line with its name. */
 export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPreviewCardProps) {
   const { t } = useI18n()
-  const { ct } = useCraftT()
-  const ctxQueryClient = useContext(QueryClientContext)
-  const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null)
+  const et = useEmbedsT()
+  const handedOut = useHandedOut()
+  const [failed, setFailed] = useState<string | null>(null)
 
   const explicitTitle = meta?.title?.trim() || title?.trim()
-  const assetQuery = useQuery(
-    {
-      queryKey: queryKeys.vaultAsset(assetId),
-      queryFn: ({ signal }) => getAsset(assetId, signal),
-      enabled: Boolean(ctxQueryClient) && !explicitTitle && Boolean(assetId),
-      staleTime: 60_000,
-      retry: false,
-    },
-    ctxQueryClient ?? FALLBACK_QUERY_CLIENT,
-  )
+  const { data: asset } = useNamedAsset(assetId, !explicitTitle || !meta?.media_kind)
+  const name = explicitTitle || asset?.title?.trim() || shortId(assetId)
+  const kind = meta?.media_kind || asset?.blob?.media_kind
+  const tags = (meta?.tags ?? asset?.tags?.map(formatTagLabel) ?? []).slice(0, 3).map((tag) => `#${tag}`).join('  ')
+  const testId = `weft-asset-card-${assetId}`
 
-  const resolvedTitle =
-    explicitTitle ||
-    assetQuery.data?.title?.trim() ||
-    (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
-  const thumbUrl =
-    meta?.thumb_url || pictureUrl(assetQuery.data)
-  const thumbFailed = failedThumbUrl === thumbUrl
-  const kind = meta?.media_kind || assetQuery.data?.blob?.media_kind || 'image'
-  const tags = (
-    meta?.tags ??
-    (assetQuery.data?.tags ? assetQuery.data.tags.map(formatTagLabel) : [])
-  ).slice(0, 3)
+  if (kind === 'image') {
+    const url = meta?.preview_url || pictureUrl(asset, 'preview1024') || resolveAssetMediaUrl(assetId, 'preview1024')
+    if (failed !== url) {
+      return (
+        <Lying testId={testId} className="weft-picture" onOpen={onInspect && (() => onInspect(assetId))}>
+          <span className="weft-picture-face">
+            <img src={url} alt="" width={meta?.width ?? asset?.blob?.width} height={meta?.height ?? asset?.blob?.height} loading="lazy" decoding="async" onError={() => setFailed(url)} />
+          </span>
+          <span className="weft-embed-line"><span className="weft-embed-name">{name}</span>{tags && <span className="weft-embed-aside">{tags}</span>}</span>
+        </Lying>
+      )
+    }
+  }
 
-  const KindIcon =
-    kind === 'audio'
-      ? Music
-      : kind === 'video'
-        ? Film
-        : kind === 'interactive'
-          ? Globe
-          : kind === 'document'
-            ? FileCode2
-            : ImageIcon
-
-  const kindLabel =
-    kind === 'image' || kind === 'document' || kind === 'video' || kind === 'audio' || kind === 'interactive'
-      ? t(`media.${kind}` as 'media.image')
-      : kind
-
+  const Sign = SIGNS[kind ?? ''] ?? FileText
+  const thumb = kind === 'image' ? undefined : meta?.thumb_url || pictureUrl(asset)
+  const kindLabel = kind && kind in SIGNS ? t(`media.${kind}` as 'media.image') : ''
+  const silent = handedOut && (kind === 'audio' || kind === 'video') ? et('handed.noPlay') : ''
   return (
-    <button
-      type="button"
-      data-testid={`weft-asset-card-${assetId}`}
-      onClick={(e) => {
-        e.stopPropagation()
-        onInspect?.(assetId)
-      }}
-      className="weft-card-interactive group my-2 flex w-full items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-left cursor-pointer"
-    >
-      <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">
-        {thumbUrl && !thumbFailed ? (
-          <img
-            src={thumbUrl}
-            alt={resolvedTitle}
-            loading="lazy"
-            onError={() => setFailedThumbUrl(thumbUrl)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <KindIcon className="h-4 w-4 stroke-[1.5] text-[var(--ink-3)]" />
-        )}
+    <Lying testId={testId} className="weft-embed-row weft-file" onOpen={onInspect && (() => onInspect(assetId))}>
+      <span className="weft-file-sign">
+        {thumb && failed !== thumb ? <img src={thumb} alt="" loading="lazy" onError={() => setFailed(thumb)} /> : <Sign size={18} strokeWidth={1.7} aria-hidden="true" />}
       </span>
-
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--ink)]">
-          {resolvedTitle}
-        </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-          <span>{kindLabel}</span>
-          {tags.length > 0 && <span>· {tags.map((tg) => `#${tg}`).join(' ')}</span>}
-        </span>
+      <span className="weft-file-words">
+        <span className="weft-embed-name">{name}</span>
+        {(kindLabel || tags) && <span>{[kindLabel, silent, tags].filter(Boolean).join(' · ')}</span>}
       </span>
-
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-1 text-[10px] font-medium text-[var(--ink-2)] group-hover:text-[var(--ink)]">
-        <span>{ct('md.openAsset')}</span>
-        <ArrowUpRight className="h-3 w-3" />
-      </span>
-    </button>
+    </Lying>
   )
+}
+
+/** The whole of it opens the asset, where there is somewhere to open it. */
+function Lying({ testId, className, onOpen, children }: { testId: string; className: string; onOpen?: () => void; children: ReactNode }) {
+  if (!onOpen) return <div data-testid={testId} className={`weft-embed ${className}`}>{children}</div>
+  return <button type="button" data-testid={testId} className={`weft-embed ${className}`} onClick={(e) => { e.stopPropagation(); onOpen() }}>{children}</button>
 }

@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Image as ImageIcon } from 'lucide-react'
-import { AssetRefChip } from './AssetRefChip'
+import { AssetRefChip, type AssetPreviewMeta } from './AssetRefChip'
 import { EntityRefChip, TagRefChip } from './EntityRefChip'
 import { parseInlineMath } from './mathSyntax'
 import { parseInlineWeftTokens, type NonAssetEntityKind } from './markdownTokens'
+import './embeds.css'
 import { MarkdownMath } from './MarkdownMath'
 import { scanInlineFormats } from './richBlockModel'
+import { computePlacement, type HoverPreviewPlacement } from './useHoverPreview'
 import { WikilinkChip } from './WikilinkChip'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useI18nStore } from '../../i18n'
@@ -21,7 +24,7 @@ export interface InlineMarkdownHandlers {
   onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
   onTagClick?: (tag: string) => void
   assetTitleMap?: Record<string, string>
-  assetMetaMap?: Record<string, { title?: string; media_kind?: string; tags?: string[]; thumb_url?: string; summary?: string }>
+  assetMetaMap?: Record<string, AssetPreviewMeta>
   footnoteDefinitions?: Record<string, string>
   /**
    * Live rich editor hook: wraps every `weft://` / wikilink / variable / tag chip so the editing
@@ -37,8 +40,12 @@ function escapeCssId(id: string): string {
     : `[id="${id.replace(/"/g, '\\"')}"]`
 }
 
+const NOTE_WIDTH = 260
+
+/** The number of a footnote. The note itself comes over it, and a press goes down to where it stands. */
 function FootnoteRefChip({ id, summary }: { id: string; summary?: string }) {
-  const [open, setOpen] = useState(false)
+  const noteId = useId()
+  const [at, setAt] = useState<HoverPreviewPlacement | null>(null)
   const supRef = useRef<HTMLElement>(null)
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -48,6 +55,8 @@ function FootnoteRefChip({ id, summary }: { id: string; summary?: string }) {
     },
     [],
   )
+
+  const show = () => { if (summary) setAt(computePlacement(supRef.current?.getBoundingClientRect() ?? null, NOTE_WIDTH, 96)) }
 
   const jumpToDefinition = () => {
     if (typeof document === 'undefined') return
@@ -72,39 +81,21 @@ function FootnoteRefChip({ id, summary }: { id: string; summary?: string }) {
   }
 
   return (
-    <sup
-      ref={supRef}
-      id={`fnref-${id}`}
-      className="relative mx-0.5 inline-block align-super"
-      onMouseEnter={() => summary && setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
+    <sup ref={supRef} id={`fnref-${id}`} className="weft-fn" onMouseEnter={show} onMouseLeave={() => setAt(null)}>
       <button
         type="button"
         data-testid={`md-footnote-ref-${id}`}
-        title={summary}
-        onFocus={() => summary && setOpen(true)}
-        onBlur={() => setOpen(false)}
+        aria-describedby={at ? noteId : undefined}
+        onFocus={show}
+        onBlur={() => setAt(null)}
         onClick={(e) => {
           e.stopPropagation()
           jumpToDefinition()
         }}
-        className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-[4px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1 font-mono text-[9.5px] font-semibold text-[var(--signal)] hover:brightness-95 cursor-pointer"
       >
         {id}
       </button>
-      {open && summary && (
-        <span
-          role="tooltip"
-          data-testid={`md-footnote-preview-${id}`}
-          className="pointer-events-none absolute bottom-full left-1/2 z-[80] mb-1.5 w-56 -translate-x-1/2 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left font-sans text-[11px] font-normal leading-snug text-[var(--ink)] shadow-[var(--shadow-popover)]"
-        >
-          <span className="mr-1 font-mono text-[10px] font-semibold text-[var(--signal)]">
-            [{id}]
-          </span>
-          <span className="line-clamp-3">{summary}</span>
-        </span>
-      )}
+      {at && summary && createPortal(<div id={noteId} role="tooltip" data-testid={`md-footnote-preview-${id}`} style={{ ...at }} className="weft-fn-note">{summary}</div>, document.body)}
     </sup>
   )
 }
@@ -128,10 +119,10 @@ function HighlightMark({ children }: { children: ReactNode }) {
   )
 }
 
-function InlineAssetImage({ assetId, alt }: { assetId: string; alt: string }) {
+function InlineAssetImage({ assetId, alt, meta }: { assetId: string; alt: string; meta?: AssetPreviewMeta }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <span className="text-[var(--ink-2)]">{alt || assetId}</span>
-  return <img src={resolveAssetMediaUrl(assetId, 'preview1024')} alt={alt} onError={() => setFailed(true)} className="my-1 inline-block max-h-64 max-w-full rounded-[8px] object-contain align-middle shadow-xs" />
+  return <img src={meta?.preview_url || resolveAssetMediaUrl(assetId, 'preview1024')} alt={alt} onError={() => setFailed(true)} className="weft-inline-picture" />
 }
 
 /** A picture on a website. Reading a page you have saved does not ask that site for anything: the picture opens when you want to see it. */
@@ -175,7 +166,7 @@ function renderWeftTokens(
             e.stopPropagation()
             handlers.onVariableClick?.(tok.name)
           }}
-          className="mx-0.5 inline-flex items-center rounded-[var(--radius-micro)] border border-[var(--star-border)] bg-[var(--star-bg)] px-1.5 py-0.5 font-mono text-[0.86em] font-medium text-[var(--star)] cursor-pointer"
+          className="weft-blank"
         >
           {tok.raw}
         </button>
@@ -263,7 +254,7 @@ export function renderInlineMarkdown(
       const imageMatch = /^!\[([^\]]*)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/.exec(raw)
       const elsewhere = /^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/.exec(raw)
       const key = `${keyPrefix}-img-${seq++}`
-      if (imageMatch) out.push(<InlineAssetImage key={key} assetId={imageMatch[2]} alt={imageMatch[1]} />)
+      if (imageMatch) out.push(<InlineAssetImage key={key} assetId={imageMatch[2]} alt={imageMatch[1]} meta={handlers.assetMetaMap?.[imageMatch[2]]} />)
       else if (elsewhere) out.push(asAtom(handlers, raw, <PictureElsewhere key={key} address={elsewhere[2]} alt={elsewhere[1]} />, key))
       else out.push(<span key={key}>{raw}</span>)
     } else if (raw.startsWith('**') && raw.endsWith('**')) {

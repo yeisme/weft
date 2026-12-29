@@ -1,5 +1,5 @@
 import { useState, type HTMLAttributes } from 'react'
-import { Check, Clipboard, Copy, Trash2 } from 'lucide-react'
+import { Check, Clipboard, Copy, Pencil, Trash2 } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import type { AssetPreviewMeta } from './AssetRefChip'
@@ -60,7 +60,7 @@ function selectingInside(block: HTMLElement): boolean {
 /**
  * One rendered block of the Live editor. Uses a block-relative `flex items-start` gutter column so
  * `+` and `⋮⋮` always align with the block's own first line. Clicking prose opens the rich editor
- * with the caret under the pointer; card-style blocks expose clean hover quick-actions.
+ * with the caret under the pointer; a block that is a thing of its own brings four small buttons with the pointer.
  */
 export function LiveRenderedBlock({
   block,
@@ -97,8 +97,7 @@ export function LiveRenderedBlock({
   const rowSpacing = blockRowSpacingClass(blockKind, isFirstVisible)
   const gutterOffset = gutterTopOffsetClass(blockKind)
 
-  const handleQuickCopy = (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const handleQuickCopy = () => {
     onAction({ type: 'copy' })
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1200)
@@ -159,47 +158,18 @@ export function LiveRenderedBlock({
         className={`relative min-w-0 flex-1 rounded-[8px] px-2.5 py-0.5 transition-colors duration-[var(--dur-micro)] ${readOnly ? '' : cardBlock ? 'cursor-text' : 'hover:bg-[var(--bg-hover)]/45 cursor-text'}`}
       >
         {!readOnly && !pinned && cardBlock && (
-          <div
-            data-testid={`live-block-card-actions-${block.index}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => e.stopPropagation()}
-            className="absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)]/95 p-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100"
-          >
-            <button
-              type="button"
-              data-testid={`live-card-copy-${block.index}`}
-              title={t('common.copy')}
-              aria-label={t('common.copy')}
-              onClick={handleQuickCopy}
-              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {copied ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Clipboard className="h-3 w-3" />}
+          <div data-testid={`live-block-card-actions-${block.index}`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()} className="weft-block-tools">
+            <button type="button" data-testid={`live-card-edit-${block.index}`} data-size="sm" title={t('common.edit')} aria-label={t('common.edit')} onClick={() => onOpen({ caret: 'end' })} className="weft-icon-btn">
+              <Pencil size={13} />
             </button>
-            <button
-              type="button"
-              data-testid={`live-card-duplicate-${block.index}`}
-              title={t('mdx.gutter.duplicate')}
-              aria-label={t('mdx.gutter.duplicate')}
-              onClick={(e) => {
-                e.stopPropagation()
-                onAction({ type: 'duplicate' })
-              }}
-              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <Copy className="h-3 w-3" />
+            <button type="button" data-testid={`live-card-copy-${block.index}`} data-size="sm" title={t('common.copy')} aria-label={t('common.copy')} onClick={handleQuickCopy} className="weft-icon-btn">
+              {copied ? <Check size={13} className="text-[var(--ok)]" /> : <Clipboard size={13} />}
             </button>
-            <button
-              type="button"
-              data-testid={`live-card-delete-${block.index}`}
-              title={t('mdx.gutter.delete')}
-              aria-label={t('mdx.gutter.delete')}
-              onClick={(e) => {
-                e.stopPropagation()
-                onAction({ type: 'delete' })
-              }}
-              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
-            >
-              <Trash2 className="h-3 w-3" />
+            <button type="button" data-testid={`live-card-duplicate-${block.index}`} data-size="sm" title={t('mdx.gutter.duplicate')} aria-label={t('mdx.gutter.duplicate')} onClick={() => onAction({ type: 'duplicate' })} className="weft-icon-btn">
+              <Copy size={13} />
+            </button>
+            <button type="button" data-testid={`live-card-delete-${block.index}`} data-size="sm" data-danger="" title={t('mdx.gutter.delete')} aria-label={t('mdx.gutter.delete')} onClick={() => onAction({ type: 'delete' })} className="weft-icon-btn">
+              <Trash2 size={13} />
             </button>
           </div>
         )}

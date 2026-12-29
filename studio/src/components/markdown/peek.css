@@ -5,6 +5,9 @@
 .weft-mention > span { min-width: 0; overflow: hidden; text-decoration: underline; text-decoration-color: var(--line-strong); text-decoration-thickness: 1px; text-overflow: ellipsis; text-underline-offset: .24em; white-space: nowrap; }
 .weft-mention[data-tag] { color: var(--ink-2); font-weight: 400; }
 .weft-mention:hover > span { text-decoration-color: currentColor; }
+/* On a page that was handed to somebody it leads nowhere, so it does not look as if it did. */
+.weft-mention[data-plain] { cursor: inherit; }
+.weft-mention[data-plain] > span { text-decoration: none; }
 .weft-mention:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 
 /* A look at what a word in a text stands for. It floats, so it is the one thing here with a shadow. */

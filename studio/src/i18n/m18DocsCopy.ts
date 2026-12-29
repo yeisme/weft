@@ -72,8 +72,9 @@ const en = {
   // #30 bookmark block & callout 2.0
   bookmarkLabel: 'Bookmark',
   bookmarkOpen: 'Open original',
+  bookmarkInLibrary: 'Show in the library',
   bookmarkClipHint: 'Clip this link as a web asset first, then insert it as a bookmark.',
-  bookmarkClipHintShort: 'Clip this URL as a web asset to get a rich bookmark card.',
+  bookmarkClipHintShort: 'This is not a saved web page. Save the page to the library first, then it shows here.',
   bookmarkPickTitle: 'Choose a web clip',
   bookmarkPickEmpty: 'No web clips linked yet. Clip a page first, then attach it to the project.',
   bookmarkSlashLabel: 'Bookmark',
@@ -219,8 +220,9 @@ const zhCN: Record<M18DocsKey, string> = {
 
   bookmarkLabel: '书签',
   bookmarkOpen: '打开原文',
+  bookmarkInLibrary: '在素材库里看',
   bookmarkClipHint: '请先把链接剪藏为网页素材，再插入为书签。',
-  bookmarkClipHintShort: '先把网址剪藏为网页素材，才能生成书签卡。',
+  bookmarkClipHintShort: '这不是存下来的网页。先把网页存进素材库，这里才会显示它。',
   bookmarkPickTitle: '选择网页剪藏',
   bookmarkPickEmpty: '还没有关联的网页剪藏。先剪藏一个页面，再挂到项目上。',
   bookmarkSlashLabel: '书签',

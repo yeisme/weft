@@ -23,6 +23,11 @@ export function readThemeTokens(root: Element = document.documentElement): strin
   }).join(';')
 }
 
+/** What the page calls itself, in its title or in its first heading. */
+export function htmlPageName(html: string): string {
+  return (/<(title|h1)\b[^>]*>([^<]{1,80})/i.exec(html)?.[2] ?? '').trim()
+}
+
 /** System colours stand in until a token is present, so no colour literal is ever hard-coded here. */
 const BASE_CSS =
   '*,*::before,*::after{box-sizing:border-box}html,body{margin:0}' +

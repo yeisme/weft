@@ -1054,7 +1054,7 @@ describe('MarkdownAudioEmbed: inline playable strip for audio assets', () => {
     expect(screen.queryByTestId('weft-asset-card-ast_audio_1')).toBeNull()
     expect(screen.getByTestId('weft-asset-card-ast_img_1')).toBeInTheDocument()
     await waitFor(() => expect(strip).toHaveTextContent('Weft Foley'))
-    expect(strip).toHaveTextContent('0:00 / 1:30')
+    expect(strip).toHaveTextContent('1:30')
     expect(screen.getByTestId('weft-audio-seek-ast_audio_1')).toBeDisabled()
   })
 
@@ -1094,7 +1094,7 @@ describe('MarkdownAudioEmbed: inline playable strip for audio assets', () => {
     expect(screen.getByTestId('weft-asset-card-ast_unknown_audio')).toBeInTheDocument()
     const strip = await screen.findByTestId('weft-audio-embed-ast_unknown_audio')
     expect(strip).toHaveTextContent('未登记音频')
-    expect(strip).toHaveTextContent('未知艺人')
+    expect(strip).not.toHaveTextContent('未知艺人') // nobody is known, so nobody is named
     fireEvent.click(screen.getByTestId('weft-audio-play-ast_unknown_audio'))
     expect(useAudioPlayerStore.getState().currentTrack()?.audio_url).toContain('/assets/ast_unknown_audio/')
   })
