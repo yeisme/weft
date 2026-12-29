@@ -41,10 +41,8 @@ describe('Gallery white foundation', () => {
   })
 
   it('draws no paper: the names of the materials before are empty', () => {
-    for (const name of ['--edge-hi', '--edge-lo', '--lift-1', '--lift-2', '--stack-lip', '--deboss', '--press', '--keycap', '--keycap-ink']) {
-      expect(valueOf(rules, name), name).toBe('var(--flat)')
-    }
-    for (const name of ['--paper-face', '--key-face', '--grain-url', '--spine']) expect(valueOf(rules, name), name).toBe('none')
+    for (const name of ['--lift-2', '--deboss', '--press', '--keycap']) expect(valueOf(rules, name), name).toBe('var(--flat)')
+    for (const name of ['--paper-face', '--key-face', '--grain-url']) expect(valueOf(rules, name), name).toBe('none')
     for (const thing of ['.at-fold', '.at-bound', '.at-stack', '.at-mat']) expect(rules, thing).not.toContain(thing)
   })
 
@@ -54,7 +52,6 @@ describe('Gallery white foundation', () => {
       expect(body, selector.trim()).not.toMatch(/\btransform\s*:/)
       expect(body, selector.trim()).not.toMatch(/\btransition\s*:/)
     }
-    expect(atelier).toContain('.at-press.at-card:not(:disabled):active')
   })
 
   it('animates nothing outside compositor-friendly properties', () => {
@@ -62,11 +59,8 @@ describe('Gallery white foundation', () => {
     for (const value of motion) expect(value).not.toMatch(/\b(?:width|height|top|left|shadow|color|all)\b/)
   })
 
-  it('ships the type roles and the few surfaces and controls the pages build on', () => {
-    for (const cls of ['.at-kicker', '.at-display', '.at-title', '.at-numeral', '.at-folio', '.at-caption', '.at-rule']) {
-      expect(atelier, cls).toContain(`${cls} {`)
-    }
-    for (const cls of ['.at-card', '.at-well', '.at-float', '.at-ink', '.at-key', '.weft-search', '.weft-chip', '.weft-tool', '.weft-icon-btn', '.weft-seg', '.weft-select', '.weft-menu-row']) {
+  it('ships the few surfaces and controls the pages build on', () => {
+    for (const cls of ['.at-well', '.at-float', '.at-ink', '.at-key', '.weft-search', '.weft-chip', '.weft-tool', '.weft-icon-btn', '.weft-seg', '.weft-select', '.weft-menu-row']) {
       expect(atelier, cls).toContain(`${cls} {`)
     }
   })

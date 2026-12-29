@@ -6,8 +6,6 @@
   --float:
     0 1px 2px rgb(var(--shadow-rgb) / calc(.05 * var(--depth))),
     0 12px 32px -8px rgb(var(--shadow-rgb) / calc(.16 * var(--depth)));
-  --card-selected-line: var(--signal);
-  --card-selected-bg: color-mix(in oklab, var(--signal) 7%, var(--bg-surface));
   --seg-on: var(--bg-surface);
   /* A switch that is off still has to be seen as one. */
   --switch-off: var(--line-control);
@@ -17,25 +15,15 @@
   --stage-building: var(--signal);
   --stage-realized: var(--ok);
   --stage-monetized: var(--chart-3);
-  --tracking-display: -.018em;
 
-  /* Material names of the look before this one. They draw nothing; feature styles still name them. */
-  --edge-hi: var(--flat);
-  --edge-lo: var(--flat);
-  --lift-1: var(--flat);
+  /* Names of the materials before this look. They draw nothing; index.css still names them. */
   --lift-2: var(--flat);
-  --lift-3: var(--float);
-  --stack-lip: var(--flat);
   --deboss: var(--flat);
   --press: var(--flat);
   --keycap: var(--flat);
-  --keycap-ink: var(--flat);
-  --paper-edge: var(--line);
-  --paper-back: var(--bg-surface);
   --paper-face: none;
   --key-face: none;
   --grain-url: none;
-  --spine: none;
 }
 
 /* The one thing a theme decides about shadow: its colour and how much of it the background needs. */
@@ -54,34 +42,8 @@
 @layer components {
   /* ---- Surfaces ----------------------------------------------------------------------------- */
 
-  /* A card that holds words or controls. A picture never sits in one: the picture is the card. */
-  .at-card {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
-  }
-
-  .at-card-sm {
-    border-radius: var(--radius-card-sm);
-  }
-
-  .at-card[aria-current="page"],
-  .at-card[aria-pressed="true"],
-  .at-card[data-selected="true"] {
-    background-color: var(--card-selected-bg);
-    border-color: var(--card-selected-line);
-  }
-
   .at-well {
     background-color: var(--bg-well);
-  }
-
-  /* Where the thing you are dragging will land. One signal outline, the same on a card and on a tray. */
-  .at-card[data-drag-over="true"] {
-    background-color: color-mix(in oklab, var(--signal) 8%, var(--bg-surface));
-    outline: 2px solid var(--signal);
-    outline-offset: -2px;
   }
 
   /* Held above the page: menus, the Agent layer, dialogs. */
@@ -125,10 +87,6 @@
 
   .at-press {
     touch-action: manipulation;
-  }
-
-  .at-press.at-card:not(:disabled):active {
-    background-color: var(--bg-active);
   }
 
   .weft-search {
@@ -278,9 +236,7 @@
     .at-key, .at-ink, .weft-chip, .weft-tool { border: 1px solid ButtonText; }
   }
 
-  /* ---- Type roles --------------------------------------------------------------------------- */
-
-  /* One sans for the whole interface; size and weight carry the hierarchy. Long reading keeps its serif in `.weft-prose`. */
+  /* The name over a group in a menu. */
   .at-kicker {
     font-size: var(--text-meta);
     line-height: var(--leading-meta);
@@ -288,58 +244,4 @@
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
-
-  .at-display {
-    font-size: var(--text-hero);
-    line-height: var(--leading-hero);
-    font-weight: 650;
-    letter-spacing: var(--tracking-display);
-    text-wrap: balance;
-    color: var(--ink);
-  }
-
-  .at-title {
-    font-size: var(--text-title);
-    line-height: var(--leading-title);
-    font-weight: 600;
-    letter-spacing: -0.006em;
-    text-wrap: balance;
-    color: var(--ink);
-  }
-
-  .at-numeral {
-    font-weight: 600;
-    letter-spacing: -0.014em;
-    font-variant-numeric: lining-nums tabular-nums;
-  }
-
-  /* Counters, sizes, timestamps. */
-  .at-folio {
-    font-size: var(--text-meta);
-    line-height: var(--leading-meta);
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-3);
-  }
-
-  .at-caption {
-    font-size: var(--text-meta);
-    line-height: var(--leading-meta);
-    color: var(--ink-3);
-    text-wrap: pretty;
-  }
-
-  /* The hairline between a page header and its content: one weight, edge to edge. */
-  .at-rule {
-    height: 1px;
-    border: 0;
-    background: var(--line);
-  }
-}
-
-.at-ledger > :where([role="option"], li) + :where([role="option"], li) {
-  border-top: 1px solid var(--line);
-}
-
-.at-ledger :where([role="option"], li) > :focus-visible {
-  outline-offset: -2px;
 }

@@ -231,7 +231,7 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 | `--text-ui` | 12 / 18px | 450–500 | 紧凑 UI、按钮 xs/sm | `11.5px`、`text-xs`、`12px` |
 | `--text-body` | 13 / 20px | 400 | UI 正文、列表行 | `12.5px`、`13px`、`13.5px`（UI 场景） |
 | `--text-emph` | 14 / 21px | 500–600 | 一行的名字 | `text-sm`、`14px` |
-| `--text-title` | 16 / 24px | 600 | 弹窗和空状态的标题（`.at-title`） | `15px`、`text-base`、`16px` |
+| `--text-title` | 16 / 24px | 600 | 弹窗和空状态的标题 | `15px`、`text-base`、`16px` |
 | `--text-section` | 20 / 28px | 600，`-0.01em` | 页面标题（`PageFrame` h1） | `text-lg`、`text-xl` |
 | `--text-hero` | 28 / 34px | 650，`-0.02em` | 专辑 Hero、文档 H1 | `text-2xl`、`24px` |
 | `--text-display` | 44 / 48px | 700，`-0.035em` | Listen Now 展示标题、封面标题 | `text-4xl`…`text-7xl`（M18 上限 44px） |
@@ -278,11 +278,10 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 | 窗口与侧栏 | `--bg-shell`、`--bg-rail` | 左右侧栏、表头 |
 | 页面 | `--bg-canvas` | 素材墙、文档 |
 | 文字底块 | `--bg-tile` | 想法、链接、未知文件；无描边、无阴影 |
-| 卡片 | `--bg-surface` + 1px `--line`（`.at-card`） | 装文字或控件的卡片。图片从不放进卡片 |
-| 压低的底 | `--bg-well`（`.at-tray`、`.at-well`） | 看板列、分段控件的轨道、搜索框 |
+| 压低的底 | `--bg-well`（`.at-well`） | 看板列、分段控件的轨道、搜索框 |
 | 浮层 | `--bg-elevated` + 1px `--line-strong` + `--float` | 菜单、弹窗、消息、Agent 层 |
 
-图片自己就是瓦片：圆角，没有描边、阴影和内边距。白底图片在白页面上需要边界，用一条压在图上的细线，不占地方。滚动内容和网格不做背景模糊；只有盖在图片或视频上的工具条可以用 `weft-glass`。
+没有卡片这一层，也没有画卡片的类：装文字和控件的地方直接写在页面上，用细线分开。图片自己就是瓦片：圆角，没有描边、阴影和内边距。白底图片在白页面上需要边界，用一条压在图上的细线，不占地方。滚动内容和网格不做背景模糊；只有盖在图片或视频上的工具条可以用 `weft-glass`。
 
 ### 4.2 阴影
 
@@ -464,11 +463,10 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 ### 4.11 平面与共用控件
 
-`studio/src/styles/atelier.css` 是唯一的共用样式层，`design/atelierContract.test.ts`、`design/swissCardContract.test.ts` 校验它。页面不自己画按钮、标签和菜单。
+`studio/src/styles/atelier.css` 是唯一的共用样式层，`design/atelierContract.test.ts`、`design/noCardContract.test.ts` 校验它。页面不自己画按钮、标签和菜单。
 
 | 类 | 用途 |
 |---|---|
-| `.at-card` | 装内容的卡片。新页面不用，只剩捕捉小窗、独立分享页和开头列出的那几处旧界面 |
 | `.at-well` | 压低的底：轨道 |
 | `.at-ink`、`.at-key` | 实心主按钮；带细线的次按钮 |
 | `.weft-search` | 搜索框：胶囊形，焦点描在整个胶囊上 |
@@ -479,12 +477,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | `.weft-count`、`.weft-swatch`、`.weft-range` | 角标数字；色块；滑杆 |
 | `.weft-popover` | 菜单和气泡面板，正文 13/20px |
 
-| 排印角色 | 用途 |
-|---|---|
-| `.at-display` / `.at-title` | 大标题 / 小标题，同一种无衬线字体，靠字号和字重分级。页面和各部分的名字由 `PageFrame`、`Part` 写 |
-| `.at-kicker`、`.at-caption`、`.at-folio` | 标题上方的小字；图注；计数和时间 |
-| `.at-numeral` | 大数字，等宽数字 |
-| `.at-rule` | 贯穿一行的 1px 分隔线 |
+页面和各部分的名字由 `PageFrame`、`Part` 写，一行里的名字、说明和数字由 `.weft-line` 写，都没有单独的类。菜单里一组的名字用 `.at-kicker`。
 
 使用规则：
 
