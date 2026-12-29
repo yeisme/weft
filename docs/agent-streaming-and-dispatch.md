@@ -2,7 +2,7 @@
 
 ## Where the Agent is
 
-The Agent has one sheet of its own that lies above everything: the library, Quick Look, the player and the side bars. Only a dialog that needs an answer comes before it. The box at the bottom is always there. What you talk about opens above it, and nothing of the Agent stands on the page by itself.
+The Agent has one sheet above the library, Quick Look and the side bars. As the box grows, the end of the document or list scrolls clear of it. Open `⌘K` or a dialog and the box fades out. It cannot take clicks or keyboard focus until the last dialog closes. Your draft stays in the box. The full-screen player has its own controls.
 
 - **`⌘J`** puts the caret into the box from anywhere. After sending it stays there. **`Esc`** folds the conversation, and once more brings you back to where you were on the page.
 - **Dock to the right** in the head of the conversation moves it into the side bar, beside Quick Look or a document. Weft remembers it.

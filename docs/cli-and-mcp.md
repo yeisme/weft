@@ -48,6 +48,10 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `help`, `-h`, `--help`, no arguments | Print top-level help. Command flag sets also handle `-h`/`--help`. |
 | `version`, `-v`, `--version` | Print the compiled application version. |
 
+## Browser extension pairing
+
+The daemon keeps up to 32 pairing challenges. A new request can replace an older challenge, but an approval in progress or a valid approval awaiting collection keeps its place. If every slot is protected, a new pairing request returns HTTP 409. Let the extension collect the approval or wait for it to expire, then retry pairing. Existing paired clients remain connected.
+
 ## Run local ACP and headless agents
 
 Weft includes built-in `weft-byok` out of the box and discovers local `claude`, `codex` and `agy` executables without enabling them automatically. Inspect agents, verify binary health and run prompts synchronously or in headless background mode:
