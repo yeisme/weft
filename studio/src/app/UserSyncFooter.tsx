@@ -5,6 +5,7 @@ import { identityQuery } from '../api/endpoints/auth'
 import { peerSyncKey, runtimeQuery } from '../api/endpoints/sync'
 import { SettingsIcon } from '../components/icons/settings'
 import { Tooltip } from '../components/ui/Tooltip'
+import { sayName } from '../features/sync/firstNames'
 import { useI18n } from '../i18n'
 import { formatShortcutKeys, usePlatformInfo } from './platform'
 
@@ -12,14 +13,14 @@ const DOT = { syncing: 'var(--signal)', ready: 'var(--ok)', attention: 'var(--st
 
 /** Who somebody is and whether their devices agree, with the settings beside it. */
 export function UserSyncFooter({ assetCount, onNavigate }: { assetCount?: number; onNavigate?: () => void }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { platform } = usePlatformInfo()
   const { pathname } = useLocation()
   const who = useQuery({ ...identityQuery, retry: false })
   const run = useQuery({ ...runtimeQuery, retry: false })
   const syncing = useIsMutating({ mutationKey: peerSyncKey }) > 0
   const user = who.data?.user
-  const name = user?.display_name || t('sync.localCreator')
+  const name = sayName(user?.display_name, locale === 'zh-CN') || t('sync.localCreator')
   const mode = run.data?.mode ?? who.data?.runtime_mode
   const conflicts = run.data?.open_conflicts
   const status = syncing ? 'syncing' : conflicts == null ? 'unknown' : conflicts > 0 ? 'attention' : 'ready'

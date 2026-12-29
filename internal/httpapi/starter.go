@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -132,25 +133,25 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		return a.ID, nil
 	}
 
-	noteData := []byte("# Creator Workbench Manifesto\n\n1. **Speed is taste.** Filtering 10,000 references should feel instantaneous.\n2. **Hairlines over shadows.** Let typography, rhythm, and real media carry hierarchy.\n3. **Approve before apply.** AI should propose clean diffs, never mutate silently.\n4. **Own your archive.** Content-addressed blobs, portable `.weftpack` kits, zero lock-in.\n")
+	noteData := []byte("# Creator Workbench Manifesto\n\n1. **Be fast.** Ten thousand references, and the results come while you type.\n2. **Lines, not shadows.** Size, space and the pictures themselves say what matters.\n3. **Nothing behind your back.** Whatever an Agent changes is listed, and each step can be undone.\n4. **It is yours.** The files are on your own computer, and one `.weftpack` takes them along.\n")
 	if isZH {
-		noteData = []byte("# 创作工作台工艺准则\n\n1. **速度即手感。** 检索上万条参考素材应当即输即显。\n2. **细线优于重影。** 让排版、留白与真实画面建立信息层级。\n3. **先审后写。** 智能建议以差异卡片呈现，不静默修改本地资料库。\n4. **完全自主归档。** 内容寻址存储与可迁移 `.weftpack` 封装包，无平台锁定。\n")
+		noteData = []byte("# 创作工作台工艺准则\n\n1. **要快。** 一万条参考，边打字边出结果。\n2. **用细线，不用阴影。** 主次靠字号、留白和画面本身分出来。\n3. **改了什么都看得见。** Agent 动过的地方都列出来，每一步都能撤销。\n4. **东西是你的。** 文件都在自己电脑上，打成一个 `.weftpack` 就能带走。\n")
 	}
 	webURL := starterWebURL(isZH)
 	webData := []byte("# International Typographic Style\n\nSource: " + webURL + "\n\n- Layouts are asymmetric, and still everything sits on a grid.\n- Sans-serif faces such as Akzidenz-Grotesk and Helvetica, set flush left and ragged right.\n- Photographs rather than illustrations or drawings.\n")
 	if isZH {
 		webData = []byte("# 国际主义平面网格比例笔记\n\n来源：" + webURL + "\n\n- 用固定的格子安排版面，重视比例、秩序和连续感。\n- 留白也要规划，它是版面的一部分。\n- 20 世纪 50 年代在前西德与瑞士成形，所以也叫瑞士平面设计风格。\n")
 	}
-	promptData := []byte("You are a meticulous Swiss-trained editorial art director.\nReview the selected layout and report:\n1. Visual hierarchy: what draws the eye first, second, third?\n2. Hairline & spacing rhythm: identify redundant boxes or cramped margins.\n3. Typography & contrast: check legibility in both Warm Paper Light and Dark Obsidian.\nReturn concise, actionable edits only.\n")
+	promptData := []byte("You are an art director who cares about proportion and detail.\nLook at the layout I selected and tell me:\n1. Order: what does the eye see first, second, third?\n2. Lines and space: which boxes are not needed, and where is it too tight?\n3. Legibility: is the text clear in both the light and the dark theme?\nShort remarks I can act on, nothing else.\n")
 	if isZH {
-		promptData = []byte("你是一位注重排版比例与细节的平面艺术指导。\n请审阅当前界面版面并给出简洁、可执行的修改意见：\n1. 视觉层级：第一、第二、第三视觉落点是否清晰？\n2. 细线与留白：指出冗余边框或过于局促的间距。\n3. 字体与对比度：核查暖纸白与黑曜石暗房主题下的可读性。\n")
+		promptData = []byte("你是一位在意比例和细节的艺术指导。\n看一下我选中的版面，告诉我：\n1. 主次：眼睛第一、第二、第三眼落在哪里？\n2. 细线和留白：哪些框是多余的，哪里太挤？\n3. 清楚不清楚：浅色和深色主题下，字都看得清吗？\n只给简短的、能直接照着改的意见。\n")
 	}
 
 	idGrid, err := seedAsset(bilingualStarterAsset{
 		filename: "swiss-editorial-grid.png", stage: domain.StageMonetized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags: []string{"design", "swiss", "editorial", "layout"}, data: makeSwissPosterPNG(),
-		enTitle: "Swiss Editorial Paper Grid", enNote: "Warm paper 12-column poster study with terracotta focal rule.", enSummary: "Architectural print composition balancing generous margins and hairline grid rhythm.",
-		zhTitle: "瑞士暖纸十二栏版面网格", zhNote: "暖白纸感底色配合陶土红焦点的十二栏印刷海报研究。", zhSummary: "以克制留白与细线网格建立秩序感的印刷构图参考。",
+		enTitle: "Swiss Editorial Paper Grid", enNote: "A poster study on twelve columns: warm paper and one block of terracotta.", enSummary: "How margins and thin lines keep a page in order.",
+		zhTitle: "瑞士暖纸十二栏版面网格", zhNote: "十二栏的海报练习：暖白的纸，一块陶土红。", zhSummary: "看留白和细线怎样把一页排整齐。",
 	})
 	if err != nil {
 		WriteError(w, err)
@@ -159,15 +160,15 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	idGrad, _ := seedAsset(bilingualStarterAsset{
 		filename: "obsidian-horizon-study.png", stage: domain.StageCurated, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags: []string{"color", "gradient", "dark-ui", "design"}, data: makeObsidianHorizonPNG(),
-		enTitle: "Obsidian Horizon Gradient", enNote: "Dark Obsidian palette study with warm amber horizon line for hero backdrops.", enSummary: "High-contrast twilight surface calibration for dark-mode interfaces.",
-		zhTitle: "黑曜石暖琥珀地平线渐变", zhNote: "深邃墨黑基调叠加低饱和暖琥珀光带的深色界面背景参考。", zhSummary: "面向暗房工作台与主视觉头图的高对比色阶校准样本。",
+		enTitle: "Obsidian Horizon Gradient", enNote: "A line of amber light on near-black, as a background for something dark.", enSummary: "For checking the contrast of a dark theme, or as a cover.",
+		zhTitle: "黑曜石暖琥珀地平线渐变", zhNote: "墨黑的底上一道琥珀色的光，可以做深色界面的背景。", zhSummary: "用来看深色主题的对比够不够，也能当封面。",
 	})
 	idSVG, _ := seedAsset(bilingualStarterAsset{
 		filename: "bauhaus-precision-mark.svg", stage: domain.StageRealized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags:    []string{"vector", "svg", "brand", "swiss"},
 		data:    []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160"><rect width="240" height="160" fill="#F6F3EE"/><g stroke="#D8D2C8" stroke-width="1"><line x1="60" y1="0" x2="60" y2="160"/><line x1="120" y1="0" x2="120" y2="160"/><line x1="180" y1="0" x2="180" y2="160"/><line x1="0" y1="80" x2="240" y2="80"/></g><circle cx="90" cy="80" r="42" fill="#161616"/><rect x="120" y="38" width="60" height="84" fill="#D95D39"/><circle cx="150" cy="80" r="16" fill="#F6F3EE"/></svg>`),
-		enTitle: "Bauhaus Precision Mark", enNote: "Geometric vector emblem built on a 24px modular square.", enSummary: "Clean geometric brand mark ready for favicons, stamps, and cover cards.",
-		zhTitle: "包豪斯几何模数印记", zhNote: "基于 24px 方形模数绘制的极简矢量几何标志。", zhSummary: "可直接用于应用图标、封面徽章与版面印记的矢量原型。",
+		enTitle: "Bauhaus Precision Mark", enNote: "A geometric mark drawn on squares of 24px, as a vector.", enSummary: "Works as an app icon, on a cover or as a stamp.",
+		zhTitle: "包豪斯几何模数印记", zhNote: "按 24px 的方格画的几何标志，矢量。", zhSummary: "能做应用图标、放在封面上，也能当落款。",
 	})
 	wav1 := makeHiResMusicalWAV(48000, 24, 3.0, []float64{261.63, 329.63, 392.00, 493.88, 587.33}, 1.2)
 	wav2 := makeHiResMusicalWAV(48000, 24, 3.2, []float64{220.00, 261.63, 329.63, 440.00}, 2.4)
@@ -176,33 +177,33 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	idAudio, _ := seedAsset(bilingualStarterAsset{
 		filename: "warm-rhodes-chord.wav", stage: domain.StageBuilding, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags: []string{"audio", "ambient", "sound-design", "hires"}, data: wav1,
-		enTitle: "Warm Rhodes Chord Bed", enNote: "Synthesized Cmaj9 harmonic pad (3.0s, 48kHz/24-bit PCM) for subtle UI feedback & reel intros.", enSummary: "Gentle harmonic chord texture with smooth attack/release envelope.",
-		zhTitle: "温暖电钢和弦铺底音色", zhNote: "合成 Cmaj9 泛音和弦（3.0 秒，48kHz/24-bit PCM），适合界面轻反馈与短片片头。", zhSummary: "起音柔和、尾音克制的环境铺底和弦素材。",
+		enTitle: "Warm Rhodes Chord Bed", enNote: "A synthesized Cmaj9 chord, 3 seconds, 48 kHz/24-bit.", enSummary: "Starts softly and fades slowly, for the opening of a short film.",
+		zhTitle: "温暖电钢和弦铺底音色", zhNote: "合成的 Cmaj9 和弦，3 秒，48kHz/24-bit。", zhSummary: "进得轻，收得慢，适合放在短片开头。",
 	})
 	idAudio2, _ := seedAsset(bilingualStarterAsset{
 		filename: "midnight-tape-rain-pulse.wav", stage: domain.StageCurated, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags: []string{"audio", "ambient", "tape", "hires"}, data: wav2,
-		enTitle: "Midnight Tape Rain Pulse", enNote: "Warm analog pulse bed (3.2s, 48kHz/24-bit PCM) for late-night studio focus.", enSummary: "Soft rhythmic harmonic pulse with tape warmth.",
-		zhTitle: "午夜胶片雨声脉冲", zhNote: "温暖磁带脉冲铺底（3.2 秒，48kHz/24-bit PCM），适合深夜工作室专注。", zhSummary: "柔和的磁带质感和声脉冲素材。",
+		enTitle: "Midnight Tape Rain Pulse", enNote: "A low pulse with the warmth of tape, 3.2 seconds, 48 kHz/24-bit.", enSummary: "Something quiet for working late.",
+		zhTitle: "午夜胶片雨声脉冲", zhNote: "带点磁带味的低沉脉冲，3.2 秒，48kHz/24-bit。", zhSummary: "深夜做事时放在背后的声音。",
 	})
 	idAudio3, _ := seedAsset(bilingualStarterAsset{
 		filename: "morning-mist-synth-drift.wav", stage: domain.StageRealized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags: []string{"audio", "synth", "ambient", "hires"}, data: wav3,
-		enTitle: "Morning Mist Synth Drift", enNote: "Slow-blooming Dmaj9 synth drift (3.4s, 48kHz/24-bit PCM) for editorial reels.", enSummary: "Airy analog synthesizer drift with gentle shimmer.",
-		zhTitle: "晨雾合成器渐进和声", zhNote: "舒展的 Dmaj9 合成器渐进和声（3.4 秒，48kHz/24-bit PCM），适合画册短片配乐。", zhSummary: "通透轻盈的模拟合成器渐进和声。",
+		enTitle: "Morning Mist Synth Drift", enNote: "A Dmaj9 synth chord that opens slowly, 3.4 seconds, 48 kHz/24-bit.", enSummary: "Light and airy, for a film about a book.",
+		zhTitle: "晨雾合成器渐进和声", zhNote: "慢慢打开的 Dmaj9 合成器和声，3.4 秒，48kHz/24-bit。", zhSummary: "轻，透气，适合给画册短片配乐。",
 	})
 	idNote, _ := seedAsset(bilingualStarterAsset{
 		filename: "creator-workbench-manifesto.md", lang: "markdown", stage: domain.StageCurated, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags: []string{"editorial", "design-system", "notes"}, data: noteData,
-		enTitle: "Creator Workbench Manifesto", enNote: "Core craft principles: warm paper clarity, hairline dividers, zero clutter, local-first ownership.", enSummary: "A short manifesto on calm creative tools that get out of the way.",
-		zhTitle: "创作工作台工艺准则", zhNote: "核心取舍：暖纸清晰感、1px 细线分隔、减少视觉干扰与本地自主归档。", zhSummary: "一份关于安静、顺手的桌面创作工具的设计备忘录。",
+		enTitle: "Creator Workbench Manifesto", enNote: "The four rules this tool is made by.", enSummary: "Fast, lines instead of shadows, nothing behind your back, and it is yours.",
+		zhTitle: "创作工作台工艺准则", zhNote: "做这个工具时定下的四条。", zhSummary: "要快，用细线，改了什么都看得见，东西是你的。",
 	})
 	idCode, _ := seedAsset(bilingualStarterAsset{
 		filename: "contrast-ratio.ts", lang: "typescript", stage: domain.StageBuilding, rating: 4, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags:    []string{"code", "typescript", "color", "design-system"},
 		data:    []byte("export function luminance(r: number, g: number, b: number): number {\n  const [rl, gl, bl] = [r, g, b].map((v) => {\n    const s = v / 255;\n    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);\n  });\n  return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;\n}\n\nexport function contrastRatio(a: [number, number, number], b: [number, number, number]): number {\n  const l1 = luminance(...a), l2 = luminance(...b);\n  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);\n}\n"),
-		enTitle: "WCAG Contrast Ratio Helper", enNote: "Zero-dependency TypeScript utility for verifying AA/AAA ink contrast on warm paper and dark obsidian surfaces.", enSummary: "Pure relative-luminance calculator for design-token validation.",
-		zhTitle: "WCAG 对比度校验工具函数", zhNote: "零依赖 TypeScript 函数，用于验证浅纸与暗房主题下的文字对比度。", zhSummary: "用于设计色板 AA/AAA 达标检测的相对亮度计算模块。",
+		enTitle: "WCAG Contrast Ratio Helper", enNote: "Two TypeScript functions that give the contrast of two colours. Nothing to install.", enSummary: "Body text needs 4.5, large text 3.",
+		zhTitle: "WCAG 对比度校验工具函数", zhNote: "两个 TypeScript 函数，算出两种颜色的对比度，不用装别的库。", zhSummary: "正文要到 4.5，大字要到 3。",
 	})
 	idWeb, _ := seedAsset(bilingualStarterAsset{
 		filename: "swiss-grid-reference.md", lang: "markdown", srcURL: webURL, stage: domain.StageSpark, rating: 4, src: domain.SourceWeb, rights: domain.RightsPublicEval,
@@ -213,15 +214,15 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	idPrompt, _ := seedAsset(bilingualStarterAsset{
 		filename: "art-director-critique-prompt.md", lang: "markdown", stage: domain.StageSpark, rating: 5, src: domain.SourceAIChat, rights: domain.RightsUserPrivate,
 		tags: []string{"ai", "prompt", "critique", "editorial"}, data: promptData,
-		enTitle: "Editorial Art Director Critique Prompt", enNote: "Structured review prompt for auditing layout hierarchy, spacing, and visual contrast before shipping.", enSummary: "Reusable AI critique prompt tailored for product & editorial reviews.",
-		zhTitle: "艺术指导版面评审提示词", zhNote: "发布前检查视觉层级、留白韵律与明暗对比度的结构化评审提示词。", zhSummary: "适用于界面与画册交付前自检的可复用评审模板。",
+		enTitle: "Editorial Art Director Critique Prompt", enNote: "Before something goes out, let an Agent look at the layout with these three questions.", enSummary: "Order, space and legibility, one remark at a time.",
+		zhTitle: "艺术指导版面评审提示词", zhNote: "发出去之前，让 Agent 按这三条看一遍版面。", zhSummary: "主次、留白、看不看得清，一条一条给意见。",
 	})
 	idHTML, _ := seedAsset(bilingualStarterAsset{
 		filename: "swiss-type-specimen.html", lang: "html", stage: domain.StageRealized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
 		tags:    []string{"interactive", "html", "design-system", "color"},
-		data:    []byte(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;background:#F7F5F1;color:#171717}h1{margin:0 0 8px;font-size:20px;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.sw{border:1px solid #DDD8CE;border-radius:6px;padding:12px;cursor:pointer;background:#FFF}.dot{height:36px;border-radius:4px;margin-bottom:8px}code{font-size:12px;color:#666}</style></head><body><h1>Weft Paper &amp; Ink Specimen</h1><div id="out">Click any swatch to inspect its role.</div><div class="grid"><div class="sw" onclick="pick('Warm Paper','#F7F5F1','Primary canvas')"><div class="dot" style="background:#F7F5F1;border:1px solid #E2DDD5"></div><b>Warm Paper</b><br><code>#F7F5F1</code></div><div class="sw" onclick="pick('Obsidian Ink','#161616','Primary typography')"><div class="dot" style="background:#161616"></div><b>Obsidian Ink</b><br><code>#161616</code></div><div class="sw" onclick="pick('Terracotta','#D95D39','Editorial accent')"><div class="dot" style="background:#D95D39"></div><b>Terracotta</b><br><code>#D95D39</code></div></div><script>function pick(n,h,r){document.getElementById('out').textContent=n+' ('+h+') — '+r;}</script></body></html>`),
-		enTitle: "Interactive Color & Type Specimen", enNote: "Self-contained HTML specimen card for previewing paper/obsidian swatches inside Weft's strict sandbox.", enSummary: "Interactive Swiss palette & typography swatch card.",
-		zhTitle: "交互式色彩与字体样张卡", zhNote: "可在严格沙箱内独立预览暖纸白与墨黑主色板的 HTML 样张。", zhSummary: "点击即可查看色值与用途的交互式瑞士色板卡片。",
+		data:    starterSpecimen(isZH),
+		enTitle: "Interactive Color & Type Specimen", enNote: "A small page to click: choose a colour and see how text stands on it.", enSummary: "Paper, ink and terracotta, and what each is for.",
+		zhTitle: "交互式色彩与字体样张", zhNote: "一个能点的小网页：点一种颜色，看字放在上面清不清楚。", zhSummary: "纸、墨、陶土红，各用在哪里。",
 	})
 
 	g1Name, g2Name := "Visual Craft", "Code & AI"
@@ -257,16 +258,16 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		_, _ = st.CreateCollection(ctx, sf)
 	}
 
-	p1TitleEN, p1SumEN := "Autumn Brand Refresh", "Active studio sprint aligning editorial typography, dark-surface palettes, and interactive tokens."
-	p1DocEN := fmt.Sprintf("# Autumn Brand Refresh\n\nWorking composition combining paper geometry, dark-mode surfaces, and audio texture.\n\n- Hero Grid: %s\n- Dark Surface: %s\n- Brand Mark: %s\n- Sound Texture: %s\n\n## Sprint Checklist\n- [x] Collect core visual swatches\n- [ ] Verify WCAG AA contrast across 4 themes\n",
+	p1TitleEN, p1SumEN := "Autumn Brand Refresh", "A new look for autumn: the layout, a dark ground and a sound to open with."
+	p1DocEN := fmt.Sprintf("# Autumn Brand Refresh\n\nWhat the new look is made of. Point at a name to see it, click to open it.\n\n- Layout: %s\n- Dark ground: %s\n- Mark: %s\n- Opening sound: %s\n\n## To do\n- [x] Gather the colours\n- [ ] Check that the text is clear enough in all five themes\n",
 		domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid),
 		domain.FormatAssetRef("Obsidian Horizon Gradient", idGrad),
 		domain.FormatAssetRef("Bauhaus Precision Mark", idSVG),
 		domain.FormatAssetRef("Warm Rhodes Chord Bed", idAudio),
 	)
 
-	p1TitleZH, p1SumZH := "秋季品牌视觉焕新", "围绕编辑排版、深色界面色板与交互色阶展开的视觉升级冲刺。"
-	p1DocZH := fmt.Sprintf("# 秋季品牌视觉焕新\n\n结合暖纸几何网格、深色界面基底与环境音效的综合方案。\n\n- 主视觉网格：%s\n- 暗房渐变底色：%s\n- 几何印记：%s\n- 铺底和弦音色：%s\n\n## 推进清单\n- [x] 完成核心视觉色板收集\n- [ ] 校验四套纸感主题的 WCAG AA 对比度\n",
+	p1TitleZH, p1SumZH := "秋季品牌视觉焕新", "给品牌换一套秋天的样子：版面、深色的底，还有一段开场的声音。"
+	p1DocZH := fmt.Sprintf("# 秋季品牌视觉焕新\n\n新样子由这几样东西组成。指着名字就能看，点一下打开。\n\n- 版面：%s\n- 深色的底：%s\n- 标志：%s\n- 开场的声音：%s\n\n## 要做的\n- [x] 把颜色收齐\n- [ ] 五套主题下的字都看得清\n",
 		domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid),
 		domain.FormatAssetRef("黑曜石暖琥珀地平线渐变", idGrad),
 		domain.FormatAssetRef("包豪斯几何模数印记", idSVG),
@@ -299,19 +300,19 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	p2TitleEN, p2SumEN := "Editorial Design Kit Pack", "Ready-to-ship Swiss paper grids, dark obsidian surfaces, vector emblems, interactive specimens, and WCAG code helpers."
-	p2DocEN := fmt.Sprintf("# Editorial Design Kit Pack\n\nA curated, commercial-ready starter pack of Swiss grid layouts, dark obsidian gradients, vector marks, interactive HTML specimens, and WCAG contrast utilities.\n\n## Included Highlights\n- Poster System: %s\n- Vector Emblem: %s\n- Interactive Specimen: %s\n- Manifesto & Guidelines: %s\n",
+	p2TitleEN, p2SumEN := "Editorial Design Kit Pack", "What a layout needs, ready to use: a poster grid, a dark background, a mark, a page of colours to click, and code that checks contrast."
+	p2DocEN := fmt.Sprintf("# Editorial Design Kit Pack\n\nThe things a layout keeps asking for. Take them as they are, or change them.\n\n## What is in it\n- Poster grid: %s\n- Mark: %s\n- Colours to click: %s\n- Four rules: %s\n",
 		domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid),
 		domain.FormatAssetRef("Bauhaus Precision Mark", idSVG),
 		domain.FormatAssetRef("Interactive Color & Type Specimen", idHTML),
 		domain.FormatAssetRef("Creator Workbench Manifesto", idNote),
 	)
 
-	p2TitleZH, p2SumZH := "瑞士编辑设计工具包", "开箱即用的暖纸网格海报、黑曜石深色基底、几何矢量印记、交互色板样张与 WCAG 对比度脚本。"
-	p2DocZH := fmt.Sprintf("# 瑞士编辑设计工具包\n\n整理完备、可直接交付复用的编辑风设计作品包，涵盖网格版式、深色背景、矢量图形、交互样张与对比度校验代码。\n\n## 核心交付内容\n- 版面海报系统：%s\n- 矢量几何印记：%s\n- 交互色板样张：%s\n- 工艺准则文档：%s\n",
+	p2TitleZH, p2SumZH := "瑞士编辑设计工具包", "做版面常用的几样东西，拿来就能用：海报网格、深色背景、标志、能点的颜色样张，还有算对比度的代码。"
+	p2DocZH := fmt.Sprintf("# 瑞士编辑设计工具包\n\n做版面总会用到的几样东西。直接用，或者改成自己的。\n\n## 里面有什么\n- 海报网格：%s\n- 标志：%s\n- 能点的颜色样张：%s\n- 四条准则：%s\n",
 		domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid),
 		domain.FormatAssetRef("包豪斯几何模数印记", idSVG),
-		domain.FormatAssetRef("交互式色彩与字体样张卡", idHTML),
+		domain.FormatAssetRef("交互式色彩与字体样张", idHTML),
 		domain.FormatAssetRef("创作工作台工艺准则", idNote),
 	)
 
@@ -389,7 +390,7 @@ func seedStarterM12(
 	t1, err1 := st.CreateTopic(ctx, domain.Topic{
 		Slug:         "swiss-warm-paper-system",
 		Name:         pick("瑞士暖纸设计系统", "Swiss Warm Paper System"),
-		Description:  pick("沉淀暖纸网格、深色暗房色阶与 WCAG 对比度工具的核心视觉规范体系。", "Core visual design language uniting warm-paper grids, obsidian surfaces, and WCAG contrast utilities."),
+		Description:  pick("版面怎么分、颜色怎么用、字清不清楚，都按这里定的来。", "How we divide a page, use colour and keep text clear."),
 		Color:        "#D95D39",
 		Icon:         "layout",
 		Status:       domain.TopicActive,
@@ -400,7 +401,7 @@ func seedStarterM12(
 	t2, err2 := st.CreateTopic(ctx, domain.Topic{
 		Slug:         "pack-launch-cloud-deploy",
 		Name:         pick("作品包发布与云端上线", "Pack Launch & Cloud Deploy"),
-		Description:  pick("整理双语商品说明、音效封面与 Vercel / Cloudflare 一键部署发布链路。", "Bilingual pack documentation, polish assets, and 1-click Vercel & Cloudflare Pages release workflow."),
+		Description:  pick("把中英文说明、封面和声音备齐，再放到网上。", "Get the text in both languages, the cover and the sound ready, then put it online."),
 		Color:        "#2B6CB0",
 		Icon:         "rocket",
 		Status:       domain.TopicActive,
@@ -414,48 +415,48 @@ func seedStarterM12(
 
 	m1, _ := st.CreateModule(ctx, domain.TopicModule{
 		TopicID: t1.ID, ProjectID: p1ID,
-		Name:    pick("版式网格与色板校准", "Grid & Palette Calibration"),
-		Summary: pick("建立十二栏暖纸网格与黑曜石深色基底的视觉基准。", "Anchor 12-column warm paper grids and obsidian horizon swatches."),
+		Name:    pick("版面和颜色", "Layout and colour"),
+		Summary: pick("十二栏的网格，一个浅的底和一个深的底。", "Twelve columns, one light ground and one dark."),
 		Kind:    domain.ModuleDesign, Status: domain.ModuleDone, SortOrder: 1,
 		AssetIDs: []string{idGrid, idGrad, idSVG},
 		Tags:     []string{"design", "swiss", "color"},
 	})
 	m2, _ := st.CreateModule(ctx, domain.TopicModule{
 		TopicID: t1.ID, ProjectID: p1ID,
-		Name:    pick("对比度与无障碍代码工具", "Contrast & Accessibility Code"),
-		Summary: pick("维护 TypeScript 亮度计算函数与交互式色板样张。", "Maintain TypeScript luminance helpers and interactive swatch specimens."),
+		Name:    pick("字清不清楚", "Clear text"),
+		Summary: pick("算对比度的代码，和一页能点的颜色。", "Code that measures contrast, and a page of colours to click."),
 		Kind:    domain.ModuleCode, Status: domain.ModuleActive, SortOrder: 2,
 		AssetIDs: []string{idCode, idHTML},
 		Tags:     []string{"code", "color", "design-system"},
 	})
 	_, _ = st.CreateModule(ctx, domain.TopicModule{
 		TopicID: t1.ID, ProjectID: p1ID,
-		Name:    pick("国际主义排版调研摘录", "Swiss Typography Research"),
-		Summary: pick("整理非对称网格、基线对齐与工作台工艺准则参考。", "Curate asymmetric grid proportions and workbench craft manifesto."),
+		Name:    pick("瑞士风格的资料", "Reading on the Swiss style"),
+		Summary: pick("网上看到的笔记，和我们自己定的四条。", "Notes from the web, and our own four rules."),
 		Kind:    domain.ModuleResearch, Status: domain.ModuleDone, SortOrder: 3,
 		AssetIDs: []string{idWeb, idNote},
 		Tags:     []string{"swiss", "editorial", "reference"},
 	})
 	m4, _ := st.CreateModule(ctx, domain.TopicModule{
 		TopicID: t2.ID, ProjectID: p2ID,
-		Name:    pick("双语作品说明与评审提示词", "Bilingual Pack Copy & Critique"),
-		Summary: pick("对齐中英双语作品包简介、术语表与艺术指导评审模板。", "Align bilingual storefront copy, locked glossary terms, and art director critique prompt."),
+		Name:    pick("中英文说明", "Text in both languages"),
+		Summary: pick("两种语言说的是一回事，同一个词不换说法。", "Both say the same, and a word stays the same word."),
 		Kind:    domain.ModuleContent, Status: domain.ModuleActive, SortOrder: 1,
 		AssetIDs: []string{idNote, idHTML, idPrompt},
 		Tags:     []string{"editorial", "ai", "design"},
 	})
 	m5, _ := st.CreateModule(ctx, domain.TopicModule{
 		TopicID: t2.ID, ProjectID: p2ID,
-		Name:    pick("视觉印记与音效质感精修", "Brand Mark & Sound Texture"),
-		Summary: pick("统一矢量几何印记与温暖电钢铺底音效的交付规格。", "Finalize geometric SVG emblem and warm Rhodes chord bed for pack previews."),
+		Name:    pick("标志和声音", "Mark and sound"),
+		Summary: pick("封面上的标志，和试听时先响起来的那段和弦。", "The mark on the cover, and the chord people hear first."),
 		Kind:    domain.ModuleDesign, Status: domain.ModuleActive, SortOrder: 2,
 		AssetIDs: []string{idSVG, idAudio, idGrid},
 		Tags:     []string{"design", "brand", "audio"},
 	})
 	m6, _ := st.CreateModule(ctx, domain.TopicModule{
 		TopicID: t2.ID, ProjectID: p2ID,
-		Name:    pick("Vercel / Cloudflare 一键上线", "Vercel & Cloudflare Release"),
-		Summary: pick("导出双语作品集静态部署包并验证 Vercel / Cloudflare Pages 线上链接。", "Build bilingual portfolio deploy bundle and verify live Vercel / Cloudflare Pages URLs."),
+		Name:    pick("放到网上", "Going online"),
+		Summary: pick("把作品页发到 Vercel 或 Cloudflare，再自己打开看一遍。", "Publish the page to Vercel or Cloudflare, then open it once yourself."),
 		Kind:    domain.ModuleRelease, Status: domain.ModuleTodo, SortOrder: 3,
 		AssetIDs: []string{idGrid, idHTML},
 		Tags:     []string{"commercial", "editorial", "design-kit"},
@@ -486,8 +487,8 @@ func seedStarterM12(
 
 	// Add 4 additional rich tasks across topics/modules (total 6 tasks, including Agent-assigned task).
 	_, _ = st.CreateTask(ctx, domain.CreatorTask{
-		Title:         pick("使用对比度函数自动校验暗房主题色阶", "Audit Dark Obsidian token pairs with contrast helper"),
-		DescriptionMD: pick("参考 "+domain.FormatAssetRef("WCAG 对比度校验工具函数", idCode)+" 与 "+domain.FormatAssetRef("黑曜石暖琥珀地平线渐变", idGrad)+"，确保正文对比度达到 AA 标准。", "Verify ink contrast using "+domain.FormatAssetRef("WCAG Contrast Ratio Helper", idCode)+" against "+domain.FormatAssetRef("Obsidian Horizon Gradient", idGrad)+"."),
+		Title:         pick("量一遍深色主题里的字够不够清楚", "Measure how clear the text is in the dark theme"),
+		DescriptionMD: pick("用 "+domain.FormatAssetRef("WCAG 对比度校验工具函数", idCode)+" 算 "+domain.FormatAssetRef("黑曜石暖琥珀地平线渐变", idGrad)+" 上面的字，正文要到 4.5。", "Use "+domain.FormatAssetRef("WCAG Contrast Ratio Helper", idCode)+" for text on "+domain.FormatAssetRef("Obsidian Horizon Gradient", idGrad)+". Body text needs 4.5."),
 		Status:        domain.TaskInProgress,
 		Priority:      domain.PriorityP1,
 		DueAt:         dueSoon,
@@ -500,8 +501,8 @@ func seedStarterM12(
 		SortOrder:     3,
 	})
 	_, _ = st.CreateTask(ctx, domain.CreatorTask{
-		Title:           pick("由 Weft Agent 审阅双语作品包文案与交付清单", "Run Weft Agent critique on bilingual pack copy & deliverables"),
-		DescriptionMD:   pick("结合 "+domain.FormatAssetRef("艺术指导版面评审提示词", idPrompt)+" 和 "+domain.FormatAssetRef("创作工作台工艺准则", idNote)+"，检查中英双语展示页是否有术语漂移。", "Use "+domain.FormatAssetRef("Editorial Art Director Critique Prompt", idPrompt)+" and "+domain.FormatAssetRef("Creator Workbench Manifesto", idNote)+" to audit bilingual pack terminology."),
+		Title:           pick("让 Agent 对一遍中英文说明", "Let the Agent compare the text in both languages"),
+		DescriptionMD:   pick("按 "+domain.FormatAssetRef("艺术指导版面评审提示词", idPrompt)+" 和 "+domain.FormatAssetRef("创作工作台工艺准则", idNote)+" 来看：两种语言说的是不是一回事，同一个词有没有换说法。", "Go by "+domain.FormatAssetRef("Editorial Art Director Critique Prompt", idPrompt)+" and "+domain.FormatAssetRef("Creator Workbench Manifesto", idNote)+": do both say the same, and does a word stay the same word?"),
 		Status:          domain.TaskTodo,
 		Priority:        domain.PriorityP0,
 		DueAt:           dueSoon,
@@ -515,8 +516,8 @@ func seedStarterM12(
 		SortOrder:       4,
 	})
 	_, _ = st.CreateTask(ctx, domain.CreatorTask{
-		Title:         pick("审阅包豪斯几何印记与电钢片头和弦搭配", "Review Bauhaus emblem pairing with warm Rhodes chord bed"),
-		DescriptionMD: pick("确认 "+domain.FormatAssetRef("包豪斯几何模数印记", idSVG)+" 与 "+domain.FormatAssetRef("温暖电钢和弦铺底音色", idAudio)+" 在作品包封面与预览中的节奏一致。", "Check visual and audio cohesion between "+domain.FormatAssetRef("Bauhaus Precision Mark", idSVG)+" and "+domain.FormatAssetRef("Warm Rhodes Chord Bed", idAudio)+"."),
+		Title:         pick("听听标志和开场的声音配不配", "Hear whether the mark and the opening sound go together"),
+		DescriptionMD: pick("把 "+domain.FormatAssetRef("包豪斯几何模数印记", idSVG)+" 和 "+domain.FormatAssetRef("温暖电钢和弦铺底音色", idAudio)+" 放在一起，看是不是一个感觉。", "Put "+domain.FormatAssetRef("Bauhaus Precision Mark", idSVG)+" beside "+domain.FormatAssetRef("Warm Rhodes Chord Bed", idAudio)+" and see whether they feel alike."),
 		Status:        domain.TaskReview,
 		Priority:      domain.PriorityP2,
 		DueAt:         dueWeek,
@@ -529,8 +530,8 @@ func seedStarterM12(
 		SortOrder:     5,
 	})
 	_, _ = st.CreateTask(ctx, domain.CreatorTask{
-		Title:         pick("生成双语静态部署包并发布到 Vercel / Cloudflare Pages", "Build bilingual deploy bundle and ship to Vercel or Cloudflare"),
-		DescriptionMD: pick("在「打包变现 → 云端部署」验证离线 ZIP（含 `vercel.json` 与 `wrangler.toml`）并一键发布 "+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+" 所属作品包。", "Verify the static ZIP bundle (`vercel.json` + `wrangler.toml`) and deploy the pack featuring "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+"."),
+		Title:         pick("把作品页放到网上", "Put the page of the work online"),
+		DescriptionMD: pick("在「交付 → 发布到网站」里发到 Vercel 或 Cloudflare，封面用 "+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+"。", "Under Deliver → Publish, send it to Vercel or Cloudflare. The cover is "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+"."),
 		Status:        domain.TaskTodo,
 		Priority:      domain.PriorityP1,
 		DueAt:         dueWeek,
@@ -550,6 +551,29 @@ func seedStarterM12(
 		modTotal += len(tp.Modules)
 	}
 	return len(topics), modTotal, len(tasks)
+}
+
+//go:embed starter_specimen.html
+var specimenPage string
+
+// starterSpecimen is the sample page one can click: three colours, and how text stands on each. The file is in the
+// language of the library, because whoever opens its source should find an ordinary page.
+func starterSpecimen(isZH bool) []byte {
+	words := []string{
+		"[lang]", "en", "[title]", "Interactive Color &amp; Type Specimen", "[contrast]", "Contrast",
+		"[ink]", "Ink", "[ink use]", "Text and headings",
+		"[paper]", "Paper", "[paper use]", "The ground of the whole page",
+		"[clay]", "Terracotta", "[clay use]", "One place on a page, no more",
+	}
+	if isZH {
+		words = []string{
+			"[lang]", "zh-CN", "[title]", "交互式色彩与字体样张", "[contrast]", "对比度",
+			"[ink]", "墨", "[ink use]", "标题和正文",
+			"[paper]", "纸", "[paper use]", "整页的底",
+			"[clay]", "陶土红", "[clay use]", "一页只用一处",
+		}
+	}
+	return []byte(strings.NewReplacer(words...).Replace(specimenPage))
 }
 
 // starterWebURL is the page the sample note is taken from and the sample watch reads every day. It has to be a page
@@ -615,7 +639,7 @@ func seedStarterM13(
 				WatchID:    watch.ID,
 				TargetKind: string(domain.ResearchTargetTopic),
 				TargetID:   t1.ID,
-				Title:      pick("瑞士排版趋势简报 · 基线观察", "Swiss Editorial Trends Digest · Baseline"),
+				Title:      pick("瑞士排版趋势简报 · 第一次看", "Swiss Editorial Trends Digest · First look"),
 				SummaryMD: pick(
 					"## 这一页在讲什么\n\n- **先有格子**：版面先分成固定的格子，再放图文，求的是比例、秩序和连续感。\n- **留白也算版面**：空出来的地方和内容一起规划，信息读起来更快。\n- **你库里相关的素材**："+domain.FormatAssetRef("国际主义平面风格——网格比例参考", idWeb)+"、"+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+"。\n",
 					"## What this page is about\n\n- **A grid first**: layouts are asymmetric, and still everything sits on a grid.\n- **Type does the work**: sans-serif faces, flush left and ragged right, with the type itself as a main element of the design.\n- **Related in your library**: "+domain.FormatAssetRef("International Typographic Style — Grid Proportions", idWeb)+", "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+".\n",
@@ -700,8 +724,8 @@ func seedStarterM13(
 	})
 	noteNode, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeNote,
-		Title:  pick("空间排布备忘", "Canvas Layout Note"),
-		BodyMD: pick("拖拽卡片右侧圆点即可连线；按 `Alt+N` 可随时新建任务、灵感或定时调研。", "Drag from any node port to connect cards; press `Alt+N` anytime for quick create."),
+		Title:  pick("画布怎么用", "How the board works"),
+		BodyMD: pick("从卡片边上的圆点拖到另一张，就连上了。按 `Alt+N` 新建任务、话题或文档。", "Drag from the dot at the edge of a card to another one to join them. `Alt+N` makes a new task, topic or document."),
 		X:      896, Y: 316, W: 276, H: 152, Color: "#F5EAD6", ZIndex: 3,
 	})
 
@@ -720,31 +744,31 @@ func seedStarterM13(
 	if taskNode1.ID != "" && assetNode1.ID != "" {
 		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
 			BoardID: "default", SourceNodeID: assetNode1.ID, TargetNodeID: taskNode1.ID,
-			Label: pick("参考基准", "reference"), Style: domain.CanvasEdgeSolid,
+			Label: pick("参考", "reference"), Style: domain.CanvasEdgeSolid,
 		})
 	}
 	if digestNode.ID != "" && taskNode2.ID != "" {
 		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
 			BoardID: "default", SourceNodeID: digestNode.ID, TargetNodeID: taskNode2.ID,
-			Label: pick("调研驱动", "informs"), Style: domain.CanvasEdgeDashed,
+			Label: pick("依据", "based on"), Style: domain.CanvasEdgeDashed,
 		})
 	}
 	if taskNode2.ID != "" && taskNode3.ID != "" {
 		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
 			BoardID: "default", SourceNodeID: taskNode2.ID, TargetNodeID: taskNode3.ID,
-			Label: pick("交付衔接", "handoff"), Style: domain.CanvasEdgeSolid,
+			Label: pick("接着做", "next"), Style: domain.CanvasEdgeSolid,
 		})
 	}
 	if taskNode3.ID != "" && assetNode2.ID != "" {
 		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
 			BoardID: "default", SourceNodeID: taskNode3.ID, TargetNodeID: assetNode2.ID,
-			Label: pick("封面物料", "cover"), Style: domain.CanvasEdgeSolid,
+			Label: pick("封面", "cover"), Style: domain.CanvasEdgeSolid,
 		})
 	}
 	if noteNode.ID != "" && assetNode3.ID != "" {
 		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
 			BoardID: "default", SourceNodeID: noteNode.ID, TargetNodeID: assetNode3.ID,
-			Label: pick("印记校准", "mark"), Style: domain.CanvasEdgeDashed,
+			Label: pick("标志", "mark"), Style: domain.CanvasEdgeDashed,
 		})
 	}
 	_ = frame1
@@ -856,10 +880,10 @@ func seedStarterAudioLibrary(ctx context.Context, st *store.Store, isZH bool, id
 		})
 	}
 	plName := "Late Night Focus"
-	plDesc := "Curated Hi-Res ambient & Rhodes beds for calm late-night studio sessions."
+	plDesc := "Three quiet pieces for working late."
 	if isZH {
 		plName = "深夜创作专注"
-		plDesc = "精选高解析度电钢与环境声景，适合深夜画册排版与深度创作。"
+		plDesc = "三段安静的声音，深夜做事时放着。"
 	}
 	_, _ = st.CreateAudioPlaylist(ctx, apitypes.CreateAudioPlaylistRequest{
 		Name:         plName,

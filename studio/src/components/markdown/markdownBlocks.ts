@@ -47,6 +47,9 @@ export type MdBlock =
   | { type: 'footnotes'; items: Array<{ id: string; text: string }> }
   | { type: 'paragraph'; text: string }
 
+/** Chinese is counted in characters. A text that is mostly in Latin letters is counted in words, unless the page speaks Chinese. */
+export const countsWords = (stats: MarkdownStats, zh: boolean) => !zh && stats.cjkChars <= stats.words
+
 export interface MarkdownStats {
   words: number
   cjkChars: number

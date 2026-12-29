@@ -42,7 +42,7 @@ describe('M18 Lane 4 docs copy', () => {
 
   it('interpolates parameters and falls back to English for unknown locales', () => {
     expect(translateDocs('zh-CN', 'statusChars', { count: '1,204' })).toBe('1,204 字')
-    expect(translateDocs('en', 'statusChars', { count: '1,204' })).toBe('1,204 chars')
+    expect(translateDocs('en', 'statusWords', { count: '1,204' })).toBe('1,204 words')
     expect(translateDocs('en', 'statusReadTime')).toBe('~{min} min')
     expect(translateDocs('fr' as never, 'outlineRailLabel')).toBe('Document outline')
   })

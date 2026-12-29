@@ -7,6 +7,7 @@ import { useUIStore } from '../../state/ui'
 import type { AssetPreviewMeta } from './AssetRefChip'
 import {
   computeMarkdownStats,
+  countsWords,
   parseMarkdownBlocks,
   stripMarkdownToPlainText,
 } from './markdownBlocks'
@@ -172,10 +173,7 @@ export function WeftMarkdown({
     )
   }
 
-  const countLabel =
-    isZh || stats.cjkChars > stats.words
-      ? ct('md.chars', { count: stats.totalUnits.toLocaleString() })
-      : ct('md.words', { count: stats.totalUnits.toLocaleString() })
+  const countLabel = ct(countsWords(stats, isZh) ? 'md.words' : 'md.chars', { count: stats.totalUnits.toLocaleString() })
 
   return (
     <div data-testid={testId} data-mode={mode} className={`flex min-h-0 flex-col ${className}`}>

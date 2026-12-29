@@ -81,7 +81,8 @@ const en = {
   calloutExpand: 'Expand',
 
   // #31 document status bar
-  statusChars: '{count} chars',
+  statusChars: '{count} characters',
+  statusWords: '{count} words',
   statusReadTime: '~{min} min',
   statusLinkedAssets: '{count} linked',
   statusBacklinks: '{count} backlinks',
@@ -227,6 +228,7 @@ const zhCN: Record<M18DocsKey, string> = {
   calloutExpand: '展开',
 
   statusChars: '{count} 字',
+  statusWords: '{count} 词',
   statusReadTime: '约 {min} 分钟',
   statusLinkedAssets: '{count} 条关联',
   statusBacklinks: '{count} 条回链',

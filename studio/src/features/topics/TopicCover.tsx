@@ -6,10 +6,14 @@ import { TopicsIcon } from '../../components/icons/places'
 export type CoverShape = 'square' | 'wide' | 'auto'
 const MOST = 4
 
+/** Which asset an address shows, because one picture has several sizes. */
+const shows = (url: string) => /\/assets\/([^/?]+)/.exec(url)?.[1] ?? url
+
 function pictures(topic: TopicDTO, thumbnails: readonly string[] | undefined): string[] {
   const own = topic.cover_url || (topic.cover_asset_id ? resolveAssetMediaUrl(topic.cover_asset_id, 'preview1024') : '')
   const inside = thumbnails?.length ? thumbnails : (topic.modules ?? []).flatMap((module) => (module.asset_ids ?? []).map((id) => resolveAssetMediaUrl(id, 'thumb256')))
-  return [...new Set([own, ...inside].filter(Boolean))]
+  const seen = new Set<string>()
+  return [own, ...inside].filter((url) => url && !seen.has(shows(url)) && seen.add(shows(url)))
 }
 
 /** Up to four pictures from a topic. One fills the cover, and nothing is made up where there are fewer. */

@@ -12,6 +12,7 @@ import { Modal } from '../../components/ui/Modal'
 import { Switch } from '../../components/ui/Switch'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { sayName } from './firstNames'
 import { Field, httpUrl, QueryMessage, useSyncAction } from './syncControls'
 
 const KINDS: OAuthKind[] = ['github', 'google', 'feishu', 'oidc']
@@ -42,7 +43,7 @@ function Identity({ data, readOnly }: { data: IdentityDTO; readOnly: boolean }) 
   const [naming, setNaming] = useState<'user' | 'workspace' | null>(null)
   const signedIn = data.user.auth_kind !== 'local'
   const disabled = readOnly || action.isPending
-  const name = data.user.display_name || t('sync.localCreator')
+  const name = sayName(data.user.display_name, zh) || t('sync.localCreator')
   const change = (work: () => Promise<unknown>) => action.mutate(async () => { await work(); await qc.resetQueries() })
   const create = (value: string) => action.mutate(async () => {
     await (naming === 'user' ? createUser(value) : createWorkspace(value))
@@ -68,11 +69,11 @@ function Identity({ data, readOnly }: { data: IdentityDTO; readOnly: boolean }) 
       )}
       <SetRow name={t('sync.activeUser')} help={zh ? '同一台电脑可以有几个人用，各看各的。' : 'Several people can use one computer, each with their own view.'}>
         <CustomSelect ariaLabel={t('sync.activeUser')} value={data.user.id} disabled={disabled} className="w-48" onChange={(id) => change(() => switchUser(id))}
-          options={data.users.filter((u) => u.auth_kind === 'local' || u.id === data.user.id).map((u) => ({ value: u.id, label: u.display_name, badge: u.auth_kind !== 'local' ? t(`sync.${u.auth_kind}`) : undefined }))} />
+          options={data.users.filter((u) => u.auth_kind === 'local' || u.id === data.user.id).map((u) => ({ value: u.id, label: sayName(u.display_name, zh), badge: u.auth_kind !== 'local' ? t(`sync.${u.auth_kind}`) : undefined }))} />
         <button type="button" className="weft-icon-btn" disabled={disabled} aria-label={t('sync.newUser')} title={t('sync.newUser')} onClick={() => setNaming('user')}><Plus size={16} /></button>
       </SetRow>
       <SetRow name={t('sync.workspace')}>
-        <CustomSelect ariaLabel={t('sync.workspace')} value={data.workspace.id} disabled={disabled} className="w-48" onChange={(id) => change(() => switchWorkspace(id))} options={data.workspaces.map((w) => ({ value: w.id, label: w.name }))} />
+        <CustomSelect ariaLabel={t('sync.workspace')} value={data.workspace.id} disabled={disabled} className="w-48" onChange={(id) => change(() => switchWorkspace(id))} options={data.workspaces.map((w) => ({ value: w.id, label: sayName(w.name, zh) }))} />
         <button type="button" className="weft-icon-btn" disabled={disabled} aria-label={t('sync.newWorkspace')} title={t('sync.newWorkspace')} onClick={() => setNaming('workspace')}><Plus size={16} /></button>
       </SetRow>
       {naming && <NameModal title={t(naming === 'user' ? 'sync.newUser' : 'sync.newWorkspace')} busy={action.isPending} onSave={create} onClose={() => setNaming(null)} />}

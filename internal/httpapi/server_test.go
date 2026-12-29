@@ -426,7 +426,7 @@ func TestStarterSeedAndShowcaseHTML(t *testing.T) {
 			t.Fatalf("storefront: %d %v", sc.Code, sc.Header())
 		}
 		body := sc.Body.String()
-		for _, want := range []string{"<h1>Editorial Design Kit Pack</h1>", `class="banner" src="data:image/`, `class="thumb" src="data:image/`, `class="swatch"`, `href="` + checkout + `" target="_blank" rel="noopener noreferrer"`, "<li>Poster System: Swiss Editorial Paper Grid</li>", "&lt;script&gt;sample", "<dt>Personal</dt>", "<dt>Commercial</dt><dd>$49</dd>", "<dt>Team</dt>", ".weftpack"} {
+		for _, want := range []string{"<h1>Editorial Design Kit Pack</h1>", `class="banner" src="data:image/`, `class="thumb" src="data:image/`, `class="swatch"`, `href="` + checkout + `" target="_blank" rel="noopener noreferrer"`, "<li>Poster grid: Swiss Editorial Paper Grid</li>", "&lt;script&gt;sample", "<dt>Personal</dt>", "<dt>Commercial</dt><dd>$49</dd>", "<dt>Team</dt>", ".weftpack"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("missing %q", want)
 			}

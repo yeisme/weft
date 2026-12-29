@@ -15,7 +15,7 @@ export const CRAFT_EN = {
 
   // Magazine-Grade Markdown
   'md.words': '{count} words',
-  'md.chars': '{count} chars',
+  'md.chars': '{count} characters',
   'md.readMin': '~{min} min read',
   'md.copyMarkdown': 'Copy Markdown',
   'md.copyPlain': 'Copy Text',

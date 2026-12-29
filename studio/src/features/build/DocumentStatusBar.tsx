@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { historyQueryKeys, getProjectBacklinks } from '../../api/endpoints/changes'
-import { computeMarkdownStats } from '../../components/markdown/markdownBlocks'
+import { computeMarkdownStats, countsWords } from '../../components/markdown/markdownBlocks'
+import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 
@@ -28,6 +29,7 @@ export function DocumentStatusBar({
 }) {
   const dt = useDocsT()
   const mt = useM20EditorT()
+  const { locale } = useI18n()
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsRef = useRef<HTMLDivElement>(null)
 
@@ -61,7 +63,7 @@ export function DocumentStatusBar({
       ? dt('statusBacklinkSingular')
       : dt('statusBacklinks', { count: backlinks })
   const stats = computeMarkdownStats(doc)
-  const unitLabel = dt('statusChars', { count: stats.totalUnits.toLocaleString() })
+  const unitLabel = dt(countsWords(stats, locale === 'zh-CN') ? 'statusWords' : 'statusChars', { count: stats.totalUnits.toLocaleString() })
 
   return (
     <div className="weft-doc-column">
