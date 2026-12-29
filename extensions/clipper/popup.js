@@ -1,6 +1,5 @@
-// Popup controller for Weft Clipper 2.5 (MV3, zero external CDNs, strict CSP).
-// Adds 1-click loopback Companion Pairing, Hover Save Overlay opt-in + per-domain mute,
-// Region Crop launch, and Page Eyedropper (HEX + OKLCH + Save Swatch Spark).
+// The window of the extension: 网页 · 截图 · 记一笔 · 取色, then where it goes, then one button.
+// What it shows is decided here; what is sent is made by api.js and extractor.js.
 
 import {
   DEFAULT_CLIPPER_SCOPES,
@@ -16,6 +15,7 @@ import {
   listFolders,
   loadConfig,
   normalizeDomainName,
+  normalizeEndpoint,
   probeHealth,
   saveConfig,
   toggleMutedDomainRules,
@@ -37,11 +37,17 @@ import {
   htmlToCleanMarkdown,
   parseTagInput,
   summarizeMarkdownStats,
-  toggleTagInInput,
 } from './extractor.js'
 import { t } from './i18n.js'
 
 const el = (id) => document.getElementById(id)
+
+const MODES = ['page', 'screenshot', 'note', 'design']
+const STAGE_WORDS = { spark: 'stageSpark', curated: 'stageCurated', building: 'stageBuilding', realized: 'stageRealized' }
+/** What a thing is for. The library keeps these as tags; the window only ever says the words. */
+const USE_WORDS = { 'jev:go': 'useGo', 'jev:evidence': 'useEvidence', 'jev:value': 'useValue', 'jev:incubate': 'useLater' }
+/** Tags the extension sets by itself. Nobody wants to be offered them. */
+const MACHINE_TAGS = new Set(['clipper', 'markdown', 'screenshot', 'web-image', 'hover-save', 'region-crop', 'highlight', 'snippet', 'swatch'])
 
 const state = {
   config: {
@@ -57,30 +63,86 @@ const state = {
     hoverSaveEnabled: false,
     hoverMutedDomains: [],
   },
-  online: false,
+  /** 'checking' | 'ok' | 'readonly' | 'unpaired' | 'offline' */
+  connection: 'checking',
   health: null,
   activeTab: null,
-  mode: 'page', // 'page' | 'screenshot' | 'note' | 'design'
-  pageFormat: 'markdown', // 'markdown' | 'url'
-  noteKind: 'thought', // 'thought' | 'prompt' | 'snippet'
+  mode: 'page',
+  pageFormat: 'markdown',
+  noteKind: 'thought',
   stage: 'spark',
+  tags: ['clipper'],
+  uses: new Set(),
+  suggested: [],
   folders: [],
+  folderIndex: 0,
   pageSnapshot: null,
+  pageRead: false,
   extractedMarkdown: '',
   screenshotDataUrl: '',
-  screenshotMeta: null,
+  screenshotFailed: false,
   designPayload: null,
+  designTitle: '',
+  designFailed: false,
   pickedColor: null,
   pairingSession: null,
-  lastRetryFn: null,
+  banner: null,
+  /** What the foot says, instead of the button or above it. */
+  result: null,
+  /** The save that found no way in, to be made again once there is one. */
+  again: null,
+  settingsOpen: false,
   busy: false,
+  /** Names the window wrote itself: rewritten on a change of language unless they were edited. */
+  autoShotTitle: '',
+  autoDesignName: '',
 }
 
+function tr(key, vars) {
+  return t(state.config.locale, key, vars)
+}
+
+// Keep a normal article anchor, never the sign-in data of the tab.
+export function clipSource(raw) {
+  try {
+    const url = new URL(cleanDisplayUrl(raw))
+    if (!['https:', 'http:'].includes(url.protocol)) return ''
+    url.username = url.password = ''
+    const privateQuery = /^(?:(?:access|refresh|id|session|auth)[_-]?)?token$|^(?:code|passcode|password|key|api[_-]?key|signature|sig|auth|session|x-amz-signature)$/i
+    for (const key of [...url.searchParams.keys()]) if (privateQuery.test(key)) url.searchParams.delete(key)
+    if (url.hash.includes('=')) url.hash = ''
+    return url.href
+  } catch {
+    return ''
+  }
+}
+
+export function clipPageFormat(mode, url, tabUrl, snapshot, markdown) {
+  return mode === 'markdown' && !!markdown && !!clipSource(url) &&
+    clipSource(url) === clipSource(tabUrl) && clipSource(url) === clipSource(snapshot?.url)
+}
+
+function applyAppearance(choice) {
+  const theme = ['light', 'dark', 'sage', 'sand', 'midnight'].includes(choice) ? choice : 'system'
+  document.documentElement.dataset.theme = theme
+  press('[data-look]', (button) => button.dataset.look === theme)
+}
+
+/** The label that goes with what is saved. */
 function hostnameOf(rawUrl) {
   try {
     return new URL(rawUrl).hostname.replace(/^www\./, '')
   } catch {
     return 'clipper'
+  }
+}
+
+/** The site as it is shown, or the whole address where it has none. */
+function siteOf(rawUrl) {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, '') || rawUrl
+  } catch {
+    return rawUrl
   }
 }
 
@@ -90,310 +152,905 @@ function activePageDomain() {
   return normalizeDomainName(url)
 }
 
-function tr(key, vars) {
-  return t(state.config.locale, key, vars)
+function word(label) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'word'
+  if (label !== undefined) button.textContent = label
+  return button
 }
+
+/** A word that goes away when pressed: its text and a cross. */
+function removable(text, label, onRemove) {
+  const item = document.createElement('li')
+  const button = word()
+  const name = document.createElement('span')
+  name.textContent = text
+  const cross = document.createElement('i')
+  cross.textContent = '×'
+  cross.setAttribute('aria-hidden', 'true')
+  button.setAttribute('aria-label', label)
+  button.append(name, cross)
+  button.addEventListener('click', onRemove)
+  item.append(button)
+  return item
+}
+
+function press(selector, isOn) {
+  for (const node of document.querySelectorAll(selector)) node.setAttribute('aria-pressed', String(isOn(node)))
+}
+
+/* ── Language ─────────────────────────────────────────────────────────── */
 
 function applyLocale() {
-  const isZh = state.config.locale === 'zh-CN'
-  document.documentElement.lang = isZh ? 'zh-CN' : 'en'
-  el('langToggle').textContent = isZh ? 'EN' : '中'
-
-  for (const node of document.querySelectorAll('[data-i18n]')) {
-    const key = node.getAttribute('data-i18n')
-    if (key) node.textContent = tr(key)
-  }
-  for (const node of document.querySelectorAll('[data-i18n-placeholder]')) {
-    const key = node.getAttribute('data-i18n-placeholder')
-    if (key) node.setAttribute('placeholder', tr(key))
-  }
-
-  renderConnectionPill()
-  renderPairingBadge()
-  renderHoverControls()
-  renderFolderOptions()
-  renderMarkdownStats()
-  renderScreenshotMeta()
-  renderDesignPreview()
-  renderPickedColorCard()
-  updateSubmitLabel()
-  el('toggleTokenBtn').textContent = tr(el('tokenInput').type === 'text' ? 'tokenHide' : 'tokenShow')
-  el('toggleMdPreviewBtn').textContent = tr(el('mdPreviewBox').classList.contains('hidden') ? 'mdPreviewShow' : 'mdPreviewHide')
-  el('manualCfgToggle').textContent = tr(
-    el('manualCfgFields').classList.contains('hidden') ? 'pairManualShow' : 'pairManualHide',
-  )
+  document.documentElement.lang = state.config.locale === 'zh-CN' ? 'zh-CN' : 'en'
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = tr(node.dataset.i18n)
+  for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.setAttribute('placeholder', tr(node.dataset.i18nPlaceholder))
+  for (const node of document.querySelectorAll('[data-i18n-label]')) node.setAttribute('aria-label', tr(node.dataset.i18nLabel))
+  for (const node of document.querySelectorAll('[data-i18n-title]')) node.setAttribute('title', tr(node.dataset.i18nTitle))
+  for (const node of document.querySelectorAll('[data-i18n-alt]')) node.setAttribute('alt', tr(node.dataset.i18nAlt))
+  press('[data-locale]', (node) => node.dataset.locale === state.config.locale)
+  renameAutomatic()
+  renderPageAbout()
+  renderShot()
+  renderNote()
+  renderPicked()
+  renderDesign()
+  renderFolders()
+  renderTags()
+  renderChoices()
+  renderSettings()
+  renderBanner()
+  renderFoot()
 }
 
-function renderConnectionPill() {
-  const pill = el('connPill')
-  const dot = el('connDot')
-  const txt = el('connText')
-  const meta = el('connMeta')
+function renameAutomatic() {
+  const shot = el('shotTitleInput')
+  const shotTitle = state.activeTab?.title ? `${state.activeTab.title} — ${tr('shotSuffix')}` : tr('shotSuffix')
+  if (shot.value === state.autoShotTitle) shot.value = shotTitle
+  state.autoShotTitle = shotTitle
 
-  if (state.health === null && !state.online) {
-    pill.className = 'conn-pill'
-    dot.className = 'dot'
-    txt.textContent = tr('connChecking')
-    meta.textContent = ''
-    return
-  }
-
-  if (state.online && state.health) {
-    pill.className = 'conn-pill ok'
-    dot.className = 'dot ok'
-    const ro = state.health.mode === 'ro'
-    txt.textContent = ro ? tr('connReadOnly') : tr('connOnline')
-    const metaStr = tr('connMeta', {
-      version: state.health.version || '0.2.0',
-      count: state.health.indexed_assets ?? 0,
-    })
-    meta.textContent = metaStr
-    pill.title = `${state.config.endpoint} · ${metaStr}`
-  } else {
-    pill.className = 'conn-pill err'
-    dot.className = 'dot err'
-    txt.textContent = tr('connOffline')
-    meta.textContent = state.config.endpoint
-    pill.title = state.config.endpoint
-  }
+  if (!state.designPayload) return
+  const name = el('designNameInput')
+  const designName = tr('designDefaultName', { title: state.designTitle })
+  if (!name.value || name.value === state.autoDesignName) name.value = designName
+  state.autoDesignName = designName
 }
 
-function renderPairingBadge() {
-  const badge = el('pairConnectedBadge')
-  if (state.config.pairedClientId) {
-    badge.textContent = tr('pairConnectedAs', {
-      name: state.config.pairedClientName || 'Weft Clipper',
-    })
-    badge.classList.remove('hidden')
-  } else {
-    badge.textContent = ''
-    badge.classList.add('hidden')
-  }
+/* ── The four views ───────────────────────────────────────────────────── */
+
+function showPanels() {
+  const open = state.settingsOpen
+  el('panel-page').hidden = open || state.mode !== 'page'
+  el('panel-screenshot').hidden = open || state.mode !== 'screenshot'
+  el('panel-note').hidden = open || state.mode !== 'note'
+  el('panel-design').hidden = open || state.mode !== 'design'
+  el('orgCard').hidden = open
+  el('formatLine').hidden = state.mode !== 'page'
+  el('settingsPanel').hidden = !open
 }
 
-function renderHoverControls() {
-  el('hoverEnableChk').checked = Boolean(state.config.hoverSaveEnabled)
-
-  const domain = activePageDomain()
-  const muteBtn = el('hoverMuteCurrentBtn')
-  const muted = state.config.hoverMutedDomains || []
-  if (!domain) {
-    muteBtn.disabled = true
-    muteBtn.textContent = tr('hoverSiteUnavailable')
-  } else {
-    muteBtn.disabled = false
-    const isMuted = isDomainMutedRule(domain, muted)
-    muteBtn.textContent = tr(isMuted ? 'hoverUnmuteSiteBtn' : 'hoverMuteSiteBtn', { domain })
+function switchMode(mode, { focus = false, remember = true } = {}) {
+  if (state.busy) return
+  closeFolders()
+  el('tokenInput').type = 'password'
+  state.mode = mode
+  state.result = null
+  state.again = null
+  state.settingsOpen = false
+  document.body.removeAttribute('data-settings')
+  el('settingsToggle').setAttribute('aria-expanded', 'false')
+  for (const tab of document.querySelectorAll('.tab')) {
+    const on = tab.dataset.mode === mode
+    tab.setAttribute('aria-selected', String(on))
+    tab.tabIndex = on ? 0 : -1
+    if (on && focus) tab.focus()
   }
+  showPanels()
+  el('content').scrollTop = 0
+  renderBanner()
+  renderFoot()
+  if (remember) void saveConfig({ lastMode: mode })
 
-  const list = el('hoverMutedList')
-  list.innerHTML = ''
-  if (muted.length === 0) {
-    const empty = document.createElement('span')
-    empty.className = 'meta-text'
-    empty.textContent = tr('hoverMutedEmpty')
-    list.appendChild(empty)
-    return
-  }
-
-  for (const host of muted) {
-    const chip = document.createElement('button')
-    chip.type = 'button'
-    chip.className = 'muted-chip'
-    chip.textContent = `${host} ×`
-    chip.addEventListener('click', async () => {
-      const next = (state.config.hoverMutedDomains || []).filter((item) => item !== host)
-      state.config = await saveConfig({ hoverMutedDomains: next })
-      renderHoverControls()
-    })
-    list.appendChild(chip)
-  }
+  if (mode === 'screenshot' && !state.screenshotDataUrl) void captureVisibleViewport()
+  else if (mode === 'design' && !state.designPayload) void sampleActivePageDesign()
 }
 
 function setSettingsOpen(open) {
-  const panel = el('settingsPanel')
-  const btn = el('settingsToggle')
-  panel.classList.toggle('hidden', !open)
-  btn.setAttribute('aria-expanded', String(Boolean(open)))
+  if (state.busy) return
+  closeFolders()
+  el('tokenInput').type = 'password'
+  state.settingsOpen = open
+  document.body.toggleAttribute('data-settings', open)
+  el('settingsToggle').setAttribute('aria-expanded', String(open))
+  showPanels()
+  el('content').scrollTop = 0
+  renderSettings()
+  renderBanner()
+  renderFoot()
 }
 
-function clearFeedback() {
-  el('feedbackBox').classList.add('hidden')
-  el('feedbackActions').innerHTML = ''
-  el('feedbackActions').classList.add('hidden')
-  state.lastRetryFn = null
+/* ── The page ─────────────────────────────────────────────────────────── */
+
+function renderPageAbout() {
+  const url = el('pageUrlInput').value.trim()
+  el('pageSiteBtn').textContent = url ? siteOf(url) : tr('urlLabel')
+  const asText = state.pageFormat === 'markdown'
+  const matches = clipPageFormat(state.pageFormat, url, state.activeTab?.url, state.pageSnapshot, state.extractedMarkdown)
+  const chars = matches ? summarizeMarkdownStats(state.extractedMarkdown).chars : 0
+  el('mdStatsText').textContent = !asText || !state.pageRead ? '' : chars ? tr('factChars', { chars: chars.toLocaleString(state.config.locale) }) : tr('factNoText')
+
+  const box = el('mdPreviewBox')
+  const toggle = el('toggleMdPreviewBtn')
+  toggle.hidden = !asText || !chars
+  if (toggle.hidden) box.hidden = true
+  box.textContent = matches ? state.extractedMarkdown.slice(0, 4000) : ''
+  toggle.textContent = tr(box.hidden ? 'mdPreviewShow' : 'mdPreviewHide')
+  toggle.setAttribute('aria-expanded', String(!box.hidden))
 }
 
-function showSuccess(title, detail = '', linkPath = '/library', linkLabelKey = 'openWeftLibrary') {
-  const box = el('feedbackBox')
-  box.className = 'feedback ok'
-  el('feedbackTitle').textContent = title
-  el('feedbackDetail').textContent = detail
-  const actions = el('feedbackActions')
-  actions.innerHTML = ''
-
-  if (linkPath) {
-    const openBtn = document.createElement('button')
-    openBtn.type = 'button'
-    openBtn.className = 'btn compact'
-    openBtn.textContent = tr(linkLabelKey)
-    openBtn.addEventListener('click', () => {
-      void chrome.tabs.create({ url: `${state.config.endpoint}${linkPath}` })
-    })
-    actions.appendChild(openBtn)
-    actions.classList.remove('hidden')
-  } else {
-    actions.classList.add('hidden')
+async function scanActivePage() {
+  const tab = state.activeTab
+  try {
+    if (!tab?.id) return
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPageSnapshotInPage })
+    const snap = res?.result || null
+    state.pageSnapshot = snap
+    state.extractedMarkdown = snap?.html
+      ? htmlToCleanMarkdown(snap.html, { baseUrl: clipSource(snap.url || tab.url), title: snap.title || tab.title || '', includeHeader: false })
+      : ''
+    if (snap?.selection && !el('noteContentInput').value.trim()) {
+      el('noteContentInput').value = snap.selection
+      el('noteSelectionBadge').hidden = false
+      renderNote()
+    }
+  } catch {
+    state.pageSnapshot = null
+    state.extractedMarkdown = ''
+  } finally {
+    state.pageRead = true
+    renderPageAbout()
+    renderFoot()
   }
-  state.lastRetryFn = null
 }
 
-function showError(err, retryFn = null) {
-  const formatted = formatClipperError(err, state.config.locale, { endpoint: state.config.endpoint })
-  const box = el('feedbackBox')
-  box.className = 'feedback err'
-  el('feedbackTitle').textContent = formatted.title
-  el('feedbackDetail').textContent = formatted.detail
-
-  const actions = el('feedbackActions')
-  actions.innerHTML = ''
-  state.lastRetryFn = typeof retryFn === 'function' ? retryFn : null
-
-  if (formatted.retryable && state.lastRetryFn) {
-    const retryBtn = document.createElement('button')
-    retryBtn.type = 'button'
-    retryBtn.className = 'btn compact'
-    retryBtn.textContent = tr('retryBtn')
-    retryBtn.addEventListener('click', () => {
-      if (state.lastRetryFn) void state.lastRetryFn()
+/** The picture the page names for itself, read from the same document. Left out when it does not load. */
+async function readPagePicture() {
+  const tab = state.activeTab
+  if (!tab?.id) return
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      // Reuse a picture the page already loaded. Opening the popup must not contact another host.
+      func: () => {
+        const meta = document.querySelector('meta[property="og:image"], meta[property="og:image:url"], meta[name="twitter:image"]')?.getAttribute('content')
+        if (!meta) return ''
+        const src = new URL(meta, document.baseURI).href
+        const image = Array.from(document.images).find((img) => img.complete && img.naturalWidth && img.currentSrc === src)
+        if (!image) return ''
+        const canvas = document.createElement('canvas')
+        const scale = Math.min(1, 720 / image.naturalWidth, 480 / image.naturalHeight)
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+        try { return canvas.toDataURL('image/jpeg', 0.86) } catch { return '' }
+      },
     })
-    actions.appendChild(retryBtn)
+    const address = res?.result
+    if (!address?.startsWith('data:image/jpeg;base64,')) return
+    const picture = el('pagePicture')
+    picture.addEventListener('load', () => { picture.hidden = false }, { once: true })
+    picture.addEventListener('error', () => { picture.hidden = true }, { once: true })
+    picture.src = address
+  } catch {
+    // A page that cannot be read has no picture here.
   }
+}
 
-  if (formatted.openSettings) {
-    const cfgBtn = document.createElement('button')
-    cfgBtn.type = 'button'
-    cfgBtn.className = 'btn compact'
-    cfgBtn.textContent = tr('openSettingsBtn')
-    cfgBtn.addEventListener('click', () => {
-      setSettingsOpen(true)
+/* ── The screenshot ───────────────────────────────────────────────────── */
+
+function renderShot() {
+  const picture = el('shotPreviewImg')
+  const empty = el('shotPlaceholder')
+  picture.hidden = !state.screenshotDataUrl
+  if (state.screenshotDataUrl) picture.src = state.screenshotDataUrl
+  empty.hidden = Boolean(state.screenshotDataUrl)
+  empty.textContent = tr(state.screenshotFailed ? 'shotEmpty' : 'shotCapturing')
+}
+
+/** Something could not be done to the page itself: say why, above all for the pages no extension may touch. */
+function explain(err, otherwise) {
+  const failure = formatClipperError(err, state.config.locale, { endpoint: state.config.endpoint })
+  if (failure.code === 'restricted_page') state.result = { bad: true, title: failure.title, detail: failure.detail }
+  else if (otherwise) state.result = { bad: true, title: otherwise }
+  else return
+  renderFoot()
+}
+
+async function captureVisibleViewport() {
+  state.screenshotFailed = false
+  renderShot()
+  try {
+    state.screenshotDataUrl = await chrome.tabs.captureVisibleTab(state.activeTab?.windowId, { format: 'png' })
+  } catch (err) {
+    state.screenshotDataUrl = ''
+    state.screenshotFailed = true
+    explain(err)
+  }
+  renderShot()
+}
+
+async function triggerRegionCrop() {
+  clearResult()
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'weft:start-region-crop', tabId: state.activeTab?.id })
+    if (res?.ok) window.close()
+    else explain(new Error(res?.error || ''), tr('errCannotCrop'))
+  } catch (err) {
+    explain(err, tr('errCannotCrop'))
+  }
+}
+
+/* ── Writing something down ───────────────────────────────────────────── */
+
+function renderNote() {
+  const content = el('noteContentInput')
+  content.dataset.kind = state.noteKind
+  el('noteTitleInput').hidden = !content.value.trim()
+  press('[data-note-kind]', (node) => node.dataset.noteKind === state.noteKind)
+}
+
+/* ── Colours and style ────────────────────────────────────────────────── */
+
+let copiedTimer = 0
+
+function copy(value) {
+  void navigator.clipboard?.writeText(value).then(() => {
+    el('copyColorHint').textContent = tr('copiedColor', { color: value })
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => { el('copyColorHint').textContent = '' }, 2000)
+  }, () => {})
+}
+
+function renderPicked() {
+  const colour = state.pickedColor
+  el('pickedColorCard').hidden = !colour
+  el('savePickedSwatchBtn').hidden = !colour
+  if (!colour) return
+  el('pickedColorDot').style.backgroundColor = colour.hex
+  el('pickedColorHex').textContent = colour.hex
+  el('pickedColorOklch').textContent = colour.oklchCss
+  el('pickedColorRgb').textContent = colour.rgbCss
+  for (const [button, value] of [[el('copyPickedHexBtn'), colour.hex], [el('copyPickedOklchBtn'), colour.oklchCss], [el('copyPickedRgbBtn'), colour.rgbCss]]) {
+    button.title = tr('copyCode', { code: value })
+    button.setAttribute('aria-label', button.title)
+  }
+}
+
+function plate(hex) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'plate'
+  button.title = tr('copyCode', { code: hex })
+  button.setAttribute('aria-label', button.title)
+  const colour = document.createElement('i')
+  colour.style.backgroundColor = hex
+  const code = document.createElement('code')
+  code.textContent = hex
+  button.append(colour, code)
+  button.addEventListener('click', () => {
+    state.pickedColor = buildColorSample(hex)
+    renderPicked()
+    copy(hex)
+  })
+  return button
+}
+
+function renderDesign() {
+  const design = state.designPayload
+  el('designModeBadge').textContent = design ? '' : tr(state.designFailed ? 'designUnread' : 'designSampling')
+  el('designDetails').hidden = !design
+  el('designSwatchGrid').replaceChildren(...(design?.palette || []).map(plate))
+
+  const fonts = !design ? [] : design.fonts?.length ? design.fonts : [{ name: tr('designSystemFont'), stack: design.tokens.typography.body_font }]
+  el('designFontList').replaceChildren(...fonts.map((font) => {
+    const item = document.createElement('li')
+    const name = document.createElement('b')
+    name.textContent = font.name
+    name.style.fontFamily = font.stack
+    item.title = font.stack
+    item.append(name)
+    return item
+  }))
+
+  const radii = !design ? [] : design.radii?.length ? design.radii : Object.values(design.tokens.shape || {})
+  el('designRadiiList').replaceChildren(...radii.map((radius) => {
+    const item = document.createElement('li')
+    const shape = document.createElement('i')
+    shape.style.borderRadius = radius
+    const size = document.createElement('code')
+    size.textContent = radius
+    item.append(shape, size)
+    return item
+  }))
+
+  const draft = el('designMdPreview')
+  draft.textContent = design?.design_md || ''
+  el('toggleDesignMdBtn').textContent = tr(draft.hidden ? 'designPreviewShow' : 'designPreviewHide')
+  el('toggleDesignMdBtn').setAttribute('aria-expanded', String(!draft.hidden))
+}
+
+async function sampleActivePageDesign() {
+  const tab = state.activeTab
+  state.designPayload = null
+  state.designFailed = false
+  renderDesign()
+  try {
+    if (!tab?.id) throw new Error(tr('errNoTab'))
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPageDesignTokensInPage })
+    if (!res?.result) throw new Error(tr('designUnread'))
+    state.designPayload = buildDesignSystemPayload({ ...res.result, url: clipSource(res.result.url) })
+    state.designTitle = String(res.result.title || tab.title || tr('tabPage')).trim().slice(0, 42)
+    renameAutomatic()
+  } catch (err) {
+    state.designFailed = true
+    explain(err)
+  }
+  renderDesign()
+}
+
+async function triggerPageEyedropper() {
+  clearResult()
+  // The browser's own eyedropper first: the colour is there as soon as it is picked.
+  const native = await pickColorNativeEyeDropper()
+  if (native.supported) {
+    if (!native.ok || !native.sample) return
+    state.pickedColor = native.sample
+    renderPicked()
+    await chrome.storage.local.set({
+      lastPickedColor: {
+        ...native.sample,
+        pageUrl: clipSource(state.activeTab?.url),
+        pageTitle: String(state.activeTab?.title || '').trim(),
+        timestamp: Date.now(),
+      },
     })
-    actions.appendChild(cfgBtn)
-  }
-
-  actions.classList.toggle('hidden', actions.childElementCount === 0)
-}
-
-function setBusy(busy) {
-  state.busy = busy
-  const btn = el('submitBtn')
-  btn.disabled = busy
-  updateSubmitLabel()
-}
-
-function updateSubmitLabel() {
-  const btn = el('submitBtn')
-  if (state.busy) {
-    btn.textContent = tr('submitting')
+    copy(native.sample.hex)
     return
   }
-  if (state.mode === 'page') {
-    btn.textContent = state.pageFormat === 'markdown' ? tr('submitPageMd') : tr('submitPageUrl')
-  } else if (state.mode === 'screenshot') {
-    btn.textContent = tr('submitScreenshot')
-  } else if (state.mode === 'note') {
-    btn.textContent = tr('submitNote')
-  } else {
-    btn.textContent = tr('submitDesign')
-  }
-}
-
-function syncTagChipsFromInput() {
-  const active = new Set(parseTagInput(el('tagsInput').value))
-  for (const chip of document.querySelectorAll('.tag-chip')) {
-    const tag = chip.getAttribute('data-tag') || ''
-    const isOn = active.has(tag)
-    chip.classList.toggle('active', isOn)
-    chip.setAttribute('aria-pressed', String(isOn))
-  }
-}
-
-function setStage(stage) {
-  state.stage = stage
-  for (const btn of document.querySelectorAll('.stage-btn')) {
-    const isOn = btn.getAttribute('data-stage') === stage
-    btn.classList.toggle('active', isOn)
-    btn.setAttribute('aria-pressed', String(isOn))
-  }
-}
-
-function renderFolderOptions() {
-  const select = el('folderSelect')
-  const prevValue = select.value || state.config.defaultFolderId || ''
-  select.innerHTML = ''
-
-  const rootOpt = document.createElement('option')
-  rootOpt.value = ''
-  rootOpt.textContent =
-    state.online || state.folders.length > 0 ? tr('folderRoot') : `${tr('folderRoot')} · ${tr('folderOfflineHint')}`
-  select.appendChild(rootOpt)
-
-  const hierarchy = buildFolderHierarchy(state.folders)
-  for (const node of hierarchy) {
-    const opt = document.createElement('option')
-    opt.value = node.id
-    opt.textContent = node.optionLabel
-    opt.title = node.pathLabel
-    select.appendChild(opt)
-  }
-
-  if (prevValue && hierarchy.some((n) => n.id === prevValue)) {
-    select.value = prevValue
-  } else {
-    select.value = ''
-  }
-}
-
-async function refreshHealthAndFolders() {
+  // Without it, a magnifier is drawn over the page itself.
   try {
-    const health = await probeHealth(state.config.endpoint, state.config.token)
-    state.online = Boolean(health?.ok)
-    state.health = health
-  } catch {
-    state.online = false
-    state.health = false
+    const res = await chrome.runtime.sendMessage({ type: 'weft:start-canvas-eyedropper', tab: state.activeTab })
+    if (res?.ok) window.close()
+    else explain(new Error(res?.error || ''), tr('errCannotPick'))
+  } catch (err) {
+    explain(err, tr('errCannotPick'))
   }
-  renderConnectionPill()
+}
 
-  if (state.online) {
+/* ── Where it goes ────────────────────────────────────────────────────── */
+
+function closeFolders() {
+  el('folderOptions').hidden = true
+  el('folderSelect').setAttribute('aria-expanded', 'false')
+  el('folderSelect').removeAttribute('aria-activedescendant')
+}
+
+function focusFolder(index) {
+  const list = el('folderOptions')
+  const trigger = el('folderSelect')
+  if (!list.children.length) return
+  state.folderIndex = Math.min(list.children.length - 1, Math.max(0, index))
+  list.hidden = false
+  trigger.setAttribute('aria-expanded', 'true')
+  const current = list.children[state.folderIndex]
+  list.querySelector('[data-current]')?.removeAttribute('data-current')
+  current.toggleAttribute('data-current', true)
+  trigger.setAttribute('aria-activedescendant', current.id)
+  current.scrollIntoView({ block: 'nearest' })
+}
+
+function chooseFolder(index) {
+  const trigger = el('folderSelect')
+  const option = el('folderOptions').children[index]
+  if (!option) return
+  trigger.value = option.dataset.folder
+  trigger.textContent = option.textContent
+  closeFolders()
+  trigger.focus()
+  trigger.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+function renderFolders() {
+  const trigger = el('folderSelect')
+  const entries = [{ id: '', pathLabel: tr('folderRoot') }, ...buildFolderHierarchy(state.folders)]
+  const current = entries.find((folder) => folder.id === state.config.defaultFolderId) || entries[0]
+  trigger.value = current.id
+  trigger.textContent = current.pathLabel
+  closeFolders()
+  el('folderOptions').replaceChildren(...entries.map(({ id, pathLabel }, index) => {
+    const option = document.createElement('li')
+    option.id = 'folder-option-' + index
+    option.dataset.folder = id
+    option.textContent = pathLabel
+    option.setAttribute('role', 'option')
+    option.setAttribute('aria-selected', String(current.id === id))
+    option.addEventListener('mousedown', (event) => event.preventDefault())
+    option.addEventListener('click', () => chooseFolder(index))
+    return option
+  }))
+}
+
+export function nextFolder(key, index, length) {
+  switch (key) {
+    case 'Home': return 0
+    case 'End': return length - 1
+    case 'ArrowDown': return Math.min(index + 1, length - 1)
+    case 'ArrowUp': return Math.max(0, index - 1)
+    default: return null
+  }
+}
+
+function bindFolders() {
+  const trigger = el('folderSelect')
+  const list = el('folderOptions')
+  const selected = () => Array.from(list.children).findIndex((node) => node.dataset.folder === trigger.value)
+  on(trigger, 'click', () => list.hidden ? focusFolder(selected()) : closeFolders())
+  on(trigger, 'blur', closeFolders)
+  on(trigger, 'keydown', (event) => {
+    if (composing(event) || event.metaKey || event.ctrlKey) return
+    const key = event.key
+    const next = nextFolder(key, list.hidden ? selected() : state.folderIndex, list.children.length)
+    if (next !== null) focusFolder(next)
+    else if (!list.hidden && (key === 'Enter' || key === ' ')) chooseFolder(state.folderIndex)
+    else if (key === 'Escape' && !list.hidden) closeFolders()
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  })
+}
+
+function renderTags() {
+  el('tagList').replaceChildren(...state.tags.map((tag) => removable(tag, tr('tagRemove', { tag }), () => {
+    state.tags = state.tags.filter((other) => other !== tag)
+    choicesChanged()
+    el('tagsInput').focus()
+  })))
+
+  const offered = state.suggested.filter((tag) => !state.tags.includes(tag)).slice(0, 6)
+  el('tagSuggestions').hidden = offered.length === 0
+  el('tagSuggestions').replaceChildren(...offered.map((tag) => {
+    const button = word(tag)
+    button.setAttribute('aria-label', tr('tagAdd', { tag }))
+    button.addEventListener('click', () => addTags(tag))
+    return button
+  }))
+}
+
+function renderChoices() {
+  press('[data-page-fmt]', (node) => node.dataset.pageFmt === state.pageFormat)
+  press('[data-stage]', (node) => node.dataset.stage === state.stage)
+  press('[data-use]', (node) => state.uses.has(node.dataset.use))
+  // Behind 更多 nothing is hidden from the eye: the closed line says what is chosen.
+  el('moreSummary').textContent = [tr(STAGE_WORDS[state.stage] || 'stageSpark'), ...state.tags, ...[...state.uses].map((tag) => tr(USE_WORDS[tag]))].join(' · ')
+}
+
+function choicesChanged() {
+  renderTags()
+  renderChoices()
+  clearResult()
+}
+
+function addTags(raw) {
+  for (const tag of parseTagInput(raw)) {
+    if (Object.hasOwn(USE_WORDS, tag)) state.uses.add(tag)
+    else if (!state.tags.includes(tag)) state.tags.push(tag)
+  }
+  choicesChanged()
+}
+
+function commitTagEntry() {
+  const entry = el('tagsInput')
+  const typed = entry.value
+  if (!typed.trim()) return
+  entry.value = ''
+  addTags(typed)
+}
+
+async function readTopTags(config) {
+  try {
+    const headers = config.token ? { 'X-Weft-Token': config.token } : {}
+    const res = await fetch(`${normalizeEndpoint(config.endpoint)}/api/v1/tags`, { headers, signal: AbortSignal.timeout(5000) })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    return (data.items || [])
+      .filter((tag) => tag.ns === 'tag' && tag.count > 0 && !MACHINE_TAGS.has(tag.value))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+      .map((tag) => tag.value)
+  } catch {
+    return []
+  }
+}
+
+let connectionRequest = 0
+async function refreshConnection() {
+  const seq = ++connectionRequest
+  const config = state.config
+  state.connection = 'checking'
+  state.health = null
+  state.folders = []
+  state.suggested = []
+  renderFoot()
+  renderTags()
+  renderFolders()
+  try {
+    const health = await probeHealth(config.endpoint, config.token)
+    if (seq !== connectionRequest) return
+    if (health?.ok) {
+      const [folders, suggested] = await Promise.all([listFolders(config).catch(() => []), readTopTags(config)])
+      if (seq !== connectionRequest) return
+      state.folders = folders
+      state.suggested = suggested
+    }
+    state.health = health
+    state.connection = !health?.ok ? 'offline' : health.mode === 'ro' ? 'readonly' : 'ok'
+  } catch (err) {
+    if (seq !== connectionRequest) return
+    state.connection = err?.status === 401 || err?.status === 403 ? 'unpaired' : 'offline'
+  }
+  renderFolders()
+  renderTags()
+  renderSettings()
+  renderFoot()
+}
+
+async function retryConnection() {
+  const again = state.again
+  state.again = null
+  state.result = null
+  await refreshConnection()
+  if (again && state.connection === 'ok') await again()
+}
+
+/* ── The foot ─────────────────────────────────────────────────────────── */
+
+/** The one sentence that stands where the button was, when nothing can be saved. */
+function connectionView() {
+  const retry = { label: tr('retryBtn'), run: retryConnection }
+  const settings = (label) => ({ label, run: () => setSettingsOpen(true) })
+  if (state.connection === 'offline') return { title: tr('connectionOffline'), instead: true, actions: [retry, settings(tr('settings'))] }
+  if (state.connection === 'readonly') return { title: tr('connectionReadOnly'), instead: true, actions: [retry] }
+  if (state.connection === 'unpaired') return { title: tr('connectionUnpaired'), instead: true, actions: [settings(tr('goPair')), retry] }
+  return null
+}
+
+function renderFoot() {
+  el('foot').hidden = state.settingsOpen
+  const view = state.result || connectionView()
+  const box = el('feedbackBox')
+  box.hidden = !view
+  box.toggleAttribute('data-bad', Boolean(view?.bad))
+  el('feedbackTitle').textContent = view?.title || ''
+  el('feedbackDetail').textContent = view?.detail || ''
+  el('feedbackActions').replaceChildren(...(view?.actions || []).map((action) => {
+    const button = word(action.label)
+    button.addEventListener('click', () => void action.run())
+    return button
+  }))
+  const submitButton = el('submitBtn')
+  submitButton.hidden = Boolean(view?.instead)
+  submitButton.disabled = !canSubmit()
+  el('savePickedSwatchBtn').disabled = state.busy || state.connection !== 'ok'
+  submitButton.textContent = tr(state.busy ? 'submitting' : 'submit')
+}
+
+function clearResult() {
+  state.again = null
+  if (!state.result) return
+  state.result = null
+  renderFoot()
+}
+
+/* ── Saving ───────────────────────────────────────────────────────────── */
+
+function chosen() {
+  return { folderId: el('folderSelect').value || '', tags: parseTagInput([...state.tags, ...state.uses]), stage: state.stage || 'spark' }
+}
+
+function placeName() {
+  const folder = state.folders.find((item) => item.id === el('folderSelect').value)
+  return folder ? tr('inFolder', { name: folder.name }) : tr('inLibrary')
+}
+
+function asAsset(res, fallback) {
+  return {
+    what: res?.asset?.title || fallback,
+    where: placeName(),
+    duplicate: Boolean(res?.deduplicated),
+    path: res?.asset?.id ? `/library?asset=${encodeURIComponent(res.asset.id)}` : '/library',
+  }
+}
+
+async function savePage() {
+  const { folderId, tags, stage } = chosen()
+  const url = clipSource(el('pageUrlInput').value)
+  const title = el('pageTitleInput').value.trim() || state.activeTab?.title || hostnameOf(url)
+  const note = el('pageNoteInput').value.trim()
+  if (clipPageFormat(state.pageFormat, url, state.activeTab?.url, state.pageSnapshot, state.extractedMarkdown)) {
+    const markdown = htmlToCleanMarkdown(state.pageSnapshot?.html || '', { baseUrl: url, title, note, includeHeader: true })
+    const blob = new Blob([markdown || state.extractedMarkdown], { type: 'text/markdown;charset=utf-8' })
+    const res = await ingestAssetFile(state.config, {
+      blob,
+      filename: deriveFilename(title, 'md', 'web-clip'),
+      title,
+      note,
+      summary: state.pageSnapshot?.description || '',
+      language: 'markdown',
+      stage,
+      sourceType: 'web',
+      sourceUrl: cleanDisplayUrl(url),
+      sourceLabel: hostnameOf(url),
+      tags: [...tags, 'markdown'],
+      collectionId: folderId,
+    })
+    return asAsset(res, title)
+  }
+
+  const res = await captureUrl(state.config, {
+    url,
+    title,
+    note,
+    tags,
+    stage,
+    collection_id: folderId,
+    auto_tag: true,
+  })
+  return { ...asAsset(res, title), more: res?.fetch_note || '' }
+}
+
+async function saveShot() {
+  const { folderId, tags, stage } = chosen()
+  const pageUrl = clipSource(state.activeTab?.url)
+  const title = el('shotTitleInput').value.trim() || state.autoShotTitle
+  const note = el('shotNoteInput').value.trim()
+  const res = await ingestAssetFile(state.config, {
+    blob: dataUrlToBlob(state.screenshotDataUrl),
+    filename: deriveFilename(title, 'png', 'weft-screenshot'),
+    title,
+    note,
+    stage,
+    sourceType: 'web',
+    sourceUrl: pageUrl,
+    sourceLabel: hostnameOf(pageUrl),
+    tags: [...tags, 'screenshot'],
+    collectionId: folderId,
+  })
+  return asAsset(res, title)
+}
+
+async function saveNote() {
+  const { folderId, tags, stage } = chosen()
+  const rawContent = el('noteContentInput').value.trim()
+  const attachSource = el('noteAttachSourceChk').checked
+  const pageUrl = attachSource ? clipSource(state.activeTab?.url) : ''
+  const pageTitle = attachSource ? String(state.activeTab?.title || '').trim() : ''
+  const title =
+    el('noteTitleInput').value.trim() ||
+    (pageTitle ? `${pageTitle.slice(0, 52)} — ${tr('noteSuffix')}` : rawContent.split(/\r?\n/)[0].slice(0, 56))
+
+  if (state.noteKind === 'snippet') {
+    const content = pageUrl ? `${rawContent}\n\n// Source: ${pageUrl}` : rawContent
+    const res = await captureSnippet(
+      state.config,
+      { title, content, language: 'markdown', note: pageTitle, tags: [...tags, 'snippet'], stage, collection_id: folderId, auto_tag: true },
+      { sourceUrl: pageUrl },
+    )
+    return asAsset(res, title)
+  }
+
+  const content =
+    attachSource && (pageUrl || pageTitle)
+      ? buildSelectionSparkMarkdown({ selectionText: '', pageTitle, pageUrl, note: rawContent })
+      : rawContent
+  const res = await captureThought(
+    state.config,
+    {
+      title,
+      content,
+      kind: state.noteKind,
+      source_type: 'web',
+      tool_name: 'weft-clipper',
+      tags,
+      stage,
+      collection_id: folderId,
+      auto_tag: true,
+      auto_summarize: true,
+    },
+    { sourceUrl: pageUrl, note: pageTitle },
+  )
+  return asAsset(res, title)
+}
+
+async function saveDesign() {
+  const { folderId, tags, stage } = chosen()
+  const name = el('designNameInput').value.trim() || state.autoDesignName || state.designPayload.name
+  const keepCopy = el('designAlsoVaultChk').checked
+  const payload = {
+    ...state.designPayload,
+    name,
+    design_md: state.designPayload.design_md.replace(/^#\s+.+$/m, `# ${name}`),
+  }
+  const created = await createDesignSystem(state.config, payload)
+  if (keepCopy) {
+    const pageUrl = clipSource(state.activeTab?.url)
     try {
-      state.folders = await listFolders(state.config)
+      await ingestAssetFile(state.config, {
+        blob: new Blob([payload.design_md], { type: 'text/markdown;charset=utf-8' }),
+        filename: deriveFilename(name, 'md', 'DESIGN'),
+        title: `${name} (DESIGN.md)`,
+        summary: payload.summary,
+        language: 'markdown',
+        stage,
+        sourceType: 'web',
+        sourceUrl: pageUrl,
+        sourceLabel: hostnameOf(pageUrl),
+        tags: [...tags, 'design-system'],
+        collectionId: folderId,
+      })
     } catch {
-      state.folders = []
+      // The design already exists. Retrying the whole operation would create another one.
+      return { what: created?.name || name, where: tr('inPrototypes'), more: tr('designCopyFailed'), path: '/prototypes' }
     }
   }
-  renderFolderOptions()
-  return state.online
+  return { what: created?.name || name, where: tr('inPrototypes'), more: keepCopy ? tr('savedDesignAndNote') : '', path: '/prototypes' }
 }
 
-async function startOneClickPairing() {
-  clearFeedback()
-  if (state.pairingSession) {
-    state.pairingSession.cancel()
-    state.pairingSession = null
+async function saveSwatch() {
+  const { folderId, tags, stage } = chosen()
+  const payload = buildColorSwatchSparkPayload(state.pickedColor, {
+    pageTitle: state.activeTab?.title || '',
+    pageUrl: clipSource(state.activeTab?.url),
+  })
+  const res = await captureThought(
+    state.config,
+    {
+      title: payload.title,
+      content: payload.content,
+      kind: 'thought',
+      source_type: 'web',
+      tool_name: 'weft-clipper',
+      tags: [...tags, ...payload.tags],
+      stage,
+      collection_id: folderId,
+      auto_tag: true,
+      auto_summarize: false,
+    },
+    { sourceUrl: payload.sourceUrl, note: payload.note },
+  )
+  return { ...asAsset(res, payload.title), what: state.pickedColor.hex }
+}
+
+const SAVERS = { page: savePage, screenshot: saveShot, note: saveNote, design: saveDesign }
+
+function missing() {
+  if (state.mode === 'page' && !el('pageUrlInput').value.trim()) return tr('errUrlRequired')
+  if (state.mode === 'page' && !clipSource(el('pageUrlInput').value)) return tr('webAddressOnly')
+  if (state.mode === 'screenshot' && !state.screenshotDataUrl) return tr('errScreenshotRequired')
+  if (state.mode === 'note' && !el('noteContentInput').value.trim()) return tr('errContentRequired')
+  if (state.mode === 'design' && !state.designPayload) return tr('errDesignRequired')
+  return ''
+}
+
+function showSaved({ what, where, duplicate, more, path }) {
+  const first = [what && tr('savedWhat', { what }), where].filter(Boolean).join(' · ')
+  state.result = {
+    title: tr('saved'),
+    detail: [first, duplicate && tr('savedDeduplicated'), more].filter(Boolean).join('\n'),
+    instead: true,
+    actions: [{ label: tr('open'), run: () => chrome.tabs.create({ url: `${state.config.endpoint}${path}` }) }],
   }
+}
 
-  const pairBtn = el('pairConnectBtn')
-  const statusBox = el('pairStatusBox')
-  const statusLabel = el('pairStatusLabel')
-  const codeValue = el('pairCodeValue')
-  const countdown = el('pairCountdown')
+/** Nothing that was written is touched: a failure only changes what the foot says. */
+function showFailure(err, again) {
+  const failure = formatClipperError(err, state.config.locale, { endpoint: state.config.endpoint })
+  const refused = (err?.status === 401 || err?.status === 403) && !/disallowed host/i.test(err?.message || '')
+  if (failure.code === 'daemon_offline' || refused) {
+    state.connection = refused ? 'unpaired' : 'offline'
+    state.again = again
+    state.result = null
+    renderSettings()
+    return
+  }
+  state.result = {
+    bad: true,
+    title: failure.title,
+    detail: failure.detail,
+    actions: failure.openSettings ? [{ label: tr('settings'), run: () => setSettingsOpen(true) }] : [],
+  }
+}
 
-  pairBtn.disabled = true
-  statusBox.classList.remove('hidden')
-  statusLabel.textContent = tr('pairProbing')
-  codeValue.textContent = '……'
-  countdown.textContent = ''
+async function attempt(save) {
+  if (state.busy || state.connection !== 'ok' || state.settingsOpen) return
+  commitTagEntry()
+  state.busy = true
+  el('content').inert = true
+  state.result = null
+  state.again = null
+  renderFoot()
+  try {
+    showSaved(await save())
+  } catch (err) {
+    showFailure(err, () => attempt(save))
+  } finally {
+    state.busy = false
+    el('content').inert = false
+    renderFoot()
+  }
+}
+
+function canSubmit() {
+  return !state.busy && state.connection === 'ok' && !state.settingsOpen && !state.result?.instead &&
+    (state.mode !== 'page' || state.pageFormat === 'url' || state.pageRead)
+}
+
+async function submit() {
+  // Saved once is saved: the button comes back with the next change.
+  if (!canSubmit()) return
+  const what = missing()
+  if (what) {
+    state.result = { bad: true, title: what }
+    renderFoot()
+    return
+  }
+  await attempt(SAVERS[state.mode])
+}
+
+/* ── Settings ─────────────────────────────────────────────────────────── */
+
+function renderSettings() {
+  const health = state.health
+  const short = { offline: 'connShortOffline', readonly: 'connShortReadOnly', unpaired: 'connShortUnpaired' }[state.connection]
+  el('connMeta').textContent = short
+    ? tr(short)
+    : health?.ok
+      ? `${tr('connOnline')} · ${tr('connMeta', { version: health.version || '?', count: (health.indexed_assets ?? 0).toLocaleString(state.config.locale) })}`
+      : ''
+
+  const paired = el('pairConnectedBadge')
+  paired.hidden = !state.config.pairedClientId
+  paired.textContent = tr('pairConnectedAs', { name: state.config.pairedClientName || 'Weft Clipper' })
+  el('pairConnectBtn').textContent = tr(state.config.pairedClientId ? 'pairAgain' : 'pairConnectBtn')
+  el('toggleTokenBtn').textContent = tr(el('tokenInput').type === 'text' ? 'tokenHide' : 'tokenShow')
+
+  el('hoverEnableChk').checked = Boolean(state.config.hoverSaveEnabled)
+  const muted = state.config.hoverMutedDomains || []
+  const domain = activePageDomain()
+  const mute = el('hoverMuteCurrentBtn')
+  mute.hidden = !domain
+  if (domain) mute.textContent = tr(isDomainMutedRule(domain, muted) ? 'hoverUnmuteSiteBtn' : 'hoverMuteSiteBtn', { domain })
+  el('hoverMutedList').replaceChildren(...muted.map((host) => removable(host, tr('hoverMutedRemove', { domain: host }), async () => {
+    state.config = await saveConfig({ hoverMutedDomains: (state.config.hoverMutedDomains || []).filter((item) => item !== host) })
+    renderSettings()
+  })))
+}
+
+function formatCode(code) {
+  const digits = String(code || '').trim()
+  return digits.length === 6 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits
+}
+
+async function startPairing() {
+  state.pairingSession?.cancel()
+  const button = el('pairConnectBtn')
+  const box = el('pairStatusBox')
+  const said = el('pairSaid')
+  button.disabled = true
+  said.textContent = ''
+  box.hidden = false
+  el('pairStatusLabel').textContent = tr('pairProbing')
+  el('pairCodeValue').textContent = ''
+  el('pairCountdown').textContent = ''
 
   const session = createPairingSession({
     savedEndpoint: el('endpointInput').value.trim() || state.config.endpoint,
@@ -401,878 +1058,294 @@ async function startOneClickPairing() {
     clientKind: 'clipper',
     scopes: DEFAULT_CLIPPER_SCOPES,
     onStateChange: (snap) => {
-      if (snap.phase === 'probing') {
-        statusLabel.textContent = tr('pairProbing')
-        codeValue.textContent = '……'
-        countdown.textContent = ''
-      } else if (snap.phase === 'awaiting_approval') {
-        statusLabel.textContent = tr('pairCodeLabel')
-        codeValue.textContent = snap.code || '------'
-        countdown.textContent = tr('pairWaitingHint', { seconds: snap.remainingSeconds || 0 })
-      }
+      if (snap.phase !== 'awaiting_approval') return
+      el('pairStatusLabel').textContent = tr('pairCodeLabel')
+      el('pairCodeValue').textContent = formatCode(snap.code)
+      el('pairCountdown').textContent = tr('pairWaitingHint', { seconds: snap.remainingSeconds || 0 })
     },
   })
   state.pairingSession = session
-
-  const finalState = await session.run()
-  pairBtn.disabled = false
+  const final = await session.run()
+  // Cancelled and perhaps started afresh in the meantime: then this one has nothing to say.
+  if (state.pairingSession !== session) return
   state.pairingSession = null
+  button.disabled = false
+  box.hidden = true
 
-  if (finalState.phase === 'approved' && finalState.token) {
-    statusBox.classList.add('hidden')
+  if (final.phase === 'approved' && final.token) {
     state.config = await saveConfig({
-      endpoint: finalState.endpoint,
-      token: finalState.token,
-      pairedClientId: finalState.clientId || '',
-      pairedClientName: finalState.client?.name || 'Weft Clipper',
-      pairedScopes: finalState.client?.scopes || DEFAULT_CLIPPER_SCOPES,
+      endpoint: final.endpoint,
+      token: final.token,
+      pairedClientId: final.clientId || '',
+      pairedClientName: final.client?.name || 'Weft Clipper',
+      pairedScopes: final.client?.scopes || DEFAULT_CLIPPER_SCOPES,
     })
     el('endpointInput').value = state.config.endpoint
     el('tokenInput').value = state.config.token
-    renderPairingBadge()
-    await refreshHealthAndFolders()
-    showSuccess(tr('pairApproved'), state.config.endpoint, '')
     setSettingsOpen(false)
+    state.result = { title: tr('pairApproved') }
+    await refreshConnection()
     return
   }
-
-  statusBox.classList.add('hidden')
-  if (finalState.phase === 'cancelled') return
-  if (finalState.phase === 'denied') {
-    showError({ status: 403, message: tr('pairDenied') }, startOneClickPairing)
-    return
-  }
-  if (finalState.phase === 'expired' || finalState.phase === 'claimed') {
-    showError({ status: 410, message: tr('pairExpired') }, startOneClickPairing)
-    return
-  }
-  showError(finalState.error || { status: 0, message: tr('pairFailed') }, startOneClickPairing)
+  if (final.phase === 'cancelled') return
+  said.textContent = tr(final.phase === 'denied' ? 'pairDenied' : final.phase === 'expired' || final.phase === 'claimed' ? 'pairExpired' : 'pairFailed')
 }
 
-function renderMarkdownStats() {
-  const strip = el('mdStatsStrip')
-  const txt = el('mdStatsText')
-  const previewBtn = el('toggleMdPreviewBtn')
-
-  if (state.pageFormat !== 'markdown') {
-    strip.classList.add('hidden')
-    el('mdPreviewBox').classList.add('hidden')
-    return
-  }
-
-  strip.classList.remove('hidden')
-  if (state.extractedMarkdown) {
-    const stats = summarizeMarkdownStats(state.extractedMarkdown)
-    txt.textContent = tr('mdExtractedStats', {
-      chars: stats.chars.toLocaleString(),
-      headings: stats.headings,
-    })
-    previewBtn.classList.remove('hidden')
-    el('mdPreviewBox').textContent = state.extractedMarkdown.slice(0, 4000)
-  } else {
-    txt.textContent = tr('mdUnavailable')
-    previewBtn.classList.add('hidden')
-    el('mdPreviewBox').classList.add('hidden')
-  }
+function cancelPairing() {
+  const session = state.pairingSession
+  state.pairingSession = null
+  session?.cancel()
+  el('pairStatusBox').hidden = true
+  el('pairConnectBtn').disabled = false
 }
 
-async function scanActivePageSnapshot() {
-  const tab = state.activeTab
-  if (!tab?.id) {
-    state.pageSnapshot = null
-    state.extractedMarkdown = ''
-    renderMarkdownStats()
-    return
-  }
-  try {
-    const [res] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: collectPageSnapshotInPage,
-    })
-    const snap = res?.result || null
-    state.pageSnapshot = snap
-    if (snap?.html) {
-      state.extractedMarkdown = htmlToCleanMarkdown(snap.html, {
-        baseUrl: snap.url || tab.url || '',
-        title: snap.title || tab.title || '',
-        includeHeader: false,
-      })
-    } else {
-      state.extractedMarkdown = ''
-    }
-    if (snap?.selection && !el('noteContentInput').value.trim()) {
-      el('noteContentInput').value = snap.selection
-      el('noteSelectionBadge').classList.remove('hidden')
-    }
-  } catch {
-    state.pageSnapshot = null
-    state.extractedMarkdown = ''
-  }
-  renderMarkdownStats()
-}
+/* ── What happened without the window ─────────────────────────────────── */
 
-function renderScreenshotMeta() {
-  const img = el('shotPreviewImg')
-  const placeholder = el('shotPlaceholder')
-  const metaText = el('shotMetaText')
-
-  if (!state.screenshotDataUrl) {
-    img.classList.add('hidden')
-    placeholder.classList.remove('hidden')
-    metaText.textContent = tr('shotEmpty')
-    return
-  }
-
-  img.src = state.screenshotDataUrl
-  img.classList.remove('hidden')
-  placeholder.classList.add('hidden')
-  if (state.screenshotMeta) {
-    metaText.textContent = tr('shotReadyMeta', state.screenshotMeta)
-  }
-}
-
-async function captureVisibleViewport() {
-  const tab = state.activeTab
-  el('shotMetaText').textContent = tr('shotCapturing')
-  try {
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab?.windowId, { format: 'png' })
-    state.screenshotDataUrl = dataUrl
-    const blob = dataUrlToBlob(dataUrl)
-    const kb = Math.max(1, Math.round(blob.size / 1024))
-
-    const img = el('shotPreviewImg')
-    img.onload = () => {
-      state.screenshotMeta = {
-        width: img.naturalWidth || 0,
-        height: img.naturalHeight || 0,
-        kb,
-      }
-      renderScreenshotMeta()
-    }
-    state.screenshotMeta = { width: tab?.width || 0, height: tab?.height || 0, kb }
-    renderScreenshotMeta()
-  } catch (err) {
-    state.screenshotDataUrl = ''
-    state.screenshotMeta = null
-    renderScreenshotMeta()
-    showError(err, captureVisibleViewport)
-  }
-}
-
-async function triggerRegionCrop() {
-  clearFeedback()
-  const tab = state.activeTab
-  if (!tab?.id) {
-    showError(new Error('No active tab'))
-    return
-  }
-  try {
-    const res = await chrome.runtime.sendMessage({
-      type: 'weft:start-region-crop',
-      tabId: tab.id,
-    })
-    if (res?.ok) {
-      window.close()
-    } else {
-      showError(new Error(res?.error || 'Could not start region crop on this page'))
-    }
-  } catch (err) {
-    showError(err)
-  }
-}
-
-function renderPickedColorCard() {
-  const card = el('pickedColorCard')
-  if (!state.pickedColor) {
-    card.classList.add('hidden')
-    return
-  }
-  card.classList.remove('hidden')
-  el('pickedColorDot').style.backgroundColor = state.pickedColor.hex
-  el('pickedColorHex').textContent = state.pickedColor.hex
-  el('pickedColorOklch').textContent = state.pickedColor.oklchCss
-}
-
-async function triggerPageEyedropper() {
-  clearFeedback()
-  // Prefer Chromium's native EyeDropper API right inside the popup so the user immediately sees HEX + OKLCH.
-  const nativeResult = await pickColorNativeEyeDropper()
-  if (nativeResult.supported) {
-    if (nativeResult.ok && nativeResult.sample) {
-      state.pickedColor = nativeResult.sample
-      renderPickedColorCard()
-      await chrome.storage.local.set({
-        lastPickedColor: {
-          ...nativeResult.sample,
-          pageUrl: cleanDisplayUrl(state.activeTab?.url || ''),
-          pageTitle: String(state.activeTab?.title || '').trim(),
-          timestamp: Date.now(),
-        },
-      })
-      void navigator.clipboard?.writeText(nativeResult.sample.hex).catch(() => {})
-      el('copyColorHint').textContent = tr('copiedColor', { color: nativeResult.sample.hex })
-    }
-    return
-  }
-
-  // Fallback for browsers without window.EyeDropper: launch canvas pixel sampler overlay on the active tab.
-  if (!state.activeTab?.id) return
-  try {
-    const res = await chrome.runtime.sendMessage({
-      type: 'weft:start-canvas-eyedropper',
-      tab: state.activeTab,
-    })
-    if (res?.ok) {
-      window.close()
-    } else {
-      showError(new Error(res?.error || 'Could not launch canvas eyedropper'))
-    }
-  } catch (err) {
-    showError(err)
-  }
-}
-
-async function savePickedColorSwatch() {
-  if (!state.pickedColor) return
-  clearFeedback()
-  const folderId = el('folderSelect').value || ''
-  const tags = parseTagInput(el('tagsInput').value)
-  const stage = state.stage || 'spark'
-  const payload = buildColorSwatchSparkPayload(state.pickedColor, {
-    pageTitle: state.activeTab?.title || '',
-    pageUrl: cleanDisplayUrl(state.activeTab?.url || ''),
-  })
-
-  setBusy(true)
-  try {
-    const res = await captureThought(
-      state.config,
-      {
-        title: payload.title,
-        content: payload.content,
-        kind: 'thought',
-        source_type: 'web',
-        tool_name: 'weft-clipper',
-        tags: [...tags, ...payload.tags],
-        stage,
-        collection_id: folderId,
-        auto_tag: true,
-        auto_summarize: false,
-      },
-      { sourceUrl: payload.sourceUrl, note: payload.note },
-    )
-    showSuccess(
-      tr('savedColorSwatch'),
-      `${state.pickedColor.hex} · ${state.pickedColor.oklchCss} (${res?.asset?.id || 'saved'})`,
-      '/library',
-      'openWeftLibrary',
-    )
-  } catch (err) {
-    showError(err, savePickedColorSwatch)
-  } finally {
-    setBusy(false)
-  }
-}
-
-function renderDesignPreview() {
-  const badge = el('designModeBadge')
-  const swatchGrid = el('designSwatchGrid')
-  const fontList = el('designFontList')
-  const radiiList = el('designRadiiList')
-  const mdPreview = el('designMdPreview')
-
-  swatchGrid.innerHTML = ''
-  fontList.innerHTML = ''
-  radiiList.innerHTML = ''
-
-  if (!state.designPayload) {
-    badge.textContent = tr('designSampling')
-    mdPreview.textContent = ''
-    return
-  }
-
-  const dp = state.designPayload
-  badge.textContent = dp.tokens.color_mode === 'dark' ? tr('designModeDark') : tr('designModeLight')
-
-  for (const hex of dp.palette || []) {
-    const btn = document.createElement('button')
-    btn.type = 'button'
-    btn.className = 'swatch-btn'
-    btn.title = hex
-
-    const dot = document.createElement('span')
-    dot.className = 'swatch-dot'
-    dot.style.backgroundColor = hex
-
-    const label = document.createElement('span')
-    label.textContent = hex
-
-    btn.appendChild(dot)
-    btn.appendChild(label)
-    btn.addEventListener('click', () => {
-      state.pickedColor = buildColorSample(hex)
-      renderPickedColorCard()
-      void navigator.clipboard?.writeText(hex).then(() => {
-        el('copyColorHint').textContent = tr('copiedColor', { color: hex })
-        setTimeout(() => {
-          el('copyColorHint').textContent = ''
-        }, 1600)
-      })
-    })
-    swatchGrid.appendChild(btn)
-  }
-
-  const fonts = dp.fonts?.length ? dp.fonts : [{ name: 'System Sans', stack: dp.tokens.typography.body_font }]
-  for (const f of fonts) {
-    const chip = document.createElement('span')
-    chip.className = 'token-chip'
-    chip.textContent = f.name
-    chip.title = f.stack
-    fontList.appendChild(chip)
-  }
-
-  const radii = dp.radii?.length ? dp.radii : Object.values(dp.tokens.shape || {})
-  for (const r of radii) {
-    const chip = document.createElement('span')
-    chip.className = 'token-chip mono'
-    chip.textContent = r
-    radiiList.appendChild(chip)
-  }
-
-  mdPreview.textContent = dp.design_md || ''
-}
-
-async function sampleActivePageDesign() {
-  const tab = state.activeTab
-  state.designPayload = null
-  renderDesignPreview()
-  if (!tab?.id) {
-    showError(new Error('No active tab'), sampleActivePageDesign)
-    return
-  }
-  try {
-    const [res] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: collectPageDesignTokensInPage,
-    })
-    const sample = res?.result
-    if (!sample) throw new Error('Could not read computed styles from this page')
-    state.designPayload = buildDesignSystemPayload(sample)
-    if (!el('designNameInput').value.trim()) {
-      el('designNameInput').value = state.designPayload.name
-    }
-    renderDesignPreview()
-  } catch (err) {
-    el('designModeBadge').textContent = tr('connOffline')
-    showError(err, sampleActivePageDesign)
-  }
-}
-
-function switchMode(nextMode) {
-  state.mode = nextMode
-  clearFeedback()
-  for (const tabBtn of document.querySelectorAll('.mode-tab')) {
-    const active = tabBtn.getAttribute('data-mode') === nextMode
-    tabBtn.classList.toggle('active', active)
-    tabBtn.setAttribute('aria-selected', String(active))
-  }
-  for (const modeName of ['page', 'screenshot', 'note', 'design']) {
-    el(`panel-${modeName}`).classList.toggle('hidden', modeName !== nextMode)
-  }
-  updateSubmitLabel()
-  void saveConfig({ lastMode: nextMode })
-
-  if (nextMode === 'screenshot' && !state.screenshotDataUrl) {
-    void captureVisibleViewport()
-  } else if (nextMode === 'design' && !state.designPayload) {
-    void sampleActivePageDesign()
-  }
-}
-
-async function executeSubmit() {
-  clearFeedback()
-  const folderId = el('folderSelect').value || ''
-  const tags = parseTagInput(el('tagsInput').value)
-  const stage = state.stage || 'spark'
-
-  if (state.mode === 'page') {
-    const url = el('pageUrlInput').value.trim()
-    const title = el('pageTitleInput').value.trim() || state.activeTab?.title || hostnameOf(url)
-    const note = el('pageNoteInput').value.trim()
-    if (!url) {
-      showError({ status: 400, message: tr('errUrlRequired') })
-      return
-    }
-    setBusy(true)
-    try {
-      const sameAsActiveTab = state.activeTab?.url && cleanDisplayUrl(state.activeTab.url) === cleanDisplayUrl(url)
-      if (state.pageFormat === 'markdown' && sameAsActiveTab && state.extractedMarkdown) {
-        const md = htmlToCleanMarkdown(state.pageSnapshot?.html || '', {
-          baseUrl: url,
-          title,
-          note,
-          includeHeader: true,
-        })
-        const blob = new Blob([md || state.extractedMarkdown], { type: 'text/markdown;charset=utf-8' })
-        const res = await ingestAssetFile(state.config, {
-          blob,
-          filename: deriveFilename(title, 'md', 'web-clip'),
-          title,
-          note,
-          summary: state.pageSnapshot?.description || '',
-          language: 'markdown',
-          stage,
-          sourceType: 'web',
-          sourceUrl: cleanDisplayUrl(url),
-          sourceLabel: hostnameOf(url),
-          tags: [...tags, 'markdown'],
-          collectionId: folderId,
-        })
-        showSuccess(
-          tr('savedPageMd') + (res?.deduplicated ? tr('savedDeduplicated') : ''),
-          res?.asset?.title || title,
-          '/library',
-          'openWeftLibrary',
-        )
-      } else {
-        const res = await captureUrl(state.config, {
-          url,
-          title,
-          note,
-          html_snapshot: sameAsActiveTab ? state.pageSnapshot?.html || '' : '',
-          tags,
-          stage,
-          collection_id: folderId,
-          auto_tag: true,
-        })
-        showSuccess(
-          tr('savedPageUrl') + (res?.deduplicated ? tr('savedDeduplicated') : ''),
-          res?.fetch_note || res?.asset?.title || title,
-          '/library',
-          'openWeftLibrary',
-        )
-      }
-    } catch (err) {
-      showError(err, executeSubmit)
-    } finally {
-      setBusy(false)
-    }
-    return
-  }
-
-  if (state.mode === 'screenshot') {
-    if (!state.screenshotDataUrl) {
-      showError({ status: 400, message: tr('errScreenshotRequired') }, captureVisibleViewport)
-      return
-    }
-    const pageUrl = cleanDisplayUrl(state.activeTab?.url || '')
-    const title = el('shotTitleInput').value.trim() || `${state.activeTab?.title || 'Viewport'} — Screenshot`
-    const note = el('shotNoteInput').value.trim()
-    setBusy(true)
-    try {
-      const blob = dataUrlToBlob(state.screenshotDataUrl)
-      const res = await ingestAssetFile(state.config, {
-        blob,
-        filename: deriveFilename(title, 'png', 'weft-screenshot'),
-        title,
-        note,
-        stage,
-        sourceType: 'web',
-        sourceUrl: pageUrl,
-        sourceLabel: hostnameOf(pageUrl),
-        tags: [...tags, 'screenshot'],
-        collectionId: folderId,
-      })
-      showSuccess(
-        tr('savedScreenshot') + (res?.deduplicated ? tr('savedDeduplicated') : ''),
-        res?.asset?.title || title,
-        '/library',
-        'openWeftLibrary',
-      )
-    } catch (err) {
-      showError(err, executeSubmit)
-    } finally {
-      setBusy(false)
-    }
-    return
-  }
-
-  if (state.mode === 'note') {
-    const rawContent = el('noteContentInput').value.trim()
-    if (!rawContent) {
-      showError({ status: 400, message: tr('errContentRequired') })
-      return
-    }
-    const attachSource = el('noteAttachSourceChk').checked
-    const pageUrl = attachSource ? cleanDisplayUrl(state.activeTab?.url || '') : ''
-    const pageTitle = attachSource ? String(state.activeTab?.title || '').trim() : ''
-    const title =
-      el('noteTitleInput').value.trim() ||
-      (pageTitle ? `${pageTitle.slice(0, 52)} — Note` : rawContent.split(/\r?\n/)[0].slice(0, 56))
-
-    setBusy(true)
-    try {
-      let res
-      if (state.noteKind === 'snippet') {
-        const content = pageUrl ? `${rawContent}\n\n// Source: ${pageUrl}` : rawContent
-        res = await captureSnippet(
-          state.config,
-          {
-            title,
-            content,
-            language: 'markdown',
-            note: pageTitle,
-            tags: [...tags, 'snippet'],
-            stage,
-            collection_id: folderId,
-            auto_tag: true,
-          },
-          { sourceUrl: pageUrl },
-        )
-      } else {
-        const content =
-          attachSource && (pageUrl || pageTitle)
-            ? buildSelectionSparkMarkdown({ selectionText: '', pageTitle, pageUrl, note: rawContent })
-            : rawContent
-        res = await captureThought(
-          state.config,
-          {
-            title,
-            content,
-            kind: state.noteKind,
-            source_type: 'web',
-            tool_name: 'weft-clipper',
-            tags,
-            stage,
-            collection_id: folderId,
-            auto_tag: true,
-            auto_summarize: true,
-          },
-          { sourceUrl: pageUrl, note: pageTitle },
-        )
-      }
-      showSuccess(
-        tr('savedNote') + (res?.deduplicated ? tr('savedDeduplicated') : ''),
-        res?.asset?.title || title,
-        '/library',
-        'openWeftLibrary',
-      )
-    } catch (err) {
-      showError(err, executeSubmit)
-    } finally {
-      setBusy(false)
-    }
-    return
-  }
-
-  if (state.mode === 'design') {
-    if (!state.designPayload) {
-      showError({ status: 400, message: tr('errDesignRequired') }, sampleActivePageDesign)
-      return
-    }
-    const customName = el('designNameInput').value.trim() || state.designPayload.name
-    const alsoSaveVault = el('designAlsoVaultChk').checked
-    const payload = {
-      ...state.designPayload,
-      name: customName,
-      design_md: state.designPayload.design_md.replace(/^#\s+.+$/m, `# ${customName}`),
-    }
-
-    setBusy(true)
-    try {
-      const created = await createDesignSystem(state.config, payload)
-      if (alsoSaveVault) {
-        const pageUrl = cleanDisplayUrl(state.activeTab?.url || '')
-        const blob = new Blob([payload.design_md], { type: 'text/markdown;charset=utf-8' })
-        await ingestAssetFile(state.config, {
-          blob,
-          filename: deriveFilename(customName, 'md', 'DESIGN'),
-          title: `${customName} (DESIGN.md)`,
-          summary: payload.summary,
-          language: 'markdown',
-          stage,
-          sourceType: 'web',
-          sourceUrl: pageUrl,
-          sourceLabel: hostnameOf(pageUrl),
-          tags: [...tags, 'design-system'],
-          collectionId: folderId,
-        })
-      }
-      showSuccess(
-        alsoSaveVault ? tr('savedDesignAndNote') : tr('savedDesign'),
-        created?.name || customName,
-        '/prototypes',
-        'openWeftPrototypes',
-      )
-    } catch (err) {
-      showError(err, executeSubmit)
-    } finally {
-      setBusy(false)
-    }
-  }
+function renderBanner() {
+  const banner = el('bgBanner')
+  const last = state.banner
+  banner.hidden = !last || state.settingsOpen
+  banner.toggleAttribute('data-bad', Boolean(last && !last.ok))
+  el('bgBannerText').textContent = !last
+    ? ''
+    : last.ok
+      ? `${tr('bgLastPrefix')}${last.title}`
+      : `${tr('bgFailedPrefix')}${[last.title, last.detail].filter(Boolean).join(' · ')}`
 }
 
 async function checkRecentBackgroundResult() {
   try {
-    const { lastBackgroundResult, lastPickedColor } = await chrome.storage.local.get({
-      lastBackgroundResult: null,
-      lastPickedColor: null,
-    })
+    const { lastBackgroundResult, lastPickedColor } = await chrome.storage.local.get({ lastBackgroundResult: null, lastPickedColor: null })
     if (lastPickedColor?.hex && Date.now() - (lastPickedColor.timestamp || 0) < 30 * 60 * 1000) {
       state.pickedColor = buildColorSample(lastPickedColor.hex)
-      renderPickedColorCard()
+      renderPicked()
     }
-    if (!lastBackgroundResult || !lastBackgroundResult.timestamp) return
-    if (Date.now() - lastBackgroundResult.timestamp > 5 * 60 * 1000) return
-    const banner = el('bgBanner')
-    banner.className = lastBackgroundResult.ok ? 'bg-banner' : 'bg-banner err'
-    el('bgBannerText').textContent =
-      tr('bgLastPrefix') +
-      (lastBackgroundResult.ok
-        ? lastBackgroundResult.title
-        : `${lastBackgroundResult.title} — ${lastBackgroundResult.detail || ''}`)
-    banner.classList.remove('hidden')
+    if (!lastBackgroundResult?.timestamp || Date.now() - lastBackgroundResult.timestamp > 5 * 60 * 1000) return
+    state.banner = lastBackgroundResult
+    renderBanner()
   } catch {
-    // ignore
+    // Without storage there is nothing to recall.
   }
 }
 
+/* ── Events ───────────────────────────────────────────────────────────── */
+
+const on = (node, type, handler) => node.addEventListener(type, handler)
+
+/** While an input method is composing, Enter and the comma are its keys. */
+const composing = (event) => event.isComposing || event.keyCode === 229
+
 function bindEvents() {
-  el('connPill').addEventListener('click', () => {
-    if (!state.online) {
-      setSettingsOpen(true)
+  bindFolders()
+  for (const button of document.querySelectorAll('[data-look]')) {
+    on(button, 'click', () => {
+      applyAppearance(button.dataset.look)
+      void chrome.storage.local.set({ clipperTheme: button.dataset.look })
+    })
+  }
+  for (const button of document.querySelectorAll('[data-hint]')) {
+    const hint = el('hint')
+    const show = () => {
+      const rect = button.getBoundingClientRect()
+      hint.textContent = tr(button.dataset.hint)
+      hint.style.top = rect.bottom + 4 + 'px'
+      hint.hidden = false
+      button.setAttribute('aria-describedby', hint.id)
     }
-    void refreshHealthAndFolders()
-  })
-
-  el('langToggle').addEventListener('click', async () => {
-    const nextLocale = state.config.locale === 'zh-CN' ? 'en' : 'zh-CN'
-    state.config = await saveConfig({ locale: nextLocale })
-    applyLocale()
-  })
-
-  el('settingsToggle').addEventListener('click', () => {
-    const isClosed = el('settingsPanel').classList.contains('hidden')
-    setSettingsOpen(isClosed)
-  })
-
-  el('pairConnectBtn').addEventListener('click', () => {
-    void startOneClickPairing()
-  })
-
-  el('pairCancelBtn').addEventListener('click', () => {
-    state.pairingSession?.cancel()
-    state.pairingSession = null
-    el('pairStatusBox').classList.add('hidden')
-    el('pairConnectBtn').disabled = false
-  })
-
-  el('manualCfgToggle').addEventListener('click', () => {
-    const fields = el('manualCfgFields')
-    const nowHidden = fields.classList.toggle('hidden')
-    el('manualCfgToggle').textContent = tr(nowHidden ? 'pairManualShow' : 'pairManualHide')
-  })
-
-  el('toggleTokenBtn').addEventListener('click', () => {
-    const input = el('tokenInput')
-    const show = input.type === 'password'
-    input.type = show ? 'text' : 'password'
-    el('toggleTokenBtn').textContent = tr(show ? 'tokenHide' : 'tokenShow')
-  })
-
-  el('saveCfgBtn').addEventListener('click', async () => {
-    clearFeedback()
-    const endpoint = el('endpointInput').value.trim() || DEFAULT_ENDPOINT
-    const token = el('tokenInput').value.trim()
-    state.config = await saveConfig({ endpoint, token })
-    const ok = await refreshHealthAndFolders()
-    if (ok && state.health) {
-      showSuccess(
-        tr('settingsSavedOk', {
-          version: state.health.version || '0.2.0',
-          count: state.health.indexed_assets ?? 0,
-        }),
-        state.config.endpoint,
-        '',
-      )
-      setSettingsOpen(false)
-    } else {
-      showError(
-        { status: 0, message: 'Failed to fetch', endpoint: state.config.endpoint },
-        refreshHealthAndFolders,
-      )
-    }
-  })
-
-  el('hoverEnableChk').addEventListener('change', async () => {
-    state.config = await saveConfig({ hoverSaveEnabled: el('hoverEnableChk').checked })
-    renderHoverControls()
-  })
-
-  el('hoverMuteCurrentBtn').addEventListener('click', async () => {
-    const domain = activePageDomain()
-    if (!domain) return
-    const next = toggleMutedDomainRules(state.config.hoverMutedDomains || [], domain)
-    state.config = await saveConfig({ hoverMutedDomains: next })
-    renderHoverControls()
-  })
-
-  el('bgBannerClose').addEventListener('click', () => {
-    el('bgBanner').classList.add('hidden')
+    const hide = () => { hint.hidden = true; button.removeAttribute('aria-describedby') }
+    on(button, 'mouseenter', show)
+    on(button, 'focus', show)
+    for (const event of ['click', 'mouseleave', 'blur']) on(button, event, hide)
+  }
+  const tabs = [...document.querySelectorAll('.tab')]
+  for (const tab of tabs) {
+    on(tab, 'click', () => switchMode(tab.dataset.mode))
+    on(tab, 'keydown', (event) => {
+      const at = MODES.indexOf(tab.dataset.mode)
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: MODES.length - 1 }[event.key]
+      if (to === undefined) return
+      event.preventDefault()
+      switchMode(MODES[(to + MODES.length) % MODES.length], { focus: true })
+    })
+  }
+  on(el('settingsToggle'), 'click', () => setSettingsOpen(!state.settingsOpen))
+  on(el('bgBannerClose'), 'click', () => {
+    state.banner = null
+    renderBanner()
     void chrome.storage.local.remove('lastBackgroundResult')
   })
 
-  for (const tabBtn of document.querySelectorAll('.mode-tab')) {
-    tabBtn.addEventListener('click', () => {
-      switchMode(tabBtn.getAttribute('data-mode') || 'page')
+  // Anything written after a save brings the button back.
+  on(el('content'), 'input', clearResult)
+  on(el('content'), 'change', clearResult)
+
+  // A title is one line: Enter moves on and never sends.
+  for (const [title, next] of [[el('pageTitleInput'), el('pageNoteInput')], [el('shotTitleInput'), el('shotNoteInput')], [el('noteTitleInput'), el('noteContentInput')], [el('designNameInput'), el('designAlsoVaultChk')]]) {
+    on(title, 'keydown', (event) => {
+      if (event.key !== 'Enter' || composing(event) || event.metaKey || event.ctrlKey) return
+      event.preventDefault()
+      next.focus()
+    })
+    on(title, 'input', () => {
+      if (/[\r\n]/.test(title.value)) title.value = title.value.replace(/\s*[\r\n]+\s*/g, ' ')
     })
   }
 
-  for (const fmtBtn of document.querySelectorAll('[data-page-fmt]')) {
-    fmtBtn.addEventListener('click', () => {
-      state.pageFormat = fmtBtn.getAttribute('data-page-fmt') || 'markdown'
-      for (const b of document.querySelectorAll('[data-page-fmt]')) {
-        b.classList.toggle('active', b === fmtBtn)
-      }
-      renderMarkdownStats()
-      updateSubmitLabel()
+  on(el('pageSiteBtn'), 'click', () => {
+    const field = el('pageUrlInput')
+    field.hidden = !field.hidden
+    el('pageSiteBtn').setAttribute('aria-expanded', String(!field.hidden))
+    if (!field.hidden) field.focus()
+  })
+  on(el('pageUrlInput'), 'input', renderPageAbout)
+  on(el('toggleMdPreviewBtn'), 'click', () => {
+    el('mdPreviewBox').hidden = !el('mdPreviewBox').hidden
+    renderPageAbout()
+  })
+  for (const button of document.querySelectorAll('[data-page-fmt]')) {
+    on(button, 'click', () => {
+      state.pageFormat = button.dataset.pageFmt
+      renderPageAbout()
+      renderFoot()
+      choicesChanged()
     })
   }
 
-  el('toggleMdPreviewBtn').addEventListener('click', () => {
-    const box = el('mdPreviewBox')
-    const nowHidden = box.classList.toggle('hidden')
-    el('toggleMdPreviewBtn').textContent = tr(nowHidden ? 'mdPreviewShow' : 'mdPreviewHide')
-  })
-
-  el('rescanPageBtn').addEventListener('click', () => {
-    void scanActivePageSnapshot()
-  })
-
-  el('retakeShotBtn').addEventListener('click', () => {
-    clearFeedback()
+  on(el('retakeShotBtn'), 'click', () => {
+    clearResult()
     void captureVisibleViewport()
   })
+  on(el('regionCropBtn'), 'click', () => void triggerRegionCrop())
 
-  el('regionCropBtn').addEventListener('click', () => {
-    void triggerRegionCrop()
-  })
-
-  el('pickColorBtn').addEventListener('click', () => {
-    void triggerPageEyedropper()
-  })
-
-  el('copyPickedHexBtn').addEventListener('click', () => {
-    if (!state.pickedColor) return
-    void navigator.clipboard?.writeText(state.pickedColor.hex).then(() => {
-      el('copyColorHint').textContent = tr('copiedColor', { color: state.pickedColor.hex })
-    })
-  })
-
-  el('copyPickedOklchBtn').addEventListener('click', () => {
-    if (!state.pickedColor) return
-    void navigator.clipboard?.writeText(state.pickedColor.oklchCss).then(() => {
-      el('copyColorHint').textContent = tr('copiedColor', { color: state.pickedColor.oklchCss })
-    })
-  })
-
-  el('savePickedSwatchBtn').addEventListener('click', () => {
-    void savePickedColorSwatch()
-  })
-
-  for (const kindBtn of document.querySelectorAll('[data-note-kind]')) {
-    kindBtn.addEventListener('click', () => {
-      state.noteKind = kindBtn.getAttribute('data-note-kind') || 'thought'
-      for (const b of document.querySelectorAll('[data-note-kind]')) {
-        b.classList.toggle('active', b === kindBtn)
-      }
-      el('noteContentInput').classList.toggle('mono', state.noteKind === 'snippet')
+  on(el('noteContentInput'), 'input', renderNote)
+  for (const button of document.querySelectorAll('[data-note-kind]')) {
+    on(button, 'click', () => {
+      state.noteKind = button.dataset.noteKind
+      renderNote()
+      clearResult()
     })
   }
 
-  el('resampleDesignBtn').addEventListener('click', () => {
-    clearFeedback()
+  on(el('pickColorBtn'), 'click', () => void triggerPageEyedropper())
+  on(el('copyPickedHexBtn'), 'click', () => copy(state.pickedColor.hex))
+  on(el('copyPickedOklchBtn'), 'click', () => copy(state.pickedColor.oklchCss))
+  on(el('copyPickedRgbBtn'), 'click', () => copy(state.pickedColor.rgbCss))
+  on(el('savePickedSwatchBtn'), 'click', () => void attempt(saveSwatch))
+  on(el('resampleDesignBtn'), 'click', () => {
+    clearResult()
     el('designNameInput').value = ''
     void sampleActivePageDesign()
   })
-
-  el('toggleDesignMdBtn').addEventListener('click', () => {
-    el('designMdPreview').classList.toggle('hidden')
+  on(el('toggleDesignMdBtn'), 'click', () => {
+    el('designMdPreview').hidden = !el('designMdPreview').hidden
+    renderDesign()
   })
 
-  el('folderSelect').addEventListener('change', () => {
-    const nextFolder = el('folderSelect').value || ''
-    state.config.defaultFolderId = nextFolder
-    void saveConfig({ defaultFolderId: nextFolder })
+  on(el('folderSelect'), 'change', () => {
+    state.config.defaultFolderId = el('folderSelect').value || ''
+    renderFolders()
+    void saveConfig({ defaultFolderId: state.config.defaultFolderId })
   })
-
-  el('refreshFoldersBtn').addEventListener('click', () => {
-    void refreshHealthAndFolders()
+  on(el('moreToggle'), 'click', () => {
+    el('moreLines').hidden = !el('moreLines').hidden
+    el('moreToggle').setAttribute('aria-expanded', String(!el('moreLines').hidden))
+    if (!el('moreLines').hidden) el('moreLines').scrollIntoView({ block: 'nearest' })
   })
-
-  for (const stageBtn of document.querySelectorAll('.stage-btn')) {
-    stageBtn.addEventListener('click', () => {
-      const stage = stageBtn.getAttribute('data-stage') || 'spark'
-      setStage(stage)
-      state.config.defaultStage = stage
-      void saveConfig({ defaultStage: stage })
+  for (const button of document.querySelectorAll('[data-stage]')) {
+    on(button, 'click', () => {
+      state.stage = button.dataset.stage
+      state.config.defaultStage = state.stage
+      void saveConfig({ defaultStage: state.stage })
+      choicesChanged()
+    })
+  }
+  for (const button of document.querySelectorAll('[data-use]')) {
+    on(button, 'click', () => {
+      if (!state.uses.delete(button.dataset.use)) state.uses.add(button.dataset.use)
+      choicesChanged()
     })
   }
 
-  el('tagsInput').addEventListener('input', syncTagChipsFromInput)
+  const entry = el('tagsInput')
+  on(entry, 'keydown', (event) => {
+    if (composing(event) || event.metaKey || event.ctrlKey || !['Enter', ',', '，'].includes(event.key)) return
+    event.preventDefault()
+    commitTagEntry()
+  })
+  on(entry, 'input', (event) => {
+    if (!event.isComposing && /[,，\n]/.test(entry.value)) commitTagEntry()
+  })
+  on(entry, 'blur', (event) => {
+    // Picking a suggestion replaces what was half typed.
+    if (el('tagSuggestions').contains(event.relatedTarget)) entry.value = ''
+    else commitTagEntry()
+  })
 
-  for (const chip of document.querySelectorAll('.tag-chip')) {
-    chip.addEventListener('click', () => {
-      const tag = chip.getAttribute('data-tag') || ''
-      el('tagsInput').value = toggleTagInInput(el('tagsInput').value, tag)
-      syncTagChipsFromInput()
+  on(el('submitBtn'), 'click', () => void submit())
+  on(document, 'keydown', (event) => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || composing(event)) return
+    event.preventDefault()
+    void submit()
+  })
+
+  on(el('pairConnectBtn'), 'click', () => void startPairing())
+  on(el('pairCancelBtn'), 'click', cancelPairing)
+  on(el('manualCfgToggle'), 'click', () => {
+    el('manualCfgFields').hidden = !el('manualCfgFields').hidden
+    el('tokenInput').type = 'password'
+    renderSettings()
+    el('manualCfgToggle').setAttribute('aria-expanded', String(!el('manualCfgFields').hidden))
+  })
+  on(el('toggleTokenBtn'), 'click', () => {
+    el('tokenInput').type = el('tokenInput').type === 'password' ? 'text' : 'password'
+    renderSettings()
+  })
+  on(el('saveCfgBtn'), 'click', async () => {
+    state.config = await saveConfig({ endpoint: el('endpointInput').value.trim() || DEFAULT_ENDPOINT, token: el('tokenInput').value.trim() })
+    await refreshConnection()
+    const reached = state.connection === 'ok' || state.connection === 'readonly'
+    el('cfgSaid').textContent = tr(reached ? 'settingsSavedOk' : 'settingsSavedFail')
+    el('cfgSaid').toggleAttribute('data-bad', !reached)
+  })
+  for (const button of document.querySelectorAll('[data-locale]')) {
+    on(button, 'click', async () => {
+      state.config = await saveConfig({ locale: button.dataset.locale })
+      applyLocale()
     })
   }
-
-  el('submitBtn').addEventListener('click', () => {
-    void executeSubmit()
+  on(el('hoverEnableChk'), 'change', async () => {
+    state.config = await saveConfig({ hoverSaveEnabled: el('hoverEnableChk').checked })
+    renderSettings()
+  })
+  on(el('hoverMuteCurrentBtn'), 'click', async () => {
+    const domain = activePageDomain()
+    if (!domain) return
+    state.config = await saveConfig({ hoverMutedDomains: toggleMutedDomainRules(state.config.hoverMutedDomains || [], domain) })
+    renderSettings()
   })
 
-  document.addEventListener('keydown', (ev) => {
-    if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter' && !state.busy) {
-      ev.preventDefault()
-      void executeSubmit()
-    }
-  })
-
-  window.addEventListener('unload', () => {
-    state.pairingSession?.cancel()
-  })
+  on(window, 'pagehide', () => state.pairingSession?.cancel())
 }
 
 async function init() {
   bindEvents()
   state.config = await loadConfig()
+  applyAppearance((await chrome.storage.local.get({ clipperTheme: 'system' })).clipperTheme)
+  state.stage = Object.hasOwn(STAGE_WORDS, state.config.defaultStage) ? state.config.defaultStage : 'spark'
   el('endpointInput').value = state.config.endpoint
   el('tokenInput').value = state.config.token
-  setStage(state.config.defaultStage || 'spark')
-  syncTagChipsFromInput()
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   state.activeTab = tab || null
   if (tab) {
     el('pageTitleInput').value = tab.title || ''
-    el('pageUrlInput').value = cleanDisplayUrl(tab.url || '')
-    el('shotTitleInput').value = tab.title ? `${tab.title} — Screenshot` : 'Viewport Screenshot'
+    el('pageUrlInput').value = clipSource(tab.url)
   }
 
   applyLocale()
+  switchMode(MODES.includes(state.config.lastMode) ? state.config.lastMode : 'page', { remember: false })
 
-  const initialMode = ['page', 'screenshot', 'note', 'design'].includes(state.config.lastMode)
-    ? state.config.lastMode
-    : 'page'
-  switchMode(initialMode)
-
-  await Promise.all([
-    refreshHealthAndFolders(),
-    scanActivePageSnapshot(),
-    checkRecentBackgroundResult(),
-  ])
+  await Promise.all([refreshConnection(), scanActivePage(), readPagePicture(), checkRecentBackgroundResult()])
 }
 
-void init()
+if (typeof document !== 'undefined') void init()

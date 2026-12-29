@@ -3,335 +3,237 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Weft Clipper 2.5</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>Weft Clipper</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-            <path d="M5.5 2.5L4 13.5M12 2.5L10.5 13.5M2.5 5.75H13.5M2 10.25H13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span data-i18n="brandTitle">Weft Clipper</span>
-        <span class="brand-ver">2.5</span>
+    <header class="top">
+      <div class="tabs" role="tablist" data-i18n-label="tabsLabel">
+        <button id="tabPage" class="tab" type="button" role="tab" data-mode="page" aria-selected="true" aria-controls="panel-page" data-i18n="tabPage">网页</button>
+        <button id="tabShot" class="tab" type="button" role="tab" data-mode="screenshot" aria-selected="false" aria-controls="panel-screenshot" tabindex="-1" data-i18n="tabScreenshot">截图</button>
+        <button id="tabNote" class="tab" type="button" role="tab" data-mode="note" aria-selected="false" aria-controls="panel-note" tabindex="-1" data-i18n="tabNote">记一笔</button>
+        <button id="tabDesign" class="tab" type="button" role="tab" data-mode="design" aria-selected="false" aria-controls="panel-design" tabindex="-1" data-i18n="tabDesign">取色</button>
       </div>
-      <div class="topbar-right">
-        <button id="connPill" class="conn-pill" type="button" title="Probe local Weft daemon">
-          <span class="dot" id="connDot"></span>
-          <span id="connText">检测中…</span>
-        </button>
-        <button id="langToggle" class="icon-btn" type="button" title="Switch language">EN</button>
-        <button id="settingsToggle" class="icon-btn" type="button" aria-expanded="false" aria-controls="settingsPanel" title="Connection, Pairing & Hover Overlay">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" stroke="currentColor" stroke-width="1.35" />
-            <path d="M13 8a5 5 0 0 0-.08-.86l1.28-.98-1.2-2.08-1.52.52a5 5 0 0 0-1.48-.86L9.7 2.2H7.3L7 3.74a5 5 0 0 0-1.48.86L4 4.08 2.8 6.16l1.28.98a5 5 0 0 0 0 1.72l-1.28.98 1.2 2.08 1.52-.52c.45.36.95.65 1.48.86l.3 1.54h2.4l.3-1.54c.53-.21 1.03-.5 1.48-.86l1.52.52 1.2-2.08-1.28-.98c.05-.28.08-.57.08-.86Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-          </svg>
-        </button>
-      </div>
+      <button id="settingsToggle" class="icon" type="button" aria-expanded="false" aria-controls="settingsPanel" data-i18n-label="settings" data-hint="settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="8" cy="17" r="2" />
+        </svg>
+      </button>
     </header>
 
-    <!-- Collapsible Pairing, Daemon & Hover Overlay Settings -->
-    <section id="settingsPanel" class="card settings-card hidden" aria-label="Connection and Companion Settings">
-      <div class="card-header">
-        <span class="card-title" data-i18n="settingsTitle">连接与配对</span>
-        <span id="connMeta" class="meta-text"></span>
-      </div>
+    <main id="content">
+      <p id="bgBanner" class="notice" role="status" hidden>
+        <span id="bgBannerText"></span>
+        <button id="bgBannerClose" class="x" type="button" data-i18n-label="dismiss" data-hint="dismiss">×</button>
+      </p>
 
-      <!-- 1-Click Loopback Pairing -->
-      <div class="pair-block">
-        <div class="sub-row">
-          <button id="pairConnectBtn" class="btn primary compact-primary" type="button" data-i18n="pairConnectBtn">一键配对本机 Weft</button>
+      <!-- The page that is open -->
+      <section id="panel-page" role="tabpanel" aria-labelledby="tabPage">
+        <img id="pagePicture" class="page-picture" alt="" referrerpolicy="no-referrer" hidden />
+        <textarea id="pageTitleInput" class="title" rows="1" spellcheck="false" data-i18n-placeholder="titlePlaceholder" data-i18n-label="titleLabel"></textarea>
+        <div class="about">
+          <button id="pageSiteBtn" class="about-site" type="button" aria-expanded="false" aria-controls="pageUrlInput" data-i18n-title="editUrl"></button>
+          <span id="mdStatsText" class="about-fact"></span>
+          <button id="toggleMdPreviewBtn" class="word end" type="button" aria-expanded="false" aria-controls="mdPreviewBox" hidden></button>
         </div>
-        <div id="pairConnectedBadge" class="meta-text hidden"></div>
-        <div id="pairStatusBox" class="pair-box hidden" role="status" aria-live="polite">
-          <div id="pairStatusLabel" class="pair-label" data-i18n="pairCodeLabel">请在 Weft Studio 确认以下 6 位配对码</div>
-          <div id="pairCodeValue" class="pair-code">------</div>
-          <div class="pair-footer">
-            <span id="pairCountdown" class="meta-text"></span>
-            <button id="pairCancelBtn" class="link-btn" type="button" data-i18n="pairCancelBtn">取消配对</button>
+        <input id="pageUrlInput" class="address" type="url" spellcheck="false" data-i18n-label="urlLabel" hidden />
+        <pre id="mdPreviewBox" class="text" tabindex="0" hidden></pre>
+        <textarea id="pageNoteInput" class="write" rows="1" data-i18n-placeholder="why" data-i18n-label="why"></textarea>
+      </section>
+
+      <!-- A picture of what is on the screen -->
+      <section id="panel-screenshot" role="tabpanel" aria-labelledby="tabShot" hidden>
+        <div class="words">
+          <button id="retakeShotBtn" class="word" type="button" aria-pressed="true" data-i18n="shotVisible">整个可见区域</button>
+          <button id="regionCropBtn" class="word" type="button" aria-pressed="false" data-i18n="shotRegionBtn" data-i18n-title="shotRegionNote">框选一块</button>
+        </div>
+        <img id="shotPreviewImg" class="shot" data-i18n-alt="shotAlt" alt="" hidden />
+        <p id="shotPlaceholder" class="empty" role="status"></p>
+        <textarea id="shotTitleInput" class="title" rows="1" spellcheck="false" data-i18n-placeholder="titlePlaceholder" data-i18n-label="titleLabel"></textarea>
+        <textarea id="shotNoteInput" class="write" rows="1" data-i18n-placeholder="why" data-i18n-label="why"></textarea>
+      </section>
+
+      <!-- Something written down -->
+      <section id="panel-note" role="tabpanel" aria-labelledby="tabNote" hidden>
+        <textarea id="noteContentInput" class="write sheet" rows="6" data-i18n-placeholder="noteContentPlaceholder" data-i18n-label="noteContentLabel"></textarea>
+        <textarea id="noteTitleInput" class="title small" rows="1" data-i18n-placeholder="noteTitlePlaceholder" data-i18n-label="titleLabel" hidden></textarea>
+        <p id="noteSelectionBadge" class="fine" data-i18n="noteSelectionLoaded" hidden></p>
+        <div class="words" role="group" data-i18n-label="noteKind">
+          <button class="word" type="button" data-note-kind="thought" aria-pressed="true" data-i18n="noteKindThought">想法</button>
+          <button class="word" type="button" data-note-kind="prompt" aria-pressed="false" data-i18n="noteKindPrompt">提示词</button>
+          <button class="word" type="button" data-note-kind="snippet" aria-pressed="false" data-i18n="noteKindSnippet">代码</button>
+        </div>
+        <label class="tick">
+          <input id="noteAttachSourceChk" type="checkbox" checked />
+          <span data-i18n="noteAttachSource">带上这个网页的地址</span>
+        </label>
+      </section>
+
+      <!-- Colours and the style of the page -->
+      <section id="panel-design" role="tabpanel" aria-labelledby="tabDesign" hidden>
+        <div id="pickedColorCard" class="picked" hidden>
+          <span id="pickedColorDot" class="picked-plate" role="img" data-i18n-label="pickedColorLabel"></span>
+          <button id="copyPickedHexBtn" class="code" type="button"><code id="pickedColorHex"></code></button>
+          <button id="copyPickedOklchBtn" class="code" type="button"><code id="pickedColorOklch"></code></button>
+          <button id="copyPickedRgbBtn" class="code" type="button"><code id="pickedColorRgb"></code></button>
+        </div>
+        <div class="words">
+          <button id="pickColorBtn" class="word large" type="button" data-i18n="pickColorBtn">吸一个颜色</button>
+          <button id="savePickedSwatchBtn" class="word end" type="button" data-i18n="colorSaveSwatch" hidden>存下这个颜色</button>
+        </div>
+        <p id="copyColorHint" class="fine" role="status"></p>
+
+        <div class="part">
+          <h2 data-i18n="designPaletteLabel">这个网页的颜色</h2>
+          <span id="designModeBadge" class="fine"></span>
+          <button id="resampleDesignBtn" class="word end" type="button" data-i18n="designResample">重新读一遍</button>
+        </div>
+        <div id="designSwatchGrid" class="plates"></div>
+        <div id="designDetails">
+          <div class="part"><h2 data-i18n="designFontsLabel">字体</h2></div>
+          <ul id="designFontList" class="faces"></ul>
+          <div class="part"><h2 data-i18n="designRadiiLabel">圆角</h2></div>
+          <ul id="designRadiiList" class="corners"></ul>
+          <div class="part">
+            <h2 data-i18n="designName">设计规范</h2>
+            <button id="toggleDesignMdBtn" class="word end" type="button" aria-expanded="false" aria-controls="designMdPreview"></button>
+          </div>
+          <textarea id="designNameInput" class="title small" rows="1" spellcheck="false" data-i18n-placeholder="designNamePlaceholder" data-i18n-label="designName"></textarea>
+          <pre id="designMdPreview" class="text" tabindex="0" hidden></pre>
+          <label class="tick">
+            <input id="designAlsoVaultChk" type="checkbox" />
+            <span data-i18n="designAlsoSaveNote">素材库里也留一份</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Where it goes: the same for all four -->
+      <section id="orgCard" class="lines" data-i18n-label="organise">
+        <div id="formatLine" class="line">
+          <span id="formatName" class="line-name" data-i18n="formatLabel">存成</span>
+          <div class="line-value" role="group" aria-labelledby="formatName">
+            <button id="pageFmtMd" class="word" type="button" data-page-fmt="markdown" aria-pressed="true" data-i18n="pageModeMarkdown">正文</button>
+            <button id="pageFmtUrl" class="word" type="button" data-page-fmt="url" aria-pressed="false" data-i18n="pageModeBookmark">只存链接</button>
           </div>
         </div>
-      </div>
-
-      <!-- Manual Endpoint / Token Fallback -->
-      <div class="settings-divider">
-        <button id="manualCfgToggle" class="link-btn" type="button" data-i18n="pairManualShow">手动填写地址/令牌</button>
-      </div>
-      <div id="manualCfgFields" class="hidden">
-        <div class="field">
-          <label class="field-label" for="endpointInput" data-i18n="endpointLabel">Weft 本地地址</label>
-          <input id="endpointInput" class="mono" type="url" placeholder="http://127.0.0.1:17788" />
-        </div>
-        <div class="field">
-          <label class="field-label" for="tokenInput" data-i18n="tokenLabel">API 令牌（X-Weft-Token）</label>
-          <div class="input-row">
-            <input id="tokenInput" class="mono" type="password" data-i18n-placeholder="tokenPlaceholder" placeholder="粘贴 --token-out 令牌" />
-            <button id="toggleTokenBtn" class="btn compact" type="button" data-i18n="tokenShow">显示</button>
+        <div class="line">
+          <label id="folderLabel" class="line-name" for="folderSelect" data-i18n="folderLabel">放进</label>
+          <div class="line-value">
+            <button type="button" class="pick" id="folderSelect" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderOptions" aria-labelledby="folderLabel"></button>
+            <ul id="folderOptions" role="listbox" aria-labelledby="folderLabel" hidden></ul>
           </div>
         </div>
-        <button id="saveCfgBtn" class="btn compact" type="button" data-i18n="saveAndTest">保存并测试连接</button>
-      </div>
-
-      <!-- Hover Save Overlay Preferences -->
-      <div class="settings-divider">
-        <span class="card-title" data-i18n="hoverSectionTitle">网页图片悬浮保存</span>
-      </div>
-      <label class="check-row">
-        <input id="hoverEnableChk" type="checkbox" />
-        <span data-i18n="hoverEnableLabel">大图悬停显示保存角标（≥ 160×120）</span>
-      </label>
-      <div class="hover-site-row">
-        <button id="hoverMuteCurrentBtn" class="btn compact" type="button">屏蔽当前站点</button>
-      </div>
-      <div id="hoverMutedList" class="token-chip-list"></div>
-    </section>
-
-    <!-- Recent Background Capture Feedback Banner -->
-    <div id="bgBanner" class="bg-banner hidden" role="status">
-      <span id="bgBannerText"></span>
-      <button id="bgBannerClose" class="bg-banner-close" type="button" aria-label="Dismiss">×</button>
-    </div>
-
-    <!-- 4 Fast Capture Mode Tabs -->
-    <nav class="mode-tabs" role="tablist" aria-label="Capture Modes">
-      <button class="mode-tab active" type="button" role="tab" aria-selected="true" data-mode="page">
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.35" />
-          <path d="M2.4 8h11.2M8 2.2c1.6 1.6 2.3 3.7 2.3 5.8S9.6 12.2 8 13.8M8 2.2C6.4 3.8 5.7 5.9 5.7 8s.7 4.2 2.3 5.8" stroke="currentColor" stroke-width="1.2" />
-        </svg>
-        <span data-i18n="tabPage">当前网页</span>
-      </button>
-      <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="screenshot">
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="2.2" y="3.5" width="11.6" height="9" rx="1.8" stroke="currentColor" stroke-width="1.35" />
-          <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3" />
-        </svg>
-        <span data-i18n="tabScreenshot">截图</span>
-      </button>
-      <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="note">
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M4 3h8a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 12 13H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 3Z" stroke="currentColor" stroke-width="1.35" />
-          <path d="M5.2 6.2h5.6M5.2 8.7h5.6M5.2 11.1h3.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-        </svg>
-        <span data-i18n="tabNote">灵感速记</span>
-      </button>
-      <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="design">
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M8 2.3a5.7 5.7 0 1 0 0 11.4c1 0 1.6-.6 1.6-1.4 0-.5-.2-.8-.4-1.1-.2-.3-.1-.8.4-.8h1.5a2.6 2.6 0 0 0 2.6-2.6C13.7 4.7 11.2 2.3 8 2.3Z" stroke="currentColor" stroke-width="1.3" />
-          <circle cx="5.5" cy="6.8" r="0.9" fill="currentColor" />
-          <circle cx="8" cy="5.2" r="0.9" fill="currentColor" />
-          <circle cx="10.5" cy="6.8" r="0.9" fill="currentColor" />
-        </svg>
-        <span data-i18n="tabDesign">风格取色</span>
-      </button>
-    </nav>
-
-    <!-- Mode 1: Current Webpage (Clean Markdown / URL Bookmark) -->
-    <section id="panel-page" class="card" role="tabpanel">
-      <div class="sub-row">
-        <div class="seg-pills" role="group" aria-label="Page Capture Format">
-          <button id="pageFmtMd" class="seg-pill active" type="button" data-page-fmt="markdown" data-i18n="pageModeMarkdown">Clean Markdown</button>
-          <button id="pageFmtUrl" class="seg-pill" type="button" data-page-fmt="url" data-i18n="pageModeBookmark">URL 书签</button>
-        </div>
-        <button id="rescanPageBtn" class="link-btn" type="button" data-i18n="rescan">重新提取</button>
-      </div>
-
-      <div id="mdStatsStrip" class="info-strip">
-        <span id="mdStatsText">…</span>
-        <div class="info-strip-actions">
-          <button id="toggleMdPreviewBtn" class="link-btn" type="button" data-i18n="mdPreviewShow">预览</button>
-        </div>
-      </div>
-      <pre id="mdPreviewBox" class="code-preview hidden"></pre>
-
-      <div class="field">
-        <label class="field-label" for="pageTitleInput" data-i18n="titleLabel">标题</label>
-        <input id="pageTitleInput" type="text" data-i18n-placeholder="titlePlaceholder" placeholder="输入素材标题" />
-      </div>
-      <div class="field">
-        <label class="field-label" for="pageUrlInput" data-i18n="urlLabel">页面链接</label>
-        <input id="pageUrlInput" class="mono" type="url" placeholder="https://..." />
-      </div>
-      <div class="field">
-        <label class="field-label" for="pageNoteInput" data-i18n="noteLabel">简短备注（可选）</label>
-        <input id="pageNoteInput" type="text" data-i18n-placeholder="notePlaceholder" placeholder="记录为什么值得收藏…" />
-      </div>
-    </section>
-
-    <!-- Mode 2: Visible Viewport & Region Crop Screenshot -->
-    <section id="panel-screenshot" class="card hidden" role="tabpanel">
-      <div class="sub-row">
-        <span id="shotMetaText" class="meta-text" data-i18n="shotCapturing">正在截取当前可视区…</span>
-        <div class="btn-group">
-          <button id="regionCropBtn" class="btn compact" type="button" data-i18n="shotRegionBtn">框选区域截图</button>
-          <button id="retakeShotBtn" class="btn compact" type="button" data-i18n="shotRetake">重新截取</button>
-        </div>
-      </div>
-      <div class="shot-frame">
-        <img id="shotPreviewImg" class="hidden" alt="Viewport screenshot preview" />
-        <div id="shotPlaceholder" class="shot-placeholder" data-i18n="shotEmpty">点击「重新截取」或「框选区域截图」捕获页面画面</div>
-      </div>
-      <div class="field">
-        <label class="field-label" for="shotTitleInput" data-i18n="titleLabel">标题</label>
-        <input id="shotTitleInput" type="text" data-i18n-placeholder="shotTitlePlaceholder" placeholder="截图标题" />
-      </div>
-      <div class="field">
-        <label class="field-label" for="shotNoteInput" data-i18n="noteLabel">简短备注（可选）</label>
-        <input id="shotNoteInput" type="text" data-i18n-placeholder="notePlaceholder" placeholder="记录构图亮点或参考用途…" />
-      </div>
-    </section>
-
-    <!-- Mode 3: Spark Note / Highlight / Snippet -->
-    <section id="panel-note" class="card hidden" role="tabpanel">
-      <div class="sub-row">
-        <div class="seg-pills" role="group" aria-label="Note Kind">
-          <button class="seg-pill active" type="button" data-note-kind="thought" data-i18n="noteKindThought">灵感</button>
-          <button class="seg-pill" type="button" data-note-kind="prompt" data-i18n="noteKindPrompt">提示词</button>
-          <button class="seg-pill" type="button" data-note-kind="snippet" data-i18n="noteKindSnippet">代码片段</button>
-        </div>
-        <span id="noteSelectionBadge" class="badge-signal hidden" data-i18n="noteSelectionLoaded">已填入选中文本</span>
-      </div>
-      <div class="field">
-        <label class="field-label" for="noteTitleInput" data-i18n="titleLabel">标题</label>
-        <input id="noteTitleInput" type="text" data-i18n-placeholder="titlePlaceholder" placeholder="输入标题（可留空自动生成）" />
-      </div>
-      <div class="field">
-        <label class="field-label" for="noteContentInput" data-i18n="noteContentLabel">内容（支持 Markdown）</label>
-        <textarea id="noteContentInput" rows="4" data-i18n-placeholder="noteContentPlaceholder" placeholder="输入灵感、摘录、提示词或代码片段…"></textarea>
-      </div>
-      <label class="check-row">
-        <input id="noteAttachSourceChk" type="checkbox" checked />
-        <span data-i18n="noteAttachSource">附带当前网页标题与链接</span>
-      </label>
-    </section>
-
-    <!-- Mode 4: Extract Page Style / DESIGN.md + Page Eyedropper -->
-    <section id="panel-design" class="card hidden" role="tabpanel">
-      <div class="sub-row">
-        <span id="designModeBadge" class="badge-signal" data-i18n="designSampling">正在采样页面计算样式…</span>
-        <div class="btn-group">
-          <button id="pickColorBtn" class="btn compact" type="button" data-i18n="pickColorBtn">吸管取色</button>
-          <button id="resampleDesignBtn" class="btn compact" type="button" data-i18n="designResample">重新采样</button>
-        </div>
-      </div>
-
-      <!-- Eyedropper Picked Color Card (HEX + OKLCH + Save Swatch) -->
-      <div id="pickedColorCard" class="picked-color-card hidden">
-        <div class="picked-color-main">
-          <span id="pickedColorDot" class="picked-swatch-dot"></span>
-          <div class="picked-color-meta">
-            <div class="picked-color-row">
-              <span class="meta-text" data-i18n="pickedColorLabel">当前取色</span>
-              <code id="pickedColorHex" class="mono-strong">#A8482A</code>
+        <button id="moreToggle" class="line" type="button" aria-expanded="false" aria-controls="moreLines">
+          <span class="line-name" data-i18n="more">更多</span>
+          <span id="moreSummary" class="line-value summary"></span>
+        </button>
+        <div id="moreLines" hidden>
+          <div class="line">
+            <span id="stageName" class="line-name" data-i18n="stageLabel">状态</span>
+            <div class="line-value" role="group" aria-labelledby="stageName">
+              <button class="word" type="button" data-stage="spark" aria-pressed="true" data-i18n="stageSpark">收集箱</button>
+              <button class="word" type="button" data-stage="curated" aria-pressed="false" data-i18n="stageCurated">已整理</button>
+              <button class="word" type="button" data-stage="building" aria-pressed="false" data-i18n="stageBuilding">实现中</button>
+              <button class="word" type="button" data-stage="realized" aria-pressed="false" data-i18n="stageRealized">已定稿</button>
             </div>
-            <code id="pickedColorOklch" class="meta-mono">oklch(55.8% 0.132 39)</code>
+          </div>
+          <div class="line">
+            <label class="line-name" for="tagsInput" data-i18n="tagsLabel">标签</label>
+            <div class="line-value">
+              <ul id="tagList" class="tags"></ul>
+              <input id="tagsInput" class="tag-entry" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="tagsPlaceholder" />
+            </div>
+          </div>
+          <div id="tagSuggestions" class="suggestions" role="group" data-i18n-label="suggested" hidden></div>
+          <div class="line">
+            <span id="useName" class="line-name" data-i18n="useLabel">打算怎么用</span>
+            <div class="line-value" role="group" aria-labelledby="useName">
+              <button class="word" type="button" data-use="jev:go" aria-pressed="false" data-i18n="useGo">就做它</button>
+              <button class="word" type="button" data-use="jev:evidence" aria-pressed="false" data-i18n="useEvidence">当依据</button>
+              <button class="word" type="button" data-use="jev:value" aria-pressed="false" data-i18n="useValue">有价值</button>
+              <button class="word" type="button" data-use="jev:incubate" aria-pressed="false" data-i18n="useLater">先放着</button>
+            </div>
           </div>
         </div>
-        <div class="picked-color-actions">
-          <button id="copyPickedHexBtn" class="btn compact" type="button" data-i18n="colorCopyHex">复制 HEX</button>
-          <button id="copyPickedOklchBtn" class="btn compact" type="button" data-i18n="colorCopyOklch">复制 OKLCH</button>
-          <button id="savePickedSwatchBtn" class="btn compact" type="button" data-i18n="colorSaveSwatch">存为色卡</button>
+      </section>
+
+      <!-- Settings take the place of everything above -->
+      <section id="settingsPanel" data-i18n-label="settings" hidden>
+        <div class="part first">
+          <h2 data-i18n="settingsTitle">这台电脑上的 Weft</h2>
+          <span id="connMeta" class="fine end"></span>
         </div>
-      </div>
-
-      <div class="field">
-        <div class="field-label-row">
-          <label class="field-label" data-i18n="designPaletteLabel">采样色板（点击复制色值）</label>
-          <span id="copyColorHint" class="meta-text"></span>
-        </div>
-        <div id="designSwatchGrid" class="swatch-grid"></div>
-      </div>
-
-      <div class="field">
-        <label class="field-label" data-i18n="designFontsLabel">字体家族</label>
-        <div id="designFontList" class="token-chip-list"></div>
-      </div>
-
-      <div class="field">
-        <label class="field-label" data-i18n="designRadiiLabel">圆角尺度</label>
-        <div id="designRadiiList" class="token-chip-list"></div>
-      </div>
-
-      <div class="field">
-        <label class="field-label" for="designNameInput" data-i18n="designNameLabel">规范名称</label>
-        <input id="designNameInput" type="text" data-i18n-placeholder="designNamePlaceholder" placeholder="Linear Dark Tokens" />
-      </div>
-
-      <div class="sub-row">
-        <button id="toggleDesignMdBtn" class="link-btn" type="button" data-i18n="designPreviewToggle">查看 DESIGN.md 草稿</button>
-      </div>
-      <pre id="designMdPreview" class="code-preview hidden"></pre>
-
-      <label class="check-row">
-        <input id="designAlsoVaultChk" type="checkbox" />
-        <span data-i18n="designAlsoSaveNote">同时归档为素材库 DESIGN.md 笔记（存入所选文件夹）</span>
-      </label>
-    </section>
-
-    <!-- Shared Organization Controls -->
-    <section id="orgCard" class="card" aria-label="Organization">
-      <div class="field">
-        <div class="field-label-row">
-          <label class="field-label" for="folderSelect" data-i18n="folderLabel">目标文件夹</label>
-          <button id="refreshFoldersBtn" class="link-btn" type="button" data-i18n="folderRefresh">刷新文件夹</button>
-        </div>
-        <div class="input-row">
-          <div class="select-wrap">
-            <select id="folderSelect">
-              <option value="" data-i18n="folderRoot">素材库根目录（未归类）</option>
-            </select>
-            <svg class="select-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+        <p id="pairConnectedBadge" class="fine" hidden></p>
+        <div class="words"><button id="pairConnectBtn" class="word large" type="button">配对</button></div>
+        <p id="pairSaid" class="fine" role="status" data-bad></p>
+        <div id="pairStatusBox" class="pairing" role="status" aria-live="polite" hidden>
+          <p id="pairStatusLabel"></p>
+          <p id="pairCodeValue" class="pair-code"></p>
+          <div class="words">
+            <span id="pairCountdown" class="fine"></span>
+            <button id="pairCancelBtn" class="word end" type="button" data-i18n="pairCancelBtn">取消</button>
           </div>
         </div>
-      </div>
-
-      <div class="field">
-        <label class="field-label" data-i18n="stageLabel">创作阶段</label>
-        <div class="stage-grid" role="group" aria-label="Creator Stage">
-          <button class="stage-btn active" type="button" data-stage="spark" data-i18n="stageSpark">灵感</button>
-          <button class="stage-btn" type="button" data-stage="curated" data-i18n="stageCurated">精选</button>
-          <button class="stage-btn" type="button" data-stage="building" data-i18n="stageBuilding">构建</button>
-          <button class="stage-btn" type="button" data-stage="realized" data-i18n="stageRealized">成品</button>
-        </div>
-      </div>
-
-      <div class="field">
-        <label class="field-label" for="tagsInput" data-i18n="tagsLabel">标签（逗号分隔）</label>
-        <input id="tagsInput" type="text" value="clipper" data-i18n-placeholder="tagsPlaceholder" placeholder="clipper, jev:evidence, design" />
-
-        <div class="chip-group">
-          <span class="chip-group-label" data-i18n="quickTagsJev">JEV 决策</span>
-          <button class="tag-chip jev" type="button" data-tag="jev:go">jev:go</button>
-          <button class="tag-chip jev" type="button" data-tag="jev:evidence">jev:evidence</button>
-          <button class="tag-chip jev" type="button" data-tag="jev:value">jev:value</button>
-          <button class="tag-chip jev" type="button" data-tag="jev:incubate">jev:incubate</button>
+        <button id="manualCfgToggle" class="line" type="button" aria-expanded="false" aria-controls="manualCfgFields">
+          <span class="line-name" data-i18n="pairManualShow">手动填写</span>
+        </button>
+        <div id="manualCfgFields" hidden>
+          <div class="line">
+            <label class="line-name" for="endpointInput" data-i18n="endpointLabel">地址</label>
+            <input id="endpointInput" class="entry" type="url" spellcheck="false" placeholder="http://127.0.0.1:17788" />
+          </div>
+          <div class="line">
+            <label class="line-name" for="tokenInput" data-i18n="tokenLabel">令牌</label>
+            <input id="tokenInput" class="entry" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="tokenPlaceholder" />
+            <button id="toggleTokenBtn" class="word" type="button"></button>
+          </div>
+          <div class="words"><button id="saveCfgBtn" class="word" type="button" data-i18n="saveAndTest">保存并连接</button></div>
+          <p id="cfgSaid" class="fine" role="status"></p>
         </div>
 
-        <div class="chip-group">
-          <span class="chip-group-label" data-i18n="quickTagsCommon">快捷标签</span>
-          <button class="tag-chip" type="button" data-tag="clipper">clipper</button>
-          <button class="tag-chip" type="button" data-tag="inspiration">inspiration</button>
-          <button class="tag-chip" type="button" data-tag="reference">reference</button>
-          <button class="tag-chip" type="button" data-tag="design">design</button>
-          <button class="tag-chip" type="button" data-tag="ui">ui</button>
+        <div class="line top-rule">
+          <span id="languageName" class="line-name" data-i18n="languageLabel">语言</span>
+          <div class="line-value" role="group" aria-labelledby="languageName">
+            <button class="word" type="button" data-locale="zh-CN" lang="zh-CN">中文</button>
+            <button class="word" type="button" data-locale="en" lang="en">English</button>
+          </div>
         </div>
+
+        <div class="line">
+          <span id="themeName" class="line-name" data-i18n="theme">外观</span>
+          <div class="line-value" role="group" aria-labelledby="themeName">
+            <button class="word" type="button" data-look="system" data-i18n="themeSystem">跟随系统</button>
+            <button class="word" type="button" data-look="light" data-i18n="themeLight">画廊白</button>
+            <button class="word" type="button" data-look="dark" data-i18n="themeDark">石墨黑</button>
+            <button class="word" type="button" data-look="sage" data-i18n="themeSage">鼠尾草</button>
+            <button class="word" type="button" data-look="sand" data-i18n="themeSand">暖砂</button>
+            <button class="word" type="button" data-look="midnight" data-i18n="themeMidnight">午夜蓝</button>
+          </div>
+        </div>
+
+        <div class="part"><h2 data-i18n="hoverSectionTitle">在网页上存图片</h2></div>
+        <label class="switch-line">
+          <span data-i18n="hoverEnableLabel">鼠标停在大图上时，角上给一个存按钮</span>
+          <input id="hoverEnableChk" class="switch" type="checkbox" />
+        </label>
+        <div class="words"><button id="hoverMuteCurrentBtn" class="word" type="button"></button></div>
+        <ul id="hoverMutedList" class="muted"></ul>
+      </section>
+    </main>
+
+    <footer id="foot">
+      <div id="feedbackBox" class="said" role="status" aria-live="polite" hidden>
+        <p id="feedbackTitle" class="said-title"></p>
+        <p id="feedbackDetail" class="said-detail"></p>
+        <div id="feedbackActions" class="words"></div>
       </div>
-    </section>
+      <button id="submitBtn" class="primary" type="button"></button>
+    </footer>
 
-    <!-- Primary Submit Action -->
-    <button id="submitBtn" class="btn primary" type="button" data-i18n="submitPageMd">剪藏 Clean Markdown 到 Weft</button>
-
-    <!-- Human-Readable Feedback + 1-Click Retry -->
-    <div id="feedbackBox" class="feedback hidden" role="status" aria-live="polite">
-      <div id="feedbackTitle" class="feedback-title"></div>
-      <div id="feedbackDetail" class="feedback-detail"></div>
-      <div id="feedbackActions" class="feedback-actions hidden"></div>
-    </div>
-
+    <div id="hint" role="tooltip" hidden></div>
     <script src="popup.js" type="module"></script>
   </body>
 </html>

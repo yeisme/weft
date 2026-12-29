@@ -1,6 +1,6 @@
 # Weft Clipper 2.5 (Manifest V3 Browser Extension)
 
-Creator-grade local-first browser clipper for **Weft Creator Workbench** — zero external CDNs, strict Manifest V3 CSP, and bilingual **中文 / English** UI matching Weft's warm-paper Editorial Atelier aesthetic.
+Weft Clipper saves to your local library. The Manifest V3 popup uses bundled scripts, speaks Chinese and English, and follows the system appearance by default. Pick Gallery White, Graphite, Sage, Sand or Midnight in Settings to override it.
 
 Save web images (including opt-in hover save badges), DPR-accurate region crops, page colors (**HEX + OKLCH**), clean page Markdown, viewport screenshots, highlight sparks, and live computed `DESIGN.md` tokens directly into your local Weft Vault and Prototype Studio.
 
@@ -28,14 +28,20 @@ Save web images (including opt-in hover save badges), DPR-accurate region crops,
 
 ## 1-Click Local Pairing (No Token Copy-Paste)
 
-1. Click the **Weft Clipper** toolbar icon (`Alt+Shift+W`) and open **Settings** (gear button or click **Offline** pill).
-2. Click **1-Click Pair Local Weft / 一键配对本机 Weft**:
+1. Click the **Weft Clipper** toolbar icon (`Alt+Shift+W`) and open **Settings** using the sliders at the top right.
+2. Click **Pair with Weft / 和 Weft 配对**:
    - Probes optional Native Messaging host (`com.yeisme.weft`), your saved endpoint, and `127.0.0.1:17788`.
    - Calls `POST /api/v1/companion/pair:start` (`scopes: ["capture", "read", "tag"]`) and shows a **6-digit verification code**.
    - Approve the matching pairing prompt in **Weft Studio**; Clipper polls `GET /api/v1/companion/pair/{challenge_id}` once and stores your origin-bound scoped `wft_cmp_*` token cleanly in `chrome.storage.local`.
 3. Manual endpoint and `X-Weft-Token` override remain available under **Manual endpoint / token** for custom/remote daemons.
 
 ---
+
+## Saving from the popup
+
+- Use the arrow keys to move between Page, Shot, Note and Colours. Open the folder list with Enter. Use the arrows, Home or End to move, Enter to choose and Esc to cancel. The selected folder is remembered locally.
+- **Link only** sends the address and the fields you choose. It leaves the open tab’s HTML on your device. Weft may still read the public page at that address. **Text** uses the extracted Markdown when the tab and address match. Review the preview before saving.
+- A failed save leaves your input in place. If a design system is created but its optional library copy fails, the popup says which part succeeded.
 
 ## What's New in 2.5
 
