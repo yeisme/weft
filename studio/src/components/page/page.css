@@ -357,7 +357,9 @@
     .weft-tab:first-child { justify-content: flex-start; }
     .weft-page-tools { gap: 0; margin-right: -12px; }
     .weft-page-tools .weft-tool { min-width: 40px; }
-    .weft-page-search > .weft-search { height: 40px; }
+    .weft-page-search > .weft-search { height: 44px; }
+    .weft-page-search .weft-bare-input { height: 44px; font-size: 16px; }
+    .weft-page-search .weft-icon-btn { min-width: 44px; min-height: 44px; }
     /* Down here the filled plus is the one of the bar at the bottom. This one is a tool like its neighbours. */
     .weft-page-tools .weft-new { margin-inline: 0; }
     .weft-page-tools .weft-new > button:first-child { width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--ink); background: transparent; }

@@ -83,6 +83,17 @@ describe('PageFrame macOS page chrome', () => {
     expect(search).toHaveBeenCalledWith('海报')
   })
 
+  it('keeps a page query during composition and clears it on the next Escape', () => {
+    const change = vi.fn()
+    render(<PageFrame title="设置" search={{ value: '文字', label: '搜设置', onChange: change }}>内容</PageFrame>)
+    const field = screen.getByRole('textbox', { name: '搜设置' })
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 })
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(change).toHaveBeenCalledExactlyOnceWith('')
+  })
+
   it('supports scrollBody=false, noPadding=true, and bottomClearance=false', () => {
     render(
       <PageFrame

@@ -25,7 +25,7 @@ export function PageSearchField({ value, onChange, label, testId = 'page-search-
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             onKeyDown?.(e)
-            if (e.defaultPrevented || e.key !== 'Escape') return
+            if (e.defaultPrevented || e.key !== 'Escape' || e.nativeEvent.isComposing || e.keyCode === 229) return
             e.preventDefault()
             if (value) onChange('')
             else e.currentTarget.blur()
