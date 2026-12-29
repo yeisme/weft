@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -334,111 +335,16 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 	case "open":
 		s.openAsset(w, r, asset)
 	case "refresh-url":
-		if strings.TrimSpace(asset.SourceURL) == "" {
-			WriteError(w, domain.NewError(domain.ErrInvalidArgument, "asset source URL is required"))
+		resp, err := s.refreshAssetSource(r.Context(), asset)
+		if err != nil {
+			WriteError(w, err)
 			return
 		}
-		refreshed, fetchErr := s.capture.CaptureRefresh(r.Context(), asset.SourceURL, asset.Title)
-		if fetchErr != nil {
-			WriteError(w, fetchErr)
-			return
-		}
-		if full, filled := s.capture.Fill(r.Context(), asset, refreshed); filled {
-			asset = full
-		}
-		patch := kernel.UpdateAssetPatch{}
-		if refreshed.Fetched {
-			title := strings.TrimSpace(asset.Title)
-			fallback := title == "" || title == asset.SourceURL || title == strings.TrimPrefix(strings.TrimPrefix(asset.SourceURL, "https://"), "http://")
-			if parsed, parseErr := capture.ValidatePublicURL(asset.SourceURL); parseErr == nil {
-				hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + strings.TrimSuffix(parsed.Path, "/")
-				fallback = fallback || strings.EqualFold(strings.TrimSuffix(title, "/"), hostPath)
-			}
-			if fallback && refreshed.Title != "" {
-				patch.Title = &refreshed.Title
-			}
-			if refreshed.Summary != "" {
-				patch.Summary = &refreshed.Summary
-			}
-			if refreshed.Excerpt != "" {
-				patch.Excerpt = &refreshed.Excerpt
-			}
-			merged := append([]domain.AssetTag(nil), asset.Tags...)
-			for _, raw := range refreshed.AutoTags {
-				if t, e := domain.ParseTag(raw); e == nil {
-					merged = append(merged, t)
-				}
-			}
-			patch.Tags, patch.ReplaceTags = merged, true
-		}
-		updated, updateErr := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, patch)
-		if updateErr != nil {
-			WriteError(w, updateErr)
-			return
-		}
-		if s.capture.RefreshCover(r.Context(), updated, refreshed) {
-			if fresh, err := s.vaultSvc.GetAsset(r.Context(), asset.ID); err == nil {
-				updated = fresh
-			}
-		}
-		WriteJSON(w, http.StatusOK, apitypes.AssetRefreshURLResponse{Asset: s.assetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote})
+		WriteJSON(w, http.StatusOK, resp)
 	case "auto-tag":
-		var req apitypes.AssetAutoTagRequest
-		_ = decodeJSONBody(r, &req)
-		suggested := capture.SuggestTagsLocal(asset.Title, asset.Note+" "+asset.Excerpt, asset.Language, asset.SourceURL, asset.Blob)
-		summary := capture.SummarizeLocal(asset.Title, asset.Note+" "+asset.Excerpt)
-		mode := "local"
-		if req.UseLLM {
-			if reply, usedLive, _ := s.completeLLM(r.Context(), req.ProviderID, "", "Suggest 4 concise comma-separated creator tags for this item. Output tags only.", asset.Title+"\n"+asset.Excerpt); usedLive && reply != "" {
-				mode = "live_llm"
-				var llmTags []string
-				for _, part := range strings.Split(reply, ",") {
-					if t, err := domain.ParseTag(part); err == nil {
-						llmTags = append(llmTags, t.Key())
-					}
-				}
-				if len(llmTags) > 0 {
-					suggested = llmTags
-				}
-			}
-		}
-		var updatedDTO *apitypes.AssetDTO
-		if req.Apply {
-			merged := append([]domain.AssetTag(nil), asset.Tags...)
-			for _, raw := range suggested {
-				if t, err := domain.ParseTag(raw); err == nil {
-					merged = append(merged, t)
-				}
-			}
-			patch := kernel.UpdateAssetPatch{Tags: merged, ReplaceTags: true}
-			if asset.Summary == "" && summary != "" {
-				patch.Summary = &summary
-			}
-			if upd, err := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, patch); err == nil {
-				d := s.assetDTO(upd)
-				updatedDTO = &d
-			}
-		}
-		WriteJSON(w, http.StatusOK, apitypes.AssetAutoTagResponse{
-			AssetID: asset.ID, SuggestedTags: suggested, SuggestedSummary: summary, Mode: mode, Applied: req.Apply && updatedDTO != nil, Asset: updatedDTO,
-		})
+		s.autoTagAsset(w, r, asset)
 	case "summarize":
-		var req apitypes.AssetSummarizeRequest
-		_ = decodeJSONBody(r, &req)
-		summary, mode := capture.SummarizeLocal(asset.Title, asset.Note+" "+asset.Excerpt), "local"
-		if reply, usedLive, _ := s.completeLLM(r.Context(), req.ProviderID, "", "Summarize this creator asset in 1-2 crisp sentences.", asset.Title+"\n"+asset.Note+"\n"+asset.Excerpt); usedLive && reply != "" {
-			summary, mode = reply, "live_llm"
-		}
-		var updatedDTO *apitypes.AssetDTO
-		if req.Apply && summary != "" {
-			if upd, err := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, kernel.UpdateAssetPatch{Summary: &summary}); err == nil {
-				d := s.assetDTO(upd)
-				updatedDTO = &d
-			}
-		}
-		WriteJSON(w, http.StatusOK, apitypes.AssetSummarizeResponse{
-			AssetID: asset.ID, Summary: summary, Mode: mode, Applied: req.Apply && updatedDTO != nil, Asset: updatedDTO,
-		})
+		s.summarizeAsset(w, r, asset)
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown asset action", nil)
 		return
@@ -446,6 +352,115 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 	// auto-tag / summarize only mutate when apply=true, but invalidating on the
 	// read-only path is harmless (a cheap miss) and keeps the hook in one place.
 	s.invalidateCacheDomains(assetMutationDomains...)
+}
+
+func (s *Server) refreshAssetSource(ctx context.Context, asset domain.Asset) (apitypes.AssetRefreshURLResponse, error) {
+	if strings.TrimSpace(asset.SourceURL) == "" {
+		return apitypes.AssetRefreshURLResponse{}, domain.NewError(domain.ErrInvalidArgument, "asset source URL is required")
+	}
+	refreshed, fetchErr := s.capture.CaptureRefresh(ctx, asset.SourceURL, asset.Title)
+	if fetchErr != nil {
+		return apitypes.AssetRefreshURLResponse{}, fetchErr
+	}
+	if full, filled := s.capture.Fill(ctx, asset, refreshed); filled {
+		asset = full
+	}
+	patch := kernel.UpdateAssetPatch{}
+	if refreshed.Fetched {
+		title := strings.TrimSpace(asset.Title)
+		fallback := title == "" || title == asset.SourceURL || title == strings.TrimPrefix(strings.TrimPrefix(asset.SourceURL, "https://"), "http://")
+		if parsed, parseErr := capture.ValidatePublicURL(asset.SourceURL); parseErr == nil {
+			hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + strings.TrimSuffix(parsed.Path, "/")
+			fallback = fallback || strings.EqualFold(strings.TrimSuffix(title, "/"), hostPath)
+		}
+		if fallback && refreshed.Title != "" {
+			patch.Title = &refreshed.Title
+		}
+		if refreshed.Summary != "" {
+			patch.Summary = &refreshed.Summary
+		}
+		if refreshed.Excerpt != "" {
+			patch.Excerpt = &refreshed.Excerpt
+		}
+		merged := withSuggestedTags(asset.Tags, refreshed.AutoTags)
+		patch.Tags, patch.ReplaceTags = merged, true
+	}
+	updated, updateErr := s.vaultSvc.UpdateAsset(ctx, asset.ID, 0, patch)
+	if updateErr != nil {
+		return apitypes.AssetRefreshURLResponse{}, updateErr
+	}
+	if s.capture.RefreshCover(ctx, updated, refreshed) {
+		if fresh, err := s.vaultSvc.GetAsset(ctx, asset.ID); err == nil {
+			updated = fresh
+		}
+	}
+	return apitypes.AssetRefreshURLResponse{Asset: s.assetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote}, nil
+}
+
+func (s *Server) autoTagAsset(w http.ResponseWriter, r *http.Request, asset domain.Asset) {
+	var req apitypes.AssetAutoTagRequest
+	_ = decodeJSONBody(r, &req)
+	suggested := capture.SuggestTagsLocal(asset.Title, asset.Note+" "+asset.Excerpt, asset.Language, asset.SourceURL, asset.Blob)
+	summary := capture.SummarizeLocal(asset.Title, asset.Note+" "+asset.Excerpt)
+	mode := "local"
+	if req.UseLLM {
+		if reply, usedLive, _ := s.completeLLM(r.Context(), req.ProviderID, "", "Suggest 4 concise comma-separated creator tags for this item. Output tags only.", asset.Title+"\n"+asset.Excerpt); usedLive && reply != "" {
+			mode = "live_llm"
+			var llmTags []string
+			for _, part := range strings.Split(reply, ",") {
+				if t, err := domain.ParseTag(part); err == nil {
+					llmTags = append(llmTags, t.Key())
+				}
+			}
+			if len(llmTags) > 0 {
+				suggested = llmTags
+			}
+		}
+	}
+	var updatedDTO *apitypes.AssetDTO
+	if req.Apply {
+		merged := withSuggestedTags(asset.Tags, suggested)
+		patch := kernel.UpdateAssetPatch{Tags: merged, ReplaceTags: true}
+		if asset.Summary == "" && summary != "" {
+			patch.Summary = &summary
+		}
+		if upd, err := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, patch); err == nil {
+			d := s.assetDTO(upd)
+			updatedDTO = &d
+		}
+	}
+	WriteJSON(w, http.StatusOK, apitypes.AssetAutoTagResponse{
+		AssetID: asset.ID, SuggestedTags: suggested, SuggestedSummary: summary, Mode: mode, Applied: req.Apply && updatedDTO != nil, Asset: updatedDTO,
+	})
+}
+
+func (s *Server) summarizeAsset(w http.ResponseWriter, r *http.Request, asset domain.Asset) {
+	var req apitypes.AssetSummarizeRequest
+	_ = decodeJSONBody(r, &req)
+	summary, mode := capture.SummarizeLocal(asset.Title, asset.Note+" "+asset.Excerpt), "local"
+	if reply, usedLive, _ := s.completeLLM(r.Context(), req.ProviderID, "", "Summarize this creator asset in 1-2 crisp sentences.", asset.Title+"\n"+asset.Note+"\n"+asset.Excerpt); usedLive && reply != "" {
+		summary, mode = reply, "live_llm"
+	}
+	var updatedDTO *apitypes.AssetDTO
+	if req.Apply && summary != "" {
+		if upd, err := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, kernel.UpdateAssetPatch{Summary: &summary}); err == nil {
+			d := s.assetDTO(upd)
+			updatedDTO = &d
+		}
+	}
+	WriteJSON(w, http.StatusOK, apitypes.AssetSummarizeResponse{
+		AssetID: asset.ID, Summary: summary, Mode: mode, Applied: req.Apply && updatedDTO != nil, Asset: updatedDTO,
+	})
+}
+
+func withSuggestedTags(tags []domain.AssetTag, suggestions []string) []domain.AssetTag {
+	merged := append([]domain.AssetTag(nil), tags...)
+	for _, raw := range suggestions {
+		if t, err := domain.ParseTag(raw); err == nil {
+			merged = append(merged, t)
+		}
+	}
+	return merged
 }
 
 func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {

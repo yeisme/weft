@@ -111,67 +111,14 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	if !decodeOrErr(w, r, &req) {
 		return
 	}
-	source := strings.ToLower(strings.TrimSpace(req.Source))
-	switch source {
-	case "eagle", "obsidian", "bookmarks", "dir":
-	default:
-		WriteError(w, domain.NewError(domain.ErrInvalidArgument, "source must be one of eagle, obsidian, bookmarks, or dir"))
-		return
-	}
-
-	realPath, err := validateImportLocalPath(req.Path, source)
+	plan, err := prepareVaultImport(r.Context(), st, req)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-
-	colID := strings.TrimSpace(req.CollectionID)
-	colName := ""
-	if colID != "" {
-		col, cErr := st.GetCollection(r.Context(), colID)
-		if cErr != nil {
-			WriteError(w, cErr)
-			return
-		}
-		if col.Kind == domain.CollectionSmart {
-			WriteError(w, domain.NewError(domain.ErrInvalidArgument, "cannot import directly into a smart folder"))
-			return
-		}
-		colName = col.Name
-	}
-
-	stage := domain.StageSpark
-	if rawStage := strings.TrimSpace(req.Stage); rawStage != "" {
-		cand := domain.AssetStage(rawStage)
-		if !cand.Valid() {
-			WriteError(w, domain.NewError(domain.ErrInvalidArgument, "invalid asset stage"))
-			return
-		}
-		stage = cand
-	}
-
-	recursive := true
-	if req.Recursive != nil {
-		recursive = *req.Recursive
-	}
-	maxFiles := req.MaxFiles
-	if maxFiles <= 0 {
-		maxFiles = defaultMaxImportFiles
-	} else if maxFiles > hardMaxImportFiles {
-		maxFiles = hardMaxImportFiles
-	}
-
-	extraTags := sanitizeExtraImportTags(req.ExtraTags)
-	opts := importer.Options{
-		DryRun:    req.DryRun,
-		Recursive: recursive,
-		ExtraTags: extraTags,
-		Stage:     stage,
-		MaxFiles:  maxFiles,
-	}
-
+	source, colID, colName := plan.source, plan.colID, plan.colName
 	started := time.Now()
-	preview, scanErr := scanImportSource(r.Context(), st, source, realPath, opts)
+	preview, scanErr := scanImportSource(r.Context(), st, source, plan.realPath, plan.opts)
 	if scanErr != nil {
 		WriteError(w, mapImportError(scanErr))
 		return
@@ -195,18 +142,7 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var rep importer.Report
-	var impErr error
-	switch source {
-	case "eagle":
-		rep, impErr = importer.ImportEagle(r.Context(), s.vaultSvc, realPath, opts)
-	case "obsidian":
-		rep, impErr = importer.ImportObsidian(r.Context(), s.vaultSvc, realPath, opts)
-	case "bookmarks":
-		rep, impErr = importer.ImportBookmarks(r.Context(), s.vaultSvc, realPath, opts)
-	case "dir":
-		rep, impErr = importer.ImportDir(r.Context(), s.vaultSvc, realPath, opts)
-	}
+	rep, impErr := s.runVaultImport(r.Context(), plan)
 	if impErr != nil {
 		WriteError(w, mapImportError(impErr))
 		return
@@ -241,6 +177,86 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 
 	resp := buildVaultImportResponse(source, false, preview, rep, colID, colName, assignedCount)
 	WriteJSON(w, http.StatusOK, resp)
+}
+
+// Preview and import must agree on the resolved path, stage and file budget.
+type vaultImportPlan struct {
+	source, realPath string
+	colID, colName   string
+	opts             importer.Options
+}
+
+func prepareVaultImport(ctx context.Context, st *store.Store, req vaultImportRequest) (vaultImportPlan, error) {
+	source := strings.ToLower(strings.TrimSpace(req.Source))
+	switch source {
+	case "eagle", "obsidian", "bookmarks", "dir":
+	default:
+		return vaultImportPlan{}, domain.NewError(domain.ErrInvalidArgument, "source must be one of eagle, obsidian, bookmarks, or dir")
+	}
+
+	realPath, err := validateImportLocalPath(req.Path, source)
+	if err != nil {
+		return vaultImportPlan{}, err
+	}
+
+	colID := strings.TrimSpace(req.CollectionID)
+	colName := ""
+	if colID != "" {
+		col, cErr := st.GetCollection(ctx, colID)
+		if cErr != nil {
+			return vaultImportPlan{}, cErr
+		}
+		if col.Kind == domain.CollectionSmart {
+			return vaultImportPlan{}, domain.NewError(domain.ErrInvalidArgument, "cannot import directly into a smart folder")
+		}
+		colName = col.Name
+	}
+
+	stage := domain.StageSpark
+	if rawStage := strings.TrimSpace(req.Stage); rawStage != "" {
+		cand := domain.AssetStage(rawStage)
+		if !cand.Valid() {
+			return vaultImportPlan{}, domain.NewError(domain.ErrInvalidArgument, "invalid asset stage")
+		}
+		stage = cand
+	}
+
+	recursive := true
+	if req.Recursive != nil {
+		recursive = *req.Recursive
+	}
+	maxFiles := req.MaxFiles
+	if maxFiles <= 0 {
+		maxFiles = defaultMaxImportFiles
+	} else if maxFiles > hardMaxImportFiles {
+		maxFiles = hardMaxImportFiles
+	}
+
+	extraTags := sanitizeExtraImportTags(req.ExtraTags)
+	opts := importer.Options{
+		DryRun:    req.DryRun,
+		Recursive: recursive,
+		ExtraTags: extraTags,
+		Stage:     stage,
+		MaxFiles:  maxFiles,
+	}
+
+	return vaultImportPlan{source: source, realPath: realPath, colID: colID, colName: colName, opts: opts}, nil
+}
+
+func (s *Server) runVaultImport(ctx context.Context, plan vaultImportPlan) (importer.Report, error) {
+	switch plan.source {
+	case "eagle":
+		return importer.ImportEagle(ctx, s.vaultSvc, plan.realPath, plan.opts)
+	case "obsidian":
+		return importer.ImportObsidian(ctx, s.vaultSvc, plan.realPath, plan.opts)
+	case "bookmarks":
+		return importer.ImportBookmarks(ctx, s.vaultSvc, plan.realPath, plan.opts)
+	case "dir":
+		return importer.ImportDir(ctx, s.vaultSvc, plan.realPath, plan.opts)
+	default:
+		return importer.Report{}, domain.NewError(domain.ErrInvalidArgument, "unknown import source")
+	}
 }
 
 func buildVaultImportResponse(
