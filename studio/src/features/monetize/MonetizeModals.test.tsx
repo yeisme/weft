@@ -21,12 +21,12 @@ const AUDIT: PackAuditResponse = {
 }
 
 describe('A work in the index', () => {
-  const show = (audit: () => Promise<Response>) => {
+  const show = (audit: () => Promise<Response>, project = WORK, exports = 0) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(audit)
     const acts = { onExport: vi.fn(), onPreviewStorefront: vi.fn(), onCopyListing: vi.fn(), onDownloadPack: vi.fn(), onFooter: vi.fn(), onQuickDeploy: vi.fn(), onOpenBuild: vi.fn() }
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <PackProductCard project={WORK} exports={0} downloading={false} {...acts} />
+        <PackProductCard project={project} exports={exports} downloading={false} {...acts} />
       </QueryClientProvider>,
     )
     return acts
@@ -44,6 +44,23 @@ describe('A work in the index', () => {
   it('calls nothing missing before the daemon has looked', () => {
     show(() => new Promise<Response>(() => {}))
     expect(screen.getByRole('heading', { name: /片头模板/ })).toBeInTheDocument()
+    expect(screen.queryByTestId('work-missing-prj_54')).toBeNull()
+  })
+
+  it.each([['monetized', 0, '待补内容'], ['realized', 0, '待补内容'], ['monetized', 1, '已交付']] as const)(
+    'checks an empty %s work against its actual history (%i exports)', async (stage, exported, expected) => {
+      show(async () => Response.json({ ...AUDIT, eligible_count: 0, has_summary: false, total_bytes: 0 }),
+        { ...WORK, stage, summary: '', markdown_doc: '' }, exported)
+      await screen.findByTestId('work-missing-prj_54')
+      expect(screen.getByTestId('work-status-prj_54')).toHaveTextContent(expected)
+      expect(screen.getByTestId('pack-audit-badge-prj_54')).toHaveTextContent('0 件素材')
+    },
+  )
+
+  it('does not report an empty legacy work as delivered when the audit cannot load', async () => {
+    show(async () => Response.json({}, { status: 503 }), { ...WORK, stage: 'monetized', summary: '', markdown_doc: '' })
+    await screen.findByText('待核实')
+    expect(screen.queryByText('已交付')).toBeNull()
     expect(screen.queryByTestId('work-missing-prj_54')).toBeNull()
   })
 })

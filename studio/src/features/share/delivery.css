@@ -69,7 +69,9 @@
   @media (max-width: 767px) {
     .weft-work { padding-block: 14px 18px; }
     .weft-work-title { font-size: 17px; }
-    .weft-work-missing { font-size: 14px; line-height: 30px; }
+    .weft-work-missing { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--text-emph); line-height: var(--leading-emph); }
+    .weft-work-missing button { min-width: 44px; min-height: 44px; padding-inline: 10px; border-radius: var(--radius-control); background: var(--bg-well); text-decoration: none; }
+    .weft-work-acts, .weft-work-quiet { gap: 8px; }
   }
 
   @media (prefers-reduced-motion: no-preference) {

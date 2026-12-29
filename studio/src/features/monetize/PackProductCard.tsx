@@ -5,6 +5,7 @@ import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import '../share/delivery.css'
@@ -42,7 +43,13 @@ export function PackProductCard({ project, exports, downloading, onExport, onPre
   const audit = check.data
   const assets = audit?.eligible_count ?? projectItemCount(project)
   // Nothing is called missing before the daemon has looked.
-  const missing = check.isPending ? [] : evaluatePackReadiness(project, audit).filter((item) => !item.passed)
+  const missing = !audit ? [] : evaluatePackReadiness(project, audit).filter((item) => !item.passed)
+  // Older versions also marked brand-new empty works as shipped. Keep real delivery history intact.
+  const empty = !exports && !project.sales_count && !project.showcase_url?.trim() && !project.markdown_doc?.trim() && assets === 0
+  const status = !empty ? t(`stage.${project.stage}` as const)
+    : check.isPending ? (zh ? '正在检查' : 'Checking')
+      : !audit ? (zh ? '待核实' : 'Not checked') : (zh ? '待补内容' : 'Needs content')
+  const more = `${zh ? '更多' : 'More'} · ${project.title}`
   const items = [
     { id: 'open', label: zh ? '打开正文' : 'Open the document', icon: <FileText size={16} />, onSelect: onOpenBuild },
     { id: 'copy', label: t('monetize.copyListingMd'), icon: <Copy size={16} />, onSelect: onCopyListing },
@@ -60,7 +67,7 @@ export function PackProductCard({ project, exports, downloading, onExport, onPre
       <div className="weft-work-words">
         <h2 className="weft-work-title">
           <button type="button" onClick={onOpenBuild}>{project.title}</button>
-          <small>{t(`stage.${project.stage}` as const)}</small>
+          <small data-testid={`work-status-${project.id}`}>{status}</small>
         </h2>
         {project.summary && <p className="weft-work-summary">{project.summary}</p>}
         <p className="weft-work-facts">
@@ -72,12 +79,17 @@ export function PackProductCard({ project, exports, downloading, onExport, onPre
           {project.license_tier === 'private' && <span>{t('monetize.licensePrivate')}</span>}
           {(project.tags ?? []).slice(0, 3).map((tag) => <span key={tag}>#{tag}</span>)}
         </p>
+        {check.isError && !audit && (
+          <button type="button" className="weft-more" onClick={() => void check.refetch()}>
+            {zh ? '没能检查作品，再试一次' : 'Could not check this work. Try again'}
+          </button>
+        )}
         {missing.length > 0 && (
           <p className="weft-work-missing" data-testid={`work-missing-${project.id}`}>
             {zh ? '还差：' : 'Still needs: '}
             {missing.map((check, index) => (
               <span key={check.id}>
-                {index > 0 && (zh ? '、' : ', ')}
+                {index > 0 && <span className="max-md:hidden">{zh ? '、' : ', '}</span>}
                 <button type="button" data-testid={`pack-audit-fix-${check.id}-${project.id}`} onClick={onOpenBuild}>{MISSING[check.id][zh ? 0 : 1]}</button>
               </span>
             ))}
@@ -87,8 +99,10 @@ export function PackProductCard({ project, exports, downloading, onExport, onPre
           <Button data-testid={`monetize-export-${project.id}`} onClick={onExport}><Download size={14} />{t('common.export')}</Button>
           <div className="weft-work-quiet" data-on={menu.menu.open || undefined}>
             <button type="button" className="weft-tool" data-testid={`monetize-preview-${project.id}`} onClick={onPreviewStorefront}><Eye size={15} strokeWidth={1.8} /><span>{t('monetize.storefrontPreview')}</span></button>
-            <button type="button" className="weft-icon-btn" data-testid={`monetize-more-${project.id}`} aria-haspopup="menu" aria-expanded={menu.menu.open} aria-label={`${zh ? '更多' : 'More'} · ${project.title}`}
-              onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.left, box.bottom + 4) }}><Ellipsis size={16} /></button>
+            <Tooltip label={more}>
+              <button type="button" className="weft-icon-btn" data-testid={`monetize-more-${project.id}`} aria-haspopup="menu" aria-expanded={menu.menu.open} aria-label={more}
+                onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.left, box.bottom + 4) }}><Ellipsis size={16} /></button>
+            </Tooltip>
           </div>
         </div>
       </div>

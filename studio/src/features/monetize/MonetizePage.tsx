@@ -97,7 +97,8 @@ export function MonetizePage() {
 
   const create = async (title: string, license_tier: LicenseTier) => {
     try {
-      await createProject({ title, stage: 'monetized', license_tier, price_cents: 0, currency: 'USD' })
+      // New works belong in Deliver, but creating a shell is not a delivery.
+      await createProject({ title, stage: 'realized', license_tier, price_cents: 0, currency: 'USD' })
     } catch (err) {
       fail(err)
       throw err
