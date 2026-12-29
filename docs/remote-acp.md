@@ -2,6 +2,8 @@
 
 Weft `v1.3.0` (M13) adds self-contained pure-Go (`CGO_ENABLED=0`) remote ACP node orchestration under `internal/acp/remote/`, wire-aligned with `yeisme-agent` and `lares-node` (`acp.remote.v1` / `lares.node.v2`) without importing any external repository. Remote nodes plug directly into Weft's unified agent runtime (`acp_agents` with `kind = "acp_remote"`) behind four mandatory security layers: binary SHA-256 attestation, hard `agy-acp` local-only compliance, deterministic R0–R4 risk gating and 14-rule RE2 pre-transmission secret scrubbing.
 
+In **Settings → Agents**, the engine list shows availability and any restriction to this computer. Expand **Technical diagnostics** to see the connection protocol and copy the SHA-256 available engine fingerprints. With the disclosure focused, press Enter or Space to toggle it.
+
 ## 1. Wire protocol (`acp.remote.v1` / `lares.node.v2`)
 
 Every remote frame exchanged over `wss` or `https_sse` follows `EnvelopeV2` with tracing and connection-fencing metadata (`FrameMeta`):

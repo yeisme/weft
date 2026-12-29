@@ -10,7 +10,7 @@ Weft shares are portable archives. Extract an archive to a static host or send t
 
 ## Export
 
-Open **Deliver** (`/share`) to manage portable archives and publishing.
+Open **Deliver** (`/share`) to manage portable archives and publishing. The side bar takes you to the corresponding tab. New works start at the `realized` stage. An empty work with no eligible assets, text, exports, sales or published address shows **Needs content** after the check. If the check fails, it shows **Not checked**. Select a missing item to open the document. This check leaves delivery records intact.
 
 - **Works** lists what is ready, with what is still missing. **Export** asks who may see it, checks what goes along and writes the file. If an access code was made, it is shown then.
 - **Sent** keeps every share: its versions and, for sealed ones, who has a code. Add somebody, copy their link or show it as a QR code, revoke a code, or save the list of names as CSV. A code can be read again until Weft is closed; the ledger never returns it.
@@ -30,6 +30,8 @@ Sealed exports require at least one active code. Create and manage codes with `w
 ## Export a single document
 
 In Build, open **More → Export**. A web page is a single HTML file with its own pictures and print styles. It opens directly from disk. **Copy the text** uses the same filtered document for rich text and plain text, without pictures. Both actions wait for pending edits to be saved. If saving fails, the draft stays in the editor. The outline includes headings, word count, reading time and task progress.
+
+Choose **Print / Save as PDF** to open the print dialog. Weft waits for the draft to save, then uses the same filtered offline page and its 18 mm print margins. Choose a printer or, if available, a PDF destination. **Print requested** means the browser started printing. Only the system dialog knows whether you confirmed or cancelled. If the dialog cannot open, download the web page and print it in a browser.
 
 Your own Markdown download keeps the original references and can include the document properties. Check it before sending. A live link and its Markdown download omit private assets, private properties and comments. An asset comparison shows only its saved pair when both assets can be shared.
 
