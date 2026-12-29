@@ -11,6 +11,7 @@ import { dragAssets } from '../dragAssets'
 import { markInternalDragEnd } from '../dragPayload'
 import { pictureUrl } from '../media/mediaKind'
 import { vars } from './objectMedia'
+import { useWhiteBoard } from './whiteBoard'
 import { speaksForItself, type ObjectKind } from './objectKind'
 import { labelFacts } from './objectFacts'
 import { LinkMark } from './LinkMark'
@@ -58,6 +59,7 @@ export const ObjectTile = memo(function ObjectTile({
   const g = useGalleryT()
   const zh = useI18nStore((s) => s.locale) === 'zh-CN'
   const ghost = useRef<(() => void) | null>(null)
+  const pictureRef = useWhiteBoard()
   const playing = useAudioPlayerStore((s) => kind === 'audio' && s.playing && s.currentTrack()?.asset_id === asset.id)
   const seen = Boolean(pictureUrl(asset))
   const facts = place?.note ? place.note(asset) : labelFacts(asset, zh, kind)
@@ -104,7 +106,7 @@ export const ObjectTile = memo(function ObjectTile({
           onOpen(asset)
         }}
       />
-      <div className="obj-body"><ObjectThing asset={asset} kind={kind} height={height} />{asset.source_url && !place?.trashed && <LinkMark assetId={asset.id} />}</div>
+      <div className="obj-body" ref={pictureRef}><ObjectThing asset={asset} kind={kind} height={height} />{asset.source_url && !place?.trashed && <LinkMark assetId={asset.id} />}</div>
       <button type="button" className="obj-round" data-spot="check" data-on={anyChecked || undefined} aria-pressed={checked}
         aria-label={lct('library.selectAssetAria', { title: asset.title || asset.id })} {...quiet(() => onToggleCheck(asset.id))}>
         <Check className="h-3.5 w-3.5 stroke-[3]" />

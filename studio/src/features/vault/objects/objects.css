@@ -38,10 +38,11 @@
   pointer-events: none;
 }
 
-.obj-ground { background: var(--bg-tile); }
+.obj-ground, .obj-paper { background: var(--bg-tile); }
+:is([data-theme="dark"], [data-theme="midnight"]) .obj:not(:hover, :focus-within) img[data-white-board] { filter: brightness(0.93); }
 
 /* Words on the page. Under the pointer they get a ground, a little larger than they are. */
-.obj-paper { border-top: 1px solid var(--line-strong); border-radius: 0; }
+.obj-paper { padding-inline: clamp(6px, var(--h) * .05, 14px); border-top: 1px solid var(--line-strong); border-radius: 0; }
 @media (hover: hover) and (pointer: fine) {
   .obj:hover .obj-paper { border-color: transparent; border-radius: 1px; background: var(--bg-tile); box-shadow: 0 0 0 9px var(--bg-tile); }
 }
