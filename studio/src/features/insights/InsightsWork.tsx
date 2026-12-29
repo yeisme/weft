@@ -5,6 +5,7 @@ import type { CreatorProjectDTO } from '../../api/types.gen'
 import { buildBuildUrl } from '../../app/router'
 import { DocsIcon, TasksIcon } from '../../components/icons/places'
 import { Part } from '../../components/page/Part'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { ago } from '../../i18n/ago'
 import { useUIStore } from '../../state/ui'
@@ -32,7 +33,9 @@ export function InsightsWork({ docs, tasks }: { docs: readonly CreatorProjectDTO
       <button type="button" className="weft-line-name weft-line-reach" data-testid={`insights-${kind}-${id}`} onClick={go}>{title}</button>
       <span className="weft-line-facts"><span>{fact}</span><span>{ago(changed, zh)}</span></span>
       <span className="weft-line-acts">
-        <button type="button" className="weft-icon-btn" data-size="sm" aria-label={zh ? `让 Agent 看看「${title}」` : `Ask the Agent about “${title}”`} title={zh ? '让 Agent 看看' : 'Ask the Agent'} onClick={() => ask(title, kind, id)}><Sparkles size={14} strokeWidth={1.8} /></button>
+        <Tooltip label={zh ? '让 Agent 看看' : 'Ask the Agent'}>
+          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={zh ? `让 Agent 看看「${title}」` : `Ask the Agent about “${title}”`} onClick={() => ask(title, kind, id)}><Sparkles size={14} strokeWidth={1.8} /></button>
+        </Tooltip>
       </span>
     </div>
   )

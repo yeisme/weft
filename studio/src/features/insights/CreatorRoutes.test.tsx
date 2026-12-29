@@ -23,7 +23,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mockApiFetch(requestedUrls?: string[], options: { failTasks?: boolean } = {}) {
+function mockApiFetch(requestedUrls?: string[], options: { failTasks?: boolean; singleDay?: boolean } = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
     requestedUrls?.push(url)
@@ -54,7 +54,7 @@ function mockApiFetch(requestedUrls?: string[], options: { failTasks?: boolean }
             canvas_edges: 9,
             research_watches_active: 4,
             research_digests_total: 11,
-            research_unread: 3,
+            research_unread: options.singleDay ? 1 : 3,
             remote_acp_nodes: 3,
             remote_acp_online: 2,
             remote_acp_redactions: 19,
@@ -74,7 +74,7 @@ function mockApiFetch(requestedUrls?: string[], options: { failTasks?: boolean }
             by_source_type: [{ source: 'local', count: 60 }, { source: 'web', count: 40 }, { source: 'ai_chat', count: 20 }],
             top_tags: [{ tag: 'ai', count: 42 }],
             top_colors: ['#6AA68D', '#D97706'],
-            daily_velocity: [
+            daily_velocity: options.singleDay ? [{ date: '2026-12-07', count: 1 }] : [
               { date: '2026-12-05', count: 6 },
               { date: '2026-12-06', count: 8 },
               { date: '2026-12-07', count: 14 },
@@ -266,6 +266,17 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(screen.getByTestId('delivery-rail-works')).toHaveAttribute('aria-current', 'page')
   })
 
+  it('uses singular labels for one asset on one day and a single unread digest', async () => {
+    mockApiFetch([], { singleDay: true })
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/insights']}><StudioRoutes /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByTestId('insights-days-part')).toHaveTextContent('1 asset on 1 day.')
+    expect(screen.getByTestId('insights-figure-topics')).toHaveTextContent(/1 unread digest$/)
+  })
+
   it('sets the numbers, thirty days, what there is most of and what is under way as parts of one page', async () => {
     const urls: string[] = []
     mockApiFetch(urls)
@@ -281,6 +292,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(await screen.findByTestId('insights-figure-tasks')).toHaveTextContent('Tasks done7 / 123 in progress')
     expect(screen.getByTestId('insights-figure-assets')).toHaveTextContent('Assets12028 in the last 7 days')
     expect(screen.getByTestId('insights-figure-topics')).toHaveTextContent('Topics followed43 unread digests')
+    expect(screen.getByTestId('insights-days-part')).toHaveTextContent('28 assets on 3 days.')
     expect(screen.getByTestId('insights-figure-tagged')).toHaveTextContent('85%18 without')
     expect(document.querySelectorAll('[data-testid^="insights-day-"]')).toHaveLength(30)
     expect(screen.getByRole('button', { name: 'Dec 7: 14 assets added, 1 document changed' })).toBeInTheDocument()

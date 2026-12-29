@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { SetRow } from '../../components/page/Part'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 
 const KEY = 'weft:insights-weekly-goal'
@@ -30,9 +31,13 @@ export function WeeklyGoal({ week, streak }: { week: number; streak: number }) {
   return (
     <SetRow testId="insights-goal" name={zh ? '每周目标' : 'Weekly goal'} help={said}>
       <span className="weft-meter w-24" data-full={!left || undefined} aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, week / goal)})` }} /></span>
-      <button type="button" className="weft-icon-btn" data-size="sm" data-testid="insights-goal-less" aria-label={zh ? '少一个' : 'One less'} disabled={goal <= 1} onClick={() => change(goal - 1)}><Minus size={14} /></button>
+      <Tooltip label={zh ? '少一个' : 'One less'}>
+        <button type="button" className="weft-icon-btn" data-size="sm" data-testid="insights-goal-less" aria-label={zh ? '少一个' : 'One less'} disabled={goal <= 1} onClick={() => change(goal - 1)}><Minus size={14} /></button>
+      </Tooltip>
       <output data-testid="insights-goal-target" className="min-w-6 text-center tabular-nums text-[var(--ink)]">{goal}</output>
-      <button type="button" className="weft-icon-btn -mr-1.5" data-size="sm" data-testid="insights-goal-more" aria-label={zh ? '多一个' : 'One more'} disabled={goal >= MOST} onClick={() => change(goal + 1)}><Plus size={14} /></button>
+      <Tooltip label={zh ? '多一个' : 'One more'}>
+        <button type="button" className="weft-icon-btn -mr-1.5" data-size="sm" data-testid="insights-goal-more" aria-label={zh ? '多一个' : 'One more'} disabled={goal >= MOST} onClick={() => change(goal + 1)}><Plus size={14} /></button>
+      </Tooltip>
     </SetRow>
   )
 }

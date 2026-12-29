@@ -11,6 +11,7 @@ import { Part, Sheet } from '../../components/page/Part'
 import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -80,13 +81,22 @@ export function InsightsPage() {
         <>
           <ToolMenu name="insights-export" testId="insights-export" label={zh ? '导出' : 'Export'} text={zh ? '导出' : 'Export'} icon={<Download size={15} strokeWidth={1.8} />}
             items={[{ id: 'csv', label: zh ? '表格（CSV）' : 'Table (CSV)', disabled: !data, onSelect: () => save('csv') }, { id: 'json', label: zh ? '数据（JSON）' : 'Data (JSON)', disabled: !data, onSelect: () => save('json') }]} />
-          <button type="button" className="weft-icon-btn" aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => { for (const query of [insights, ...others]) void query.refetch() }}><RefreshCw size={15} strokeWidth={1.8} /></button>
+          <Tooltip label={t('common.refresh')} side="bottom">
+            <button type="button" className="weft-icon-btn" aria-label={t('common.refresh')} onClick={() => { for (const query of [insights, ...others]) void query.refetch() }}><RefreshCw size={15} strokeWidth={1.8} /></button>
+          </Tooltip>
         </>
       )}>{inside}</PageFrame>
   )
   if (!data) return page(<AsyncState isLoading={!insights.isError} error={insights.error} onRetry={() => { for (const query of [insights, ...others]) void query.refetch() }}><span /></AsyncState>)
 
   const { distribution: dist, funnel, telemetry, studio_pulse: pulse } = data
+  const digestNote = () => {
+    const unread = pulse?.research_unread ?? 0
+    const total = pulse?.research_digests_total ?? 0
+    if (unread) return zh ? `${unread} 份简报没看` : `${unread} unread digest${unread === 1 ? '' : 's'}`
+    if (total) return zh ? `收到过 ${total} 份简报` : `${total} digest${total === 1 ? '' : 's'} so far`
+    return zh ? '还没有简报' : 'No digests yet'
+  }
   const pairs = [...(data.tag_cooccurrence ?? dist.tag_cooccurrence ?? [])].filter((pair) => pair.count > 0 && isOwnTag(pair.tag_a) && isOwnTag(pair.tag_b)).sort((a, b) => b.count - a.count).slice(0, 6)
   const figure = (id: string, name: string, value: string, note: string, go: () => void) => (
     <button key={id} type="button" className="weft-figure" data-testid={`insights-figure-${id}`} onClick={go}><small>{name}</small><b>{value}</b><p>{note}</p></button>
@@ -101,14 +111,14 @@ export function InsightsPage() {
             {figure('assets', zh ? '素材' : 'Assets', dist.total_assets.toLocaleString(), zh ? `最近 7 天收了 ${sum.week.toLocaleString()} 个` : `${sum.week.toLocaleString()} in the last 7 days`, () => find('added:7d'))}
             {pulse && figure('tasks', zh ? '做完的任务' : 'Tasks done', pulse.tasks_total ? `${pulse.tasks_done} / ${pulse.tasks_total}` : '0', !pulse.tasks_total ? (zh ? '还没有任务' : 'No tasks yet') : zh ? `${pulse.tasks_in_progress} 件在做` : `${pulse.tasks_in_progress} in progress`, () => navigate('/tasks'))}
             {figure('docs', zh ? '在写的文档' : 'Documents under way', String(funnel.active_projects), zh ? `${funnel.realized_projects} 份已定稿` : `${funnel.realized_projects} ready`, () => navigate('/build'))}
-            {pulse && figure('topics', zh ? '在跟的话题' : 'Topics followed', String(pulse.research_watches_active), pulse.research_unread > 0 ? (zh ? `${pulse.research_unread} 份简报没看` : `${pulse.research_unread} unread digests`) : pulse.research_digests_total ? (zh ? `收到过 ${pulse.research_digests_total} 份简报` : `${pulse.research_digests_total} digests so far`) : zh ? '还没有简报' : 'No digests yet', () => navigate('/topics'))}
+            {pulse && figure('topics', zh ? '在跟的话题' : 'Topics followed', String(pulse.research_watches_active), digestNote(), () => navigate('/topics'))}
             {figure('tagged', zh ? '有标签的素材' : 'Assets with tags', `${dist.tagged_pct}%`, dist.untagged_count > 0 ? (zh ? `${dist.untagged_count} 个还没有` : `${dist.untagged_count} without`) : zh ? '都有了' : 'All of them', () => (dist.untagged_count > 0 ? find('-has:tag') : navigate('/tags')))}
             {figure('size', zh ? '占用空间' : 'Space used', fileSize(dist.total_bytes), zh ? '都在这台机器上' : 'All on this machine', () => navigate('/settings/runtime'))}
           </div>
         </Part>
 
         <Part name={zh ? '最近 30 天' : 'Last 30 days'} id="insights-days" testId="insights-days-part"
-          note={sum.total ? (zh ? `收了 ${sum.total} 个素材，有 ${sum.active} 天在收。点一天看那天收了什么。` : `${sum.total} assets on ${sum.active} days. Press a day to see what came in.`) : zh ? '还没有收进来素材。' : 'Nothing came in yet.'}>
+          note={sum.total ? (zh ? `收了 ${sum.total} 个素材，有 ${sum.active} 天在收。点一天看那天收了什么。` : `${sum.total} asset${sum.total === 1 ? '' : 's'} on ${sum.active} day${sum.active === 1 ? '' : 's'}. Select a day to see what came in.`) : zh ? '还没有收进来素材。' : 'Nothing came in yet.'}>
           <DaysChart days={days} onDay={(date) => find(`added:${date}`)} />
           <WeeklyGoal week={sum.week} streak={sum.streak} />
         </Part>
@@ -138,7 +148,11 @@ export function InsightsPage() {
           </div>
           {dist.top_colors.length > 0 && (
             <div className="weft-tones" role="group" aria-label={zh ? '最常见的颜色' : 'The most common colours'}>
-              {dist.top_colors.slice(0, 8).map((hex) => <button key={hex} type="button" title={hex} aria-label={zh ? `找相近颜色 ${hex}` : `Find colours like ${hex}`} style={{ backgroundColor: hex }} onClick={() => find(`color:${hex}`)} />)}
+              {dist.top_colors.slice(0, 8).map((hex) => (
+                <Tooltip key={hex} label={hex}>
+                  <button type="button" aria-label={zh ? `找相近颜色 ${hex}` : `Find colours like ${hex}`} style={{ backgroundColor: hex }} onClick={() => find(`color:${hex}`)} />
+                </Tooltip>
+              ))}
             </div>
           )}
         </Part>
