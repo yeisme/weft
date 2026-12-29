@@ -982,6 +982,7 @@ describe('a page that was given to somebody outside', () => {
     '@[雨声](weft://asset/ast_rain)',
     '@[没人认得](weft://asset/ast_lost)',
     fence('svg', '<svg viewBox="0 0 9 9"><rect width="9" height="9"/></svg>'),
+    fence('html-preview', '<title>小页面</title><p>看</p>'),
   ].join('\n\n')
   const META: Record<string, AssetPreviewMeta> = {
     ast_pic: { title: '封面', media_kind: 'image', preview_url: '/api/v1/public/shares/t/assets/ast_pic/content?variant=preview1024' },
@@ -1005,6 +1006,8 @@ describe('a page that was given to somebody outside', () => {
     expect(document.querySelector('video, audio')).toBeNull()
     for (const id of ['weft-task-chip-tsk_1', 'weft-tag-chip-排版', 'weft-wikilink-另一份文档', 'weft-asset-card-ast_pic']) expect(screen.getByTestId(id).tagName, id).not.toBe('BUTTON')
     expect(screen.queryByTestId('weft-svg-save')).toBeNull() // whoever reads it has no library to put it in
+    expect(screen.getByTestId('weft-html-preview')).toHaveTextContent('小页面')
+    expect(screen.queryByTestId('weft-html-note')).toBeNull() // nor anything to do about how this window runs small pages
     await act(async () => { await Promise.resolve() })
     expect(fetching).not.toHaveBeenCalled()
   })

@@ -27,6 +27,14 @@ weft share export --project PROJECT_ID --visibility sealed --series SERIES_ID --
 
 Sealed exports require at least one active code. Create and manage codes with `weft share codes SERIES_ID`. Plaintext is returned only when a code is created. Use `weft share link --site-url URL --code CODE` to format a recipient fragment link, `--site-url URL` when creating a code to print one immediately, or `--csv` to export non-secret recipient metadata.
 
+## A link from the running Studio
+
+While Weft runs, a document can also be opened by link: **Share** in a document makes one, with a passcode, an end date, the contents list and the download as you choose. The page is the document and nothing around it. Whoever opens it reads in the language of the share or of their browser, and in the dark if their computer is dark.
+
+What such a page gives out is the text and the pictures that are attached to the document. It gives out no sounds, films or other files: they stand in the text as a line with their name, and a sound or a film says that it cannot be played there. Tasks, topics, tags and links to other documents are plain words that lead nowhere, and the page asks the vault for nothing. With a passcode the pictures need it as well.
+
+A link that was taken back or has run out says so. Weft has to be reachable for the reader; to hand something out without that, export it.
+
 ## Read-only results
 
 Insert the current Agent result into a project before exporting. Both the in-app reader and the standalone viewer render metrics, bar charts, comparisons, timelines, card lists, callouts, checklists, the selected option and the saved A/B pair. Shared results have no edit, model, source or callback controls. Unfinished or unsupported result blocks show a short notice. Ordinary fenced code remains literal.

@@ -14,6 +14,7 @@ import { choiceKey } from './uiDocument'
 import { isUiLanguage, type UiLanguage } from './uiSource'
 import { UiChoiceKey, UiDocumentContext } from './uiChoiceContext'
 import { ReadOnlyUi } from './ReadOnlyUi'
+import { useHandedOut } from './useNamedAsset'
 
 export type GenerativeFenceKind = UiLanguage | 'html-preview'
 
@@ -95,6 +96,7 @@ function ResultBlock({ kind, code, unclosed, line }: {
 /** A ```html-preview fence: a small page of its own, in an isolated, scripts-only sandbox with the theme injected. */
 function HtmlPreviewCard({ code }: { code: string }) {
   const et = useEmbedsT()
+  const handedOut = useHandedOut()
   const [showSource, setShowSource] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const tooLarge = code.length > HTML_PREVIEW_MAX_CHARS
@@ -106,8 +108,8 @@ function HtmlPreviewCard({ code }: { code: string }) {
       testId="weft-html-preview"
       label={et('html.badge')}
       name={htmlPageName(code) || et('html.badge')}
-      // Honest about the limit: the sandbox inherits the app's CSP, which may refuse inline scripts.
-      aside={running && <span data-testid="weft-html-note" title={et('html.note')}>{et('html.note')}</span>}
+      // Honest about the limit: the sandbox inherits the app's CSP, which may refuse inline scripts. Somebody who only reads cannot do anything about it.
+      aside={running && !handedOut && <span data-testid="weft-html-note" title={et('html.note')}>{et('html.note')}</span>}
       actions={runnable && (
         <>
           <EmbedAction testId="weft-html-toggle-source" label={showSource ? et('html.showPreview') : et('html.showSource')} icon={showSource ? <Eye size={14} /> : <Code2 size={14} />}
