@@ -64,7 +64,7 @@ export function Switch({
   const track = (
     <span
       aria-hidden="true"
-      className={`relative inline-flex shrink-0 items-center rounded-full border border-transparent bg-[var(--switch-off)] p-px transition-colors duration-[var(--dur-micro)] ease-[var(--ease-spring)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-disabled:opacity-45 ${TRACK_SIZE[size]} ${TONE_TRACK[tone]}`}
+      className={`pointer-events-none relative inline-flex shrink-0 items-center rounded-full border border-transparent bg-[var(--switch-off)] p-px transition-colors duration-[var(--dur-micro)] ease-[var(--ease-spring)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-disabled:opacity-45 ${TRACK_SIZE[size]} ${TONE_TRACK[tone]}`}
     >
       <span
         className={`weft-switch-thumb pointer-events-none block rounded-full transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none ${THUMB_DIM[size]}`}
@@ -72,6 +72,7 @@ export function Switch({
     </span>
   )
 
+  // Give the native switch the whole label as its hit area, including the space around the track.
   const inputEl = (
     <input
       id={id}
@@ -85,14 +86,14 @@ export function Switch({
       aria-checked={checked}
       data-testid={dataTestId}
       onChange={handleChange}
-      className="peer sr-only"
+      className="peer absolute inset-0 size-full cursor-[inherit] opacity-0"
     />
   )
 
   if (layout === 'row') {
     return (
       <label
-        className={`flex min-h-11 items-center justify-between gap-4 py-2 ${
+        className={`relative flex min-h-11 items-center justify-between gap-4 py-2 ${
           disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
         } ${className}`.trim()}
       >
@@ -116,7 +117,7 @@ export function Switch({
 
   return (
     <label
-      className={`inline-flex min-h-11 items-center gap-2 select-none md:min-h-0 ${
+      className={`relative inline-flex min-h-11 items-center gap-2 select-none max-md:min-w-11 max-md:justify-center md:min-h-0 ${
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
       } ${className}`.trim()}
     >
