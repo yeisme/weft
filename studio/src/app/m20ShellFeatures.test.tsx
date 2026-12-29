@@ -75,6 +75,7 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     const onSeek = vi.fn()
     const raw = '[00:05.00]First line sky\n[00:12.00]Second line ocean'
     render(<SyncedLyricsView raw={raw} currentTime={0} onSeek={onSeek} />)
+    fireEvent.click(screen.getByTestId('lyrics-search-btn'))
     const filter = screen.getByTestId('lyrics-filter-input')
     fireEvent.change(filter, { target: { value: 'ocean' } })
     expect(screen.queryByText('First line sky')).not.toBeInTheDocument()

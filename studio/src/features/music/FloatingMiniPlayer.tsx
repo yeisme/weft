@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { UNSAFE_LocationContext } from 'react-router-dom'
-import { Captions, ListMusic, Mic2, Pause, Play, SkipForward, X, type LucideIcon } from 'lucide-react'
+import { Captions, ListMusic, Mic2, Music2, Pause, Play, SkipForward, X, type LucideIcon } from 'lucide-react'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useDockStack } from '../../components/ui/useDockStack'
 import { useI18n } from '../../i18n'
@@ -81,7 +81,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
   if (!track || sheetOpen) return null
 
   const progress = duration > 0 ? clamp01(currentTime / duration) : 0
-  const device = track.synced_devices?.[0] ?? t('device')
+  const by = [named(track.artist), track.synced_devices?.[0]].filter(Boolean).join(' · ')
   const hasLyrics = Boolean(track.lyrics_lrc?.trim())
   const toggleMiniLyrics = () => {
     const nextVal = !miniLyrics
@@ -101,24 +101,26 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
 
   if (dock.miniPlayer.island || (onMusicPage && liftForAgentBar)) {
     return (
-      <button
-        type="button"
-        data-testid="floating-mini-player"
-        aria-label={t('nowPlaying')}
-        onClick={() => openSheet('player')}
-        style={tonalStyle(track.accent_color)}
-        className={`music-mini-player weft-dynamic-pill absolute ${anchorLeft ? 'left-4' : 'right-4'} flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
-      >
-        <span className="music-artwork-disc h-full w-full overflow-hidden rounded-full">
-          {track.cover_url ? (
-            <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span aria-hidden="true" className="music-cover h-full w-full text-base">
-              ♫
-            </span>
-          )}
-        </span>
-      </button>
+      <Tooltip label={t('nowPlaying')}>
+        <button
+          type="button"
+          data-testid="floating-mini-player"
+          aria-label={t('nowPlaying')}
+          onClick={() => openSheet('player')}
+          style={tonalStyle(track.accent_color)}
+          className={`music-mini-player weft-dynamic-pill absolute ${anchorLeft ? 'left-4' : 'right-4'} flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
+        >
+          <span className="music-artwork-disc h-full w-full overflow-hidden rounded-full">
+            {track.cover_url ? (
+              <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span aria-hidden="true" className="music-cover h-full w-full">
+                <Music2 className="h-5 w-5" />
+              </span>
+            )}
+          </span>
+        </button>
+      </Tooltip>
     )
   }
 
@@ -128,61 +130,63 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
       role="region"
       aria-label={t('nowPlaying')}
       style={tonalStyle(track.accent_color)}
-      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-1 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl ${desktopAnchorClass} ${dock.miniPlayer.className}`}
+      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-2 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl ${desktopAnchorClass} ${dock.miniPlayer.className}`}
     >
       {miniLyrics && hasLyrics && <MiniLyricsPill rawLyrics={track.lyrics_lrc} />}
 
-      <button
-        type="button"
-        aria-label={t('nowPlaying')}
-        onClick={() => openSheet('player')}
-        className="relative h-[52px] w-[52px] shrink-0 rounded-full"
-      >
-        <svg
-          viewBox="0 0 52 52"
-          role="progressbar"
-          aria-label={t('seek')}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          className="absolute inset-0 -rotate-90"
+      <Tooltip label={t('nowPlaying')}>
+        <button
+          type="button"
+          aria-label={t('nowPlaying')}
+          onClick={() => openSheet('player')}
+          className="relative h-[52px] w-[52px] shrink-0 rounded-full"
         >
-          <circle cx="26" cy="26" r="24" fill="none" stroke="var(--line-strong)" strokeWidth="2.5" />
-          <circle
-            data-testid="mini-player-ring"
-            cx="26"
-            cy="26"
-            r="24"
-            fill="none"
-            stroke="var(--ink)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            pathLength={100}
-            strokeDasharray={`${(progress * 100).toFixed(2)} 100`}
-          />
-        </svg>
-        <span className="music-artwork-disc absolute inset-[5px] overflow-hidden rounded-full">
-          {track.cover_url ? (
-            <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span aria-hidden="true" className="music-cover h-full w-full text-base">
-              ♫
-            </span>
-          )}
-        </span>
-      </button>
+          <svg
+            viewBox="0 0 52 52"
+            role="progressbar"
+            aria-label={t('seek')}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            className="absolute inset-0 -rotate-90"
+          >
+            <circle cx="26" cy="26" r="24" fill="none" stroke="var(--line-strong)" strokeWidth="2.5" />
+            <circle
+              data-testid="mini-player-ring"
+              cx="26"
+              cy="26"
+              r="24"
+              fill="none"
+              stroke="var(--ink)"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray={`${(progress * 100).toFixed(2)} 100`}
+            />
+          </svg>
+          <span className="music-artwork-disc absolute inset-[5px] overflow-hidden rounded-full">
+            {track.cover_url ? (
+              <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span aria-hidden="true" className="music-cover h-full w-full">
+                <Music2 className="h-5 w-5" />
+              </span>
+            )}
+          </span>
+        </button>
+      </Tooltip>
 
       <button
         type="button"
         data-testid="mini-player-track"
         onClick={() => openSheet('player')}
-        className="flex min-h-11 min-w-[100px] flex-1 flex-col justify-center text-left md:min-h-0"
+        className="flex min-h-11 min-w-[100px] max-md:!min-w-0 flex-1 flex-col justify-center text-left md:min-h-0"
       >
         <span data-testid="mini-player-track-title" className="block truncate text-[13px] font-semibold text-[var(--ink)]">
           {track.title}
         </span>
         <span data-testid="mini-player-track-artist" className="block truncate text-xs text-[var(--ink-2)]">
-          {named(track.artist)} · {device}
+          {by}
         </span>
       </button>
 
@@ -215,18 +219,20 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
           className="max-md:hidden"
         />
       )}
-      <button
-        type="button"
-        aria-label={playing ? t('pause') : t('play')}
-        onClick={togglePlay}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] transition-transform active:scale-95 md:h-10 md:w-10"
-      >
-        {playing ? (
-          <Pause className="h-[18px] w-[18px] fill-current" />
-        ) : (
-          <Play className="ml-0.5 h-[18px] w-[18px] fill-current" />
-        )}
-      </button>
+      <Tooltip label={playing ? t('pause') : t('play')}>
+        <button
+          type="button"
+          aria-label={playing ? t('pause') : t('play')}
+          onClick={togglePlay}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] transition-transform active:scale-95 md:h-10 md:w-10"
+        >
+          {playing ? (
+            <Pause className="h-[18px] w-[18px] fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-[18px] w-[18px] fill-current" />
+          )}
+        </button>
+      </Tooltip>
       <CircleButton label={t('next')} Icon={SkipForward} onClick={() => next()} />
       <Tooltip label={tCommon('common.close')}>
         <button
@@ -234,7 +240,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
           data-testid="mini-player-close"
           aria-label={tCommon('common.close')}
           onClick={stopAndClear}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-95 cursor-pointer"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8 text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-95 cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>

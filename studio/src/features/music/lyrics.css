@@ -1,0 +1,41 @@
+/* The words of a song: a quiet line of icons at their edge, and what it turns into for searching or choosing lines. */
+@layer components {
+  .weft-lyric-tools { position: sticky; top: 0; z-index: 2; height: 0; }
+  .weft-lyric-tools > div { position: absolute; top: 4px; right: 0; display: flex; align-items: center; gap: 4px; }
+  /* Words pass under them, so each has a ground of its own where there is no room beside the words. */
+  .weft-lyric-tool { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--ink-2); background: var(--bg-glass); backdrop-filter: blur(12px); cursor: pointer; }
+  .weft-lyric-tool:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  /* Searching and choosing take the width of the words. */
+  .weft-lyric-tools > .weft-lyric-bar { left: 0; min-height: 52px; padding: 4px; border: 1px solid var(--line); border-radius: 26px; color: var(--ink-2); background: var(--bg-glass-strong); box-shadow: var(--shadow-float); backdrop-filter: blur(16px); font-size: 13px; line-height: 20px; }
+  .weft-lyric-bar > p { flex: 1; min-width: 0; padding-left: 14px; font-variant-numeric: tabular-nums; }
+  .weft-lyric-bar > .weft-search { flex: 1; min-width: 0; min-height: 42px; }
+  .weft-lyric-bar input::-webkit-search-cancel-button { display: none; }
+
+  @media (min-width: 900px) {
+    /* Beside the words, the icons stand down their edge and cover nothing. */
+    .weft-lyric-tools > .weft-lyric-rest { right: auto; left: calc(100% + 20px); flex-direction: column; }
+    .weft-lyric-rest > .weft-lyric-tool { background: transparent; backdrop-filter: none; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .weft-lyric-tools .weft-lyric-tool:hover { color: var(--ink); background: var(--bg-hover); }
+  }
+}
+
+@layer components {
+  .weft-lyric-line:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .weft-lyric-poster > .weft-seg { max-width: 100%; }
+  .weft-lyric-poster > .weft-seg > button { flex-shrink: 1; white-space: normal; text-wrap: balance; }
+  @media (max-width: 767px) {
+    .weft-lyric-tools > div, .weft-lyric-poster > .weft-seg { gap: 8px; }
+    .weft-lyric-poster > .weft-seg > button, .weft-lyrics-edit .weft-button, .weft-lyric-poster .weft-button,
+    .weft-lyric-tools .weft-search, .weft-lyric-tools .weft-search input { min-height: 44px; }
+    .weft-lyric-tools .weft-search input { font-size: 16px; }
+    .weft-lyric-poster .weft-button { flex: 1 1 auto; }
+  }
+}
+.weft-lyric-line:focus-visible { opacity: 1; filter: none; }
+[data-reduced-motion="true"] .weft-lyric-line { transition: none; scale: none; }
+@media (prefers-reduced-motion: reduce) {
+  .weft-lyric-line { transition: none; scale: none; }
+}

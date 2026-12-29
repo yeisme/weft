@@ -356,6 +356,12 @@ describe('FloatingMiniPlayer', () => {
     expect(capsule.style.getPropertyValue('--music-accent')).toMatch(/^#[0-9a-f]{6}$/)
   })
 
+  it('says only who it is by where the song is synced nowhere', () => {
+    renderPlayer()
+    act(() => player().playQueue([{ ...TRACKS[0], synced_devices: [] }], 0, false))
+    expect(screen.getByTestId('mini-player-track-artist').textContent).toBe('Aurora Vale')
+  })
+
   it('drives play / pause / next and opens the sheet on the Queue and Lyrics tabs', () => {
     renderPlayer()
     act(() => player().playQueue([TRACKS[0], TRACKS[1]], 0, false))
@@ -545,6 +551,43 @@ describe('NowPlayingSheet', () => {
     expect(screen.getByTestId('now-playing-close-pill')).toHaveTextContent('× 关闭歌词')
   })
 
+  it('ends searching and choosing lines on Escape before it closes the player', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('lyrics')
+    const escape = (element: Element) => fireEvent.keyDown(element, { key: 'Escape' })
+
+    fireEvent.click(screen.getByTestId('lyrics-search-btn'))
+    escape(screen.getByTestId('lyrics-filter-input'))
+    expect(screen.queryByTestId('lyrics-filter-input')).toBeNull()
+    expect(player().sheetOpen).toBe(true)
+
+    fireEvent.click(screen.getByTestId('select-lyrics-mode-btn'))
+    const lines = screen.getAllByRole('checkbox')
+    fireEvent.click(lines[0])
+    escape(lines[0])
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(player().sheetOpen).toBe(true)
+
+    // With nothing left to end, it is the player's own key again.
+    escape(screen.getByTestId('lyrics-search-btn'))
+    expect(player().sheetOpen).toBe(false)
+  })
+
+  it('takes four lines for a poster and no fifth', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('lyrics')
+    fireEvent.click(screen.getByTestId('select-lyrics-mode-btn'))
+    expect(screen.getByTestId('create-lyric-poster-btn')).toBeDisabled()
+    const lines = screen.getAllByRole('checkbox')
+    for (const line of lines.slice(0, 5)) fireEvent.click(line)
+    expect(lines.filter((line) => line.getAttribute('aria-checked') === 'true')).toHaveLength(4)
+    expect(lines[4]).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('now-playing-sheet')).toHaveTextContent('4/4 selected')
+
+    fireEvent.click(lines[0])
+    expect(lines[4]).not.toHaveAttribute('aria-disabled')
+  })
+
   it('highlights the active lyric, and tapping any line seeks straight to it', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet('lyrics')
@@ -675,6 +718,24 @@ describe('Lyrics / notes editor', () => {
     expect(localStorage.getItem('weft-audio-note:trk_1')).toBe('check the bridge')
   })
 
+  it('keeps a note editable and does not send lyrics or report success if local storage refuses it', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    const area = await openEditor()
+    fireEvent.change(area, { target: { value: 'corrected words' } })
+    fireEvent.change(screen.getByTestId('notes-textarea'), { target: { value: 'a note to keep' } })
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not save')
+      expect(screen.getByTestId('notes-textarea')).toHaveValue('a note to keep')
+      expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+      expect(useUndoStore.getState().past).toHaveLength(0)
+    } finally {
+      write.mockRestore()
+    }
+  })
+
   it('does nothing (and keeps Save disabled) until something changed', async () => {
     const calls = mockAudioApi()
     renderMusic(<NowPlayingSheet />)
@@ -698,12 +759,62 @@ describe('Lyrics / notes editor', () => {
     renderMusic(<NowPlayingSheet />)
     const area = await openEditor()
     fireEvent.change(area, { target: { value: 'x' } })
+    fireEvent.change(screen.getByTestId('notes-textarea'), { target: { value: 'also changed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(toastTitles()).toContain('Could not save changes'))
+    // It is said where the words still stand.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save changes')
+    expect(localStorage.getItem('weft-audio-note:trk_1')).toBeNull()
     expect(screen.getByTestId('lyrics-editor')).toBeInTheDocument()
     expect(useUndoStore.getState().past).toHaveLength(0)
     expect(player().queue[0].lyrics_lrc).toBe(LRC)
+  })
+
+  it('asks before what was typed is thrown away', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      player().openSheet('player')
+    })
+    const pen = screen.getByTestId('edit-lyrics-btn')
+    pen.focus()
+    fireEvent.click(pen)
+    const area = (await screen.findByTestId('lyrics-textarea')) as HTMLTextAreaElement
+    // It opens at the beginning of the song.
+    expect(area.selectionStart).toBe(0)
+    fireEvent.change(area, { target: { value: 'half a verse' } })
+    area.setSelectionRange(4, 4)
+
+    // Escape does not close over unsaved words, and answering no brings them back.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(await screen.findByTestId('lyrics-discard')).toHaveTextContent('What you typed here will be lost.')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    const back = (await screen.findByTestId('lyrics-textarea')) as HTMLTextAreaElement
+    expect(back).toHaveValue('half a verse')
+    expect(back.selectionStart).toBe(4)
+    expect(player().sheetOpen).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByTestId('lyrics-discard-yes'))
+    await waitFor(() => expect(screen.queryByTestId('lyrics-discard')).toBeNull())
+    expect(screen.queryByTestId('lyrics-editor')).toBeNull()
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+    expect(pen).toHaveFocus()
+  })
+
+  it('saves with the command key and Enter, and writes no time while another song plays', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    const area = await openEditor()
+    act(() => player().playQueue([TRACKS[1]], 0, false))
+    expect(screen.getByTestId('insert-timestamp')).toBeDisabled()
+    expect(screen.getByTestId('lyrics-editor')).toHaveTextContent('Another song is playing')
+
+    fireEvent.change(area, { target: { value: 'by the keys' } })
+    fireEvent.keyDown(area, { key: 'Enter', metaKey: true })
+    await waitFor(() => expect(screen.queryByTestId('lyrics-editor')).toBeNull())
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ lyrics_lrc: 'by the keys' })
   })
 
   it('inserts an LRC timestamp for the current position at the start of the caret line', async () => {
@@ -1082,6 +1193,17 @@ describe('SyncedLyricsView', () => {
       expect(line(far).className).toContain('blur-[1.2px]')
       expect(line(far).className).toContain('opacity-40')
     }
+  })
+
+  it('does not revive a previous search when returning to the original track', () => {
+    const view = (n: number) => <SyncedLyricsView raw={LRC} currentTime={12} track={TRACKS[n]} onSeek={vi.fn()} />
+    const { rerender } = render(view(0))
+    fireEvent.click(screen.getByTestId('lyrics-search-btn'))
+    fireEvent.change(screen.getByTestId('lyrics-filter-input'), { target: { value: 'first' } })
+    rerender(view(1))
+    expect(screen.queryByTestId('lyrics-filter-input')).toBeNull()
+    rerender(view(0))
+    expect(screen.queryByTestId('lyrics-filter-input')).toBeNull()
   })
 
   it('seeks to a line when it is tapped', () => {

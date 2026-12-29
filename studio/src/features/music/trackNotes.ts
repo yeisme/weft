@@ -13,11 +13,7 @@ export function loadTrackNote(assetId: string): string {
 }
 
 export function saveTrackNote(assetId: string, note: string): void {
-  try {
-    if (typeof localStorage === 'undefined') return
-    if (note.trim()) localStorage.setItem(noteKey(assetId), note)
-    else localStorage.removeItem(noteKey(assetId))
-  } catch {
-    // Storage can be full or blocked (private mode); notes are best-effort by design.
-  }
+  // Only the editor can decide whether it is safe to close. Let quota and storage errors reach it.
+  if (note.trim()) localStorage.setItem(noteKey(assetId), note)
+  else localStorage.removeItem(noteKey(assetId))
 }

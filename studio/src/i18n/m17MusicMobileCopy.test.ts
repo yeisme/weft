@@ -37,8 +37,8 @@ describe('M17 music & mobile copy', () => {
     expect(zh.synced).toBe('同步于 {device}')
     expect(zh.closeLyrics).toBe('× 关闭歌词')
     expect(en.closeLyrics).toBe('× Close lyrics')
-    expect(zh.editLyrics).toBe('✏️ 编辑歌词 / 笔记')
-    expect(en.editLyrics).toBe('✏️ Edit Lyrics / Notes')
+    expect(zh.editLyrics).toBe('编辑歌词 / 笔记')
+    expect(en.editLyrics).toBe('Edit Lyrics / Notes')
   })
 
   it('does not let CJK leak into the English dictionary', () => {

@@ -38,11 +38,11 @@ export function MiniLyricsPill({ rawLyrics }: { rawLyrics: string }) {
     <DynamicPill
       data-testid="mini-lyrics-pill"
       state="engaged"
-      className="pointer-events-none absolute bottom-full left-1/2 mb-2 h-9 max-w-[340px] -translate-x-1/2 px-3.5 shadow-[var(--shadow-float)]"
+      className="pointer-events-none absolute bottom-full left-1/2 mb-2 h-9 max-w-[min(340px,100%)] -translate-x-1/2 px-3.5 shadow-[var(--shadow-float)]"
     >
       <span
         key={`${line.timeSec}-${line.text}`}
-        className="truncate text-xs font-medium text-[var(--ink)] transition-opacity duration-[var(--dur-popover)]"
+        className="truncate text-[13px] font-medium text-[var(--ink)]"
       >
         {line.text}
       </span>
