@@ -25,6 +25,7 @@
 @layer components {
   .weft-lyric-line:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .weft-lyric-poster > .weft-seg { max-width: 100%; }
+  .weft-lyric-poster .weft-button { padding-inline: 10px; }
   .weft-lyric-poster > .weft-seg > button { flex-shrink: 1; white-space: normal; text-wrap: balance; }
   @media (max-width: 767px) {
     .weft-lyric-tools > div { top: 8px; }
@@ -32,7 +33,7 @@
     .weft-lyric-poster > .weft-seg > button, .weft-lyrics-edit .weft-button, .weft-lyric-poster .weft-button,
     .weft-lyric-tools .weft-search, .weft-lyric-tools .weft-search input { min-height: 44px; }
     .weft-lyric-tools .weft-search input { font-size: 16px; }
-    .weft-lyric-poster .weft-button { flex: 1 1 auto; }
+    .weft-lyric-poster .weft-button { padding-inline: 5px; }
   }
 }
 .weft-lyric-line:focus-visible { opacity: 1; filter: none; }

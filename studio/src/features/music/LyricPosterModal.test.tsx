@@ -23,9 +23,43 @@ const open = (onClose = vi.fn()) => {
 }
 
 beforeEach(() => setStudioLocale('zh-CN'))
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('the lyric poster dialog', () => {
+  it('passes a PNG promise to the clipboard in the click and copies exactly the chosen paper and layout', async () => {
+    const write = vi.fn<(items: ClipboardItem[]) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class { data: unknown; constructor(data: unknown) { this.data = data } })
+    open()
+    expect(screen.getByTestId('poster-copy-btn')).toBeDisabled()
+    await screen.findByRole('img', { name: '歌词海报' })
+    fireEvent.click(screen.getByTestId('poster-paper-darkroom'))
+    fireEvent.click(screen.getByTestId('poster-layout-words'))
+    fireEvent.click(screen.getByTestId('poster-copy-btn'))
+    expect(write).toHaveBeenCalledTimes(1)
+    const item = write.mock.calls[0][0][0] as unknown as { data: Record<string, Promise<Blob>> }
+    expect(item.data['image/png']).toBeInstanceOf(Promise)
+    expect((await item.data['image/png']).type).toBe('image/png')
+    expect(renderPosterPngBlob).toHaveBeenCalledWith(svg())
+    expect(svg()).toContain('#171716')
+    expect(svg()).not.toContain('<image ')
+    expect(await screen.findByRole('status')).toHaveTextContent('图片已复制')
+    fireEvent.click(screen.getByTestId('poster-paper-warm'))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it.each(['unavailable', 'denied', 'encoding'])('keeps download available if clipboard copying fails (%s)', async (why) => {
+    vi.stubGlobal('ClipboardItem', why === 'unavailable' ? undefined : class {})
+    vi.stubGlobal('navigator', { clipboard: { write: vi.fn(async () => { if (why === 'denied') throw new Error('denied') }) } })
+    if (why === 'encoding') vi.mocked(renderPosterPngBlob).mockRejectedValueOnce(new Error('encoding failed'))
+    const onClose = open()
+    await screen.findByRole('img', { name: '歌词海报' })
+    fireEvent.click(screen.getByTestId('poster-copy-btn'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('下载图片')
+    expect(screen.getByTestId('poster-download-btn')).toBeEnabled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('waits for the cover before the picture can be kept, and can leave the cover out', async () => {
     open()
     expect(screen.getByTestId('poster-save-library-btn')).toBeDisabled()

@@ -54,6 +54,17 @@ describe('breaking the words of a poster into lines', () => {
 })
 
 describe('the lyric poster', () => {
+  it('prints the same text and cover on darkroom paper with light ink', () => {
+    const content = { lines: [line('侧光', 'Window light')], coverDataUrl: COVER }
+    const dark = poster({ ...content, paper: 'darkroom' })
+    expect(dark.words).toEqual(poster(content).words)
+    expect(dark.image?.getAttribute('href')).toBe(COVER)
+    expect(dark.svg.querySelector('rect')?.getAttribute('fill')).toBe('#171716')
+    expect(dark.svg.querySelector('text')?.getAttribute('fill')).toBe('#f5f2ea')
+    expect(dark.svg.querySelectorAll('text')[1].getAttribute('fill')).toBe('#cac6bd')
+    expect(poster({ ...content, paper: 'darkroom', layout: 'words' }).image).toBeNull()
+  })
+
   it('keeps a long line inside the page', () => {
     const { words } = poster({ lines: [line('Warm paper desk under tungsten light')] })
     expect(words.length).toBeGreaterThan(1)

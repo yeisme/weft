@@ -5,6 +5,7 @@ import { givenName } from './trackWords'
 
 /** The poster is set like a printed page: the words large, the cover as a picture, the song's name small at the foot. */
 export type PosterLayout = 'cover' | 'words'
+export type PosterPaper = 'warm' | 'darkroom'
 type Face = 'serif' | 'sans'
 /** How wide a run of words is at a size, in the units of the poster. */
 export type Measure = (text: string, size: number, face: Face, weight: number) => number
@@ -16,9 +17,10 @@ const COLUMN = WIDTH - MARGIN * 2
 /** The line above the song's name, and where the words end over it. */
 const RULE = 1176
 const BOTTOM = RULE - 64
-const INK = '#161513'
-const INK_2 = '#57534c'
-const INK_3 = '#67615a'
+const INKS = {
+  warm: { body: '#161513', secondary: '#57534c', signature: '#67615a' },
+  darkroom: { body: '#f5f2ea', secondary: '#cac6bd', signature: '#a9a59b' },
+}
 const SIZES = [96, 84, 74, 66, 58, 52, 46, 40, 36, 32, 28, 24]
 
 const FACES: Record<Face, string> = {
@@ -174,13 +176,13 @@ export function breakLines(text: string, max: number, width: (run: string) => nu
   return fill(parts, high, width)
 }
 
-interface Row { text: string; y: number; size: number; face: Face; weight: number; ink: string }
+interface Row { text: string; y: number; size: number; face: Face; weight: number; ink: 'body' | 'secondary' }
 
 /** The chosen lines set at one size, from the top down: what one line breaks into stays close, the lines stand apart. */
 function setWords(lines: readonly LrcLine[], size: number, measure: Measure): { size: number; height: number; rows: Row[] } {
   const rows: Row[] = []
   let top = 0
-  const set = (words: string, face: Face, at: number, weight: number, ink: string) => {
+  const set = (words: string, face: Face, at: number, weight: number, ink: Row['ink']) => {
     for (const text of breakLines(words, COLUMN, (run) => measure(run, at, face, weight))) {
       const leading = at * (SQUARE.test(text) ? 1.45 : 1.3)
       rows.push({ text, face, size: at, weight, ink, y: Math.round(top + leading / 2 + at * 0.35) })
@@ -189,10 +191,10 @@ function setWords(lines: readonly LrcLine[], size: number, measure: Measure): { 
   }
   lines.forEach((line, index) => {
     if (index) top += size * 0.6
-    set(line.text, 'serif', size, 600, INK)
+    set(line.text, 'serif', size, 600, 'body')
     if (line.subText) {
       top += size * 0.12
-      set(line.subText, 'sans', Math.max(24, Math.round(size * 0.52)), 400, INK_2)
+      set(line.subText, 'sans', Math.max(24, Math.round(size * 0.52)), 400, 'secondary')
     }
   })
   return { size, height: Math.ceil(top), rows }
@@ -232,13 +234,15 @@ export function buildLyricPosterSvg(params: {
   coverDataUrl?: string | null
   /** With the cover as a picture over the words, or the words alone. Without a cover there are only the words. */
   layout?: PosterLayout
+  paper?: PosterPaper
   measure?: Measure
 }): string {
   const { track, coverDataUrl } = params
   const lines = params.lines.slice(0, 4)
   const measure = params.measure ?? canvasMeasure() ?? estimateWidth
   const withCover = coverDataUrl && imageData.test(coverDataUrl) && params.layout !== 'words'
-  const paper = mixWithPaper(clampAccent(track.accent_color) ?? '#a8482a', 0.08)
+  const ink = INKS[params.paper ?? 'warm']
+  const paper = params.paper === 'darkroom' ? '#171716' : mixWithPaper(clampAccent(track.accent_color) ?? '#a8482a', 0.08)
 
   let words: ReturnType<typeof setWords>
   let top: number
@@ -260,7 +264,7 @@ export function buildLyricPosterSvg(params: {
     top = 120 + Math.max(0, Math.round((room - words.height) * 0.4))
   }
 
-  const rows = words.rows.map((row) => `<text x="${MARGIN}" y="${top + row.y}" font-family="${FACES[row.face]}" font-size="${row.size}" font-weight="${row.weight}" fill="${row.ink}">${escapeXml(row.text)}</text>`).join('\n  ')
+  const rows = words.rows.map((row) => `<text x="${MARGIN}" y="${top + row.y}" font-family="${FACES[row.face]}" font-size="${row.size}" font-weight="${row.weight}" fill="${ink[row.ink]}">${escapeXml(row.text)}</text>`).join('\n  ')
   const title = shorten(track.title, COLUMN, (run) => measure(run, 32, 'sans', 600))
   const by = shorten([track.artist, track.album].map(givenName).filter(Boolean).join(' · '), COLUMN - 120, (run) => measure(run, 26, 'sans', 400))
 
@@ -268,10 +272,10 @@ export function buildLyricPosterSvg(params: {
   <rect width="${WIDTH}" height="${HEIGHT}" fill="${escapeXml(paper)}" />
   ${picture}
   ${rows}
-  <line x1="${MARGIN}" y1="${RULE}" x2="${WIDTH - MARGIN}" y2="${RULE}" stroke="${INK}" stroke-opacity="0.22" stroke-width="2" />
-  <text x="${MARGIN}" y="1232" font-family="${FACES.sans}" font-size="32" font-weight="600" fill="${INK}">${escapeXml(title)}</text>
-  <text x="${MARGIN}" y="1276" font-family="${FACES.sans}" font-size="26" fill="${INK_2}">${escapeXml(by)}</text>
-  <text x="${WIDTH - MARGIN}" y="1276" text-anchor="end" font-family="${FACES.sans}" font-size="24" fill="${INK_3}">Weft</text>
+  <line x1="${MARGIN}" y1="${RULE}" x2="${WIDTH - MARGIN}" y2="${RULE}" stroke="${ink.body}" stroke-opacity="0.22" stroke-width="2" />
+  <text x="${MARGIN}" y="1232" font-family="${FACES.sans}" font-size="32" font-weight="600" fill="${ink.body}">${escapeXml(title)}</text>
+  <text x="${MARGIN}" y="1276" font-family="${FACES.sans}" font-size="26" fill="${ink.secondary}">${escapeXml(by)}</text>
+  <text x="${WIDTH - MARGIN}" y="1276" text-anchor="end" font-family="${FACES.sans}" font-size="24" fill="${ink.signature}">Weft</text>
 </svg>`
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookmarkPlus, Download } from 'lucide-react'
+import { BookmarkPlus, Copy, Download } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { ingestAsset } from '../../api/endpoints/vault'
 import { Choice } from '../../components/page/PageBar'
@@ -16,6 +16,7 @@ import {
   fetchCoverAsDataUrl,
   renderPosterPngBlob,
   type PosterLayout,
+  type PosterPaper,
 } from './lyricPoster'
 
 interface LyricPosterModalProps {
@@ -29,8 +30,9 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
   const t = useM18MusicT()
   const [fetched, setFetched] = useState<{ url: string; data: string | null }>()
   const [layout, setLayout] = useState<PosterLayout>('cover')
-  const [busy, setBusy] = useState<'download' | 'save' | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [paper, setPaper] = useState<PosterPaper>('warm')
+  const [busy, setBusy] = useState<'download' | 'save' | 'copy' | null>(null)
+  const [notice, setNotice] = useState<'copied' | 'copyFailed' | 'saveFailed' | null>(null)
   const url = largeCover(track.cover_url)
 
   useEffect(() => {
@@ -53,8 +55,8 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
   const waiting = Boolean(url) && fetched?.url !== url
   const coverDataUrl = fetched && fetched.url === url ? fetched.data : null
   const svgMarkup = useMemo(
-    () => (open ? buildLyricPosterSvg({ track, lines, coverDataUrl, layout }) : ''),
-    [open, coverDataUrl, layout, lines, track],
+    () => (open ? buildLyricPosterSvg({ track, lines, coverDataUrl, layout, paper }) : ''),
+    [open, coverDataUrl, layout, paper, lines, track],
   )
   const previewSrc = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`,
@@ -66,9 +68,32 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
     .replace(/[^a-z0-9\u4e00-\u9fff-_]+/gi, '-')
     .replace(/^-|-$/g, '')
 
+  const handleCopy = async () => {
+    setBusy('copy')
+    setNotice(null)
+    let png: Promise<Blob> | undefined
+    try {
+      if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+        setNotice('copyFailed')
+        return
+      }
+      // Start the write in the click. Some browsers check activation before encoding finishes.
+      png = renderPosterPngBlob(svgMarkup)
+      const item = new ClipboardItem({ 'image/png': png })
+      await Promise.all([navigator.clipboard.write([item]), png])
+      setNotice('copied')
+    } catch {
+      // The browser can refuse the item before taking ownership of the promise.
+      void png?.catch(() => {})
+      setNotice('copyFailed')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const handleDownload = async () => {
     setBusy('download')
-    setFailed(false)
+    setNotice(null)
     try {
       const blob = await renderPosterPngBlob(svgMarkup)
       const href = URL.createObjectURL(blob)
@@ -78,7 +103,7 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
       a.click()
       setTimeout(() => URL.revokeObjectURL(href), 1000)
     } catch {
-      setFailed(true)
+      setNotice('saveFailed')
     } finally {
       setBusy(null)
     }
@@ -86,7 +111,7 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
 
   const handleSaveToLibrary = async () => {
     setBusy('save')
-    setFailed(false)
+    setNotice(null)
     try {
       const blob = await renderPosterPngBlob(svgMarkup)
       const file = new File([blob], `${fileBase || 'lyric-poster'}.png`, { type: 'image/png' })
@@ -103,7 +128,7 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
       })
       onClose()
     } catch {
-      setFailed(true)
+      setNotice('saveFailed')
     } finally {
       setBusy(null)
     }
@@ -119,20 +144,31 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
         />}
         {url && !waiting && !coverDataUrl && <p role="status" className="text-[13px] text-[var(--ink-2)]">{t('posterNoCover')}</p>}
         {coverDataUrl && (
-          <Choice<PosterLayout> label={t('lyricPoster')} value={layout} onChange={(value) => { if (!busy) setLayout(value) }} options={[
+          <Choice<PosterLayout> label={t('lyricPoster')} value={layout} onChange={(value) => { if (!busy) { setLayout(value); setNotice(null) } }} options={[
             { value: 'cover', label: t('posterWithCover'), testId: 'poster-layout-cover' },
             { value: 'words', label: t('posterWordsOnly'), testId: 'poster-layout-words' },
           ]} />
         )}
-        {failed && <p role="alert" className="weft-say" data-tone="bad">{t('savePosterFailed')}</p>}
+        <Choice<PosterPaper> label={t('posterPaper')} value={paper} onChange={(value) => {
+          if (!busy) { setPaper(value); setNotice(null) }
+        }} options={[
+          { value: 'warm', label: t('posterWarm'), testId: 'poster-paper-warm' },
+          { value: 'darkroom', label: t('posterDarkroom'), testId: 'poster-paper-darkroom' },
+        ]} />
+        {notice === 'copied' && <p role="status" className="text-[13px] text-[var(--ink-2)]">{t('posterCopied')}</p>}
+        {notice && notice !== 'copied' && <p role="alert" className="weft-say" data-tone="bad">{t(notice === 'copyFailed' ? 'posterCopyFailed' : 'savePosterFailed')}</p>}
 
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
+        <div className="grid w-full grid-cols-2 items-center gap-2 md:flex md:justify-end">
+          <Button variant="ghost" size="md" data-testid="poster-copy-btn" loading={busy === 'copy'} disabled={waiting || busy !== null} onClick={() => void handleCopy()}>
+            {busy !== 'copy' && <Copy size={15} aria-hidden="true" />}
+            {t('posterCopy')}
+          </Button>
           <Button variant="ghost" size="md" data-testid="poster-download-btn" loading={busy === 'download'} disabled={waiting || busy !== null} onClick={() => void handleDownload()}>
-            <Download size={15} aria-hidden="true" />
+            {busy !== 'download' && <Download size={15} aria-hidden="true" />}
             {t('downloadPng')}
           </Button>
-          <Button variant="primary" size="md" data-testid="poster-save-library-btn" loading={busy === 'save'} disabled={waiting || busy !== null} onClick={() => void handleSaveToLibrary()}>
-            <BookmarkPlus size={15} aria-hidden="true" />
+          <Button variant="primary" size="md" className="col-span-2" data-testid="poster-save-library-btn" loading={busy === 'save'} disabled={waiting || busy !== null} onClick={() => void handleSaveToLibrary()}>
+            {busy !== 'save' && <BookmarkPlus size={15} aria-hidden="true" />}
             {t('saveToLibrary')}
           </Button>
         </div>
