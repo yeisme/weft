@@ -58,3 +58,4 @@ The owner decided on 2026-12-27: the side bar follows the page, all settings on 
 - [x] 6.5 9,792 assets: median frame 16.7 ms, worst 16.8 ms, on the wall and in the list; to the very end in 2.2 s; another folder in under 50 ms; no long task, 43 MB
 - [x] 6.6 WebKit: 24 pictures of library, Quick Look, Agent, trash and reading page, light, dark and phone, no errors
 - [x] 6.7 A page that was left, nine tabs, a restart of the daemon: events (`eventStream.ts`)
+- [x] 6.8 Recheck all 16 routes in five themes at 1440 and 390. Check the document menu, export and return focus with both motion settings and both languages.
