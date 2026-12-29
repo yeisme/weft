@@ -56,6 +56,7 @@ type Config struct {
 	HistoryUndo       ActionHandler
 	UnifiedSearch     ActionHandler
 	TopicManage       ActionHandler
+	AppPrototype      func(ctx context.Context, id string) (AppPrototype, error) // the screens of a prototype, ready to run
 }
 
 type Server struct {
@@ -82,6 +83,7 @@ type Server struct {
 	historyUndo       ActionHandler
 	unifiedSearch     ActionHandler
 	topicManage       ActionHandler
+	appPrototype      func(ctx context.Context, id string) (AppPrototype, error)
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -101,7 +103,7 @@ func NewServer(cfg Config) (*Server, error) {
 		playbookQuery: cfg.PlaybookQuery, playbookDistill: cfg.PlaybookDistill,
 		workspaceSnapshot: cfg.WorkspaceSnapshot, projectManage: cfg.ProjectManage,
 		canvasManage: cfg.CanvasManage, taskManage: cfg.TaskManage, historyUndo: cfg.HistoryUndo,
-		unifiedSearch: cfg.UnifiedSearch, topicManage: cfg.TopicManage,
+		unifiedSearch: cfg.UnifiedSearch, topicManage: cfg.TopicManage, appPrototype: cfg.AppPrototype,
 	}, nil
 }
 

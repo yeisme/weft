@@ -187,7 +187,7 @@ func TestMCPAppsListTemplatesAndSecurityInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, token := range []string{`data-state="default"`, `data-state="loading"`, `data-state="empty"`, `data-state="error"`, `yeisme.approval.v1`, `ui/request-action`, `ui/update-model-context`} {
+	for _, token := range []string{`default:T(`, `loading:T(`, `empty:T(`, `error:T(`, `weft:host:set-state`, `yeisme.approval.v1`, `ui/request-action`, `ui/update-model-context`} {
 		if !strings.Contains(protoHTML, token) {
 			t.Fatalf("prototype-stage HTML missing %q", token)
 		}

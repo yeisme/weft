@@ -1,0 +1,72 @@
+/* Shown inside other programs, so the ground is plain and there is no box around it: pictures, words and hairlines. */
+:root{color-scheme:light dark;--ground:#fff;--ink:#1c1b19;--ink-2:#4c4944;--ink-3:#6b675f;--line:#e9e7e3;--well:#f6f5f2;--blue:#0a60d6;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--ground:#141416;--ink:#f2f2f4;--ink-2:#b4b4ba;--ink-3:#93939a;--line:#2c2c30;--well:#232326;--blue:#7fb0ff}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{padding:16px;background:var(--ground);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+#app{max-width:1080px;margin:0 auto}
+button,input,select{font:inherit;color:inherit;background:none;border:0}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px}
+h1{font-size:18px;line-height:26px;font-weight:650;letter-spacing:-.01em}
+h2{padding:12px 0 8px;border-top:1px solid var(--ink);font-size:13px;line-height:20px;font-weight:600}
+section{margin-top:28px}
+.none,.quiet{color:var(--ink-3);font-size:13px;line-height:20px}
+.none{padding:10px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:0 16px}
+.tabs button{min-height:36px;color:var(--ink-3);font-size:13px}
+.tabs button[aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline 1.5px;text-underline-offset:7px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;padding:4px 0}
+.foot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:20px;padding:12px 0;border-top:1px solid var(--line);background:var(--ground)}
+.foot>.quiet{flex:1 1 0;min-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.go{min-height:36px;padding:0 18px;border-radius:999px;background:var(--ink);color:var(--ground);font-size:13px;font-weight:600}
+.go:disabled{opacity:.4;cursor:default}
+.word{min-height:36px;color:var(--ink-2);font-size:13px;font-weight:600}
+.word[aria-pressed=true]{color:var(--blue)}
+.search{width:100%;height:38px;margin-top:10px;padding:0 14px;border-radius:999px;background:var(--well);font-size:14px}
+.search::placeholder{color:var(--ink-3)}
+/* Pictures in rows of one height, whatever their shapes. */
+.wall{display:flex;flex-wrap:wrap;gap:14px 10px;margin-top:12px}
+.wall::after{content:"";flex:1000 1 0}
+.wall button{--r:1.4;position:relative;align-self:flex-start;flex:calc(var(--r)*100) 1 calc(var(--r)*118px);min-width:0;max-width:100%;text-align:left}
+.wall :is(img,.face){width:100%;aspect-ratio:var(--r);border-radius:6px;object-fit:cover}
+.wall img{display:block}
+.wall button>small{display:block;overflow:hidden;margin-top:5px;color:var(--ink-2);font-size:12px;line-height:18px;white-space:nowrap;text-overflow:ellipsis}
+/* What has no picture is its name. */
+.face{display:flex;flex-direction:column;justify-content:space-between;padding:10px 12px;overflow:hidden;background:var(--well);color:var(--ink);font-size:14px;line-height:20px;font-weight:600}
+.face small{color:var(--ink-3);font-size:12px;line-height:18px;font-weight:400}
+[aria-pressed=true]>:is(img,.face){outline:2.5px solid var(--blue);outline-offset:2px}
+[aria-pressed=true]>.tick{position:absolute;top:8px;left:8px;width:20px;height:20px;border-radius:50%;background:var(--blue)}
+[aria-pressed=true]>.tick::after{content:"";position:absolute;top:5px;left:7.5px;width:5px;height:9px;border:solid var(--ground);border-width:0 2px 2px 0;transform:rotate(42deg)}
+/* Things side by side, each picture whole. */
+.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-top:12px}
+.side button{position:relative;text-align:left}
+.side :is(img,.face){width:100%;height:min(46vw,340px);border-radius:6px;object-fit:contain;background:var(--well)}
+.side img{display:block}
+.side b{display:block;margin-top:8px;font-size:14px;line-height:20px;font-weight:600}
+table{width:100%;border-collapse:collapse;border-top:1px solid var(--ink);font-size:13px;line-height:20px;table-layout:fixed}
+th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}
+tbody th{width:84px;color:var(--ink-3)}
+thead th{color:var(--ink-2);font-weight:600}
+tr[data-same]{color:var(--ink-3)}
+.dots{display:inline-flex;gap:4px;padding-top:3px}
+.dots i{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.25)}
+/* A screen as it runs, made small where there is no room. */
+.stage{position:relative;overflow:hidden;margin-top:8px;border-radius:6px;background:var(--well)}
+.stage iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;background:#fff}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;border-bottom:1px solid var(--line);font-size:13px}
+.set input[type=range]{width:min(220px,46vw);accent-color:var(--blue)}
+.set input[type=color]{width:40px;height:26px;padding:0;border-radius:6px}
+.set select{min-height:34px;text-align:right}
+.typed{width:min(260px,60vw);height:32px;padding:0 10px;border-radius:8px;background:var(--well)}
+.set input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
+/* A design system by its own colours and letters. */
+.hues{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 10px}
+.hues i{display:block;height:52px;margin-bottom:6px;border-radius:6px;box-shadow:inset 0 0 0 1px rgb(128 128 128/.2)}
+.hues b{display:block;font-size:12px;line-height:17px;font-weight:600}
+.hues small{color:var(--ink-3);font:11px/16px var(--mono)}
+.type{padding:10px 0;border-bottom:1px solid var(--line)}
+.type p{font-size:24px;line-height:34px}
+.lines li{padding:10px 0;border-bottom:1px solid var(--line);list-style:none}
+@media(hover:hover){.go:hover:enabled{opacity:.88}.tabs button:hover,.word:hover{color:var(--ink)}}
+@media(pointer:coarse){.tabs button,.word,.go,.search{min-height:44px}}

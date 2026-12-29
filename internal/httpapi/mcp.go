@@ -228,6 +228,7 @@ func NewMCPServerWithDeps(deps MCPServiceDeps) (*mcpserver.Server, error) {
 			}
 		},
 		PrototypeManage:   makePrototypeManageHandler(vaultSvc.Store(), protoSvc, deps.EventHub),
+		AppPrototype:      makeAppPrototype(vaultSvc.Store(), protoSvc, deps.DataDir),
 		WorkspaceSnapshot: makeWorkspaceSnapshotHandler(vaultSvc.Store(), idx, protoSvc),
 		ProjectManage:     makeProjectManageHandler(vaultSvc.Store(), idx, deps.EventHub),
 		CanvasManage:      makeCanvasManageHandler(vaultSvc.Store(), idx, deps.EventHub),

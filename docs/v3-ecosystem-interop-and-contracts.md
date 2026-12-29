@@ -26,10 +26,12 @@
 - Protocol: MCP Apps extension (`io.modelcontextprotocol/ui`) advertised via `initialize` capabilities (`resources` + `experimental`/`extensions` `"io.modelcontextprotocol/ui"`).
 - Resource URI scheme: `ui://<app>/<view>/{id}` with strict `mimeType: "text/html;profile=mcp-app"`.
 - Weft apps:
-  - `ui://weft/prototype-stage/{id}`
-  - `ui://weft/library-picker`
-  - `ui://weft/asset-compare/{id}`
-  - `ui://weft/playbook-spec/{id}`
+  - `ui://weft/prototype-stage/{id}`: the prototype as it runs, in a sandboxed frame of its own, with its screens, states and settings.
+  - `ui://weft/library-picker`: pictures of the library to choose from.
+  - `ui://weft/asset-compare/{id}`: 2–6 assets side by side with what differs.
+  - `ui://weft/playbook-spec/{id}`: a design system by its colours and letters, and the patterns that are kept.
+  - `default` as the id stands for what was worked on last. Where there is nothing, the app says so; nothing is made up. Private and sensitive assets are left out, also inside a prototype.
+  - The apps are in `internal/mcpserver/apps/`: one shell, one style, a small kit and one script each. They follow the language and the light or dark of the program they run in. Names come from the web and are only ever set as text.
 - Astralis apps:
   - `ui://astralis/canvas-preview/{id}`
   - `ui://astralis/mission-plan/{id}`

@@ -7,6 +7,7 @@ import { Part, Say } from '../../components/page/Part'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { useI18n } from '../../i18n'
 import { useV3InteropT } from '../../i18n/v3InteropCopy'
+import { sayMcpApp } from './mcpAppWords'
 import { BridgeInspector, type BridgeFrame, type ProbeKind } from './McpBridgeInspector'
 import { CopyButton } from './V3Primitives'
 import { inspectBridgeFrame, isValidMcpAppTarget, MCP_APP_FRAME_BYTE_CAP, resolveMcpAppUri } from './v3InteropModel'
@@ -125,9 +126,9 @@ export function McpAppsSandboxStage() {
           <>
             <div className="weft-subtabs">
               <Kinds label={zh ? '看哪一个' : 'Which app'} value={active.id} onChange={selectApp}
-                options={apps.map((app) => ({ value: app.id, label: app.name.replace(/^Weft\s+/, ''), testId: `mcp-app-card-${app.id}` }))} />
+                options={apps.map((app) => ({ value: app.id, label: sayMcpApp(app, zh).name, testId: `mcp-app-card-${app.id}` }))} />
             </div>
-            <p className="weft-fine pt-2">{active.description}</p>
+            <p className="weft-fine pt-2">{sayMcpApp(active, zh).about}</p>
             <div className="weft-path-bar">
               <div role="group" aria-label={t('apps.address')} title={templated ? t('apps.targetHint') : undefined} className="weft-path">
                 <span>{uriPrefix}</span>
