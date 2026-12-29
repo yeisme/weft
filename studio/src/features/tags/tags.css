@@ -1,7 +1,17 @@
 /* Tags: a word with its sign, and what has it. */
 @layer components {
   .weft-tag-sign { margin-right: 3px; color: var(--ink-3); font-style: normal; font-weight: 500; }
+  [data-testid="tags-untagged"] > .weft-narrow { display: none; }
   .weft-tag-pin { display: inline; margin: -2px 0 0 7px; color: var(--ink-3); vertical-align: middle; }
+
+  /* Group names keep their own line before the tools can squeeze a tab below one tap. */
+  @media (max-width: 479px) {
+    [data-testid="tags-page-toolbar"] { flex-direction: column; height: auto; }
+    [data-testid="tags-page-toolbar"] .weft-tabs { flex: 1; margin-bottom: 0; }
+    [data-testid="tags-page-toolbar"] .weft-page-tools { justify-content: flex-end; }
+    [data-testid="tags-untagged"] { margin-right: auto; margin-left: -9px; }
+    [data-testid="tags-untagged"] > .weft-narrow { display: inline; }
+  }
 
   /* Nothing to look at: the names of the things on the page itself, like the lines of an index. */
   .weft-plate-face.weft-tag-names { display: flex; flex-direction: column; align-items: stretch; gap: 0; border-top: 1px solid var(--line-strong); border-radius: 0; background: none; }

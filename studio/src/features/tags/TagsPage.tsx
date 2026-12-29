@@ -103,7 +103,12 @@ export function TagsPage() {
         )}
         actions={tags.length > 0 && (
           <>
-            {untagged > 0 && <button type="button" className="weft-tool" data-testid="tags-untagged" aria-label={zh ? `没有标签的素材 ${untagged}` : `Assets without tags ${untagged}`} onClick={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}><Tag size={15} strokeWidth={1.8} /><span>{zh ? '没有标签的素材' : 'Assets without tags'}</span><small>{untagged}</small></button>}
+            {untagged > 0 && (
+              <button type="button" className="weft-tool" data-testid="tags-untagged" aria-label={zh ? `没有标签的素材 ${untagged}` : `Assets without tags ${untagged}`} onClick={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}>
+                <Tag size={15} strokeWidth={1.8} /><span>{zh ? '没有标签的素材' : 'Assets without tags'}</span>
+                <span className="weft-narrow">{zh ? '无标签' : 'Untagged'}</span><small>{untagged}</small>
+              </button>
+            )}
             <ToolMenu name="tags-sort" chevron testId="tags-sort" label={zh ? '排序' : 'Sort'} text={sort === 'usage' ? (zh ? '按用量' : 'Most used') : zh ? '按名称' : 'By name'} icon={<ArrowUpDown size={15} strokeWidth={1.8} />}
               items={([['usage', zh ? '按用量' : 'Most used'], ['name', zh ? '按名称' : 'By name']] as const).map(([id, label]) => ({ id, label, checked: sort === id, onSelect: () => setSort(id) }))} />
             <ViewMenu<TagView> value={view} onChange={(next) => { setView(next); keepView(next) }} label={zh ? '怎么看' : 'View'} testId="tags-view"
