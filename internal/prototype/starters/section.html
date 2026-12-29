@@ -1,0 +1,60 @@
+<!-- weft-tweaks: [
+  {"key":"size","label":"@tweak_size@","kind":"range","css_var":"--title-size","default":48,"min":28,"max":80,"step":2,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"},
+  {"key":"radius","label":"@tweak_radius@","kind":"range","css_var":"--ds-radius-md","default":10,"min":0,"max":24,"step":2,"unit":"px"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@ · @project@</title>
+<style>
+@look@
+  .no{flex:none;width:28px;color:var(--ds-ink-muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .line p+p{color:var(--ds-ink-muted);font-size:14px}
+  .line>[data-turn]{flex:none;min-height:44px;color:var(--ds-ink-muted);font-size:13px}
+  .line label{display:flex;flex:1;align-items:center;gap:14px;min-height:44px;cursor:pointer}
+  .line input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ds-accent)}
+  .line label:has(:checked)>span{color:var(--ds-ink-muted);text-decoration:line-through}
+  .pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px;padding-top:16px}
+  .pictures img{width:100%;border-radius:var(--ds-radius-md,10px)}
+  .pictures figcaption{margin-top:8px}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <span class="mark" aria-hidden="true"></span>
+    <nav aria-label="@pages@">@nav@</nav>
+    <span class="quiet">@step@</span>
+  </header>
+
+  <section class="open">
+    <h1>@title@</h1>
+    @lead@
+    @acts@
+  </section>
+
+  <div data-state-only="default">@parts@</div>
+  <section class="part" data-state-only="loading" aria-busy="true"><header><h2>@title@</h2></header><div class="line"><p>@loading@</p></div></section>
+  <section class="part" data-state-only="empty"><header><h2>@title@</h2></header><div class="line"><p>@nothing@</p></div></section>
+  <section class="part" data-state-only="error"><header><h2>@title@</h2></header><div class="line"><p>@failed@</p><button class="say" type="button" id="again">@again@</button></div></section>
+</main>
+<script>
+  document.querySelectorAll('[data-turn]').forEach(function (button) {
+    var words = button.dataset.turn.split('|'), at = 0;
+    button.addEventListener('click', function () { at = (at + 1) % words.length; button.textContent = words[at]; });
+  });
+  document.querySelectorAll('.line input').forEach(function (box) {
+    box.addEventListener('change', function () {
+      var part = box.closest('.part');
+      part.querySelector('[data-done]').textContent = part.querySelectorAll('input:checked').length;
+    });
+  });
+  document.getElementById('again').addEventListener('click', function () {
+    document.documentElement.setAttribute('data-weft-state', 'default');
+  });
+</script>
+</body>
+</html>

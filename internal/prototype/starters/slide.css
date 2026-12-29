@@ -1,0 +1,3 @@
+  .slide{display:grid;grid-template-rows:auto 1fr auto;gap:4vmin;min-height:100vh;padding:6vmin 7vmin}
+  .slide>footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--ds-line)}
+  .slide>footer .quiet{line-height:44px}

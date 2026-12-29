@@ -184,6 +184,7 @@ type prdSection struct {
 		Done bool
 		Text string
 	}
+	Assets []linkedAssetRef
 }
 
 var (
@@ -206,7 +207,7 @@ func (s *Service) SynthesizeFromProject(ctx context.Context, projectID string, r
 		sections = []prdSection{{
 			Title:      firstNonEmpty(proj.Title, "Overview"),
 			Slug:       "overview",
-			Paragraphs: []string{firstNonEmpty(summary, "Interactive workflow synthesized from creator project.")},
+			Paragraphs: []string{summary},
 		}}
 	}
 	// Limit to 4 crisp navigable screens (Overview + up to 3 top sections)
@@ -214,50 +215,58 @@ func (s *Service) SynthesizeFromProject(ctx context.Context, projectID string, r
 		sections = sections[:4]
 	}
 
+	// Only a picture can stand on a screen. Those that are written into a section stay there, the others of the
+	// document, its cover first, are on the first screen.
 	assetIDs := make([]string, 0, len(proj.Assets)+1)
-	linkedAssets := make([]linkedAssetRef, 0, len(proj.Assets)+1)
 	seenAsset := map[string]bool{}
-	if strings.TrimSpace(proj.CoverAssetID) != "" {
-		seenAsset[proj.CoverAssetID] = true
-		assetIDs = append(assetIDs, proj.CoverAssetID)
-		linkedAssets = append(linkedAssets, linkedAssetRef{
-			AssetID: proj.CoverAssetID,
-			Role:    "cover",
-			Label:   proj.Title + " Cover",
-		})
+	picture := func(ref linkedAssetRef) (linkedAssetRef, bool) {
+		asset, err := s.store.GetAsset(ctx, ref.AssetID)
+		if err != nil {
+			return ref, false
+		}
+		if !seenAsset[asset.ID] {
+			seenAsset[asset.ID] = true
+			assetIDs = append(assetIDs, asset.ID)
+		}
+		ref.Label = firstNonEmpty(ref.Label, asset.Title)
+		return ref, asset.Blob != nil && asset.Blob.MediaKind == "image"
+	}
+	for i := range sections {
+		pictures := sections[i].Assets[:0]
+		for _, ref := range sections[i].Assets {
+			if shown, ok := picture(ref); ok {
+				pictures = append(pictures, shown)
+			}
+		}
+		sections[i].Assets = pictures
+	}
+	others := make([]linkedAssetRef, 0, len(proj.Assets)+1)
+	if cover := strings.TrimSpace(proj.CoverAssetID); cover != "" {
+		others = append(others, linkedAssetRef{AssetID: cover})
 	}
 	for _, a := range proj.Assets {
-		if a.AssetID == "" || seenAsset[a.AssetID] {
+		others = append(others, linkedAssetRef{AssetID: a.AssetID})
+	}
+	for _, ref := range others {
+		if ref.AssetID == "" || seenAsset[ref.AssetID] {
 			continue
 		}
-		seenAsset[a.AssetID] = true
-		assetIDs = append(assetIDs, a.AssetID)
-		lbl := proj.Title
-		if a.Asset != nil && strings.TrimSpace(a.Asset.Title) != "" {
-			lbl = a.Asset.Title
+		if shown, ok := picture(ref); ok {
+			sections[0].Assets = append(sections[0].Assets, shown)
 		}
-		role := string(a.Role)
-		if role == "" {
-			role = "reference"
-		}
-		linkedAssets = append(linkedAssets, linkedAssetRef{
-			AssetID: a.AssetID,
-			Role:    role,
-			Label:   lbl,
-		})
 	}
 
 	isZH := strings.HasPrefix(strings.ToLower(strings.TrimSpace(req.Locale)), "zh") ||
 		hasCJK(proj.Title) || hasCJK(stripFencedBlocks(proj.MarkdownDoc))
 
-	title := firstNonEmpty(strings.TrimSpace(req.Title), proj.Title+" Prototype")
+	title := firstNonEmpty(strings.TrimSpace(req.Title), proj.Title+pickLocale(isZH, " 原型", " prototype"))
 	dev := firstNonEmpty(strings.TrimSpace(req.DeviceType), string(domain.DeviceDesktop))
 	kind := firstNonEmpty(strings.TrimSpace(req.ArtifactKind), string(domain.ArtifactPrototype))
 	seedFalse := false
 
 	proto, err := s.CreatePrototype(ctx, apitypes.CreatePrototypeRequest{
 		Title:          title,
-		Summary:        firstNonEmpty(summary, fmt.Sprintf("Synthesized from Build project %q (%d screens)", proj.Title, len(sections))),
+		Summary:        firstNonEmpty(summary, pickLocale(isZH, fmt.Sprintf("由文档《%s》生成，共 %d 屏。", proj.Title, len(sections)), fmt.Sprintf("Made from the document %q, %d screens.", proj.Title, len(sections)))),
 		ArtifactKind:   kind,
 		DeviceType:     dev,
 		DesignSystemID: req.DesignSystemID,
@@ -271,10 +280,11 @@ func (s *Service) SynthesizeFromProject(ctx context.Context, projectID string, r
 		return domain.Prototype{}, err
 	}
 
+	ds := s.designSystemOf(ctx, proto)
 	createdScreens := make([]domain.PrototypeScreen, 0, len(sections))
 	for idx, sec := range sections {
 		nextSec := sections[(idx+1)%len(sections)]
-		screenHTML := renderPRDSectionScreenHTML(proj.Title, sec, sections, idx, nextSec, linkedAssets, isZH)
+		screenHTML := renderPRDSectionScreenHTML(proj.Title, sec, sections, idx, nextSec, isZH, ds)
 		sc, aErr := s.AddScreen(ctx, proto.ID, apitypes.CreatePrototypeScreenRequest{
 			Title:      sec.Title,
 			Slug:       sec.Slug,
@@ -410,17 +420,27 @@ func parsePRDSections(projTitle, projSummary, md string) []prdSection {
 	hasRootContent := len(current.Paragraphs) > 0
 
 	var fence fenceScanner
+	inFormula := false
 	for _, rawLine := range lines {
 		if fence.skip(rawLine) {
 			continue
 		}
 		ln := strings.TrimSpace(rawLine)
-		if ln == "" {
+		if strings.HasPrefix(ln, "$$") {
+			// A formula on lines of its own ends at the next pair of signs.
+			inFormula = !inFormula && !(len(ln) > 4 && strings.HasSuffix(ln, "$$"))
+			continue
+		}
+		if inFormula {
+			continue
+		}
+		if m := assetLineRe.FindStringSubmatch(ln); m != nil {
+			current.Assets = append(current.Assets, linkedAssetRef{AssetID: m[2], Label: strings.TrimSpace(m[1])})
+			hasRootContent = true
 			continue
 		}
 		if strings.HasPrefix(ln, "# ") {
-			h := strings.TrimSpace(strings.TrimPrefix(ln, "# "))
-			if h != "" && len(sections) == 0 && !hasRootContent {
+			if h := proseWords(ln[2:]); h != "" && len(sections) == 0 && !hasRootContent {
 				current.Title = h
 			}
 			continue
@@ -429,30 +449,36 @@ func parsePRDSections(projTitle, projSummary, md string) []prdSection {
 			if hasRootContent || len(current.Bullets) > 0 || len(current.Checklist) > 0 || len(sections) == 0 {
 				sections = append(sections, current)
 			}
-			h := strings.TrimSpace(strings.TrimPrefix(ln, "## "))
-			current = prdSection{Title: firstNonEmpty(h, fmt.Sprintf("Step %d", len(sections)+1)), Slug: makeSlug(h, len(sections))}
+			h := proseWords(ln[3:])
+			current = prdSection{Title: firstNonEmpty(h, fmt.Sprintf("%d", len(sections)+1)), Slug: makeSlug(h, len(sections))}
 			hasRootContent = true
 			continue
 		}
-		if strings.HasPrefix(ln, "- [ ] ") || strings.HasPrefix(ln, "* [ ] ") {
-			current.Checklist = append(current.Checklist, struct {
-				Done bool
-				Text string
-			}{Done: false, Text: strings.TrimSpace(ln[6:])})
-			hasRootContent = true
-		} else if strings.HasPrefix(ln, "- [x] ") || strings.HasPrefix(ln, "- [X] ") || strings.HasPrefix(ln, "* [x] ") {
-			current.Checklist = append(current.Checklist, struct {
-				Done bool
-				Text string
-			}{Done: true, Text: strings.TrimSpace(ln[6:])})
-			hasRootContent = true
-		} else if strings.HasPrefix(ln, "- ") || strings.HasPrefix(ln, "* ") {
-			current.Bullets = append(current.Bullets, strings.TrimSpace(ln[2:]))
-			hasRootContent = true
-		} else if !strings.HasPrefix(ln, "#") && !strings.HasPrefix(ln, "|") && len(current.Paragraphs) < 4 {
-			current.Paragraphs = append(current.Paragraphs, ln)
-			hasRootContent = true
+		if strings.HasPrefix(ln, "#") {
+			continue
 		}
+		words, box, bullet := ln, "", false
+		if strings.HasPrefix(ln, "- ") || strings.HasPrefix(ln, "* ") {
+			words, bullet = strings.TrimSpace(ln[2:]), true
+			if len(words) > 3 && words[0] == '[' && words[2] == ']' && strings.ContainsRune(" xX", rune(words[1])) {
+				box, words = words[1:2], words[3:]
+			}
+		}
+		if words = proseWords(words); words == "" {
+			continue
+		}
+		switch {
+		case box != "":
+			current.Checklist = append(current.Checklist, struct {
+				Done bool
+				Text string
+			}{Done: box != " ", Text: words})
+		case bullet:
+			current.Bullets = append(current.Bullets, words)
+		case len(current.Paragraphs) < 4:
+			current.Paragraphs = append(current.Paragraphs, words)
+		}
+		hasRootContent = true
 	}
 	if hasRootContent || len(current.Bullets) > 0 || len(current.Checklist) > 0 || len(sections) == 0 {
 		sections = append(sections, current)
@@ -462,389 +488,87 @@ func parsePRDSections(projTitle, projSummary, md string) []prdSection {
 
 type linkedAssetRef struct {
 	AssetID string
-	Role    string
 	Label   string
 }
 
-func renderPRDSectionScreenHTML(projTitle string, sec prdSection, all []prdSection, idx int, nextSec prdSection, linkedAssets []linkedAssetRef, isZH bool) string {
-	var navBuf strings.Builder
+// renderPRDSectionScreenHTML makes one screen of one section: what is written there and nothing made up around it.
+func renderPRDSectionScreenHTML(projTitle string, sec prdSection, all []prdSection, idx int, nextSec prdSection, isZH bool, ds *domain.DesignSystem) string {
+	esc := html.EscapeString
+	var nav strings.Builder
 	for _, item := range all {
-		active := ""
+		here := fmt.Sprintf(` data-weft-nav="%s"`, esc(item.Slug))
 		if item.Slug == sec.Slug {
-			active = ` aria-current="page" class="nav-pill active"`
-		} else {
-			active = ` class="nav-pill"`
+			here = ` aria-current="page"`
 		}
-		navBuf.WriteString(fmt.Sprintf(`<button type="button" data-weft-nav="%s"%s>%s</button>`,
-			html.EscapeString(item.Slug), active, html.EscapeString(item.Title)))
+		nav.WriteString(fmt.Sprintf("\n      <button class=\"tab\" type=\"button\"%s>%s</button>", here, esc(item.Title)))
+	}
+	nav.WriteString("\n    ")
+
+	lead := make([]string, 0, len(sec.Paragraphs))
+	for _, p := range sec.Paragraphs {
+		lead = append(lead, "<p>"+esc(p)+"</p>")
+	}
+	acts := ""
+	if len(all) > 1 {
+		acts = fmt.Sprintf(`<div class="acts"><button class="go" type="button" data-weft-nav="%s">%s</button></div>`,
+			esc(nextSec.Slug), esc(pickLocale(isZH, "接着看："+nextSec.Title, "Go on to "+nextSec.Title)))
 	}
 
-	// Derive workspace KPI summary counts from PRD sections
-	totalPoints := 0
-	for _, s := range all {
-		totalPoints += len(s.Bullets) + len(s.Checklist)
+	var parts strings.Builder
+	part := func(name, beside, body string) {
+		parts.WriteString("\n    <section class=\"part\">\n      <header><h2>" + esc(name) + "</h2>" + beside + "</header>\n      " + body + "\n    </section>")
 	}
-	if totalPoints == 0 {
-		totalPoints = len(all) * 3
-	}
-
-	// Build checklist items (use PRD checklist when present; otherwise contextual readiness steps)
-	type chkItem struct {
-		Done bool
-		Text string
-	}
-	checklist := make([]chkItem, 0, max(3, len(sec.Checklist)))
-	for _, c := range sec.Checklist {
-		checklist = append(checklist, chkItem{Done: c.Done, Text: c.Text})
-	}
-	if len(checklist) == 0 {
-		checklist = []chkItem{
-			{Done: true, Text: pickLocale(isZH, "确认本屏核心信息层级与设计令牌绑定", "Verify primary visual hierarchy & DESIGN.md token alignment")},
-			{Done: false, Text: pickLocale(isZH, "检查交互跳转与边界状态（加载/空/错误）", "Walk through interactive flow links and loading/empty/error states")},
-			{Done: false, Text: pickLocale(isZH, "完成团队评审并导出工程交接 HTML", "Complete stakeholder review and export engineering handoff HTML")},
-		}
-	}
-	doneCount := 0
-	for _, c := range checklist {
-		if c.Done {
-			doneCount++
-		}
-	}
-	readinessPct := (doneCount * 100) / len(checklist)
-
-	// Lead paragraphs
-	var leadBuf strings.Builder
-	if len(sec.Paragraphs) > 0 {
-		for _, p := range sec.Paragraphs {
-			leadBuf.WriteString(fmt.Sprintf(`<p class="lead">%s</p>`, html.EscapeString(p)))
-		}
-	} else {
-		leadBuf.WriteString(fmt.Sprintf(`<p class="lead">%s</p>`,
-			html.EscapeString(pickLocale(isZH,
-				fmt.Sprintf("围绕「%s」构建的可交互产品工作台页面，支持即时状态切换与多屏流转。", sec.Title),
-				fmt.Sprintf("Interactive workspace screen for %s inside %s with live state controls and flow navigation.", sec.Title, projTitle),
-			))))
-	}
-
-	// Structured Feature Cards (preserving every PRD bullet verbatim & uniquely)
-	var bodyBuf strings.Builder
 	if len(sec.Bullets) > 0 {
-		statusInit := pickLocale(isZH, "进行中", "In Progress")
-		bodyBuf.WriteString(fmt.Sprintf(`<section class="panel" data-panel="highlights">
-      <div class="panel-head">
-        <h2>%s</h2>
-        <span class="badge">%d %s</span>
-      </div>
-      <div class="feature-grid">`,
-			pickLocale(isZH, "核心功能与规格要点", "Core Requirements & Highlights"),
-			len(sec.Bullets), pickLocale(isZH, "项要点", "items"),
-		))
-		for i, bl := range sec.Bullets {
-			bodyBuf.WriteString(fmt.Sprintf(`
-        <article class="feature-card">
-          <div class="feature-top">
-            <span class="step-idx">%02d</span>
-            <button type="button" class="status-chip" data-cycle-status="1">%s</button>
-          </div>
-          <p class="feature-copy">%s</p>
-        </article>`, i+1, statusInit, html.EscapeString(bl)))
+		turn := pickLocale(isZH, "还没开始|在做|做好了", "Not started|Under way|Done")
+		var rows strings.Builder
+		for i, text := range sec.Bullets {
+			rows.WriteString(fmt.Sprintf("\n        <div class=\"line\"><span class=\"no\">%d</span><p>%s</p><button type=\"button\" data-turn=\"%s\">%s</button></div>",
+				i+1, esc(text), esc(turn), esc(strings.SplitN(turn, "|", 2)[0])))
 		}
-		bodyBuf.WriteString(`
-      </div>
-    </section>`)
-	} else if len(all) > 1 {
-		// On overview screens with no direct bullets, render clickable Journey Map cards to sibling screens
-		bodyBuf.WriteString(fmt.Sprintf(`<section class="panel" data-panel="highlights">
-      <div class="panel-head">
-        <h2>%s</h2>
-        <span class="badge">%d %s</span>
-      </div>
-      <div class="feature-grid">`,
-			pickLocale(isZH, "核心页面流转地图", "Product Flow Map"),
-			len(all), pickLocale(isZH, "屏流程", "screens"),
-		))
-		for i, item := range all {
-			sub := pickLocale(isZH, "点击进入对应交互视图", "Jump to interactive screen")
+		part(pickLocale(isZH, "要点", "Points"), "", "<div>"+rows.String()+"\n      </div>")
+	} else if idx == 0 && len(all) > 1 {
+		// The first screen has nothing of its own to list: then it says what the others hold.
+		var rows strings.Builder
+		for _, item := range all[1:] {
+			about := ""
 			if len(item.Paragraphs) > 0 {
-				sub = item.Paragraphs[0]
+				about = "<p>" + esc(item.Paragraphs[0]) + "</p>"
 			}
-			bodyBuf.WriteString(fmt.Sprintf(`
-        <article class="feature-card">
-          <div class="feature-top">
-            <span class="step-idx">%02d</span>
-            <button type="button" class="status-chip" data-weft-nav="%s">%s →</button>
-          </div>
-          <h3>%s</h3>
-          <p class="feature-copy">%s</p>
-        </article>`,
-				i+1, html.EscapeString(item.Slug), pickLocale(isZH, "前往", "Open"),
-				html.EscapeString(item.Title), html.EscapeString(sub),
-			))
+			rows.WriteString(fmt.Sprintf("\n        <div class=\"line\"><div><p>%s</p>%s</div><button class=\"say\" type=\"button\" data-weft-nav=\"%s\">%s</button></div>",
+				esc(item.Title), about, esc(item.Slug), esc(pickLocale(isZH, "打开", "Open"))))
 		}
-		bodyBuf.WriteString(`
-      </div>
-    </section>`)
+		part(pickLocale(isZH, "里面有什么", "What is inside"), "", "<div>"+rows.String()+"\n      </div>")
 	}
-
-	// Interactive Checklist Panel with live progress bar
-	bodyBuf.WriteString(fmt.Sprintf(`<section class="panel" data-panel="checklist">
-      <div class="panel-head">
-        <h2>%s</h2>
-        <span class="badge" id="chk-summary">%d / %d (%d%%)</span>
-      </div>
-      <div class="progress-track" role="progressbar" aria-label="Checklist readiness" aria-valuenow="%d" aria-valuemin="0" aria-valuemax="100">
-        <div class="progress-fill" id="chk-bar" style="width:%d%%"></div>
-      </div>
-      <div class="checklist">`,
-		pickLocale(isZH, "交互验收清单", "Interactive Readiness Checklist"),
-		doneCount, len(checklist), readinessPct, readinessPct, readinessPct,
-	))
-	for i, item := range checklist {
-		checked := ""
-		doneCls := ""
-		if item.Done {
-			checked = " checked"
-			doneCls = " is-done"
+	if len(sec.Checklist) > 0 {
+		done := 0
+		var rows strings.Builder
+		for _, item := range sec.Checklist {
+			ticked := ""
+			if item.Done {
+				done++
+				ticked = " checked"
+			}
+			rows.WriteString(fmt.Sprintf("\n        <div class=\"line\"><label><input type=\"checkbox\"%s><span>%s</span></label></div>", ticked, esc(item.Text)))
 		}
-		bodyBuf.WriteString(fmt.Sprintf(`
-        <label class="chk-row%s" for="chk-%d">
-          <input type="checkbox" id="chk-%d" data-prd-chk="1"%s />
-          <span>%s</span>
-        </label>`,
-			doneCls, i+1, i+1, checked, html.EscapeString(item.Text),
-		))
+		part(pickLocale(isZH, "要做的", "To do"), fmt.Sprintf(`<p class="quiet"><span data-done>%d</span> / %d</p>`, done, len(sec.Checklist)), "<div>"+rows.String()+"\n      </div>")
 	}
-	bodyBuf.WriteString(`
-      </div>
-    </section>`)
-
-	// Visual Asset Gallery Cards when linkedAssets exist
-	if len(linkedAssets) > 0 {
-		limit := min(4, len(linkedAssets))
-		bodyBuf.WriteString(fmt.Sprintf(`<section class="panel" data-panel="assets">
-      <div class="panel-head">
-        <h2>%s</h2>
-        <span class="badge">%d %s</span>
-      </div>
-      <div class="asset-grid">`,
-			pickLocale(isZH, "关联视觉参考素材", "Linked Visual References"),
-			limit, pickLocale(isZH, "张素材", "assets"),
-		))
-		for i := 0; i < limit; i++ {
-			a := linkedAssets[i]
-			bodyBuf.WriteString(fmt.Sprintf(`
-        <figure class="asset-card">
-          <img src="weft://asset/%s" alt="%s visual reference" />
-          <figcaption>
-            <span class="asset-role">%s</span>
-            <span class="asset-label">%s</span>
-          </figcaption>
-        </figure>`,
-				html.EscapeString(a.AssetID),
-				html.EscapeString(firstNonEmpty(a.Label, projTitle)),
-				html.EscapeString(a.Role),
-				html.EscapeString(firstNonEmpty(a.Label, a.AssetID)),
-			))
+	if len(sec.Assets) > 0 {
+		var figures strings.Builder
+		for _, a := range sec.Assets[:min(4, len(sec.Assets))] {
+			name := esc(firstNonEmpty(a.Label, projTitle))
+			figures.WriteString(fmt.Sprintf("\n        <figure><img src=\"weft://asset/%s\" alt=\"%s\"><figcaption class=\"quiet\">%s</figcaption></figure>", esc(a.AssetID), name, name))
 		}
-		bodyBuf.WriteString(`
-      </div>
-    </section>`)
+		part(pickLocale(isZH, "图", "Pictures"), "", "<div class=\"pictures\">"+figures.String()+"\n      </div>")
 	}
 
-	tabAll := pickLocale(isZH, "全部视图", "All Views")
-	tabHi := pickLocale(isZH, "核心要点", "Highlights")
-	tabChk := pickLocale(isZH, "验收清单", "Checklist")
-	ctaNext := pickLocale(isZH, fmt.Sprintf("继续前往：%s →", nextSec.Title), fmt.Sprintf("Continue to %s →", nextSec.Title))
-	btnReview := pickLocale(isZH, "标记本屏已评审", "Mark Reviewed")
-	btnReviewed := pickLocale(isZH, "✓ 已通过本屏评审", "✓ Marked Reviewed")
-	stepLabel := fmt.Sprintf("%s %d / %d", pickLocale(isZH, "阶段", "Step"), idx+1, len(all))
-	kpi1Title := pickLocale(isZH, "多屏覆盖", "Flow Coverage")
-	kpi1Sub := pickLocale(isZH, fmt.Sprintf("当前位于第 %d/%d 屏", idx+1, len(all)), fmt.Sprintf("Screen %d of %d", idx+1, len(all)))
-	kpi2Title := pickLocale(isZH, "规格条目", "Spec Coverage")
-	kpi2Sub := pickLocale(isZH, "源自关联文档要点", "Derived from PRD")
-	kpi3Title := pickLocale(isZH, "验收完成度", "Readiness")
-	kpi3Sub := pickLocale(isZH, "勾选清单实时更新", "Updates live on toggle")
-	statusCycle := `["Planned","In Progress","Ready"]`
-	if isZH {
-		statusCycle = `["待开始","进行中","已就绪"]`
-	}
-
-	return fmt.Sprintf(`<!-- weft-tweaks: [{"key":"radius","label":"Card Radius","kind":"range","css_var":"--ds-radius-md","default":12,"min":4,"max":24,"unit":"px"},{"key":"density","label":"Card Padding","kind":"range","css_var":"--card-pad","default":20,"min":12,"max":36,"unit":"px"},{"key":"accent","label":"Accent Color","kind":"color","css_var":"--ds-accent","default":"#A8482A"}] -->
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>%s · %s</title>
-  <style>
-    :root { --card-pad: 20px; }
-    *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; background: var(--ds-bg, #faf9f6); color: var(--ds-ink, #18181b); font-family: var(--ds-font-body, system-ui, -apple-system, sans-serif); line-height: 1.55; }
-    .shell { max-width: 1040px; margin: 0 auto; padding: 24px 20px 56px; display: flex; flex-direction: column; gap: 18px; }
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--ds-line, rgba(24,24,27,0.12)); }
-    .brand-group { display: flex; align-items: center; gap: 8px; }
-    .brand-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--ds-accent, #A8482A); }
-    .brand { font-size: 13px; font-weight: 600; color: var(--ds-ink, #18181b); }
-    .step-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--ds-surface-alt, #f3f1ec); border: 1px solid var(--ds-line, rgba(24,24,27,0.12)); color: var(--ds-ink-muted, #52525b); }
-    .nav { display: flex; flex-wrap: wrap; gap: 6px; }
-    .nav-pill { border: 1px solid var(--ds-line, rgba(24,24,27,0.14)); background: var(--ds-surface, #ffffff); color: var(--ds-ink, #18181b); padding: 6px 12px; border-radius: var(--ds-radius-pill, 999px); font-size: 12px; font-weight: 500; cursor: pointer; }
-    .nav-pill.active { background: var(--ds-primary, #18181b); color: var(--ds-primary-fg, #ffffff); border-color: transparent; }
-    .hero { background: var(--ds-surface, #ffffff); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); border-radius: var(--ds-radius-lg, 16px); padding: var(--card-pad); display: flex; flex-direction: column; gap: 14px; }
-    .hero-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-    h1 { margin: 0; font-size: clamp(1.45rem, 2.8vw, 2rem); line-height: 1.2; letter-spacing: -0.02em; color: var(--ds-ink, #18181b); }
-    h2 { margin: 0; font-size: 0.96rem; font-weight: 600; color: var(--ds-ink, #18181b); }
-    h3 { margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--ds-ink, #18181b); }
-    .lead { margin: 0; font-size: 0.94rem; color: var(--ds-ink-muted, #3f3f46); }
-    .tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--ds-radius-md, 10px); background: var(--ds-surface-alt, #f3f1ec); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); }
-    .tab-btn { border: 0; background: transparent; padding: 5px 11px; border-radius: var(--ds-radius-sm, 7px); font-size: 12px; font-weight: 500; color: var(--ds-ink-muted, #52525b); cursor: pointer; }
-    .tab-btn.active { background: var(--ds-surface, #ffffff); color: var(--ds-ink, #18181b); font-weight: 600; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .kpi-card { background: var(--ds-surface, #ffffff); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); border-radius: var(--ds-radius-md, 12px); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
-    .kpi-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ds-ink-muted, #52525b); }
-    .kpi-val { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ds-ink, #18181b); }
-    .kpi-sub { font-size: 12px; color: var(--ds-ink-muted, #52525b); }
-    .panel { background: var(--ds-surface, #ffffff); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); border-radius: var(--ds-radius-md, 12px); padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; }
-    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--ds-surface-alt, #f3f1ec); color: var(--ds-ink-muted, #52525b); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); }
-    .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-    .feature-card { background: var(--ds-surface-alt, #f7f5f0); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); border-radius: var(--ds-radius-md, 10px); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-    .feature-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .step-idx { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; color: var(--ds-accent, #A8482A); }
-    .status-chip { border: 1px solid var(--ds-line, rgba(24,24,27,0.14)); background: var(--ds-surface, #ffffff); color: var(--ds-ink, #18181b); border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 500; cursor: pointer; }
-    .feature-copy { margin: 0; font-size: 0.9rem; color: var(--ds-ink, #18181b); }
-    .progress-track { height: 7px; border-radius: 999px; background: var(--ds-surface-alt, #f3f1ec); overflow: hidden; }
-    .progress-fill { height: 100%%; border-radius: 999px; background: var(--ds-accent, #A8482A); transition: width 160ms ease; }
-    .checklist { display: flex; flex-direction: column; gap: 8px; }
-    .chk-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--ds-radius-sm, 8px); border: 1px solid var(--ds-line, rgba(24,24,27,0.08)); background: var(--ds-surface-alt, #f7f5f0); font-size: 0.9rem; cursor: pointer; }
-    .chk-row.is-done span { text-decoration: line-through; color: var(--ds-ink-muted, #52525b); }
-    .asset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-    .asset-card { margin: 0; overflow: hidden; border-radius: var(--ds-radius-md, 10px); border: 1px solid var(--ds-line, rgba(24,24,27,0.10)); background: var(--ds-surface-alt, #f7f5f0); }
-    .asset-card img { display: block; width: 100%%; height: 150px; object-fit: cover; }
-    .asset-card figcaption { padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
-    .asset-role { text-transform: uppercase; font-weight: 600; color: var(--ds-accent, #A8482A); }
-    .asset-label { color: var(--ds-ink-muted, #52525b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 2px; }
-    .btn-primary { border: 1px solid var(--ds-primary, #18181b); background: var(--ds-primary, #18181b); color: var(--ds-primary-fg, #ffffff); padding: 9px 16px; border-radius: var(--ds-radius-md, 10px); font-size: 0.88rem; font-weight: 600; cursor: pointer; }
-    .btn-secondary { border: 1px solid var(--ds-line, rgba(24,24,27,0.16)); background: var(--ds-surface, #ffffff); color: var(--ds-ink, #18181b); padding: 9px 14px; border-radius: var(--ds-radius-md, 10px); font-size: 0.88rem; font-weight: 500; cursor: pointer; }
-    .state-banner { display: none; padding: 18px; border-radius: var(--ds-radius-md, 12px); border: 1px solid var(--ds-line, rgba(24,24,27,0.16)); background: var(--ds-surface, #ffffff); font-size: 0.9rem; }
-    :root[data-weft-state="loading"] [data-state-only="loading"],
-    :root[data-weft-state="empty"] [data-state-only="empty"],
-    :root[data-weft-state="error"] [data-state-only="error"] { display: block; }
-  </style>
-</head>
-<body>
-  <main class="shell">
-    <header class="topbar">
-      <div class="brand-group">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span class="brand">%s</span>
-        <span class="step-pill">%s</span>
-      </div>
-      <nav class="nav" aria-label="Prototype screens">%s</nav>
-    </header>
-
-    <div class="state-banner" data-state-only="loading">Loading live workspace state…</div>
-    <div class="state-banner" data-state-only="empty">No items configured for this step yet.</div>
-    <div class="state-banner" data-state-only="error">Unable to sync changes. Retry or inspect diagnostics.</div>
-
-    <section class="hero">
-      <div class="hero-top">
-        <h1>%s</h1>
-        <div class="tabs" role="tablist" aria-label="Workspace filter">
-          <button type="button" class="tab-btn active" data-tab-filter="all">%s</button>
-          <button type="button" class="tab-btn" data-tab-filter="highlights">%s</button>
-          <button type="button" class="tab-btn" data-tab-filter="checklist">%s</button>
-        </div>
-      </div>
-      %s
-      <div class="actions">
-        <button type="button" class="btn-primary" data-weft-nav="%s">%s</button>
-        <button type="button" class="btn-secondary" id="review-toggle-btn">%s</button>
-      </div>
-    </section>
-
-    <section class="kpi-grid" aria-label="Screen metrics">
-      <div class="kpi-card">
-        <span class="kpi-label">%s</span>
-        <div class="kpi-val">%d</div>
-        <span class="kpi-sub">%s</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">%s</span>
-        <div class="kpi-val">%d</div>
-        <span class="kpi-sub">%s</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">%s</span>
-        <div class="kpi-val" id="kpi-readiness">%d%%</div>
-        <span class="kpi-sub">%s</span>
-      </div>
-    </section>
-
-    %s
-  </main>
-  <script>
-    (function () {
-      var tabs = document.querySelectorAll('[data-tab-filter]');
-      var panels = document.querySelectorAll('[data-panel]');
-      tabs.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          tabs.forEach(function (b) { b.classList.remove('active'); });
-          btn.classList.add('active');
-          var target = btn.getAttribute('data-tab-filter');
-          panels.forEach(function (p) {
-            p.style.display = (target === 'all' || p.getAttribute('data-panel') === target) ? '' : 'none';
-          });
-        });
-      });
-
-      var checks = document.querySelectorAll('input[data-prd-chk="1"]');
-      var bar = document.getElementById('chk-bar');
-      var sum = document.getElementById('chk-summary');
-      var kpi = document.getElementById('kpi-readiness');
-      function updateChecklist() {
-        var total = checks.length || 1;
-        var done = 0;
-        checks.forEach(function (c) {
-          if (c.checked) done++;
-          if (c.parentElement) c.parentElement.classList.toggle('is-done', c.checked);
-        });
-        var pct = Math.round((done / total) * 100);
-        if (bar) bar.style.width = pct + '%%';
-        if (sum) sum.textContent = done + ' / ' + total + ' (' + pct + '%%)';
-        if (kpi) kpi.textContent = pct + '%%';
-      }
-      checks.forEach(function (c) { c.addEventListener('change', updateChecklist); });
-
-      var states = %s;
-      document.querySelectorAll('[data-cycle-status="1"]').forEach(function (btn) {
-        var idx = 1;
-        btn.addEventListener('click', function () {
-          idx = (idx + 1) %% states.length;
-          btn.textContent = states[idx];
-        });
-      });
-
-      var revBtn = document.getElementById('review-toggle-btn');
-      if (revBtn) {
-        var reviewed = false;
-        revBtn.addEventListener('click', function () {
-          reviewed = !reviewed;
-          revBtn.textContent = reviewed ? %q : %q;
-        });
-      }
-    })();
-  </script>
-</body>
-</html>`,
-		html.EscapeString(sec.Title), html.EscapeString(projTitle),
-		html.EscapeString(projTitle), html.EscapeString(stepLabel), navBuf.String(),
-		html.EscapeString(sec.Title), tabAll, tabHi, tabChk,
-		leadBuf.String(), html.EscapeString(nextSec.Slug), html.EscapeString(ctaNext), html.EscapeString(btnReview),
-		kpi1Title, len(all), kpi1Sub,
-		kpi2Title, totalPoints, kpi2Sub,
-		kpi3Title, readinessPct, kpi3Sub,
-		bodyBuf.String(),
-		statusCycle, btnReviewed, btnReview,
-	)
+	return fillStarter("section.html", isZH, map[string]string{
+		"accent":  accentOf(ds),
+		"project": esc(projTitle),
+		"title":   esc(sec.Title),
+		"nav":     nav.String(),
+		"step":    fmt.Sprintf("%d / %d", idx+1, len(all)),
+		"lead":    strings.Join(lead, "\n    "),
+		"acts":    acts,
+		"parts":   parts.String() + "\n  ",
+	})
 }

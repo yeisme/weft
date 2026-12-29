@@ -1,0 +1,84 @@
+<!-- weft-tweaks: [
+  {"key":"size","label":"@tweak_price@","kind":"range","css_var":"--price-size","default":44,"min":28,"max":72,"step":2,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@plans@ · @title@</title>
+<style>
+@look@
+  .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:48px 40px}
+  .plans>section{display:flex;flex-direction:column;padding-top:16px;border-top:1px solid var(--ds-ink)}
+  .plans>[data-best]{padding-top:14px;border-top:3px solid var(--ds-accent)}
+  .plans h2{font:600 15px/22px var(--ds-font-body,inherit);letter-spacing:0}
+  .price{display:inline-block;margin:20px 4px 18px 0;font-size:var(--price-size,44px);line-height:1;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .plans li{padding:12px 0;border-top:1px solid var(--ds-line)}
+  .plans ul{flex:1;margin-bottom:20px;border-bottom:1px solid var(--ds-line)}
+  .plans .say,.plans .go{align-self:flex-start}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <span class="mark" aria-hidden="true"></span>
+    <nav aria-label="@pages@">
+      <button class="tab" type="button" data-weft-nav="overview">@home@</button>
+      <button class="tab" type="button" aria-current="page">@plans@</button>
+    </nav>
+  </header>
+
+  <section class="open">
+    <h1>@pick@</h1>
+    <p>@pick_help@</p>
+    <div class="acts" role="group" aria-label="@billing@">
+      <button class="tab" type="button" data-by="month" aria-pressed="false">@monthly@</button>
+      <button class="tab" type="button" data-by="year" aria-pressed="true">@yearly@</button>
+    </div>
+  </section>
+
+  <div class="plans" data-state-only="default">
+    <section>
+      <h2>@plan_1@</h2>
+      <p><b class="price" data-month="@price_1m@" data-year="@price_1y@">@price_1y@</b> <span class="quiet">@a_month@</span></p>
+      <ul><li>@plan_1a@</li><li>@plan_1b@</li><li>@plan_1c@</li></ul>
+      <button class="say" type="button" data-weft-nav="overview">@take_1@</button>
+    </section>
+    <section data-best>
+      <h2>@plan_2@ <span class="quiet">@best@</span></h2>
+      <p><b class="price" data-month="@price_2m@" data-year="@price_2y@">@price_2y@</b> <span class="quiet">@a_month@</span></p>
+      <ul><li>@plan_2a@</li><li>@plan_2b@</li><li>@plan_2c@</li></ul>
+      <button class="go" type="button" data-weft-nav="overview">@take_2@</button>
+    </section>
+    <section>
+      <h2>@plan_3@</h2>
+      <p><b class="price" data-month="@price_3m@" data-year="@price_3y@">@price_3y@</b> <span class="quiet">@a_month@</span></p>
+      <ul><li>@plan_3a@</li><li>@plan_3b@</li><li>@plan_3c@</li></ul>
+      <button class="say" type="button" data-weft-nav="overview">@take_3@</button>
+    </section>
+  </div>
+  <section class="part" data-state-only="empty">
+    <header><h2>@plans@</h2></header>
+    <div class="line"><p>@no_plans@</p></div>
+  </section>
+  <section class="part" data-state-only="error">
+    <header><h2>@plans@</h2></header>
+    <div class="line"><p>@failed@</p><button class="say" type="button" id="again">@again@</button></div>
+  </section>
+</main>
+<script>
+  document.getElementById('again').addEventListener('click', function () {
+    document.documentElement.setAttribute('data-weft-state', 'default');
+  });
+  var ways = document.querySelectorAll('[data-by]');
+  ways.forEach(function (way) {
+    way.addEventListener('click', function () {
+      ways.forEach(function (each) { each.setAttribute('aria-pressed', String(each === way)); });
+      document.querySelectorAll('.price').forEach(function (price) { price.textContent = price.getAttribute('data-' + way.dataset.by); });
+    });
+  });
+</script>
+</body>
+</html>

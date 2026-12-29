@@ -440,7 +440,8 @@ func LintPrototypeScreen(
 				palette[norm] = true
 			}
 		}
-		stripped := rootBlockRe.ReplaceAllString(rawHTML, "")
+		// Where a tweak begins is no colour of the page, nor is what a design system writes into :root.
+		stripped := rootBlockRe.ReplaceAllString(tweaksCommentRe.ReplaceAllString(rawHTML, ""), "")
 		offSet := map[string]bool{}
 		for _, hx := range hexColorRe.FindAllString(stripped, -1) {
 			norm := normalizeHex(hx)
@@ -482,7 +483,9 @@ func LintPrototypeScreen(
 			hasError = true
 		}
 	}
-	if !hasEmpty || !hasError {
+	// A slide, a poster or a sum fetches nothing, so there is nothing to be empty or to fail.
+	fetches := p.ArtifactKind == "" || p.ArtifactKind == domain.ArtifactPrototype
+	if fetches && (!hasEmpty || !hasError) {
 		missing := []string{}
 		if !hasEmpty {
 			missing = append(missing, "empty")

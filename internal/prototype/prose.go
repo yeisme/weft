@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/yeisme/weft/internal/webpage"
 )
 
 // maxDerivedTitleRunes caps a title that had to be derived from free text. A title the caller
@@ -13,6 +15,35 @@ const maxDerivedTitleRunes = 80
 const untitledPrototype = "Untitled Prototype"
 
 var headingMarkerRe = regexp.MustCompile(`^#{1,6}(?:[ \t]+|$)`)
+
+var (
+	calloutMarkRe  = regexp.MustCompile(`^(?:>\s*)*\[![A-Za-z]+\][-+]?\s*`)
+	docLinkRe      = regexp.MustCompile(`!?\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`)
+	footnoteRefRe  = regexp.MustCompile(`\[\^[^\]\s]+\]`)
+	inlineMarkupRe = regexp.MustCompile(`</?[A-Za-z][^>]*>`)
+	formulaRe      = regexp.MustCompile(`\$([^$\s](?:[^$]*[^$\s])?)\$(\D|$)`) // not the signs of "$20 or $30"
+	// What only makes sense in a document: its contents, the text of a footnote, a rule, a formula or a block on lines of its own.
+	notProseRe = regexp.MustCompile(`(?i)^(?:\[toc\]|\[\^[^\]]+\]:.*|[-*_]{3,}|\$\$.*|:::.*|</?[A-Za-z][^>]*>|\|.*)$`)
+)
+
+// A line that holds nothing but an asset is the asset itself, not a sentence with its name.
+var assetLineRe = regexp.MustCompile(`^!?@?\[([^\]]*)\]\(weft://asset/([A-Za-z0-9_-]+)\)$`)
+
+// proseWords is a line of a document as words only. The names of assets, tasks and other documents stay, what
+// marks them in Markdown goes, and a line that is no prose is empty.
+func proseWords(line string) string {
+	line = strings.TrimSpace(line)
+	if notProseRe.MatchString(line) {
+		return ""
+	}
+	line = footnoteRefRe.ReplaceAllString(calloutMarkRe.ReplaceAllString(line, ""), "")
+	line = docLinkRe.ReplaceAllStringFunc(line, func(link string) string {
+		m := docLinkRe.FindStringSubmatch(link)
+		return firstNonEmpty(m[2], m[1])
+	})
+	line = strings.NewReplacer("@[", "[", "==", "").Replace(formulaRe.ReplaceAllString(line, "$1$2"))
+	return strings.TrimSpace(webpage.PlainText(inlineMarkupRe.ReplaceAllString(line, "")))
+}
 
 // firstProseLine returns the first non-blank line of md that sits outside every fenced block,
 // without its Markdown heading marker. A reply that opens with a ```weft-ui card therefore yields

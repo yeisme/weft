@@ -173,6 +173,18 @@ func (s *Service) ExtractDesignSystem(ctx context.Context, req apitypes.ExtractD
 	return created, err
 }
 
+// designSystemOf is what dresses a prototype, or nil when it is gone.
+func (s *Service) designSystemOf(ctx context.Context, p domain.Prototype) *domain.DesignSystem {
+	if p.DesignSystemID == "" {
+		return nil
+	}
+	ds, err := s.store.GetDesignSystem(ctx, p.DesignSystemID)
+	if err != nil {
+		return nil
+	}
+	return &ds
+}
+
 func (s *Service) CreatePrototype(ctx context.Context, req apitypes.CreatePrototypeRequest) (domain.Prototype, error) {
 	_ = s.EnsureDefaultDesignSystems(ctx)
 	dsID := strings.TrimSpace(req.DesignSystemID)
@@ -212,7 +224,7 @@ func (s *Service) CreatePrototype(ctx context.Context, req apitypes.CreateProtot
 	}
 	seed := req.SeedStarter == nil || *req.SeedStarter
 	if seed {
-		specs, rawEdges := BuildStarterScreens(p.Title, brief, p.ArtifactKind, p.DeviceType, req.Locale)
+		specs, rawEdges := BuildStarterScreens(p.Title, brief, p.ArtifactKind, p.DeviceType, req.Locale, s.designSystemOf(ctx, p))
 		slugToID := map[string]string{}
 		for i, sp := range specs {
 			sha, err := s.SaveHTMLBlob(sp.HTML)
@@ -276,7 +288,7 @@ func (s *Service) AddScreen(ctx context.Context, protoID string, req apitypes.Cr
 	}
 	rawHTML := strings.TrimSpace(req.HTML)
 	if rawHTML == "" {
-		specs, _ := BuildStarterScreens(req.Title, req.Prompt, p.ArtifactKind, dev, "")
+		specs, _ := BuildStarterScreens(req.Title, req.Prompt, p.ArtifactKind, dev, pickLocale(hasCJK(p.Title+req.Title+req.Prompt), "zh-CN", "en"), s.designSystemOf(ctx, p))
 		rawHTML = specs[0].HTML
 	}
 	sha, err := s.SaveHTMLBlob(rawHTML)
@@ -353,7 +365,7 @@ func (s *Service) GenerateScreens(ctx context.Context, protoID string, req apity
 			return domain.Prototype{}, mode, err
 		}
 	} else {
-		specs, _ := BuildStarterScreens(p.Title, req.Prompt, p.ArtifactKind, p.DeviceType, req.Locale)
+		specs, _ := BuildStarterScreens(p.Title, req.Prompt, p.ArtifactKind, p.DeviceType, req.Locale, s.designSystemOf(ctx, p))
 		count := req.ScreenCount
 		if count <= 0 || count > len(specs) {
 			count = 1

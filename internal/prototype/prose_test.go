@@ -120,7 +120,7 @@ func TestCreatePrototypeFromAgentReplyKeepsFencedCardOutOfStarterScreens(t *test
 
 func TestBuildStarterScreensStripsFencedCardFromTitleAndBrief(t *testing.T) {
 	for _, kind := range []domain.ArtifactKind{domain.ArtifactPrototype, domain.ArtifactDeck, domain.ArtifactMicroTool} {
-		specs, _ := BuildStarterScreens("```weft-ui", proseTestReply, kind, domain.DeviceDesktop, "en")
+		specs, _ := BuildStarterScreens("```weft-ui", proseTestReply, kind, domain.DeviceDesktop, "en", nil)
 		if len(specs) == 0 {
 			t.Fatalf("%s: no screens", kind)
 		}

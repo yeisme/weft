@@ -1,0 +1,34 @@
+<!-- weft-tweaks: [
+  {"key":"hero_title","label":"@tweak_title@","kind":"text","default":@title_json@},
+  {"key":"field","label":"@tweak_field@","kind":"range","css_var":"--field","default":54,"min":20,"max":76,"step":2,"unit":"vh"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@</title>
+<style>
+@look@
+  .poster{display:grid;grid-template-rows:var(--field,54vh) 1fr auto;min-height:100vh}
+  .field{position:relative;overflow:hidden;background:var(--ds-accent)}
+  .field::before{content:"";position:absolute;right:-8vmin;bottom:-14vmin;width:64vmin;height:64vmin;border-radius:50%;background:var(--ds-ink)}
+  .field::after{content:"";position:absolute;top:9vmin;left:7vmin;width:22vmin;height:1.5px;background:var(--ds-bg)}
+  .words{padding:6vmin 7vmin 4vmin}
+  .words h1{font-size:clamp(30px,10vmin,84px);line-height:1.06;font-weight:600;text-wrap:balance}
+  .words p{max-width:32em;margin-top:2.6vmin;color:var(--ds-ink-muted);font-size:clamp(14px,2.7vmin,20px);line-height:1.6;text-wrap:pretty}
+  .poster footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;margin:0 7vmin;padding:2.6vmin 0 5vmin;border-top:1px solid var(--ds-ink);font-size:clamp(12px,2.1vmin,16px)}
+</style>
+</head>
+<body>
+<main class="poster">
+  <div class="field" aria-hidden="true"></div>
+  <div class="words">
+    <h1 data-weft-tweak="hero_title">@title@</h1>
+    <p>@brief@</p>
+  </div>
+  <footer><span>@when@</span><span>@where@</span></footer>
+</main>
+</body>
+</html>

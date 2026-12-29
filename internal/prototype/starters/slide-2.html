@@ -1,0 +1,39 @@
+<!-- weft-tweaks: [
+  {"key":"size","label":"@tweak_size@","kind":"range","css_var":"--title-size","default":44,"min":28,"max":80,"step":2,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@three@ · @title@</title>
+<style>
+@look@
+@slide@
+  .slide h1{font-size:min(var(--title-size,44px),9vw);line-height:1.15;font-weight:600}
+  .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6vmin 5vmin;align-self:end}
+  .three li{padding-top:14px;border-top:1px solid var(--ds-ink)}
+  .three span{color:var(--ds-accent);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+  .three h2{margin-top:3vmin;font-size:clamp(20px,3.2vmin,30px);line-height:1.25;font-weight:600}
+  .three p{margin-top:10px;color:var(--ds-ink-muted);line-height:1.65;text-wrap:pretty}
+</style>
+</head>
+<body>
+<main class="slide">
+  <h1>@three@</h1>
+  <ol class="three">
+    <li><span>1</span><h2>@point_1@</h2><p>@hint_1@</p></li>
+    <li><span>2</span><h2>@point_2@</h2><p>@hint_2@</p></li>
+    <li><span>3</span><h2>@point_3@</h2><p>@hint_3@</p></li>
+  </ol>
+  <footer><button class="say" type="button" data-weft-nav="slide-1" data-key="ArrowLeft">← @cover@</button><span class="quiet">2 / 2</span></footer>
+</main>
+<script>
+  document.addEventListener('keydown', function (e) {
+    var way = document.querySelector('[data-key="' + e.key + '"]');
+    if (way) way.click();
+  });
+</script>
+</body>
+</html>

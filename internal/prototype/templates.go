@@ -1,13 +1,19 @@
 package prototype
 
 import (
+	"embed"
 	"encoding/json"
-	"fmt"
 	"html"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
 )
+
+// The first screens are pages of their own in starters/: what is between two @ is filled in here. They are
+// stored as they are, edited by hand and handed over, so each of them carries its whole look with it.
+//
+//go:embed starters
+var starterFiles embed.FS
 
 type starterScreenSpec struct {
 	Slug       string
@@ -17,329 +23,226 @@ type starterScreenSpec struct {
 	States     []string
 }
 
-// BuildStarterScreens returns crisp, token-driven, interactive offline starter screens for each ArtifactKind.
-func BuildStarterScreens(title, prompt string, kind domain.ArtifactKind, device domain.DeviceType, locale string) ([]starterScreenSpec, []domain.PrototypeFlowEdge) {
-	isZH := strings.HasPrefix(strings.ToLower(locale), "zh")
+// starterWords holds every sentence of the first screens: Chinese, then English. They are plain things that
+// happen in any work, or say what to write in their place; no figures that somebody could take for real ones.
+var starterWords = map[string][2]string{
+	"lang":  {"zh-CN", "en"},
+	"pages": {"页面", "Pages"},
+
+	"tweak_title":  {"标题", "Title"},
+	"tweak_size":   {"标题大小", "Title size"},
+	"tweak_accent": {"强调色", "Accent"},
+	"tweak_price":  {"价格大小", "Price size"},
+	"tweak_result": {"结果大小", "Result size"},
+	"tweak_field":  {"色块高度", "Height of the colour"},
+	"tweak_radius": {"图片圆角", "Picture corners"},
+
+	"home":      {"首页", "Home"},
+	"plans":     {"方案", "Plans"},
+	"see_plans": {"看看方案", "See the plans"},
+	"week":      {"这周要做的", "This week"},
+	"item_1":    {"定下首页的文字", "Settle the words on the home page"},
+	"item_2":    {"把注册流程自己走一遍", "Sign up once, from start to end"},
+	"item_3":    {"请三个人试用", "Let three people try it"},
+	"item_4":    {"写好上线那天的说明", "Write the note for launch day"},
+	"day_1":     {"周一", "Mon"},
+	"day_2":     {"周三", "Wed"},
+	"day_3":     {"周四", "Thu"},
+	"day_4":     {"周五", "Fri"},
+
+	"loading": {"正在取…", "Loading…"},
+	"nothing": {"这里还没有内容。", "Nothing here yet."},
+	"failed":  {"没取到。看看网络，再试一次。", "This did not load. Check the connection and try again."},
+	"again":   {"再试一次", "Try again"},
+
+	"no_plans":  {"现在没有可以选的方案。", "There are no plans to pick from just now."},
+	"pick":      {"选一个合适的", "Pick what fits"},
+	"pick_help": {"先用着，不够用了再换。随时可以改。", "Start small and move when you need more. You can change at any time."},
+	"billing":   {"怎么付", "How to pay"},
+	"monthly":   {"按月付", "Monthly"},
+	"yearly":    {"按年付，省两成", "Yearly, a fifth less"},
+	"a_month":   {"每月", "a month"},
+	"best":      {"多数人选这个", "Most people pick this"},
+	"plan_1":    {"个人", "Solo"},
+	"plan_1a":   {"3 个作品", "3 projects"},
+	"plan_1b":   {"自己一个人用", "For one person"},
+	"plan_1c":   {"改动留 7 天", "Changes are kept for 7 days"},
+	"price_1m":  {"¥0", "$0"},
+	"price_1y":  {"¥0", "$0"},
+	"take_1":    {"先用着", "Start with this"},
+	"plan_2":    {"工作室", "Studio"},
+	"plan_2a":   {"作品不限", "As many projects as you like"},
+	"plan_2b":   {"5 个人一起用", "For 5 people"},
+	"plan_2c":   {"改动留 90 天", "Changes are kept for 90 days"},
+	"price_2m":  {"¥95", "$25"},
+	"price_2y":  {"¥76", "$20"},
+	"take_2":    {"选工作室", "Pick Studio"},
+	"plan_3":    {"团队", "Team"},
+	"plan_3a":   {"作品不限", "As many projects as you like"},
+	"plan_3b":   {"20 个人一起用", "For 20 people"},
+	"plan_3c":   {"改动一直留着", "Changes are kept for good"},
+	"price_3m":  {"¥240", "$60"},
+	"price_3y":  {"¥192", "$48"},
+	"take_3":    {"选团队", "Pick Team"},
+
+	"next":    {"下一页", "Next"},
+	"cover":   {"封面", "Cover"},
+	"three":   {"要说的三件事", "Three things to say"},
+	"point_1": {"现在是什么样", "How it is now"},
+	"hint_1":  {"说一个真实的场景，不用形容词。", "One real situation, without adjectives."},
+	"point_2": {"我们改什么", "What we change"},
+	"hint_2":  {"只说最要紧的一件。", "Only the one that matters most."},
+	"point_3": {"接下来怎么做", "What comes next"},
+	"hint_3":  {"谁来做，什么时候，第一步是什么。", "Who does it, by when, and the first step."},
+
+	"way_a":  {"方案 A", "Option A"},
+	"way_b":  {"方案 B", "Option B"},
+	"ask_1":  {"多久能做完", "How long it takes"},
+	"a_1":    {"两周", "Two weeks"},
+	"b_1":    {"两个月", "Two months"},
+	"ask_2":  {"能解决多少", "How much it solves"},
+	"a_2":    {"最痛的一处", "The part that hurts most"},
+	"b_2":    {"全部", "All of it"},
+	"ask_3":  {"做错了好不好改", "If it turns out wrong"},
+	"a_3":    {"随时能退回去", "Easy to go back"},
+	"b_3":    {"很难退回去", "Hard to go back"},
+	"ask_4":  {"要几个人", "How many people"},
+	"a_4":    {"一个人", "One"},
+	"b_4":    {"三个人", "Three"},
+	"how":    {"每一行点更好的那一格，下面的结论跟着变。", "Press the better one in each row. The line below follows."},
+	"win_a":  {"现在看，方案 A 更合适。", "So far option A fits better."},
+	"win_b":  {"现在看，方案 B 更合适。", "So far option B fits better."},
+	"even":   {"打平了，再加一条比比看。", "It is even. Add one more question."},
+	"when":   {"1 月 20 日", "20 January"},
+	"where":  {"线上发布", "Online"},
+	"people": {"几个人", "People"},
+
+	"people_unit": {" 人", ""},
+	"hours":       {"每人每周省几小时", "Hours saved per person, each week"},
+	"hours_unit":  {" 小时", " h"},
+	"rate":        {"一小时值多少钱", "What an hour is worth"},
+	"rate_value":  {"200", "80"},
+	"money":       {"¥", "$"},
+	"result":      {"每个月省下", "Saved every month"},
+	"formula":     {"人数 × 每周小时数 × 一小时的钱 × 4 周", "People × hours a week × worth of an hour × 4 weeks"},
+}
+
+// weftAccent is the accent of the design system every library begins with.
+const weftAccent = "#A8482A"
+
+// accentOf is the colour a tweak for the accent begins at: the one the screen really has.
+func accentOf(ds *domain.DesignSystem) string {
+	if ds != nil {
+		if accent := normalizeHex(ds.Tokens.Colors["accent"]); accent != "" {
+			return accent
+		}
+	}
+	return weftAccent
+}
+
+// fillStarter puts the words into one of the pages of starters/. What is given in `more` is HTML already.
+func fillStarter(page string, isZH bool, more map[string]string) string {
+	read := func(name string) string {
+		raw, err := starterFiles.ReadFile("starters/" + name)
+		if err != nil {
+			panic(err) // It is built into the program: a file that is missing is a mistake in this package.
+		}
+		return strings.TrimRight(string(raw), "\n")
+	}
+	at := 1
+	if isZH {
+		at = 0
+	}
+	pairs := []string{"@look@", read("look.css"), "@slide@", read("slide.css")}
+	for key, words := range more {
+		pairs = append(pairs, "@"+key+"@", words)
+	}
+	for key, words := range starterWords {
+		if _, given := more[key]; !given {
+			pairs = append(pairs, "@"+key+"@", html.EscapeString(words[at]))
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace(read(page))
+}
+
+// starterInChinese follows the language that was asked for, and otherwise the one somebody writes in.
+func starterInChinese(locale string, written ...string) bool {
+	if locale = strings.ToLower(strings.TrimSpace(locale)); locale != "" {
+		return strings.HasPrefix(locale, "zh")
+	}
+	for _, text := range written {
+		if hasCJK(text) {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildStarterScreens returns the first screens for each kind of prototype: they work without a network, take
+// their colours and type from the design system, and speak the language that was asked for.
+func BuildStarterScreens(title, prompt string, kind domain.ArtifactKind, device domain.DeviceType, locale string, ds *domain.DesignSystem) ([]starterScreenSpec, []domain.PrototypeFlowEdge) {
+	isZH := starterInChinese(locale, title, prompt)
+	word := func(key string) string {
+		if isZH {
+			return starterWords[key][0]
+		}
+		return starterWords[key][1]
+	}
 	// Callers other than CreatePrototype (AddScreen, tests) may still pass text that carries a
 	// fenced card; both calls are no-ops on clean input.
-	rawTitle := firstNonEmpty(proseTitle(title, prompt), untitledPrototype)
-	safeTitle := html.EscapeString(rawTitle)
-	safeBrief := html.EscapeString(firstNonEmpty(stripFencedBlocks(prompt), defaultBrief(kind, isZH)))
+	name := firstNonEmpty(proseTitle(title, prompt), untitledPrototype)
+	nameJSON, _ := json.Marshal(name)
+	own := map[string]string{
+		"title":      html.EscapeString(name),
+		"title_json": string(nameJSON),
+		"accent":     accentOf(ds),
+		"brief":      html.EscapeString(firstNonEmpty(stripFencedBlocks(prompt), defaultBrief(kind, isZH))),
+	}
 	if !device.Valid() {
 		device = domain.DeviceDesktop
+	}
+	screen := func(slug, title string, device domain.DeviceType, page string, states ...string) starterScreenSpec {
+		return starterScreenSpec{Slug: slug, Title: title, DeviceType: device, HTML: fillStarter(page, isZH, own), States: append([]string{"default"}, states...)}
 	}
 
 	switch kind {
 	case domain.ArtifactDeck:
-		return buildDeckStarter(safeTitle, safeBrief, isZH), nil
+		return []starterScreenSpec{
+			screen("slide-1", word("cover"), domain.DeviceSlide16x9, "slide-1.html"),
+			screen("slide-2", word("three"), domain.DeviceSlide16x9, "slide-2.html"),
+		}, nil
 	case domain.ArtifactDecisionRoom:
-		return buildDecisionRoomStarter(safeTitle, safeBrief, isZH), nil
+		return []starterScreenSpec{screen("briefing", pickLocale(isZH, "比较", "Comparison"), domain.DeviceDesktop, "decision.html")}, nil
 	case domain.ArtifactVisualKit:
-		return buildVisualKitStarter(safeTitle, safeBrief, device, isZH), nil
+		if device == domain.DeviceDesktop {
+			device = domain.DeviceSocial4x5
+		}
+		return []starterScreenSpec{screen("launch-card", pickLocale(isZH, "海报", "Poster"), device, "poster.html")}, nil
 	case domain.ArtifactMicroTool:
-		return buildMicroToolStarter(safeTitle, safeBrief, isZH), nil
+		return []starterScreenSpec{screen("calculator", pickLocale(isZH, "计算", "Calculator"), domain.DeviceDesktop, "calculator.html")}, nil
 	default:
-		return buildProductPrototypeStarter(rawTitle, safeTitle, safeBrief, device, isZH)
-	}
-}
-
-func defaultBrief(kind domain.ArtifactKind, isZH bool) string {
-	if isZH {
-		switch kind {
-		case domain.ArtifactDeck:
-			return "围绕核心洞察、产品架构与关键指标构建可交互演示文稿。"
-		case domain.ArtifactDecisionRoom:
-			return "聚合多源调研与竞品对比指标，辅助团队在一页内达成决策。"
-		case domain.ArtifactVisualKit:
-			return "基于统一 DESIGN.md 令牌生成高质感发版海报与社媒视觉卡。"
-		case domain.ArtifactMicroTool:
-			return "纯本地可交互计算器与场景模拟微工具。"
-		default:
-			return "简洁、克制、具备真实业务状态与多屏流转的产品原型。"
+		return []starterScreenSpec{
+			screen("overview", word("home"), device, "overview.html", "loading", "empty", "error"),
+			screen("pricing", word("plans"), device, "pricing.html", "empty", "error"),
+		}, []domain.PrototypeFlowEdge{
+			{ID: "edge_1", FromScreenID: "overview", ToScreenID: "pricing", Trigger: "pricing", Label: word("see_plans")},
+			{ID: "edge_2", FromScreenID: "pricing", ToScreenID: "overview", Trigger: "overview", Label: word("home")},
 		}
 	}
-	return "Calm, token-driven interactive product artifact with real states and clickable navigation."
 }
 
-func buildProductPrototypeStarter(rawTitle, title, brief string, device domain.DeviceType, isZH bool) ([]starterScreenSpec, []domain.PrototypeFlowEdge) {
-	navHome, navPricing := "Overview", "Plans & Upgrade"
-	ctaLabel, badgeLabel := "Explore Plans", "Live Workspace"
-	if isZH {
-		navHome, navPricing = "工作台总览", "方案与升级"
-		ctaLabel, badgeLabel = "查看升级方案", "实时工作区"
+// defaultBrief says what to write where nothing was written.
+func defaultBrief(kind domain.ArtifactKind, isZH bool) string {
+	switch kind {
+	case domain.ArtifactDeck:
+		return pickLocale(isZH, "一句话说清楚这次要讲什么。", "Say in one line what this is about.")
+	case domain.ArtifactDecisionRoom:
+		return pickLocale(isZH, "写下要决定的事，再把两边的情况填进表里。", "Write down what has to be decided, then fill in both sides.")
+	case domain.ArtifactVisualKit:
+		return pickLocale(isZH, "一句话说清楚是什么、为什么值得看。", "One line on what it is and why it is worth a look.")
+	case domain.ArtifactMicroTool:
+		return pickLocale(isZH, "拖动三根滑杆，看看一个月能省下多少。", "Move the three sliders to see what a month comes to.")
+	default:
+		return pickLocale(isZH, "用一两句话写清楚：给谁用，帮他解决什么。", "Say in a sentence or two who this is for and what it solves.")
 	}
-	jsonTitleBytes, _ := json.Marshal(rawTitle)
-	jsonTitle := string(jsonTitleBytes)
-
-	overviewHTML := fmt.Sprintf(`<!-- weft-tweaks: [
-  {"key":"radius","label":"Corner Radius","kind":"range","css_var":"--ds-radius-md","default":10,"min":2,"max":24,"step":2,"unit":"px"},
-  {"key":"accent","label":"Accent Color","kind":"color","css_var":"--ds-accent","default":"#A8482A"},
-  {"key":"hero_title","label":"Headline","kind":"text","default":%s}
-] -->
-<!doctype html>
-<html lang="en">
-<head>
-<style>
-  .shell{min-height:100vh;padding:28px;max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
-  .topbar{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--ds-line)}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
-  .dot{width:10px;height:10px;border-radius:999px;background:var(--ds-accent)}
-  .pill{font-size:11px;padding:4px 10px;border-radius:var(--ds-radius-pill,999px);border:1px solid var(--ds-line);background:var(--ds-surface);color:var(--ds-ink-muted)}
-  .btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:var(--ds-radius-md,10px);border:1px solid var(--ds-primary);background:var(--ds-primary);color:var(--ds-primary-fg);font-size:13px;font-weight:500;cursor:pointer}
-  .btn-ghost{background:var(--ds-surface);color:var(--ds-ink);border-color:var(--ds-line)}
-  .hero{background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-lg,16px);padding:24px;display:flex;flex-direction:column;gap:12px}
-  .hero h1{font-size:28px;line-height:1.2}
-  .muted{color:var(--ds-ink-muted);font-size:14px;line-height:1.55;margin:0}
-  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-  .card{background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-md,10px);padding:16px}
-  .kpi-val{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}
-  .kpi-delta{font-size:12px;color:var(--ds-ok);margin-top:4px}
-  .tabs{display:inline-flex;gap:4px;padding:4px;border-radius:var(--ds-radius-md,10px);background:var(--ds-surface-alt);border:1px solid var(--ds-line)}
-  .tab{border:0;background:transparent;padding:6px 12px;border-radius:var(--ds-radius-sm,6px);font-size:12px;cursor:pointer;color:var(--ds-ink-muted)}
-  .tab.active{background:var(--ds-surface);color:var(--ds-ink);font-weight:600}
-  .state-box{padding:40px 24px;text-align:center;border:1px solid var(--ds-line);border-radius:var(--ds-radius-lg,16px);background:var(--ds-surface)}
-</style>
-</head>
-<body>
-  <div class="shell">
-    <header class="topbar">
-      <div class="brand"><span class="dot"></span><span data-weft-tweak="hero_title">%s</span><span class="pill">%s</span></div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <div class="tabs" role="tablist">
-          <button class="tab active" type="button" data-range="7d">7D</button>
-          <button class="tab" type="button" data-range="30d">30D</button>
-        </div>
-        <button class="btn" type="button" data-weft-nav="pricing">%s →</button>
-      </div>
-    </header>
-
-    <section data-state-only="default" style="display:flex;flex-direction:column;gap:16px">
-      <div class="hero">
-        <h1 data-weft-tweak="hero_title">%s</h1>
-        <p class="muted">%s</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
-          <button class="btn" type="button" data-weft-nav="pricing">%s</button>
-          <button class="btn btn-ghost" type="button" id="sim-action">Simulate Activity</button>
-        </div>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="card"><div class="muted">Active Flows</div><div class="kpi-val" id="kpi-flows">24</div><div class="kpi-delta">+18%% vs last cycle</div></div>
-        <div class="card"><div class="muted">Review Conversion</div><div class="kpi-val" id="kpi-conv">84.6%%</div><div class="kpi-delta">+6.2 pts</div></div>
-        <div class="card"><div class="muted">Design Adherence</div><div class="kpi-val">98/100</div><div class="kpi-delta">WCAG AA Pass</div></div>
-      </div>
-    </section>
-
-    <section class="state-box" data-state-only="loading">
-      <h3>Loading workspace metrics…</h3>
-      <p class="muted">Hydrating local CAS snapshot and linked design tokens.</p>
-    </section>
-    <section class="state-box" data-state-only="empty">
-      <h3>No screens connected yet</h3>
-      <p class="muted">Add a linked screen or import a DESIGN.md system to begin.</p>
-    </section>
-    <section class="state-box" data-state-only="error">
-      <h3 style="color:var(--ds-danger)">Sync interrupted</h3>
-      <p class="muted">Local draft is safely preserved. Retry when ready.</p>
-    </section>
-  </div>
-  <script>
-    document.querySelectorAll('.tab').forEach(function(btn){
-      btn.addEventListener('click', function(){
-        document.querySelectorAll('.tab').forEach(function(b){ b.classList.remove('active'); });
-        btn.classList.add('active');
-        var r = btn.getAttribute('data-range');
-        document.getElementById('kpi-flows').textContent = r === '30d' ? '96' : '24';
-        document.getElementById('kpi-conv').textContent = r === '30d' ? '89.1%%' : '84.6%%';
-      });
-    });
-    var sim = document.getElementById('sim-action');
-    if (sim) sim.addEventListener('click', function(){
-      var el = document.getElementById('kpi-flows');
-      el.textContent = String(Number(el.textContent || '24') + 1);
-    });
-  </script>
-</body>
-</html>`, jsonTitle, title, badgeLabel, ctaLabel, title, brief, ctaLabel)
-
-	pricingHTML := fmt.Sprintf(`<!-- weft-tweaks: [
-  {"key":"radius","label":"Card Radius","kind":"range","css_var":"--ds-radius-lg","default":16,"min":4,"max":28,"step":2,"unit":"px"},
-  {"key":"accent","label":"Highlight Color","kind":"color","css_var":"--ds-accent","default":"#A8482A"}
-] -->
-<!doctype html>
-<html lang="en">
-<head>
-<style>
-  .wrap{min-height:100vh;padding:28px;max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
-  .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-  .btn{padding:9px 16px;border-radius:var(--ds-radius-md,10px);border:1px solid var(--ds-line);background:var(--ds-surface);color:var(--ds-ink);font-size:13px;cursor:pointer}
-  .btn-primary{background:var(--ds-primary);color:var(--ds-primary-fg);border-color:var(--ds-primary)}
-  .tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-  .tier{background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-lg,16px);padding:20px;display:flex;flex-direction:column;gap:12px}
-  .tier.featured{border-color:var(--ds-accent)}
-  .price{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
-  .muted{color:var(--ds-ink-muted);font-size:13px;margin:0}
-  ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ds-ink-muted)}
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="row">
-      <button class="btn" type="button" data-weft-nav="overview">← %s</button>
-      <button class="btn" type="button" id="billing-toggle">Billing: Annual (-20%%)</button>
-    </div>
-    <div>
-      <h1 style="font-size:28px">%s · %s</h1>
-      <p class="muted" style="margin-top:6px">Switch billing cadence to test live interactive pricing updates.</p>
-    </div>
-    <div class="tiers">
-      <div class="tier">
-        <strong>Solo Atelier</strong>
-        <div class="price" data-month="$0" data-year="$0">$0</div>
-        <p class="muted">Local-first core, Vault & DESIGN.md tokens.</p>
-        <ul><li>Unlimited local prototypes</li><li>WCAG palette extraction</li><li>Engineering handoff export</li></ul>
-        <button class="btn" type="button" data-weft-nav="overview">Start Free</button>
-      </div>
-      <div class="tier featured">
-        <strong style="color:var(--ds-accent)">Studio Pro</strong>
-        <div class="price" data-month="$24" data-year="$19">$19</div>
-        <p class="muted">Multi-screen flows, Playbook compounding & sealed reviews.</p>
-        <ul><li>Variant branching & critique</li><li>Taste Memory compounding</li><li>Sealed static review packs</li></ul>
-        <button class="btn btn-primary" type="button" data-weft-nav="overview">Select Studio</button>
-      </div>
-      <div class="tier">
-        <strong>Design Team</strong>
-        <div class="price" data-month="$59" data-year="$48">$48</div>
-        <p class="muted">Shared Designer Kits & cross-agent MCP workflows.</p>
-        <ul><li>Portable Designer Kits</li><li>14-tool MCP agent bridge</li><li>Offline client feedback loops</li></ul>
-        <button class="btn" type="button" data-weft-nav="overview">Contact</button>
-      </div>
-    </div>
-  </div>
-  <script>
-    var annual = true;
-    var btn = document.getElementById('billing-toggle');
-    if (btn) btn.addEventListener('click', function(){
-      annual = !annual;
-      btn.textContent = annual ? 'Billing: Annual (-20%%)' : 'Billing: Monthly';
-      document.querySelectorAll('.price').forEach(function(el){
-        el.textContent = annual ? el.getAttribute('data-year') : el.getAttribute('data-month');
-      });
-    });
-  </script>
-</body>
-</html>`, navHome, title, navPricing)
-
-	screens := []starterScreenSpec{
-		{Slug: "overview", Title: navHome, DeviceType: device, HTML: overviewHTML, States: []string{"default", "loading", "empty", "error"}},
-		{Slug: "pricing", Title: navPricing, DeviceType: device, HTML: pricingHTML, States: []string{"default"}},
-	}
-	edges := []domain.PrototypeFlowEdge{
-		{ID: "edge_1", FromScreenID: "overview", ToScreenID: "pricing", Trigger: "pricing", Label: ctaLabel},
-		{ID: "edge_2", FromScreenID: "pricing", ToScreenID: "overview", Trigger: "overview", Label: navHome},
-	}
-	return screens, edges
-}
-
-func buildDeckStarter(title, brief string, _ bool) []starterScreenSpec {
-	slide1 := fmt.Sprintf(`<!-- weft-tweaks: [{"key":"accent","label":"Accent","kind":"color","css_var":"--ds-accent","default":"#A8482A"}] -->
-<!doctype html><html><head><style>
-  .slide{min-height:100vh;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;background:var(--ds-bg)}
-  .kicker{font-family:var(--ds-font-mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ds-accent)}
-  h1{font-size:48px;line-height:1.1;max-width:16ch;margin-top:16px}
-  .lead{font-size:18px;color:var(--ds-ink-muted);max-width:56ch;line-height:1.6}
-  .foot{display:flex;justify-content:space-between;border-top:1px solid var(--ds-line);padding-top:16px;font-size:12px;color:var(--ds-ink-muted)}
-</style></head><body><main class="slide">
-  <div><div class="kicker">01 · Interactive Magazine Deck</div><h1>%s</h1><p class="lead">%s</p></div>
-  <div class="foot"><span>Weft Prototype Studio</span><button type="button" data-weft-nav="slide-2" style="background:var(--ds-primary);color:var(--ds-primary-fg);border:0;padding:8px 14px;border-radius:var(--ds-radius-md);cursor:pointer">Next Slide →</button></div>
-</main></body></html>`, title, brief)
-
-	slide2 := fmt.Sprintf(`<!doctype html><html><head><style>
-  .slide{min-height:100vh;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
-  .card{background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-lg);padding:20px}
-  .num{font-size:32px;font-weight:700;color:var(--ds-accent);font-variant-numeric:tabular-nums}
-</style></head><body><main class="slide">
-  <div><div style="font-size:12px;color:var(--ds-ink-muted)">02 · Key Findings</div><h1 style="font-size:34px;margin-top:8px">%s — Evidence & Impact</h1>
-  <div class="grid">
-    <div class="card"><div class="num">4.8×</div><p>Faster PRD-to-clickable prototype validation</p></div>
-    <div class="card"><div class="num">0ms</div><p>Live DESIGN.md token switch across screens</p></div>
-    <div class="card"><div class="num">100%%</div><p>Local-first offline durability & privacy</p></div>
-  </div></div>
-  <div style="display:flex;justify-content:space-between;border-top:1px solid var(--ds-line);padding-top:16px">
-    <button type="button" data-weft-nav="slide-1" style="border:1px solid var(--ds-line);background:var(--ds-surface);padding:8px 14px;border-radius:var(--ds-radius-md);cursor:pointer">← Cover</button>
-    <span style="font-size:12px;color:var(--ds-ink-muted)">Slide 2 / 2</span>
-  </div>
-</main></body></html>`, title)
-
-	return []starterScreenSpec{
-		{Slug: "slide-1", Title: "Cover Slide", DeviceType: domain.DeviceSlide16x9, HTML: slide1, States: []string{"default"}},
-		{Slug: "slide-2", Title: "Evidence & Metrics", DeviceType: domain.DeviceSlide16x9, HTML: slide2, States: []string{"default"}},
-	}
-}
-
-func buildDecisionRoomStarter(title, brief string, _ bool) []starterScreenSpec {
-	body := fmt.Sprintf(`<!-- weft-tweaks: [{"key":"accent","label":"Signal Color","kind":"color","css_var":"--ds-accent","default":"#A8482A"}] -->
-<!doctype html><html><head><style>
-  .room{padding:28px;max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-  table{width:100%%;border-collapse:collapse;background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-md);overflow:hidden}
-  th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--ds-line);font-size:13px}
-  th{background:var(--ds-surface-alt);color:var(--ds-ink-muted);font-weight:600}
-  .badge{padding:3px 8px;border-radius:999px;font-size:11px;background:var(--ds-surface-alt);border:1px solid var(--ds-line)}
-</style></head><body><main class="room">
-  <div><span class="badge">Decision Room</span><h1 style="font-size:26px;margin-top:8px">%s</h1><p style="color:var(--ds-ink-muted);margin-top:6px">%s</p></div>
-  <table>
-    <thead><tr><th>Dimension</th><th>Option A (Local-First)</th><th>Option B (Cloud SaaS)</th><th>Recommendation</th></tr></thead>
-    <tbody>
-      <tr><td>Data Ownership</td><td>100%% SQLite + CAS</td><td>Vendor hosted</td><td><strong style="color:var(--ds-ok)">Option A</strong></td></tr>
-      <tr><td>Design Consistency</td><td>DESIGN.md + TASTE.md</td><td>Per-prompt drift</td><td><strong style="color:var(--ds-ok)">Option A</strong></td></tr>
-      <tr><td>Stakeholder Review</td><td>Sealed static export</td><td>Account login required</td><td><strong style="color:var(--ds-ok)">Option A</strong></td></tr>
-    </tbody>
-  </table>
-</main></body></html>`, title, brief)
-	return []starterScreenSpec{{Slug: "briefing", Title: "Decision Briefing", DeviceType: domain.DeviceDesktop, HTML: body, States: []string{"default"}}}
-}
-
-func buildVisualKitStarter(title, brief string, device domain.DeviceType, _ bool) []starterScreenSpec {
-	if device == domain.DeviceDesktop {
-		device = domain.DeviceSocial4x5
-	}
-	body := fmt.Sprintf(`<!-- weft-tweaks: [
-  {"key":"accent","label":"Accent","kind":"color","css_var":"--ds-accent","default":"#A8482A"},
-  {"key":"radius","label":"Card Radius","kind":"range","css_var":"--ds-radius-lg","default":20,"min":0,"max":32,"step":2,"unit":"px"}
-] -->
-<!doctype html><html><head><style>
-  .poster{min-height:100vh;padding:36px;display:flex;align-items:center;justify-content:center;background:var(--ds-surface-alt)}
-  .frame{width:100%%;max-width:520px;aspect-ratio:4/5;background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-lg,20px);padding:36px;display:flex;flex-direction:column;justify-content:space-between}
-  .tag{display:inline-block;padding:5px 12px;border-radius:999px;background:var(--ds-primary);color:var(--ds-primary-fg);font-size:11px;font-weight:600;width:fit-content}
-</style></head><body><div class="poster"><article class="frame">
-  <div><span class="tag">LAUNCH KIT</span><h1 style="font-size:36px;line-height:1.15;margin-top:20px">%s</h1><p style="color:var(--ds-ink-muted);margin-top:14px;line-height:1.6">%s</p></div>
-  <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ds-line);padding-top:16px;font-size:12px;color:var(--ds-ink-muted)"><span>DESIGN.md Verified</span><strong style="color:var(--ds-accent)">weft.studio</strong></div>
-</article></div></body></html>`, title, brief)
-	return []starterScreenSpec{{Slug: "launch-card", Title: "Launch Card", DeviceType: device, HTML: body, States: []string{"default"}}}
-}
-
-func buildMicroToolStarter(title, brief string, _ bool) []starterScreenSpec {
-	body := fmt.Sprintf(`<!-- weft-tweaks: [{"key":"accent","label":"Accent","kind":"color","css_var":"--ds-accent","default":"#A8482A"}] -->
-<!doctype html><html><head><style>
-  .tool{max-width:680px;margin:28px auto;padding:24px;background:var(--ds-surface);border:1px solid var(--ds-line);border-radius:var(--ds-radius-lg);display:flex;flex-direction:column;gap:16px}
-  .out{padding:20px;border-radius:var(--ds-radius-md);background:var(--ds-surface-alt);display:flex;justify-content:space-between;align-items:baseline}
-  .big{font-size:34px;font-weight:700;color:var(--ds-accent);font-variant-numeric:tabular-nums}
-</style></head><body><main class="tool">
-  <div><h1 style="font-size:24px">%s</h1><p style="color:var(--ds-ink-muted);margin-top:6px">%s</p></div>
-  <label style="display:flex;flex-direction:column;gap:6px;font-size:13px">Team seats: <strong id="seats-val">8</strong><input id="seats" type="range" min="1" max="50" value="8"></label>
-  <label style="display:flex;flex-direction:column;gap:6px;font-size:13px">Hours saved / week: <strong id="hrs-val">6</strong><input id="hrs" type="range" min="1" max="20" value="6"></label>
-  <div class="out"><span>Estimated Monthly Value</span><span class="big" id="roi">$15,360</span></div>
-</main><script>
-  function recalc(){
-    var s = Number(document.getElementById('seats').value);
-    var h = Number(document.getElementById('hrs').value);
-    document.getElementById('seats-val').textContent = String(s);
-    document.getElementById('hrs-val').textContent = String(h);
-    document.getElementById('roi').textContent = '$' + (s * h * 4 * 80).toLocaleString();
-  }
-  document.getElementById('seats').addEventListener('input', recalc);
-  document.getElementById('hrs').addEventListener('input', recalc);
-</script></body></html>`, title, brief)
-	return []starterScreenSpec{{Slug: "calculator", Title: "Interactive Calculator", DeviceType: domain.DeviceDesktop, HTML: body, States: []string{"default"}}}
 }

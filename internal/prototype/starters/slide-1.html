@@ -1,0 +1,36 @@
+<!-- weft-tweaks: [
+  {"key":"hero_title","label":"@tweak_title@","kind":"text","default":@title_json@},
+  {"key":"size","label":"@tweak_size@","kind":"range","css_var":"--title-size","default":88,"min":44,"max":140,"step":4,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@</title>
+<style>
+@look@
+@slide@
+  .cover{align-self:end}
+  .cover h1{max-width:11em;font-size:min(var(--title-size,88px),13vw);line-height:1.05;font-weight:600;text-wrap:balance}
+  .cover p{max-width:34em;margin-top:3vmin;color:var(--ds-ink-muted);font-size:clamp(16px,2.4vmin,22px);line-height:1.6;text-wrap:pretty}
+</style>
+</head>
+<body>
+<main class="slide">
+  <span class="mark" aria-hidden="true"></span>
+  <div class="cover">
+    <h1 data-weft-tweak="hero_title">@title@</h1>
+    <p>@brief@</p>
+  </div>
+  <footer><span class="quiet">1 / 2</span><button class="say" type="button" data-weft-nav="slide-2" data-key="ArrowRight">@next@ →</button></footer>
+</main>
+<script>
+  document.addEventListener('keydown', function (e) {
+    var way = document.querySelector('[data-key="' + e.key + '"]');
+    if (way) way.click();
+  });
+</script>
+</body>
+</html>

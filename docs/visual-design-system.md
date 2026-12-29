@@ -436,7 +436,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 回归门禁：`src/design/layoutContainerContract.test.ts` 读取源码，`features/**` 内出现视口 `lg:`/`xl:`/`2xl:` 工具类即失败，没有例外，并检查容器变体所在 feature 内确有 `@container`，且 `AppShell.tsx`、`PageFrame.tsx` 与舞台 CSS 规则没有 `container-type`。
 
-示例阈值：原型工作台（`workbenchLayout.ts`）≥ 1100px 三栏内联，760–1100px 屏幕树折叠为顶栏选择器，< 760px 检视栏变为覆盖 Sheet，预览区在内联时始终 ≥ 360px；阅读器 ≤ 1080px 时目录变为标题加章节胶囊、整页给书，≤ 860px 翻页控件换行，≤ 620px 进入手机排版。
+示例阈值：原型工作台（`workbenchLayout.ts`）≥ 720px 时面板在画面旁边，画面始终 ≥ 380px，更窄时面板盖在画面上、用完收走；电脑屏的画面从不窄于 1024px，放不下就整张缩小；阅读器 ≤ 1080px 时目录变为标题加章节胶囊、整页给书，≤ 860px 翻页控件换行，≤ 620px 进入手机排版。
 
 ### 4.10 Agent 层
 
@@ -535,6 +535,11 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | 一排数字 | `.weft-figures` 里放 `.weft-figure`（`small` 名字、`b` 数字、`p` 说明） |
 | 什么都没有 | `.weft-part-none` 一句话；整页都空才用 `EmptyState` |
 | 从几个里选一个，选之前能看到样子 | `.weft-samples`，见 `AppearanceSettings.tsx` |
+| 一行里的一个值，点了才换 | `CustomSelect variant="bare"`：平时只有字，指上去才有底 |
+| 会随字数变高的名字 | `GrowingLine` |
+| 改动前后 | `DiffRows` |
+
+**文档里的东西**：图、影、声、存下来的网页、图形和小页面都用 `EmbedFrame`（`components/markdown/MarkdownEmbedFrame.tsx`）：东西在上，一行小字在下，能做的事在那一行的末尾，指上去才出现。Agent 画的数字、图表、清单和对照用 `generativeUi.css`，字号跟着正文。`/` 和 `@` 的列表用 `caretMenu.css`，引用的预览用 `peek.css`，源码、分屏和双语用 `features/build/documentViews.css`。这几个文件不放进 `@layer`，因为正文的 `.weft-prose` 也不在层里，放进去会被它盖过。
 
 **样板**：设置里的「外观与语言」「模型」「Agent」、任务的时间线、话题的模块页、交付的「作品」。
 

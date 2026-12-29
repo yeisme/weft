@@ -1,0 +1,60 @@
+<!-- weft-tweaks: [
+  {"key":"size","label":"@tweak_size@","kind":"range","css_var":"--title-size","default":44,"min":28,"max":72,"step":2,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@</title>
+<style>
+@look@
+  .open{padding-bottom:40px}
+  .scroll{overflow-x:auto}
+  table{width:100%;min-width:520px;border-collapse:collapse}
+  th{font-weight:600;text-align:left}
+  thead th{padding:14px 16px 14px 0;border-bottom:1px solid var(--ds-ink);font-size:15px}
+  tbody :is(th,td){border-bottom:1px solid var(--ds-line)}
+  tbody th{width:34%;padding-right:24px;color:var(--ds-ink-muted);font-size:14px;font-weight:400}
+  td{padding-right:16px}
+  td button{display:flex;align-items:center;gap:10px;width:100%;min-height:60px}
+  td button::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--ds-line)}
+  td [aria-pressed="true"]{font-weight:600}
+  td [aria-pressed="true"]::before{background:var(--ds-accent)}
+  .result{margin-top:44px;font-size:22px;line-height:1.5;font-weight:600}
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="open">
+    <h1>@title@</h1>
+    <p>@brief@</p>
+  </section>
+  <div class="scroll">
+    <table>
+      <thead><tr><td></td><th scope="col">@way_a@</th><th scope="col">@way_b@</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">@ask_1@</th><td><button type="button" data-for="a" aria-pressed="true">@a_1@</button></td><td><button type="button" data-for="b" aria-pressed="false">@b_1@</button></td></tr>
+        <tr><th scope="row">@ask_2@</th><td><button type="button" data-for="a" aria-pressed="false">@a_2@</button></td><td><button type="button" data-for="b" aria-pressed="true">@b_2@</button></td></tr>
+        <tr><th scope="row">@ask_3@</th><td><button type="button" data-for="a" aria-pressed="true">@a_3@</button></td><td><button type="button" data-for="b" aria-pressed="false">@b_3@</button></td></tr>
+        <tr><th scope="row">@ask_4@</th><td><button type="button" data-for="a" aria-pressed="true">@a_4@</button></td><td><button type="button" data-for="b" aria-pressed="false">@b_4@</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="quiet" style="margin-top:14px">@how@</p>
+  <p class="result" id="result" aria-live="polite" data-a="@win_a@" data-b="@win_b@" data-even="@even@">@win_a@</p>
+</main>
+<script>
+  var cells = document.querySelectorAll('td button');
+  cells.forEach(function (cell) {
+    cell.addEventListener('click', function () {
+      cell.closest('tr').querySelectorAll('button').forEach(function (each) { each.setAttribute('aria-pressed', String(each === cell)); });
+      var count = function (side) { return document.querySelectorAll('[data-for="' + side + '"][aria-pressed="true"]').length; };
+      var a = count('a'), b = count('b'), result = document.getElementById('result');
+      result.textContent = result.dataset[a > b ? 'a' : b > a ? 'b' : 'even'];
+    });
+  });
+</script>
+</body>
+</html>

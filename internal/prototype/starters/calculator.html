@@ -1,0 +1,51 @@
+<!-- weft-tweaks: [
+  {"key":"size","label":"@tweak_result@","kind":"range","css_var":"--result-size","default":72,"min":36,"max":120,"step":4,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@</title>
+<style>
+@look@
+  .page{max-width:760px}
+  .open h1{font-size:min(var(--title-size,40px),40px)}
+  .line{flex-wrap:wrap}
+  .line label{flex:1 1 180px}
+  .line input{flex:2 1 220px;min-width:0;height:44px;margin:0;accent-color:var(--ds-accent)}
+  .line output{flex:none;min-width:88px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+  .sum{margin-top:44px;padding-top:15px;border-top:1px solid var(--ds-ink)}
+  .sum output{display:block;margin:10px 0 12px;font-size:min(var(--result-size,72px),16vw);line-height:1;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="open">
+    <h1>@title@</h1>
+    <p>@brief@</p>
+  </section>
+  <div style="border-top:1px solid var(--ds-ink)">
+    <div class="line"><label for="people">@people@</label><input id="people" type="range" min="1" max="30" value="4"><output for="people" data-unit="@people_unit@"></output></div>
+    <div class="line"><label for="hours">@hours@</label><input id="hours" type="range" min="1" max="20" value="6"><output for="hours" data-unit="@hours_unit@"></output></div>
+    <div class="line"><label for="rate">@rate@</label><input id="rate" type="range" min="50" max="500" step="10" value="@rate_value@"><output for="rate" data-before="@money@"></output></div>
+  </div>
+  <section class="sum" aria-live="polite">
+    <h2 class="quiet">@result@</h2>
+    <output id="sum" data-before="@money@"></output>
+    <p class="quiet">@formula@</p>
+  </section>
+</main>
+<script>
+  var fields = ['people', 'hours', 'rate'].map(function (id) { return document.getElementById(id); });
+  function show(out, n) { out.textContent = (out.dataset.before || '') + n.toLocaleString() + (out.dataset.unit || ''); }
+  function work() {
+    fields.forEach(function (field) { show(document.querySelector('output[for="' + field.id + '"]'), Number(field.value)); });
+    show(document.getElementById('sum'), fields.reduce(function (all, field) { return all * Number(field.value); }, 4));
+  }
+  fields.forEach(function (field) { field.addEventListener('input', work); });
+  work();
+</script>
+</body>
+</html>

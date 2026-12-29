@@ -1,0 +1,75 @@
+<!-- weft-tweaks: [
+  {"key":"hero_title","label":"@tweak_title@","kind":"text","default":@title_json@},
+  {"key":"size","label":"@tweak_size@","kind":"range","css_var":"--title-size","default":52,"min":28,"max":80,"step":2,"unit":"px"},
+  {"key":"accent","label":"@tweak_accent@","kind":"color","css_var":"--ds-accent","default":"@accent@"}
+] -->
+<!doctype html>
+<html lang="@lang@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title@</title>
+<style>
+@look@
+  .line label{display:flex;flex:1;align-items:center;gap:14px;min-height:44px;cursor:pointer}
+  .line input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ds-accent)}
+  .line label:has(:checked)>span{color:var(--ds-ink-muted);text-decoration:line-through}
+  .wait{height:12px;border-radius:6px;background:var(--ds-line)}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <span class="mark" aria-hidden="true"></span>
+    <nav aria-label="@pages@">
+      <button class="tab" type="button" aria-current="page">@home@</button>
+      <button class="tab" type="button" data-weft-nav="pricing">@plans@</button>
+    </nav>
+  </header>
+
+  <section class="open">
+    <h1 data-weft-tweak="hero_title">@title@</h1>
+    <p>@brief@</p>
+    <div class="acts"><button class="go" type="button" data-weft-nav="pricing">@see_plans@</button></div>
+  </section>
+
+  <section class="part" data-state-only="default">
+    <header><h2>@week@</h2><p class="quiet"><span id="done">1</span> / 4</p></header>
+    <div>
+      <div class="line"><label><input type="checkbox" checked><span>@item_1@</span></label><span class="quiet">@day_1@</span></div>
+      <div class="line"><label><input type="checkbox"><span>@item_2@</span></label><span class="quiet">@day_2@</span></div>
+      <div class="line"><label><input type="checkbox"><span>@item_3@</span></label><span class="quiet">@day_3@</span></div>
+      <div class="line"><label><input type="checkbox"><span>@item_4@</span></label><span class="quiet">@day_4@</span></div>
+    </div>
+  </section>
+
+  <section class="part" data-state-only="loading" aria-busy="true">
+    <header><h2>@week@</h2></header>
+    <div>
+      <div class="line"><span class="wait" style="width:46%"></span></div>
+      <div class="line"><span class="wait" style="width:34%"></span></div>
+      <div class="line"><span class="wait" style="width:52%"></span></div>
+    </div>
+  </section>
+  <section class="part" data-state-only="empty">
+    <header><h2>@week@</h2></header>
+    <div class="line"><p>@nothing@</p></div>
+  </section>
+  <section class="part" data-state-only="error">
+    <header><h2>@week@</h2></header>
+    <div class="line"><p>@failed@</p><button class="say" type="button" id="again">@again@</button></div>
+  </section>
+</main>
+<script>
+  var boxes = document.querySelectorAll('.line input');
+  boxes.forEach(function (box) {
+    box.addEventListener('change', function () {
+      document.getElementById('done').textContent = document.querySelectorAll('.line input:checked').length;
+    });
+  });
+  document.getElementById('again').addEventListener('click', function () {
+    document.documentElement.setAttribute('data-weft-state', 'default');
+  });
+</script>
+</body>
+</html>

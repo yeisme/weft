@@ -40,6 +40,14 @@ Every screen HTML snapshot is stored in Weft's SHA-256 CAS (`prototype_revisions
    - `weft:host:inspect` / `weft:proto:pin` — element-pinned review annotations queued for batch AI/edit resolution (`apply_queued_pins: true`).
    - `weft:proto:navigate` — click-through multi-screen navigation in **Play Flow** mode.
 
+### What a prototype begins with
+
+A new prototype has something to look at without a model: a home page with its plans, a cover and three points, a comparison one can decide in, a poster, or a sum. The pages lie in `internal/prototype/starters/`. They are set like Weft itself, with words on the page, a line of ink where a part begins, hairlines between entries and no boxes, and take colours, type and corners from the design system. Each speaks one language, the one asked for or else the one its title is written in, and says what to write in its place instead of showing made-up results.
+
+**From a document** (`POST /api/v1/projects/{id}:to-prototype`), the introduction and the first three `##` sections become screens of what is written there: paragraphs, points, things to tick, and the pictures of that section. Formulas, blocks of data and Markdown signs stay in the document, and nothing is added to fill a screen.
+
+**Without a model** a change understands a few things to say: dark or light, closer or wider, round or square, a new title, and parts to add (top bar, opening, figures, prices, form, table, steps, questions). Anything else holds a place in the page with your words and says that no model is connected.
+
 ### The bench: the picture and one panel
 
 Open a prototype and its screens are in the side bar; the address says which one is open (`?screen=`). The picture has the middle to itself, and one panel at its side changes it. From 720 px on the panel stands beside the picture, which keeps at least 380 px; below that it covers it. A desktop is never drawn narrower than 1024 px. It is made small instead, so its lines break where they really do.
