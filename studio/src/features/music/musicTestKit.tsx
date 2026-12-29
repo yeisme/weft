@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
@@ -329,9 +330,12 @@ export function installMatchMedia(mobile: boolean) {
   }
 }
 
-/** Matches an element's stacking level from its `z-[NN]` utility. */
+/** Resolve the actual layer in jsdom, where Tailwind utilities are not evaluated. */
 export function zIndexOf(element: Element): number {
-  const match = /(?:^|\s)z-\[(\d+)\]/.exec(element.className)
-  if (!match) throw new Error(`no z-[NN] class on <${element.tagName.toLowerCase()} class="${element.className}">`)
-  return Number(match[1])
+  const token = /(?:^|\s)z-\[var\((--z-[a-z-]+)\)\]/.exec(element.className)?.[1]
+  if (!token) throw new Error('Missing named layer on ' + element.className)
+  const css = readFileSync('src/styles/paperTokens.css', 'utf8')
+  const value = new RegExp(token + ':\\s*(\\d+);').exec(css)?.[1]
+  if (!value) throw new Error('Undefined layer ' + token)
+  return Number(value)
 }

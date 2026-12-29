@@ -222,7 +222,7 @@ function StudioShell() {
           onClick={(e) => {
             if (e.target === e.currentTarget) setRightDrawerMode('collapsed')
           }}
-          className="fixed inset-0 z-[70] flex justify-end bg-black/35 backdrop-blur-[6px] pb-[env(safe-area-inset-bottom)] pl-3 pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]"
+          className="fixed inset-0 z-[var(--z-mobile-drawer)] flex justify-end bg-black/35 backdrop-blur-[6px] pb-[env(safe-area-inset-bottom)] pl-3 pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]"
         >
           <div className="h-full w-full max-w-[94vw] overflow-hidden rounded-l-2xl bg-[var(--bg-canvas)] shadow-[var(--shadow-float)]">
             {rightDrawer}

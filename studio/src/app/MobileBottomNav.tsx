@@ -41,7 +41,7 @@ function NavLinkItem({
 }
 
 /**
- * Floating glass capsule tab bar for phones. z-[50] sits under mini-player (55), sheets (72) and modals (75).
+ * Phone navigation sits below the player and sheets.
  */
 export function MobileBottomNav() {
   const t = useMusicMobileT()
@@ -73,7 +73,7 @@ export function MobileBottomNav() {
     <nav
       aria-label={t('mainNav')}
       data-testid="mobile-bottom-nav"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[50] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
     >
       <div className="mx-auto max-w-md">
         <DynamicPill

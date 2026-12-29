@@ -53,10 +53,7 @@ function CircleButton({
   )
 }
 
-/**
- * Persistent Sosu-style capsule. Stacking: z-[55] keeps it under every Modal (z-[75]), the
- * NowPlayingSheet (z-[72]) and the ToastViewport (z-[85]), but above the page and mobile nav (z-[50]).
- */
+/** Persistent playback controls above navigation, below sheets and dialogs. */
 export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false }: FloatingMiniPlayerProps) {
   const { t: tCommon } = useI18n()
   const t = useMusicMobileT()

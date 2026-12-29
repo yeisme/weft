@@ -74,7 +74,7 @@ function ToastCard({ toast, indexFromFront, expanded, from, dismissLabel, onDism
       }}
       data-from={from}
       data-behind={behind || undefined}
-      className={`weft-glass-float weft-toast pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] px-3.5 py-2 transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
+      className={`weft-glass-float weft-toast pointer-events-auto z-[var(--z-toast)] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] px-3.5 py-2 transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
         behind ? 'absolute inset-0 overflow-hidden' : 'relative'
       }`}
     >

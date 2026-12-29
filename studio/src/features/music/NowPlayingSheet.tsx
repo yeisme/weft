@@ -32,10 +32,7 @@ function LyricsPane({ track }: { track: AudioTrackDTO }) {
   )
 }
 
-/**
- * Full-screen, cover-tinted player. z-[72]: above the mini-player (55) and mobile chrome (50),
- * below Modal (75) and ToastViewport (85) so dialogs and toasts always stay reachable.
- */
+/** The full-screen player sits below modals and notifications. */
 export function NowPlayingSheet() {
   const t = useMusicMobileT()
   const tM18 = useM18MusicT()
@@ -98,7 +95,7 @@ export function NowPlayingSheet() {
       data-tab={tab}
       {...swipe.handlers}
       style={{ ...tonalStyle(track.accent_color), ...swipe.style }}
-      className="music-tonal-sheet fixed inset-0 z-[72] flex flex-col outline-none"
+      className="music-tonal-sheet fixed inset-0 z-[var(--z-sheet)] flex flex-col outline-none"
     >
       <FluidPaletteBackdrop palette={track.palette} />
 

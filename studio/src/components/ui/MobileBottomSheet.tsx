@@ -17,7 +17,7 @@ interface MobileBottomSheetProps {
 
 /**
  * Touch-first bottom sheet: backdrop tap, Escape and a drag-down grabber all dismiss it.
- * z-[72] keeps it under Modal (75) and ToastViewport (85).
+ * Sheets sit below dialogs and notifications.
  */
 export function MobileBottomSheet({
   open,
@@ -68,7 +68,7 @@ export function MobileBottomSheet({
     <div
       data-testid={testId ? `${testId}-backdrop` : undefined}
       style={{ backgroundColor: `rgba(0, 0, 0, ${backdropAlpha.toFixed(3)})` }}
-      className="fixed inset-0 z-[72] transition-colors duration-[var(--dur-micro)]"
+      className="fixed inset-0 z-[var(--z-sheet)] transition-colors duration-[var(--dur-micro)]"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}

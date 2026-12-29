@@ -168,7 +168,7 @@ describe('Atelier shell layout contract', () => {
     })
     expect(desktop.batchDock.offset).toBe('above-agent')
     expect(desktop.miniPlayer.liftForAgentBar).toBe(true)
-    expect(desktop.toastViewport.className).toContain('z-[85]')
+    expect(desktop.toastViewport.className).toContain('z-[var(--z-toast)]')
 
     const mobile = calculateDockStack({
       isMobile: true,

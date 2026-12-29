@@ -60,7 +60,7 @@ function MobileNavDrawer() {
   const close = () => setOpen(false)
 
   return (
-    <div data-testid="mobile-nav-drawer" className="fixed inset-0 z-[72] md:hidden">
+    <div data-testid="mobile-nav-drawer" className="fixed inset-0 z-[var(--z-sheet)] md:hidden">
       <button
         type="button"
         aria-label={t('close')}

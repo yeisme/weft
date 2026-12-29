@@ -477,7 +477,7 @@ describe('FloatingMiniPlayer', () => {
     const mini = zIndexOf(screen.getByTestId('floating-mini-player'))
     const backdrop = screen.getByText('Probe modal').closest('[role="dialog"]')?.parentElement
     expect(backdrop).toHaveClass('z-[var(--z-modal)]')
-    const modal = Number(/--z-modal:\s*(\d+);/.exec(readFileSync('src/styles/paperTokens.css', 'utf8'))?.[1])
+    const modal = zIndexOf(backdrop as HTMLElement)
     const toasts = zIndexOf(document.querySelector('[aria-live="polite"]') as Element)
 
     act(() => player().openSheet('player'))
@@ -502,7 +502,7 @@ describe('NowPlayingSheet', () => {
       player().openSheet(tab)
     })
 
-  it('is a full-screen, cover-tinted z-[72] dialog that locks scroll and takes focus', () => {
+  it('is a full-screen, cover-tinted sheet dialog that locks scroll and takes focus', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet()
 

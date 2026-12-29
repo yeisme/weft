@@ -81,7 +81,7 @@ export function Modal({
       >
         {question || bare ? <h2 id={titleId} className="sr-only">{title}</h2> : <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4 pb-1">
           <div className="min-w-0 pt-0.5 wrap-anywhere">
-            <h2 id={titleId} className="text-[15px] leading-6 font-semibold tracking-[-0.01em] text-[var(--ink)]">
+            <h2 id={titleId} className="text-[length:var(--text-title)] leading-6 font-semibold tracking-[-0.01em] text-[var(--ink)]">
               {title}
             </h2>
             {subtitle && <p className="text-[13px] leading-5 text-[var(--ink-2)]">{subtitle}</p>}
