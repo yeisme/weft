@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -77,6 +79,8 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 	if !turn.Async {
 		if updated, err := st.GetTask(r.Context(), taskID); err == nil {
 			task = updated
+		} else {
+			logTaskDispatchFailure("response", taskID, sess.ID, err)
 		}
 	}
 	msgMD, provMode := "", ""
@@ -218,26 +222,47 @@ func (s *Server) submitTaskTurn(ctx context.Context, st *store.Store, taskID str
 		case "cancelled":
 			status = "cancelled"
 		}
-		if err := st.FinishDispatchedTask(ctx, snapshot, sessionID, status); err != nil {
+		// Admission already linked the session. Refresh the read models even
+		// when completion fails or the task disappears before the reread.
+		err := st.FinishDispatchedTask(ctx, snapshot, sessionID, status)
+		s.invalidateCacheDomains(projectMutationDomains...)
+		if err != nil {
+			logTaskDispatchFailure("finish", taskID, sessionID, err)
 			return
 		}
 		current, err := st.GetTask(ctx, taskID)
 		if err != nil {
+			logTaskDispatchFailure("refresh", taskID, sessionID, err)
 			return
 		}
-		s.invalidateCacheDomains(projectMutationDomains...)
 		s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "agent_ran", "id": taskID, "status": string(current.Status), "session_id": sessionID})
 	}
 	turn, runErr := s.acpMgr.SubmitWithAdmission(ctx, sessionID, prompt, admit, complete)
 	if runErr != nil && turn.Message == nil {
 		// Admission may have succeeded before preparation failed.
 		if admitted {
-			_ = st.FinishDispatchedTask(context.Background(), snapshot, sessionID, "failed")
-		} else {
-			_ = st.DiscardUnstartedTaskSession(context.Background(), sessionID)
+			if err := st.FinishDispatchedTask(context.Background(), snapshot, sessionID, "failed"); err != nil {
+				logTaskDispatchFailure("rollback", taskID, sessionID, err)
+			}
+		} else if err := st.DiscardUnstartedTaskSession(context.Background(), sessionID); err != nil {
+			logTaskDispatchFailure("discard", taskID, sessionID, err)
 		}
 		s.invalidateCacheDomains(projectMutationDomains...)
 		return turn, runErr
 	}
 	return turn, nil
+}
+
+// Only report the stage, stable references and error class. SQLite errors can
+// contain task content, and imported IDs are not necessarily generated here.
+func logTaskDispatchFailure(phase, taskID, sessionID string, err error) {
+	code := domain.ErrInternal
+	if apiErr, ok := domain.AsAPIError(err); ok {
+		code = apiErr.Code
+	}
+	ref := func(id string) string {
+		sum := sha256.Sum256([]byte(id))
+		return fmt.Sprintf("%x", sum[:8])
+	}
+	slog.Warn("task dispatch failed", "phase", phase, "task_ref", ref(taskID), "session_ref", ref(sessionID), "code", code)
 }
