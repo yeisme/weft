@@ -32,7 +32,7 @@ function NavLinkItem({
     <Link
       to={target.to}
       aria-current={active ? 'page' : undefined}
-      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-0.5 text-[12px] font-medium text-[var(--ink)] weft-mobile-target"
+      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-0.5 text-[12px] font-medium text-[var(--ink)] weft-mobile-target"
     >
       <target.Icon size={20} />
       <span className={`max-w-full truncate ${active ? 'font-semibold' : 'text-[var(--ink-2)]'}`}>{target.label}</span>
