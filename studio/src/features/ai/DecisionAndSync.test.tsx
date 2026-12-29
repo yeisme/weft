@@ -102,6 +102,12 @@ describe('AgentComposer entity behavior', () => {
 
 })
 
+/** The way of judging is picked from a list that says what each looks at. */
+function pickModel(prefix: string, name: RegExp) {
+  fireEvent.click(screen.getByTestId(`${prefix}-model`))
+  fireEvent.click(screen.getByRole('option', { name }))
+}
+
 describe('3. Unified Quick Capture Omnibox + Smart Auto-Classify + Decision Models (JEV / Google / ICE)', () => {
   it('auto-detects URL vs code vs note in analyzeCaptureInput and scores across JEV, Google, and ICE', () => {
     const urlRes = analyzeCaptureInput(
@@ -127,7 +133,7 @@ describe('3. Unified Quick Capture Omnibox + Smart Auto-Classify + Decision Mode
     expect(codeRes.detectedKind).toBe('code')
     expect(codeRes.detectedLanguage).toBe('typescript')
     expect(codeRes.evaluation.criteria).toHaveLength(4)
-    expect(codeRes.evaluation.priorityBadge).toContain('Type-')
+    expect(['改得回来', '难改回来']).toContain(codeRes.evaluation.priorityBadge)
 
     const noteRes = analyzeCaptureInput(
       '我们要构建一套可复用的设计规范与评估工作流，目标减少 50% 整理耗时。',
@@ -138,7 +144,7 @@ describe('3. Unified Quick Capture Omnibox + Smart Auto-Classify + Decision Mode
     )
     expect(noteRes.detectedKind).toBe('thought')
     expect(noteRes.evaluation.criteria).toHaveLength(3)
-    expect(noteRes.evaluation.priorityBadge).toMatch(/^P[012]/)
+    expect(['先做', '接着做', '以后再说']).toContain(noteRes.evaluation.priorityBadge)
   })
 
   it('keeps QuickCapture collapsed to a quiet triage pill with attachEval=false by default, then expands interactive sliders/radar on click', async () => {
@@ -196,11 +202,11 @@ describe('3. Unified Quick Capture Omnibox + Smart Auto-Classify + Decision Mode
     fireEvent.click(screen.getByTestId('capture-decision-expand'))
     expect(screen.getByTestId('capture-decision-panel')).toHaveAttribute('data-model', 'jev')
 
-    fireEvent.click(screen.getByTestId('capture-decision-model-google'))
+    pickModel('capture-decision', /Google/)
     expect(screen.getByTestId('capture-decision-panel')).toHaveAttribute('data-model', 'google')
     expect(localStorage.getItem(DECISION_MODEL_STORAGE_KEY)).toBe('google')
 
-    fireEvent.click(screen.getByTestId('capture-decision-model-ice'))
+    pickModel('capture-decision', /ICE/)
     expect(screen.getByTestId('capture-decision-panel')).toHaveAttribute('data-model', 'ice')
 
     // Adjusting a slider auto-enables attaching the scorecard and recomputes live score
@@ -308,12 +314,12 @@ describe('the decision card in the details panel', () => {
     await waitFor(() => expect(actionRequests.some((r) => r.url === '/api/v1/tasks' && r.method === 'POST')).toBe(true))
 
     // Asking for the blind spots opens the conversation with the question written and the asset named in it.
-    fireEvent.click(screen.getByTestId('inspector-decision-model-google'))
+    pickModel('inspector-decision', /Google/)
     expect(screen.queryByTestId('thread-scroll')).toBeNull()
     fireEvent.click(screen.getByTestId('inspector-decision-send-agent'))
     expect(screen.getByTestId('thread-scroll')).toBeInTheDocument()
     const box = () => screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
-    await waitFor(() => expect(box().value).toContain('盲区质询'))
+    await waitFor(() => expect(box().value).toContain('哪里没想到'))
     expect(box().value).toContain(`@${assetV1.title}`)
     expect(box().value).not.toContain('weft://')
     expect(localStorage.getItem(DECISION_MODEL_STORAGE_KEY)).toBe('google')

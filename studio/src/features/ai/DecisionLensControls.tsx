@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Compass } from 'lucide-react'
 import { createTask, tasksQueryKeys } from '../../api/endpoints/tasks'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
@@ -8,7 +7,7 @@ import { useI18n } from '../../i18n'
 import { decisionOverrideKey, useDecisionStore } from '../../state/decisionStore'
 import { useUIStore } from '../../state/ui'
 import { Fold } from '../vault/place/Fold'
-import { mergeEntities, splitEntityText, type AttachedEntity } from './agentEntities'
+import { splitEntityText, type AttachedEntity } from './agentEntities'
 import { saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { DecisionEvalPanel, type ExecutedDecisionPayload } from './DecisionEvalPanel'
 import {
@@ -17,80 +16,7 @@ import {
   evaluateWithOverrides,
   setActiveDecisionLens,
   useDecisionModelSync,
-  type ActiveDecisionLens,
 } from './decisionModels'
-
-const LENS_OPTIONS: ReadonlyArray<{ id: ActiveDecisionLens; labelZh: string; labelEn: string }> = [
-  { id: 'none', labelZh: '默认', labelEn: 'Default' },
-  { id: 'jev', labelZh: 'JEV', labelEn: 'JEV' },
-  { id: 'google', labelZh: 'Google', labelEn: 'Google' },
-  { id: 'ice', labelZh: 'ICE', labelEn: 'ICE' },
-]
-
-/** Compact decision lens strip inside AgentSessionBar (Default / JEV / Google / ICE). */
-export function DecisionLensStrip({ disabled = false }: { disabled?: boolean }) {
-  const { locale } = useI18n()
-  const isZh = locale === 'zh-CN'
-  const { lens, setLens } = useDecisionModelSync()
-
-  const label = isZh ? '决策视角' : 'Decision lens'
-  const current = LENS_OPTIONS.find((option) => option.id === lens)
-  return (
-    <details
-      className="relative shrink-0"
-      data-testid="agent-decision-lens-bar"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !e.currentTarget.open) return
-        e.preventDefault()
-        e.stopPropagation()
-        e.currentTarget.open = false
-        e.currentTarget.querySelector('summary')?.focus()
-      }}
-    >
-      <summary
-        title={label}
-        aria-label={label}
-        className="inline-flex h-7 min-w-7 cursor-pointer list-none items-center justify-center gap-1 rounded-lg text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)]"
-      >
-        <Compass size={14} className={lens === 'none' ? '' : 'text-[var(--signal)]'} />
-        {lens !== 'none' && (isZh ? current?.labelZh : current?.labelEn)}
-      </summary>
-      <div className="absolute right-0 z-30 mt-1 w-48 weft-popover rounded-[var(--radius-card-sm)] p-1.5">
-        <p className="px-2 pb-1 pt-1 text-[11px] text-[var(--ink-3)]">{label}</p>
-        {LENS_OPTIONS.map((opt) => {
-          const active = lens === opt.id
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              disabled={disabled}
-              aria-pressed={active}
-              data-testid={`agent-lens-${opt.id}`}
-              onClick={(e) => {
-                setLens(opt.id)
-                const panel = e.currentTarget.closest('details')
-                if (panel) {
-                  panel.open = false
-                  panel.querySelector('summary')?.focus()
-                }
-              }}
-              className={`block w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-xs font-medium disabled:opacity-45 ${
-                active
-                  ? 'bg-[var(--bg-well)] text-[var(--ink)]'
-                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {isZh ? opt.labelZh : opt.labelEn}
-            </button>
-          )
-        })}
-      </div>
-    </details>
-  )
-}
 
 interface AssetDecisionSectionProps {
   asset: AssetDTO
@@ -99,7 +25,7 @@ interface AssetDecisionSectionProps {
   onApplyDecision?: (payload: ExecutedDecisionPayload) => Promise<void>
 }
 
-/** Interactive tactile Decision Instrument inside AssetInspector. */
+/** The judgement of one asset, folded into its panel. */
 export function AssetDecisionSection({
   asset,
   readOnly = false,
@@ -168,10 +94,9 @@ export function AssetDecisionSection({
         qc,
         markdown: md,
         fallbackTitle: title,
-        undoLabel: (noteTitle) => (isZh ? `画布决策卡：${noteTitle}` : `Canvas decision: ${noteTitle}`),
+        undoLabel: (noteTitle) => (isZh ? `放到画布：${noteTitle}` : `Placed on the canvas: ${noteTitle}`),
       })
       flashFlag(setSavedCanvas)
-      pushToast({ tone: 'success', title: isZh ? '决策卡已存入空间画布' : 'Decision card saved to canvas' })
     } catch (err) {
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
@@ -194,7 +119,6 @@ export function AssetDecisionSection({
       })
       void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
       flashFlag(setCreatedTask)
-      pushToast({ tone: 'success', title: isZh ? '已创建关联创作任务' : 'Task created from decision' })
     } catch (err) {
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
@@ -281,5 +205,3 @@ export function useConsumeAgentContextPrompt(
     }
   }, [apply])
 }
-
-export { mergeEntities }

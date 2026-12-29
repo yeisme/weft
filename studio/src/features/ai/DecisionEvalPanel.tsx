@@ -1,7 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Check, CheckSquare, LayoutGrid, MessageSquareWarning, Radar, SlidersHorizontal } from 'lucide-react'
 import type { AssetStage } from '../../api/types.gen'
-import { Choice } from '../../components/page/PageBar'
 import { Button } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -9,13 +8,11 @@ import { Input } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
 import {
   computeQuadrantCoords, DECISION_MODEL_IDS, DECISION_WEIGHT_PRESET_IDS,
-  deriveRatingFromScore, getWeightPresetLabel,
+  deriveRatingFromScore, getWeightPresetLabel, modelLooksAt, modelTitle,
   type DecisionEvaluation, type DecisionModelId, type DecisionWeightPreset,
 } from './decisionModels'
 import { DecisionRadarChart } from './DecisionRadarChart'
 import './decision.css'
-
-const MODEL_LABELS: Record<DecisionModelId, string> = { jev: 'JEV', google: 'Google', ice: 'ICE' }
 
 export interface ExecutedDecisionPayload {
   tags: string[]
@@ -99,11 +96,12 @@ export function DecisionEvalPanel({
       </header>
 
       <div className="weft-judge-way">
-        <Choice label={zh ? '用哪种方法判断' : 'Way of judging'} value={modelId} onChange={onSelectModel} options={DECISION_MODEL_IDS.map((model) => ({ value: model, label: MODEL_LABELS[model], testId: id(`model-${model}`) }))} />
-        {onSelectPreset ? (
+        <CustomSelect size="sm" value={modelId} dataTestId={id('model')} ariaLabel={zh ? '看什么' : 'What to look at'} onChange={(next) => onSelectModel(next as DecisionModelId)}
+          options={DECISION_MODEL_IDS.map((model) => ({ value: model, label: modelTitle(model, locale), description: modelLooksAt(model, locale) }))} />
+        {onSelectPreset && (
           <CustomSelect size="sm" value={preset} disabled={disabled} dataTestId={id('preset')} ariaLabel={zh ? '更看重什么' : 'What counts more'} onChange={(next) => onSelectPreset(next as DecisionWeightPreset)}
             options={DECISION_WEIGHT_PRESET_IDS.map((value) => ({ value, label: getWeightPresetLabel(value, locale) }))} />
-        ) : <small>{evaluation.modelSubtitle}</small>}
+        )}
       </div>
 
       {radar ? (
@@ -125,9 +123,13 @@ export function DecisionEvalPanel({
       {acts && (
         <footer>
           {(onExecuteDecision || onApplySuggestions) && <Button size="sm" variant="secondary" disabled={disabled} loading={applying} data-testid={id('apply-suggestions')} onClick={apply}>{applied && <Check size={14} />}{applied ? (zh ? '好了' : 'Done') : zh ? '照这个办' : 'Do that'}</Button>}
-          {onSendToAgent && <button type="button" className="weft-tool" disabled={disabled} data-testid={id('send-agent')} onClick={onSendToAgent}><MessageSquareWarning size={15} strokeWidth={1.8} aria-hidden="true" />{zh ? '问问哪里没想到' : 'Ask what is missing'}</button>}
-          {onSaveToCanvas && <button type="button" className="weft-tool" disabled={disabled || savingCanvas} data-testid={id('save-canvas')} onClick={onSaveToCanvas}>{savedCanvas ? <Check size={15} /> : <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />}{savedCanvas ? (zh ? '放好了' : 'Placed') : zh ? '放到画布上' : 'Place on the canvas'}</button>}
-          {onCreateTask && <button type="button" className="weft-tool" disabled={disabled || creatingTask} data-testid={id('create-task')} onClick={onCreateTask}>{createdTask ? <Check size={15} /> : <CheckSquare size={15} strokeWidth={1.8} aria-hidden="true" />}{createdTask ? (zh ? '记下了' : 'Noted') : zh ? '变成任务' : 'Make it a task'}</button>}
+          {(onSendToAgent || onSaveToCanvas || onCreateTask) && (
+            <p>
+              {onSendToAgent && <button type="button" className="weft-tool" disabled={disabled} data-testid={id('send-agent')} onClick={onSendToAgent}><MessageSquareWarning size={15} strokeWidth={1.8} aria-hidden="true" />{zh ? '问问哪里没想到' : 'Ask what is missing'}</button>}
+              {onSaveToCanvas && <button type="button" className="weft-tool" disabled={disabled || savingCanvas} data-testid={id('save-canvas')} onClick={onSaveToCanvas}>{savedCanvas ? <Check size={15} /> : <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />}{savedCanvas ? (zh ? '放好了' : 'Placed') : zh ? '放到画布上' : 'Place on the canvas'}</button>}
+              {onCreateTask && <button type="button" className="weft-tool" disabled={disabled || creatingTask} data-testid={id('create-task')} onClick={onCreateTask}>{createdTask ? <Check size={15} /> : <CheckSquare size={15} strokeWidth={1.8} aria-hidden="true" />}{createdTask ? (zh ? '记下了' : 'Noted') : zh ? '变成任务' : 'Make it a task'}</button>}
+            </p>
+          )}
         </footer>
       )}
     </div>

@@ -1,12 +1,16 @@
 import { useState } from 'react'
+import { Choice } from '../../components/page/PageBar'
+import { useElementWidth } from '../../components/ui/useElementWidth'
 import { useI18n } from '../../i18n'
+import './decision.css'
 
+/** A fixed order in which neighbours can be told apart. The names and numbers say the same, for where colour cannot. */
 export const DECISION_CHART_COLORS = [
   'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
   'var(--chart-5)',
+  'var(--chart-3)',
+  'var(--chart-2)',
+  'var(--chart-4)',
   'var(--ink-2)',
 ] as const
 
@@ -28,320 +32,131 @@ export interface DecisionRadarChartProps {
   series: readonly RadarSeries[]
   baselineScores?: readonly number[]
   baselineQuadrant?: { value: number; feasibility: number }
-  mode?: 'radar' | 'quadrant'
-  onModeChange?: (mode: 'radar' | 'quadrant') => void
   hoveredSeriesId?: string | null
   onHoverSeries?: (id: string | null) => void
   compact?: boolean
-  showModeToggle?: boolean
   testIdPrefix?: string
 }
 
 const RINGS = [25, 50, 75, 100] as const
+const within = (n: number) => Math.max(0, Math.min(100, n))
 
 function polarPoint(cx: number, cy: number, r: number, idx: number, total: number): [number, number] {
   const angle = (Math.PI * 2 * idx) / Math.max(1, total) - Math.PI / 2
   return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r]
 }
 
-function ptsAttr(pts: ReadonlyArray<[number, number]>): string {
-  return pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-}
+const ptsAttr = (pts: ReadonlyArray<[number, number]>) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
 
-function shortAxis(label: string): string {
-  return label.replace(/\s*\([^)]*\)/g, '').trim()
-}
+/** How the candidates lie, as a web of what is judged or on four fields. Thin lines, and every name at its end. */
+export function DecisionRadarChart({ axes, series, baselineScores, baselineQuadrant, hoveredSeriesId, onHoverSeries, compact = false, testIdPrefix = 'decision-chart' }: DecisionRadarChartProps) {
+  const zh = useI18n().locale === 'zh-CN'
+  const [mode, setMode] = useState<'radar' | 'quadrant'>('radar')
+  const [own, setOwn] = useState<string | null>(null)
+  const [measure, room] = useElementWidth<HTMLDivElement>()
+  const hovered = hoveredSeriesId !== undefined ? hoveredSeriesId : own
+  const setHovered = onHoverSeries ?? setOwn
+  const many = series.length > 1
 
-export function DecisionRadarChart({
-  axes,
-  series,
-  baselineScores,
-  baselineQuadrant,
-  mode: controlledMode,
-  onModeChange,
-  hoveredSeriesId: controlledHover,
-  onHoverSeries,
-  compact = false,
-  showModeToggle = true,
-  testIdPrefix = 'decision-chart',
-}: DecisionRadarChartProps) {
-  const { locale } = useI18n()
-  const isZh = locale === 'zh-CN'
-  const [internalMode, setInternalMode] = useState<'radar' | 'quadrant'>('radar')
-  const [internalHover, setInternalHover] = useState<string | null>(null)
+  // Drawn at the size it is shown, so that 12px lettering is 12px.
+  const width = Math.round(Math.max(220, Math.min(compact ? 300 : 460, room)))
+  const cx = width / 2
+  // The web is as tall as its own points reach, so that a triangle leaves no empty half below it.
+  const rise = axes.map((_, i) => polarPoint(0, 0, 1, i, axes.length)[1])
+  const top = Math.min(0, ...rise)
+  const maxR = Math.max(48, Math.min(compact ? 84 : 116, width / 2 - 76))
+  const webHeight = Math.round((Math.max(0, ...rise) - top) * maxR + 52)
+  const cy = 26 - top * maxR
+  const height = compact ? 224 : 264
+  const color = (entry: RadarSeries, i: number) => entry.colorToken ?? (many ? DECISION_CHART_COLORS[i % DECISION_CHART_COLORS.length] : 'var(--signal)')
+  const moved = !many && Boolean(series[0] && baselineScores?.some((n, i) => Math.round(n) !== Math.round(series[0].scores[i] ?? n)))
+  const web = (scores: readonly number[]) => axes.map((_, i) => polarPoint(cx, cy, (Math.max(4, within(scores[i] ?? 50)) / 100) * maxR, i, axes.length))
 
-  const mode = controlledMode ?? internalMode
-  const setMode = (next: 'radar' | 'quadrant') => (onModeChange ? onModeChange(next) : setInternalMode(next))
-  const hoveredId = controlledHover !== undefined ? controlledHover : internalHover
-  const setHovered = (id: string | null) => (onHoverSeries ? onHoverSeries(id) : setInternalHover(id))
-
-  const isMulti = series.length > 1
-  const size = compact ? 188 : 232
-  const cx = size / 2
-  const cy = size / 2
-  const maxR = compact ? 58 : 74
-  const labelR = maxR + (compact ? 18 : 22)
-  const svgSizeClass = compact ? 'h-[188px] w-[188px] overflow-visible' : 'h-[232px] w-[232px] overflow-visible'
-
-  const seriesColor = (entry: RadarSeries, idx: number) =>
-    entry.colorToken ?? (isMulti ? DECISION_CHART_COLORS[idx % DECISION_CHART_COLORS.length] : 'var(--signal)')
-
-  const hasBaselineDiff =
-    !isMulti &&
-    baselineScores &&
-    series[0] &&
-    baselineScores.some((val, idx) => Math.round(val) !== Math.round(series[0].scores[idx] ?? val))
-
-  const qPadL = 28
-  const qPadR = 14
-  const qPadT = 16
-  const qPadB = 26
-  const qW = size - qPadL - qPadR
-  const qH = size - qPadT - qPadB
-  const toQX = (feas: number) => qPadL + (Math.max(0, Math.min(100, feas)) / 100) * qW
-  const toQY = (val: number) => qPadT + (1 - Math.max(0, Math.min(100, val)) / 100) * qH
+  const box = { x: 16, y: 26, w: width - 32, h: height - 54 }
+  const atX = (n: number) => box.x + (within(n) / 100) * box.w
+  const atY = (n: number) => box.y + (1 - within(n) / 100) * box.h
 
   return (
-    <div data-testid={`${testIdPrefix}-root`} className="space-y-2">
-      {showModeToggle && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[var(--ink-3)]">
-            {mode === 'radar'
-              ? isZh
-                ? isMulti ? '多候选维度雷达' : '维度轮廓（虚线为启发式基线）'
-                : isMulti ? 'Candidate radar overlay' : 'Profile (dashed = baseline)'
-              : isZh ? '价值 × 可行性四象限' : 'Value vs feasibility quadrant'}
-          </span>
-          <div className="inline-flex items-center gap-0.5 rounded-[8px] bg-[var(--bg-well)] p-0.5">
-            {([
-              ['radar', isZh ? '雷达' : 'Radar'],
-              ['quadrant', isZh ? '四象限' : 'Quadrant'],
-            ] as const).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={mode === key}
-                data-testid={`${testIdPrefix}-mode-${key}`}
-                onClick={() => setMode(key)}
-                className={`cursor-pointer rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                  mode === key
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="flex justify-center">
-        {mode === 'radar' ? (
-          <svg
-            data-testid={`${testIdPrefix}-radar-svg`}
-            viewBox={`0 0 ${size} ${size}`}
-            className={svgSizeClass}
-            role="img"
-            aria-label={isZh ? '决策维度雷达图' : 'Decision criteria radar chart'}
-          >
-            {RINGS.map((pct) => (
-              <polygon
-                key={pct}
-                points={ptsAttr(axes.map((_, i) => polarPoint(cx, cy, (pct / 100) * maxR, i, axes.length)))}
-                fill="none"
-                stroke={pct === 100 ? 'var(--line-strong)' : 'var(--line)'}
-                strokeWidth={pct === 50 ? 1 : 0.85}
-                strokeDasharray={pct === 50 ? '2 2' : undefined}
-              />
-            ))}
-
-            {axes.map((axis, i) => {
-              const [ex, ey] = polarPoint(cx, cy, maxR, i, axes.length)
-              const [lx, ly] = polarPoint(cx, cy, labelR, i, axes.length)
-              const anchor = Math.abs(lx - cx) < 6 ? 'middle' : lx > cx ? 'start' : 'end'
-              return (
-                <g key={axis.key}>
-                  <line x1={cx} y1={cy} x2={ex} y2={ey} stroke="var(--line)" strokeWidth={0.85} />
-                  <text x={lx} y={ly + 3} textAnchor={anchor} fill="var(--ink-2)" fontSize={compact ? 10 : 11} fontWeight={500}>
-                    {shortAxis(axis.label)}
-                  </text>
-                </g>
-              )
-            })}
-
-            {!isMulti && baselineScores && baselineScores.length === axes.length && (
-              <polygon
-                data-testid={`${testIdPrefix}-baseline-polygon`}
-                points={ptsAttr(
-                  baselineScores.map((s, i) =>
-                    polarPoint(cx, cy, (Math.max(4, Math.min(100, s)) / 100) * maxR, i, axes.length),
-                  ),
-                )}
-                fill="none"
-                stroke="var(--ink-3)"
-                strokeWidth={1.25}
-                strokeDasharray="3.5 3"
-                opacity={hasBaselineDiff ? 0.85 : 0.45}
-              />
-            )}
-
-            {series.map((entry, idx) => {
-              const color = seriesColor(entry, idx)
-              const dimmed = Boolean(hoveredId && hoveredId !== entry.id)
-              const highlighted = hoveredId === entry.id
-              const pts = axes.map((_, i) =>
-                polarPoint(cx, cy, (Math.max(4, Math.min(100, entry.scores[i] ?? 50)) / 100) * maxR, i, axes.length),
-              )
-              return (
-                <g
-                  key={entry.id}
-                  data-testid={`${testIdPrefix}-series-${entry.id}`}
-                  onMouseEnter={() => setHovered(entry.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  className="transition-opacity duration-[var(--dur-micro)] motion-reduce:transition-none"
-                  style={{ opacity: dimmed ? 0.24 : 1 }}
-                >
-                  <polygon
-                    points={ptsAttr(pts)}
-                    fill={color}
-                    fillOpacity={highlighted ? 0.24 : isMulti ? 0.12 : 0.16}
-                    stroke={color}
-                    strokeWidth={highlighted ? 2.2 : 1.75}
-                    strokeLinejoin="round"
-                    className="transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none"
-                  />
-                  {pts.map(([px, py], ptIdx) => (
-                    <circle
-                      key={axes[ptIdx].key}
-                      cx={px}
-                      cy={py}
-                      r={highlighted ? 3.8 : 3}
-                      fill="var(--bg-surface)"
-                      stroke={color}
-                      strokeWidth={1.75}
-                      className="transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none"
-                    />
-                  ))}
-                </g>
-              )
-            })}
-          </svg>
-        ) : (
-          <svg
-            data-testid={`${testIdPrefix}-quadrant-svg`}
-            viewBox={`0 0 ${size} ${size}`}
-            className={svgSizeClass}
-            role="img"
-            aria-label={isZh ? '风险与收益四象限图' : 'Risk and value 2x2 quadrant'}
-          >
-            <rect x={qPadL} y={qPadT} width={qW} height={qH} rx={8} fill="var(--bg-well)" fillOpacity={0.55} stroke="var(--line)" strokeWidth={1} />
-            <rect x={qPadL + qW / 2} y={qPadT} width={qW / 2} height={qH / 2} fill="var(--ok)" fillOpacity={0.07} />
-            <line x1={qPadL + qW / 2} y1={qPadT} x2={qPadL + qW / 2} y2={qPadT + qH} stroke="var(--line-strong)" strokeDasharray="3 3" strokeWidth={1} />
-            <line x1={qPadL} y1={qPadT + qH / 2} x2={qPadL + qW} y2={qPadT + qH / 2} stroke="var(--line-strong)" strokeDasharray="3 3" strokeWidth={1} />
-
-            <text x={qPadL + qW - 5} y={qPadT + 12} textAnchor="end" fontSize={9.5} fill="var(--ok)" fontWeight={600}>
-              {isZh ? '优先推进' : 'Ship Now'}
-            </text>
-            <text x={qPadL + 5} y={qPadT + 12} textAnchor="start" fontSize={9.5} fill="var(--ink-3)">
-              {isZh ? '战略押注' : 'Strategic'}
-            </text>
-            <text x={qPadL + qW - 5} y={qPadT + qH - 5} textAnchor="end" fontSize={9.5} fill="var(--ink-3)">
-              {isZh ? '顺手快做' : 'Quick Win'}
-            </text>
-            <text x={qPadL + 5} y={qPadT + qH - 5} textAnchor="start" fontSize={9.5} fill="var(--ink-3)">
-              {isZh ? '暂缓观察' : 'Defer'}
-            </text>
-            <text x={qPadL + qW / 2} y={size - 6} textAnchor="middle" fontSize={10} fill="var(--ink-2)">
-              {isZh ? '可行性 / 低风险 →' : 'Feasibility / Low Risk →'}
-            </text>
-            <text x={11} y={qPadT + qH / 2} textAnchor="middle" fontSize={10} fill="var(--ink-2)" transform={`rotate(-90 11 ${qPadT + qH / 2})`}>
-              {isZh ? '价值 / 影响力 →' : 'Value / Impact →'}
-            </text>
-
-            {!isMulti && baselineQuadrant && series[0]?.quadrant && (
-              <g>
-                <line
-                  x1={toQX(baselineQuadrant.feasibility)}
-                  y1={toQY(baselineQuadrant.value)}
-                  x2={toQX(series[0].quadrant.feasibility)}
-                  y2={toQY(series[0].quadrant.value)}
-                  stroke="var(--ink-3)"
-                  strokeDasharray="2 2"
-                  strokeWidth={1}
-                />
-                <circle
-                  cx={toQX(baselineQuadrant.feasibility)}
-                  cy={toQY(baselineQuadrant.value)}
-                  r={4}
-                  fill="var(--bg-surface)"
-                  stroke="var(--ink-3)"
-                  strokeDasharray="2 1.5"
-                  strokeWidth={1.25}
-                />
-              </g>
-            )}
-
-            {series.map((entry, idx) => {
-              const pt = entry.quadrant ?? { value: 50, feasibility: 50 }
-              const px = toQX(pt.feasibility)
-              const py = toQY(pt.value)
-              const color = seriesColor(entry, idx)
-              const dimmed = Boolean(hoveredId && hoveredId !== entry.id)
-              const highlighted = hoveredId === entry.id
-              return (
-                <g
-                  key={entry.id}
-                  onMouseEnter={() => setHovered(entry.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  style={{ opacity: dimmed ? 0.25 : 1 }}
-                  className="transition-opacity duration-[var(--dur-micro)] motion-reduce:transition-none"
-                >
-                  <circle
-                    cx={px}
-                    cy={py}
-                    r={highlighted ? 8 : isMulti ? 7 : 5.5}
-                    fill={color}
-                    stroke="var(--bg-surface)"
-                    strokeWidth={1.5}
-                    className="transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none"
-                  />
-                  {isMulti && (
-                    <text x={px} y={py + 3} textAnchor="middle" fontSize={9} fontWeight={600} fill="var(--bg-surface)">
-                      {idx + 1}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
-          </svg>
-        )}
+    <div ref={measure} data-testid={`${testIdPrefix}-root`} className="weft-chart">
+      <div className="weft-chart-head">
+        <p>{moved ? (zh ? '虚线是一开始的估计。' : 'Dashed: the first guess.') : ''}</p>
+        <Choice label={zh ? '图的样子' : 'Kind of chart'} value={mode} onChange={setMode} options={[
+          { value: 'radar', label: zh ? '雷达图' : 'Web', testId: `${testIdPrefix}-mode-radar` },
+          { value: 'quadrant', label: zh ? '四个格' : 'Four fields', testId: `${testIdPrefix}-mode-quadrant` },
+        ]} />
       </div>
 
-      {isMulti && (
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-0.5">
-          {series.map((entry, idx) => {
-            const color = seriesColor(entry, idx)
-            const active = hoveredId === entry.id
+      {mode === 'radar' ? (
+        <svg data-testid={`${testIdPrefix}-radar-svg`} width={width} height={webHeight} viewBox={`0 0 ${width} ${webHeight}`} role="img" aria-label={zh ? '各项分数的雷达图' : 'Web of the scores'}>
+          {RINGS.map((ring) => (
+            <polygon key={ring} points={ptsAttr(axes.map((_, i) => polarPoint(cx, cy, (ring / 100) * maxR, i, axes.length)))} fill="none" stroke={ring === 100 ? 'var(--line-strong)' : 'var(--line)'} strokeWidth={1} />
+          ))}
+          {axes.map((axis, i) => {
+            const [ex, ey] = polarPoint(cx, cy, maxR, i, axes.length)
+            const [lx, ly] = polarPoint(cx, cy, maxR + 10, i, axes.length)
+            const anchor = Math.abs(lx - cx) < 6 ? 'middle' : lx > cx ? 'start' : 'end'
             return (
-              <button
-                key={entry.id}
-                type="button"
-                onMouseEnter={() => setHovered(entry.id)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(entry.id)}
-                onBlur={() => setHovered(null)}
-                className={`inline-flex max-w-[148px] cursor-pointer items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 text-[11px] transition-colors ${
-                  active ? 'bg-[var(--bg-active)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                <span className="font-mono text-[10px] text-[var(--ink-3)]">{idx + 1}</span>
-                <span className="truncate">{entry.label}</span>
-              </button>
+              <g key={axis.key}>
+                <line x1={cx} y1={cy} x2={ex} y2={ey} stroke="var(--line)" strokeWidth={1} />
+                <text x={lx} y={ly + (ly < cy - maxR * 0.6 ? -1 : ly > cy + maxR * 0.3 ? 10 : 4)} textAnchor={anchor} fill="var(--ink-2)" fontSize={12}>{axis.label}</text>
+              </g>
             )
           })}
-        </div>
+          {!many && baselineScores && baselineScores.length === axes.length && (
+            <polygon data-testid={`${testIdPrefix}-baseline-polygon`} points={ptsAttr(web(baselineScores))} fill="none" stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="4 3" opacity={moved ? 1 : 0.5} />
+          )}
+          {series.map((entry, i) => (
+            <g key={entry.id} data-testid={`${testIdPrefix}-series-${entry.id}`} onMouseEnter={() => setHovered(entry.id)} onMouseLeave={() => setHovered(null)} opacity={hovered && hovered !== entry.id ? 0.2 : 1}>
+              <polygon points={ptsAttr(web(entry.scores))} fill={color(entry, i)} fillOpacity={hovered === entry.id ? 0.18 : 0.08} stroke={color(entry, i)} strokeWidth={1.5} strokeLinejoin="round" />
+              {web(entry.scores).map(([x, y], at) => <circle key={axes[at].key} cx={x} cy={y} r={3} fill={color(entry, i)} stroke="var(--bg-elevated)" strokeWidth={1.5} />)}
+            </g>
+          ))}
+        </svg>
+      ) : (
+        <svg data-testid={`${testIdPrefix}-quadrant-svg`} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={zh ? '价值和好不好做的四个格' : 'Worth against ease, in four fields'}>
+          <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="none" stroke="var(--line-strong)" strokeWidth={1} />
+          <line x1={box.x + box.w / 2} y1={box.y} x2={box.x + box.w / 2} y2={box.y + box.h} stroke="var(--line)" strokeWidth={1} />
+          <line x1={box.x} y1={box.y + box.h / 2} x2={box.x + box.w} y2={box.y + box.h / 2} stroke="var(--line)" strokeWidth={1} />
+          <g fontSize={12} fill="var(--ink-3)">
+            <text x={box.x + box.w - 8} y={box.y + 18} textAnchor="end">{zh ? '先做' : 'Do first'}</text>
+            <text x={box.x + 8} y={box.y + 18}>{zh ? '值得下功夫' : 'Worth the work'}</text>
+            <text x={box.x + box.w - 8} y={box.y + box.h - 8} textAnchor="end">{zh ? '顺手做掉' : 'Quick ones'}</text>
+            <text x={box.x + 8} y={box.y + box.h - 8}>{zh ? '先放着' : 'Leave it'}</text>
+          </g>
+          <g fontSize={12} fill="var(--ink-2)">
+            <text x={box.x} y={box.y - 9}>{zh ? '↑ 价值' : '↑ Worth'}</text>
+            <text x={box.x + box.w} y={box.y + box.h + 19} textAnchor="end">{zh ? '好做 →' : 'Easier →'}</text>
+          </g>
+          {!many && baselineQuadrant && series[0]?.quadrant && (
+            <g stroke="var(--ink-3)" strokeDasharray="3 3" strokeWidth={1} fill="none">
+              <line x1={atX(baselineQuadrant.feasibility)} y1={atY(baselineQuadrant.value)} x2={atX(series[0].quadrant.feasibility)} y2={atY(series[0].quadrant.value)} />
+              <circle cx={atX(baselineQuadrant.feasibility)} cy={atY(baselineQuadrant.value)} r={5} />
+            </g>
+          )}
+          {series.map((entry, i) => {
+            const point = entry.quadrant ?? { value: 50, feasibility: 50 }
+            const x = atX(point.feasibility)
+            const y = atY(point.value)
+            return (
+              <g key={entry.id} onMouseEnter={() => setHovered(entry.id)} onMouseLeave={() => setHovered(null)} opacity={hovered && hovered !== entry.id ? 0.2 : 1}>
+                <circle cx={x} cy={y} r={many ? 9 : 6} fill={color(entry, i)} stroke="var(--bg-elevated)" strokeWidth={2} />
+                {many && <text x={x} y={y + 4} textAnchor="middle" fontSize={12} fontWeight={600} fill="var(--bg-elevated)">{i + 1}</text>}
+              </g>
+            )
+          })}
+        </svg>
+      )}
+
+      {many && (
+        <ul className="weft-chart-keys">
+          {series.map((entry, i) => (
+            <li key={entry.id}>
+              <button type="button" data-on={hovered === entry.id || undefined} onMouseEnter={() => setHovered(entry.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(entry.id)} onBlur={() => setHovered(null)}>
+                <i aria-hidden="true" style={{ background: color(entry, i) }} /><small>{i + 1}</small><span>{entry.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

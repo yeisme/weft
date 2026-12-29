@@ -79,11 +79,11 @@ describe('decisionStore & decisionModels math engine', () => {
     expect(boosted.criteria[0].baselineScore).toBe(baseJev.criteria[0].score)
     expect(deriveRatingFromScore(boosted.totalScore)).toBe(5)
 
-    // Google model: dropping reversibility below 62 flips badge from Type-2 to Type-1
+    // Google model: dropping reversibility below 62 turns the word beside the verdict around
     const baseGoogle = evaluateAssetDecision(makeAsset(), 'google', 'zh-CN')
-    expect(baseGoogle.priorityBadge).toContain('Type-2')
+    expect(baseGoogle.priorityBadge).toBe('改得回来')
     const riskyGoogle = evaluateWithOverrides(baseGoogle, { scores: { reversibility: 35 } }, 'zh-CN')
-    expect(riskyGoogle.priorityBadge).toContain('Type-1')
+    expect(riskyGoogle.priorityBadge).toBe('难改回来')
 
     // Weight preset changes weighted score meaningfully for asymmetric criteria
     const baseIce = evaluateAssetDecision(makeAsset(), 'ice', 'en')

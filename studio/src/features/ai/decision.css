@@ -1,24 +1,42 @@
 /* A judgement: a number, what it says, and the measures behind it. */
-.weft-judge { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 2px 6px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
-.weft-judge > header { display: flex; align-items: center; gap: 12px; }
-.weft-judge > header > b { color: var(--ink); font-size: 34px; line-height: 38px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.weft-judge > header > div { flex: 1; min-width: 0; }
-.weft-judge > header strong { display: block; color: var(--ink); font-weight: 600; }
-.weft-judge > header small { display: flex; gap: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
-.weft-judge-back { flex: none; color: var(--ink-2); text-underline-offset: 3px; cursor: pointer; }
-.weft-judge-back:hover { color: var(--ink); text-decoration: underline; }
-.weft-judge-back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
-.weft-judge-way { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.weft-judge-way > small { color: var(--ink-3); font-size: 12px; }
-.weft-judge-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
-.weft-judge-line > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.weft-judge-line small { color: var(--ink-3); font-size: 12px; line-height: 18px; }
-.weft-judge-line > span:first-child > small { margin-left: 6px; }
-.weft-judge-line > output { color: var(--ink); font-variant-numeric: tabular-nums; }
-.weft-judge-line > :is(.weft-judge-track, small) { grid-column: 1 / -1; }
-.weft-judge-track { position: relative; display: block; }
-.weft-judge-track > input { width: 100%; }
-/* Where it stood before somebody moved it. The knob is 16px wide, so its middle travels that much less than the track. */
-.weft-judge-track[data-moved]::before { content: ""; position: absolute; top: 50%; left: calc(8px + (100% - 16px) * var(--first) / 100); width: 2px; height: 10px; border-radius: 1px; background: var(--ink-3); transform: translate(-50%, -50%); pointer-events: none; }
-.weft-judge > p { text-wrap: pretty; overflow-wrap: anywhere; }
-.weft-judge > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-inline-start: 0; }
+@layer components {
+  .weft-judge { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 2px 6px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+  .weft-judge > header { display: flex; align-items: center; gap: 12px; }
+  .weft-judge > header > b { color: var(--ink); font-size: 34px; line-height: 38px; font-weight: 500; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+  .weft-judge > header > div { flex: 1; min-width: 0; }
+  .weft-judge > header strong { display: block; color: var(--ink); font-weight: 600; }
+  .weft-judge > header small { display: flex; gap: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-judge-back { flex: none; color: var(--ink-2); text-underline-offset: 3px; cursor: pointer; }
+  .weft-judge-back:hover { color: var(--ink); text-decoration: underline; }
+  .weft-judge-back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+  .weft-judge-way { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .weft-judge-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .weft-judge-line > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-judge-line small { color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-judge-line > span:first-child > small { margin-left: 6px; }
+  .weft-judge-line > output { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .weft-judge-line > :is(.weft-judge-track, small) { grid-column: 1 / -1; }
+  .weft-judge-track { position: relative; display: block; }
+  .weft-judge-track > input { width: 100%; }
+  /* Where it stood before somebody moved it. The knob is 16px wide, so its middle travels that much less than the track. */
+  .weft-judge-track[data-moved]::before { content: ""; position: absolute; top: 50%; left: calc(8px + (100% - 16px) * var(--first) / 100); width: 2px; height: 10px; border-radius: 1px; background: var(--ink-3); transform: translate(-50%, -50%); pointer-events: none; }
+  .weft-judge > p { text-wrap: pretty; overflow-wrap: anywhere; }
+  /* What it advises first, then what else can be done. The words of the second line start at the left edge too. */
+  .weft-judge > footer { display: grid; justify-items: start; gap: 4px; }
+  .weft-judge > footer > p { display: flex; flex-wrap: wrap; margin-inline: -12px; }
+
+  .weft-judge-way > * { min-width: 0; }
+
+  /* ---- The chart ---- */
+  .weft-chart { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+  .weft-chart > svg { max-width: 100%; height: auto; }
+  .weft-chart-head { display: flex; align-self: stretch; align-items: center; justify-content: space-between; gap: 8px; }
+  .weft-chart-head > p { min-width: 0; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-chart-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; }
+  .weft-chart-keys button { display: flex; align-items: center; gap: 6px; max-width: 220px; min-height: 28px; color: var(--ink-2); font-size: 12px; line-height: 18px; cursor: pointer; }
+  .weft-chart-keys button[data-on] { color: var(--ink); }
+  .weft-chart-keys button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; box-shadow: none; }
+  .weft-chart-keys i { flex: none; width: 12px; height: 2px; }
+  .weft-chart-keys small { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-chart-keys span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

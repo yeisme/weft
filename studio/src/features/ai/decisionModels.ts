@@ -135,11 +135,11 @@ export function getWeightPresetLabel(preset: DecisionWeightPreset, locale: Studi
   const isZh = locale === 'zh-CN'
   switch (preset) {
     case 'velocity':
-      return isZh ? '速度' : 'Velocity'
+      return isZh ? '速度' : 'Speed'
     case 'leverage':
-      return isZh ? '杠杆' : 'Leverage'
+      return isZh ? '复用' : 'Reuse'
     case 'safe':
-      return isZh ? '控险' : 'Safe'
+      return isZh ? '稳妥' : 'Safety'
     default:
       return isZh ? '均衡' : 'Balanced'
   }
@@ -403,6 +403,24 @@ function extractSmartTags(
   return tags.slice(0, 4)
 }
 
+const STAGE_WORDS: Partial<Record<AssetStage, readonly [string, string]>> = { spark: ['收集箱', 'Spark'], curated: ['已整理', 'Curated'], building: ['实现中', 'Building'] }
+
+const MODEL_WORDS: Record<DecisionModelId, { title: readonly [string, string]; looks: readonly [string, string] }> = {
+  jev: { title: ['判断 · 证据 · 价值', 'Judgment · Evidence · Value'], looks: ['想得清楚 · 有依据 · 能再用', 'Clarity · Evidence · Reuse'] },
+  google: { title: ['Google 决策法', 'Google model'], looks: ['有人要 · 影响大 · 能退回 · 能复用', 'Demand · Impact · Easy to undo · Reuse'] },
+  ice: { title: ['ICE 优先级', 'ICE priority'], looks: ['影响大 · 有把握 · 好做', 'Impact · Confidence · Ease'] },
+}
+
+/** The name of a way of judging, as it stands in notes and in the menu of the Agent. */
+export const modelTitle = (id: DecisionModelId, locale: StudioLocale) => MODEL_WORDS[id].title[locale === 'zh-CN' ? 0 : 1]
+/** What it looks at, in words: this is what somebody chooses between. */
+export const modelLooksAt = (id: DecisionModelId, locale: StudioLocale) => MODEL_WORDS[id].looks[locale === 'zh-CN' ? 0 : 1]
+
+const verdictWord = (verdict: DecisionVerdict, isZh: boolean) =>
+  verdict === 'go' ? (isZh ? '值得做' : 'Worth doing') : verdict === 'incubate' ? (isZh ? '再看看' : 'Look again') : isZh ? '先收着' : 'Keep for later'
+const reversibleWord = (score: number, isZh: boolean) => (score >= 62 ? (isZh ? '改得回来' : 'Easy to undo') : isZh ? '难改回来' : 'Hard to undo')
+const orderWord = (score: number, isZh: boolean) => (score >= 72 ? (isZh ? '先做' : 'Do now') : score >= 50 ? (isZh ? '接着做' : 'Do next') : isZh ? '以后再说' : 'Later')
+
 function categoryLabel(key: SmartCategoryKey, locale: StudioLocale): string {
   const isZh = locale === 'zh-CN'
   switch (key) {
@@ -544,7 +562,7 @@ function buildScorecardMarkdown(
   const isZh = locale === 'zh-CN'
   const presetTag =
     ev.preset && ev.preset !== 'balanced' ? ` · ${getWeightPresetLabel(ev.preset, locale)}` : ''
-  const header = `### ${ev.modelName} · ${ev.totalScore}/100 (${ev.verdictLabel}${ev.priorityBadge ? ` · ${ev.priorityBadge}` : ''}${presetTag})`
+  const header = `### ${ev.modelName}${isZh ? '：' : ': '}${ev.totalScore}/100 (${ev.verdictLabel}${ev.priorityBadge ? ` · ${ev.priorityBadge}` : ''}${presetTag})`
   const rows = ev.criteria.map((c) => {
     const delta =
       typeof c.baselineScore === 'number' && c.baselineScore !== c.score
@@ -556,8 +574,8 @@ function buildScorecardMarkdown(
     ? [isZh ? `- **判断理由**：${ev.rationale.trim()}` : `- **Rationale**: ${ev.rationale.trim()}`]
     : []
   const footer = isZh
-    ? `- **智能分类**：${ev.categoryLabel} · 推荐阶段：\`${ev.recommendedStage}\`\n- **下一步**：${ev.nextAction}`
-    : `- **Category**: ${ev.categoryLabel} · Stage: \`${ev.recommendedStage}\`\n- **Next Action**: ${ev.nextAction}`
+    ? `- **像是**：${ev.categoryLabel}，建议放到「${STAGE_WORDS[ev.recommendedStage]?.[0] ?? ev.recommendedStage}」\n- **下一步**：${ev.nextAction}`
+    : `- **Looks like**: ${ev.categoryLabel}, best kept as ${STAGE_WORDS[ev.recommendedStage]?.[1] ?? ev.recommendedStage}\n- **Next**: ${ev.nextAction}`
   return [header, ...rows, ...rationaleLine, footer].join('\n')
 }
 
@@ -571,51 +589,51 @@ function buildCriterionHint(
   if (modelId === 'jev') {
     if (key === 'judgment') {
       return score >= 70
-        ? isZh ? '目标与判断明确' : 'Clear thesis & intent'
-        : isZh ? '可补充具体目标与取舍标准' : 'Add explicit goal or trade-off'
+        ? isZh ? '目标说得清楚' : 'The point is clear'
+        : isZh ? '还缺一个明确的目标' : 'Say what it is for'
     }
     if (key === 'evidence') {
       return score >= 70
-        ? isZh ? '具备链接/素材/结构化依据' : 'Backed by concrete refs or media'
-        : isZh ? '建议附参考链接、数据或截图' : 'Attach source link, data, or media'
+        ? isZh ? '有链接或素材撑着' : 'Links or files back it up'
+        : isZh ? '可以补个链接、数据或截图' : 'Add a link, figures or a shot'
     }
     return score >= 70
-      ? isZh ? '高复用素材，适合沉淀模板' : 'High reuse leverage across projects'
-      : isZh ? '偏单次灵感，适合轻量归档' : 'Single-use spark; keep lightweight'
+      ? isZh ? '以后还能反复用' : 'Good to use again'
+      : isZh ? '多半只用这一次' : 'Likely used once'
   }
   if (modelId === 'google') {
     if (key === 'signal') {
       return score >= 68
-        ? isZh ? '贴近真实用户/创作者痛点' : 'Strong creator / user signal'
-        : isZh ? '待验证真实场景需求' : 'Validate real user scenario'
+        ? isZh ? '确实有人需要' : 'People want this'
+        : isZh ? '还不知道有没有人要' : 'Check that somebody wants it'
     }
     if (key === 'impact') {
       return score >= 70
-        ? isZh ? '具备显著体验或效率跃升潜力' : 'High workflow leverage potential'
-        : isZh ? '渐进式优化，影响面适中' : 'Incremental improvement scope'
+        ? isZh ? '做成了变化很大' : 'Would change a lot'
+        : isZh ? '是小步改进' : 'A small step'
     }
     if (key === 'reversibility') {
       return score >= 62
-        ? isZh ? '双向门决策，可快速小步实验' : 'Two-way door; fast safe experiment'
-        : isZh ? '单向门决策，落地前需充分评审' : 'One-way door; review before committing'
+        ? isZh ? '做错了容易改回来' : 'Easy to take back'
+        : isZh ? '做了就难改回来' : 'Hard to take back'
     }
     return score >= 68
-      ? isZh ? '可复用到多个项目或模板库' : 'Reusable across multiple deliverables'
-      : isZh ? '局部适用，可先沉淀观察' : 'Local scope; incubate first'
+      ? isZh ? '别的作品也用得上' : 'Other work can use it'
+      : isZh ? '只适合这一处' : 'Only fits here'
   }
   if (key === 'impact') {
     return score >= 70
-      ? isZh ? '对核心产出拉动明显' : 'High expected outcome lift'
-      : isZh ? '中等收益，可组合推进' : 'Moderate lift; bundle if possible'
+      ? isZh ? '对手上的作品帮助很大' : 'Helps the work a lot'
+      : isZh ? '帮助一般，可以顺带做' : 'Some help, do it along the way'
   }
   if (key === 'confidence') {
     return score >= 68
-      ? isZh ? '依据充分，确定性较高' : 'Strong supporting evidence'
-      : isZh ? '假设较多，建议补充验证' : 'Needs more evidence before scaling'
+      ? isZh ? '把握比较大' : 'Fairly sure'
+      : isZh ? '猜的成分多，先试一下' : 'Mostly guesses, try it first'
   }
   return score >= 68
-    ? isZh ? '执行阻力小，很快能做完' : 'Low friction; quick win'
-    : isZh ? '实施复杂度较高，建议拆分' : 'Higher effort; split into milestones'
+    ? isZh ? '很快能做完' : 'Quick to finish'
+    : isZh ? '要花功夫，最好拆开做' : 'Takes work, split it up'
 }
 
 function buildOutcomeMeta(
@@ -634,28 +652,9 @@ function buildOutcomeMeta(
   const verdict: DecisionVerdict =
     totalScore >= 72 ? 'go' : totalScore >= 50 ? 'incubate' : 'archive'
 
-  let priorityBadge: string | undefined
-  if (modelId === 'google') {
-    const revScore = criteria.find((c) => c.key === 'reversibility')?.score ?? 65
-    priorityBadge =
-      revScore >= 62
-        ? isZh ? 'Type-2 可逆试错' : 'Type-2 Reversible'
-        : isZh ? 'Type-1 高承诺评审' : 'Type-1 High-Commit'
-  } else if (modelId === 'ice') {
-    priorityBadge =
-      totalScore >= 72
-        ? isZh ? 'P0 · 立即排期' : 'P0 · Ship Now'
-        : totalScore >= 50
-          ? isZh ? 'P1 · 本周推进' : 'P1 · Queue Next'
-          : isZh ? 'P2 · 备选池' : 'P2 · Backlog'
-  }
-
-  const verdictLabel =
-    verdict === 'go'
-      ? isZh ? '优先推进' : 'Prioritize'
-      : verdict === 'incubate'
-        ? isZh ? '沉淀观察' : 'Incubate'
-        : isZh ? '归档备查' : 'Archive'
+  const priorityBadge = modelId === 'google' ? reversibleWord(criteria.find((c) => c.key === 'reversibility')?.score ?? 65, isZh)
+    : modelId === 'ice' ? orderWord(totalScore, isZh) : undefined
+  const verdictLabel = verdictWord(verdict, isZh)
 
   const recommendedStage: AssetStage =
     verdict === 'go' ? 'building' : verdict === 'incubate' ? 'curated' : 'spark'
@@ -663,15 +662,15 @@ function buildOutcomeMeta(
   const nextAction =
     verdict === 'go'
       ? isZh
-        ? `进入「构建」阶段并关联到当前项目，用 @ 引用让 Agent 拆解行动清单。`
-        : `Promote to Building stage, link to an active project, and @-mention in Agent to break down tasks.`
+        ? `放进一篇文档，改成「实现中」，再让 Agent 列出下一步。`
+        : `Put it in a document, mark it as Building, and let the Agent list the next steps.`
       : verdict === 'incubate'
         ? isZh
-          ? `标记为「精选」并补全 1–2 个主题标签，与同类素材对比后再决定排期。`
-          : `Mark as Curated with 1–2 topic tags and compare with related references before scheduling.`
+          ? `改成「已整理」，加一两个标签，和同类的比一比再决定。`
+          : `Mark it as Curated, add a tag or two, and compare it with others like it.`
         : isZh
-          ? `暂存「灵感」收集箱，后续补充实证案例或具体目标后再复评。`
-          : `Keep in Spark inbox and revisit once you add supporting evidence or a concrete goal.`
+          ? `先留在收集箱，有了例子或目标再回来看。`
+          : `Leave it in the inbox and come back once there is an example or a goal.`
 
   return { verdict, verdictLabel, priorityBadge, recommendedStage, nextAction }
 }
@@ -688,168 +687,90 @@ export function evaluateWithDecisionModel(
   let modelName: string
   let modelSubtitle: string
   let criteria: DecisionCriterion[]
-  let priorityBadge: string | undefined
 
   if (modelId === 'jev') {
-    modelName = isZh ? 'JEV 决策模型' : 'JEV Decision Model'
-    modelSubtitle = 'Judgment · Evidence · Value'
+    modelName = modelTitle('jev', locale)
+    modelSubtitle = modelLooksAt('jev', locale)
     criteria = [
       {
         key: 'judgment',
-        label: isZh ? '判断清晰度' : 'Judgment',
+        label: isZh ? '想得清楚' : 'Clarity',
         score: sc.judgment,
         weight: 0.35,
-        hint:
-          sc.judgment >= 70
-            ? isZh
-              ? '目标与判断明确'
-              : 'Clear thesis & intent'
-            : isZh
-              ? '可补充具体目标与取舍标准'
-              : 'Add explicit goal or trade-off',
+        hint: buildCriterionHint(modelId, 'judgment', sc.judgment, locale),
       },
       {
         key: 'evidence',
-        label: isZh ? '证据 / 参考密度' : 'Evidence',
+        label: isZh ? '有依据' : 'Evidence',
         score: sc.evidence,
         weight: 0.3,
-        hint:
-          sc.evidence >= 70
-            ? isZh
-              ? '具备链接/素材/结构化依据'
-              : 'Backed by concrete refs or media'
-            : isZh
-              ? '建议附参考链接、数据或截图'
-              : 'Attach source link, data, or media',
+        hint: buildCriterionHint(modelId, 'evidence', sc.evidence, locale),
       },
       {
         key: 'value',
-        label: isZh ? '创作复用价值' : 'Value',
+        label: isZh ? '能再用' : 'Reuse',
         score: sc.value,
         weight: 0.35,
-        hint:
-          sc.value >= 70
-            ? isZh
-              ? '高复用素材，适合沉淀模板'
-              : 'High reuse leverage across projects'
-            : isZh
-              ? '偏单次灵感，适合轻量归档'
-              : 'Single-use spark; keep lightweight',
+        hint: buildCriterionHint(modelId, 'value', sc.value, locale),
       },
     ]
   } else if (modelId === 'google') {
-    modelName = isZh ? 'Google 决策模型' : 'Google Decision Model'
-    modelSubtitle = 'HEART · 10x Impact · Reversible Bet'
-    const isReversible = sc.reversibility >= 62
-    priorityBadge = isReversible
-      ? isZh
-        ? 'Type-2 可逆试错'
-        : 'Type-2 Reversible'
-      : isZh
-        ? 'Type-1 高承诺评审'
-        : 'Type-1 High-Commit'
+    modelName = modelTitle('google', locale)
+    modelSubtitle = modelLooksAt('google', locale)
     criteria = [
       {
         key: 'signal',
-        label: isZh ? '用户信号 (HEART)' : 'User Signal',
+        label: isZh ? '有人要' : 'Demand',
         score: sc.signal,
         weight: 0.25,
-        hint:
-          sc.signal >= 68
-            ? isZh
-              ? '贴近真实用户/创作者痛点'
-              : 'Strong creator / user signal'
-            : isZh
-              ? '待验证真实场景需求'
-              : 'Validate real user scenario',
+        hint: buildCriterionHint(modelId, 'signal', sc.signal, locale),
       },
       {
         key: 'impact',
-        label: isZh ? '10x 影响力' : '10x Impact',
+        label: isZh ? '影响大' : 'Impact',
         score: sc.impact,
         weight: 0.3,
-        hint:
-          sc.impact >= 70
-            ? isZh
-              ? '具备显著体验或效率跃升潜力'
-              : 'High workflow leverage potential'
-            : isZh
-              ? '渐进式优化，影响面适中'
-              : 'Incremental improvement scope',
+        hint: buildCriterionHint(modelId, 'impact', sc.impact, locale),
       },
       {
         key: 'reversibility',
-        label: isZh ? '可逆性 / 低成本' : 'Reversibility',
+        label: isZh ? '能退回' : 'Easy to undo',
         score: sc.reversibility,
         weight: 0.2,
-        hint: isReversible
-          ? isZh
-            ? '双向门决策，可快速小步实验'
-            : 'Two-way door; fast safe experiment'
-          : isZh
-            ? '单向门决策，落地前需充分评审'
-            : 'One-way door; review before committing',
+        hint: buildCriterionHint(modelId, 'reversibility', sc.reversibility, locale),
       },
       {
         key: 'leverage',
-        label: isZh ? '复用杠杆' : 'Leverage',
+        label: isZh ? '能复用' : 'Reuse',
         score: sc.leverage,
         weight: 0.25,
-        hint:
-          sc.leverage >= 68
-            ? isZh
-              ? '可复用到多个项目或模板库'
-              : 'Reusable across multiple deliverables'
-            : isZh
-              ? '局部适用，可先沉淀观察'
-              : 'Local scope; incubate first',
+        hint: buildCriterionHint(modelId, 'leverage', sc.leverage, locale),
       },
     ]
   } else {
-    modelName = isZh ? 'ICE 优先级模型' : 'ICE Priority Model'
-    modelSubtitle = 'Impact · Confidence · Ease'
+    modelName = modelTitle('ice', locale)
+    modelSubtitle = modelLooksAt('ice', locale)
     criteria = [
       {
         key: 'impact',
-        label: isZh ? '影响力 (Impact)' : 'Impact',
+        label: isZh ? '影响大' : 'Impact',
         score: sc.impact,
         weight: 0.4,
-        hint:
-          sc.impact >= 70
-            ? isZh
-              ? '对核心产出拉动明显'
-              : 'High expected outcome lift'
-            : isZh
-              ? '中等收益，可组合推进'
-              : 'Moderate lift; bundle if possible',
+        hint: buildCriterionHint(modelId, 'impact', sc.impact, locale),
       },
       {
         key: 'confidence',
-        label: isZh ? '信心度 (Confidence)' : 'Confidence',
+        label: isZh ? '有把握' : 'Confidence',
         score: sc.confidence,
         weight: 0.35,
-        hint:
-          sc.confidence >= 68
-            ? isZh
-              ? '依据充分，确定性较高'
-              : 'Strong supporting evidence'
-            : isZh
-              ? '假设较多，建议补充验证'
-              : 'Needs more evidence before scaling',
+        hint: buildCriterionHint(modelId, 'confidence', sc.confidence, locale),
       },
       {
         key: 'ease',
-        label: isZh ? '落地效率 (Ease)' : 'Ease',
+        label: isZh ? '好做' : 'Ease',
         score: sc.ease,
         weight: 0.25,
-        hint:
-          sc.ease >= 68
-            ? isZh
-              ? '执行阻力小，很快能做完'
-              : 'Low friction; quick win'
-            : isZh
-              ? '实施复杂度较高，建议拆分'
-              : 'Higher effort; split into milestones',
+        hint: buildCriterionHint(modelId, 'ease', sc.ease, locale),
       },
     ]
   }
@@ -858,52 +779,7 @@ export function evaluateWithDecisionModel(
     criteria.reduce((sum, item) => sum + item.score * item.weight, 0),
   )
 
-  const verdict: DecisionVerdict =
-    totalScore >= 72 ? 'go' : totalScore >= 50 ? 'incubate' : 'archive'
-
-  if (modelId === 'ice') {
-    priorityBadge =
-      totalScore >= 72
-        ? isZh
-          ? 'P0 · 立即排期'
-          : 'P0 · Ship Now'
-        : totalScore >= 50
-          ? isZh
-            ? 'P1 · 本周推进'
-            : 'P1 · Queue Next'
-          : isZh
-            ? 'P2 · 备选池'
-            : 'P2 · Backlog'
-  }
-
-  const verdictLabel =
-    verdict === 'go'
-      ? isZh
-        ? '优先推进'
-        : 'Prioritize'
-      : verdict === 'incubate'
-        ? isZh
-          ? '沉淀观察'
-          : 'Incubate'
-        : isZh
-          ? '归档备查'
-          : 'Archive'
-
-  const recommendedStage: AssetStage =
-    verdict === 'go' ? 'building' : verdict === 'incubate' ? 'curated' : 'spark'
-
-  const nextAction =
-    verdict === 'go'
-      ? isZh
-        ? `进入「构建」阶段并关联到当前项目，用 @ 引用让 Agent 拆解行动清单。`
-        : `Promote to Building stage, link to an active project, and @-mention in Agent to break down tasks.`
-      : verdict === 'incubate'
-        ? isZh
-          ? `标记为「精选」并补全 1–2 个主题标签，与同类素材对比后再决定排期。`
-          : `Mark as Curated with 1–2 topic tags and compare with related references before scheduling.`
-        : isZh
-          ? `暂存「灵感」收集箱，后续补充实证案例或具体目标后再复评。`
-          : `Keep in Spark inbox and revisit once you add supporting evidence or a concrete goal.`
+  const { verdict, verdictLabel, priorityBadge, recommendedStage, nextAction } = buildOutcomeMeta(modelId, totalScore, criteria, locale)
 
   const base = {
     modelId,
@@ -1041,6 +917,14 @@ const SAATY_RI: Record<number, number> = {
   6: 1.24,
 }
 
+/** The order the answers give. Where they leave two level, the one with more points comes first. */
+export function orderByAnswers(rankings: readonly PairwiseRankEntry[], points: (id: string) => number): PairwiseRankEntry[] {
+  return [...rankings].sort((a, b) => b.score - a.score || b.wins - a.wins || a.losses - b.losses || points(b.id) - points(a.id))
+}
+
+/** Whether the answers do not tell two apart. */
+export const standLevel = (a: PairwiseRankEntry, b: PairwiseRankEntry) => a.score === b.score && a.wins === b.wins && a.losses === b.losses
+
 export function computePairwiseRanking(
   candidateIds: readonly string[],
   votes: readonly PairwiseVote[],
@@ -1177,11 +1061,11 @@ export function buildDevilsAdvocatePrompt(
 
   if (isZh) {
     return [
-      `请扮演冷静犀利的「盲区质询者 (Devil's Advocate)」，针对 @[${safeTitle}](weft://asset/${asset.id}) 的 ${evaluation.modelName} 评估进行反向压力测试：`,
-      `- 当前综合分：${evaluation.totalScore}/100（${evaluation.verdictLabel}），分项：${scoreLine}`,
-      top ? `- 最高分维度：**${top.label} (${top.score})**${low && low.key !== top.key ? `；最弱项：${low.label} (${low.score})` : ''}` : '',
-      cleanRationale ? `- 我的判断理由：「${cleanRationale}」` : '- 我尚未写下反证条件。',
-      '请直接挑战：1) 我给最高分项可能隐含哪些乐观假设或盲区？2) 最可能导致此判断失效的反例/风险是什么？3) 给我 1 个 24 小时内可执行的最低成本证伪实验。',
+      `帮我看看哪里没想到，专挑毛病就好。下面是我按「${evaluation.modelName}」给 @[${safeTitle}](weft://asset/${asset.id}) 打的分：`,
+      `- 总分 ${evaluation.totalScore}/100（${evaluation.verdictLabel}），各项：${scoreLine}`,
+      top ? `- 最高的一项：**${top.label} (${top.score})**${low && low.key !== top.key ? `；最低的一项：${low.label} (${low.score})` : ''}` : '',
+      cleanRationale ? `- 我的理由：「${cleanRationale}」` : '- 我还没想过什么情况下算我错了。',
+      '请直接问我：1) 最高的那项里有哪些想当然？2) 哪个反例最可能推翻这个判断？3) 给我一个一天之内做得完、花费最少的验证办法。',
     ]
       .filter(Boolean)
       .join('\n')
@@ -1228,14 +1112,13 @@ export function buildDecisionMatrixMarkdown(
 ): string {
   const isZh = locale === 'zh-CN'
   const byId = new Map(candidates.map((a) => [a.id, a]))
-  const modelLabel = modelId.toUpperCase()
   const title = isZh
-    ? `## 决策 PK 矩阵 · ${modelLabel} (${candidates.length} 项候选)`
-    : `## Decision PK Matrix · ${modelLabel} (${candidates.length} candidates)`
+    ? `## 比一比（${candidates.length} 份）\n\n按「${modelTitle(modelId, locale)}」打分。`
+    : `## Comparison (${candidates.length} items)\n\nPoints by “${modelTitle(modelId, locale)}”.`
 
   const ordered =
     pairwise.completedPairs > 0
-      ? pairwise.rankings.map((entry) => ({
+      ? orderByAnswers(pairwise.rankings, (id) => evaluations.get(id)?.totalScore ?? 0).map((entry) => ({
           asset: byId.get(entry.id)!,
           pk: entry,
           ev: evaluations.get(entry.id),
@@ -1259,15 +1142,15 @@ export function buildDecisionMatrixMarkdown(
   const rows = ordered
     .filter((row) => Boolean(row.asset))
     .map((row, idx) => {
-      const evScore = row.ev ? `${row.ev.totalScore}/100 (${row.ev.verdictLabel})` : '—'
-      const pkCol =
+      const evScore = row.ev ? (isZh ? `${row.ev.totalScore} 分（${row.ev.verdictLabel}）` : `${row.ev.totalScore} points (${row.ev.verdictLabel})`) : '—'
+      const pairs =
         pairwise.completedPairs > 0
           ? isZh
-            ? `PK ${row.pk.score} (${row.pk.wins}胜/${row.pk.ties}平/${row.pk.losses}负 · ${row.pk.weightPct}%)`
-            : `PK ${row.pk.score} (${row.pk.wins}W/${row.pk.ties}T/${row.pk.losses}L · ${row.pk.weightPct}%)`
-          : '—'
+            ? ` · 两两比较 ${row.pk.score} 分（${row.pk.wins} 胜 ${row.pk.ties} 平 ${row.pk.losses} 负，权重 ${row.pk.weightPct}%）`
+            : ` · ${row.pk.score} in pairs (${row.pk.wins} won, ${row.pk.ties} even, ${row.pk.losses} lost, weight ${row.pk.weightPct}%)`
+          : ''
       const note = row.ev?.rationale?.trim() ? ` — ${row.ev.rationale.trim()}` : ''
-      return `${idx + 1}. **${row.asset.title || row.asset.id}** · ${modelLabel} ${evScore} · ${pkCol}${note}`
+      return `${idx + 1}. **${row.asset.title || row.asset.id}** · ${evScore}${pairs}${note}`
     })
 
   const voteNotes = votes
@@ -1282,12 +1165,12 @@ export function buildDecisionMatrixMarkdown(
   if (pairwise.hasInconsistency) {
     parts.push(
       isZh
-        ? `> 提示：两两投票中存在环状偏好或一致性偏低（CR ${pairwise.consistencyRatio}），建议复核关键对决。`
-        : `> Note: Pairwise votes contain a preference cycle or low consistency (CR ${pairwise.consistencyRatio}); revisit key matchups.`,
+        ? `> 有几次回答前后对不上，建议再看一遍。`
+        : `> Some answers do not agree with each other, worth another look.`,
     )
   }
   if (voteNotes.length > 0) {
-    parts.push(isZh ? `### 关键取舍记录\n${voteNotes.join('\n')}` : `### Key Trade-offs\n${voteNotes.join('\n')}`)
+    parts.push(isZh ? `### 为什么这样选\n${voteNotes.join('\n')}` : `### Why\n${voteNotes.join('\n')}`)
   }
   return parts.join('\n\n')
 }
@@ -1455,8 +1338,8 @@ export function buildMatrixFinalReviewPrompt(
     .join(isZh ? '、' : ', ')
   const md = buildDecisionMatrixMarkdown(candidates, evaluations, pairwise, votes, modelId, locale)
   return isZh
-    ? `请作为终审评审官，综合以下 ${candidates.length} 项候选（${refs}）的决策矩阵与两两 PK 结果给出最终定夺与风险提醒：\n\n${md}`
-    : `Act as a final decision reviewer for these ${candidates.length} candidates (${refs}) and challenge or confirm the winner:\n\n${md}`
+    ? `帮我把关：下面是这 ${candidates.length} 份（${refs}）打分和两两比较的结果。该选哪一份？有什么风险？\n\n${md}`
+    : `Check my choice between these ${candidates.length} (${refs}), with the points and the pairwise answers below. Which one should it be, and what could go wrong?\n\n${md}`
 }
 
 export function buildDecisionAgentInstruction(

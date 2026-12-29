@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acpQueryKeys } from '../../api/endpoints/acp'
 import { setStudioLocale } from '../../i18n'
@@ -23,11 +24,12 @@ function renderDialog(indices: number[]) {
   const initial = useUIStore.getState().comparisonChoices!
   render(
     <QueryClientProvider client={client}>
-      <AssetComparisonDialog initial={initial} />
+      <MemoryRouter><AssetComparisonDialog initial={initial} /></MemoryRouter>
     </QueryClientProvider>,
   )
   return client
 }
+const picked = () => within(screen.getByRole('list', { name: 'Picked' })).getAllByRole('listitem').map((item) => item.textContent)
 
 describe('AssetComparisonDialog', () => {
   beforeEach(() => {
@@ -60,7 +62,9 @@ describe('AssetComparisonDialog', () => {
     expect(option(6)).toBeEnabled()
     fireEvent.click(option(6))
     expect(option(4)).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Remove Clip 6' })).toHaveTextContent('6Clip 6')
+    expect(picked()).toEqual(['Clip 5', 'Clip 3', 'Clip 2', 'Clip 1', 'Clip 0', 'Clip 6'])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Clip 6' }))
+    expect(picked()).toEqual(['Clip 5', 'Clip 3', 'Clip 2', 'Clip 1', 'Clip 0'])
   })
 
   it('submits only ordered IDs and locale once, caches the result and opens its thread', async () => {
@@ -132,14 +136,32 @@ describe('AssetComparisonDialog', () => {
     expect(fetch.mock.calls[1][1]?.body).toEqual(fetch.mock.calls[0][1]?.body)
   })
 
-  it('opens DecisionMatrixModal via the dual footer action when 2–6 assets are selected', () => {
+  it('goes on to two at a time in the same window, and back to the picking', () => {
     renderDialog([0])
     expect(screen.getByTestId('open-decision-matrix')).toBeDisabled()
     fireEvent.click(option(1))
-    expect(screen.getByTestId('open-decision-matrix')).toBeEnabled()
     fireEvent.click(screen.getByTestId('open-decision-matrix'))
-    expect(screen.getByTestId('decision-matrix-modal')).toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getByRole('dialog', { name: 'Compare' })).toContainElement(screen.getByTestId('decision-matrix-modal'))
     expect(screen.getByTestId('pk-card-a')).toHaveTextContent('Clip 0')
     expect(screen.getByTestId('pk-card-b')).toHaveTextContent('Clip 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Pick again' }))
+    expect(picked()).toEqual(['Clip 0', 'Clip 1'])
+  })
+
+  it('reads what is not among the newest, and holds back one that turns out to be restricted', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ id: 'old', title: 'Old one', stage: 'spark', sensitivity: 'restricted' }))
+    const client = createStudioQueryClient()
+    client.setQueryData(queryKeys.vaultAssets({ sort: 'newest', limit: 40 }), { items })
+    useUIStore.getState().openAssetComparison([items[1], { id: 'old', title: 'Old one' }])
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter><AssetComparisonDialog initial={useUIStore.getState().comparisonChoices!} /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Remove restricted assets to continue.')).toBeVisible()
+    expect(String(fetch.mock.calls[0][0])).toBe('/api/v1/vault/assets/old')
+    expect(submit()).toBeDisabled()
+    expect(screen.getByTestId('open-decision-matrix')).toBeDisabled()
   })
 })
