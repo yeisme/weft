@@ -150,7 +150,7 @@ function LyricsEditor({ track, onClose }: { track: AudioTrackDTO; onClose: () =>
         onKeyDown={onKeys}
         className="weft-lyrics-edit grid min-h-0 grid-cols-[minmax(0,1fr)] gap-4"
       >
-        <Field label={t('lyricsField')} htmlFor="lyrics-field">
+        <Field label={t('lyricsField')} htmlFor="lyrics-field" className="max-md:gap-2">
           <Textarea
             id="lyrics-field"
             ref={lyricsRef}

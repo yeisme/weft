@@ -351,6 +351,10 @@ describe('FloatingMiniPlayer', () => {
     expect(capsule).toHaveTextContent('Glass Harbor')
     expect(capsule).toHaveTextContent('Aurora Vale · DESKTOP')
     expect(capsule.className).toContain('rounded-full')
+    // At 320px six 44px targets and five 8px gaps leave 16px for all outer spacing.
+    expect(capsule).toHaveClass('max-[344px]:inset-x-1', 'max-[344px]:px-0.5', 'gap-2')
+    expect(screen.getByTestId('mini-player-track')).toHaveClass('max-md:!min-w-11', 'min-h-11')
+    expect(screen.getByRole('progressbar').closest('button')).toHaveClass('max-[344px]:size-11')
     expect(screen.getByTestId('mini-player-ring')).toHaveAttribute('stroke-dasharray', '50.00 100')
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
     expect(capsule.style.getPropertyValue('--music-accent')).toMatch(/^#[0-9a-f]{6}$/)
@@ -845,6 +849,7 @@ describe('Lyrics / notes editor', () => {
     mockAudioApi()
     renderMusic(<NowPlayingSheet />)
     const area = await openEditor()
+    expect(area.parentElement).toHaveClass('max-md:gap-2')
     fireEvent.change(area, { target: { value: 'line one\nline two' } })
     act(() => player().setTime(72.5))
     area.setSelectionRange(12, 12)

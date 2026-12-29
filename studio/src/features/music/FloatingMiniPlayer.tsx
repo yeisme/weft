@@ -130,7 +130,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
       role="region"
       aria-label={t('nowPlaying')}
       style={tonalStyle(track.accent_color)}
-      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-2 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl ${desktopAnchorClass} ${dock.miniPlayer.className}`}
+      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-2 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl max-[344px]:inset-x-1 max-[344px]:px-0.5 ${desktopAnchorClass} ${dock.miniPlayer.className}`}
     >
       {miniLyrics && hasLyrics && <MiniLyricsPill rawLyrics={track.lyrics_lrc} />}
 
@@ -139,7 +139,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
           type="button"
           aria-label={t('nowPlaying')}
           onClick={() => openSheet('player')}
-          className="relative h-[52px] w-[52px] shrink-0 rounded-full"
+          className="relative h-[52px] w-[52px] shrink-0 rounded-full max-[344px]:size-11"
         >
           <svg
             viewBox="0 0 52 52"
@@ -180,7 +180,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
         type="button"
         data-testid="mini-player-track"
         onClick={() => openSheet('player')}
-        className="flex min-h-11 min-w-[100px] max-md:!min-w-0 flex-1 flex-col justify-center text-left md:min-h-0"
+        className="flex min-h-11 min-w-[100px] max-md:!min-w-11 flex-1 flex-col justify-center text-left md:min-h-0"
       >
         <span data-testid="mini-player-track-title" className="block truncate text-[13px] font-semibold text-[var(--ink)]">
           {track.title}
