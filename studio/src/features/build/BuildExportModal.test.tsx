@@ -121,9 +121,61 @@ it('keeps an unsaved draft off the clipboard and does not download the last save
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   await userEvent.click(screen.getByTestId('build-export-download-html'))
   expect(await screen.findByRole('alert')).toHaveTextContent('网页没有做出来')
+  await userEvent.click(screen.getByTestId('build-export-print'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('打印')
+  expect(document.querySelector('iframe')).toBeNull()
   expect(copied).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()
   expect(saved).toHaveLength(0)
+})
+
+it('prints the saved, filtered page in isolation, keeps the withheld notice and releases the frame', async () => {
+  const html = '<!doctype html><html><head><style>@media print{body{color:black}}</style></head><body>仅公开内容</body></html>'
+  const { order } = opened(async () => new Response(html, { headers: { 'Content-Type': 'text/html', 'X-Weft-Withheld': '2' } }))
+  const target = Object.assign(new EventTarget(), { print: vi.fn(() => target.dispatchEvent(new Event('beforeprint'))) })
+  vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockReturnValue(target as unknown as Window)
+  const row = screen.getByTestId('build-export-print')
+  await userEvent.click(row)
+  const frame = document.querySelector('iframe')!
+  expect(frame.getAttribute('sandbox')).toBe('allow-same-origin allow-modals')
+  expect(frame.srcdoc).toContain('仅公开内容')
+  expect(frame.srcdoc).toContain('@media print')
+  expect(frame.srcdoc).not.toContain('打样')
+  expect(frame.srcdoc).toContain("default-src 'none'")
+  expect(order).toEqual(['saved', '/api/v1/projects/prj_1/page.html?locale=zh-CN'])
+  frame.dispatchEvent(new Event('load'))
+  await waitFor(() => expect(target.print).toHaveBeenCalledTimes(1))
+  expect(await screen.findByTestId('build-export-withheld')).toHaveTextContent('2 件')
+  target.dispatchEvent(new Event('afterprint'))
+  expect(await screen.findByText('已请求打印')).toBeInTheDocument()
+  expect(row).toHaveFocus()
+  expect(frame).not.toBeInTheDocument()
+  expect(saved).toHaveLength(0)
+})
+
+it('offers the offline page if print is blocked and leaves no frame or success state', async () => {
+  setStudioLocale('en')
+  opened()
+  const target = Object.assign(new EventTarget(), { print: vi.fn(() => { throw new Error('blocked') }) })
+  vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockReturnValue(target as unknown as Window)
+  await userEvent.click(screen.getByRole('button', { name: /Print \/ Save as PDF/ }))
+  document.querySelector('iframe')?.dispatchEvent(new Event('load'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('web page')
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByTestId('build-export-download-html')).toBeEnabled()
+  expect(screen.queryByText('Print requested')).toBeNull()
+})
+
+it('cancels an in-flight print if the document is closed before the service replies', async () => {
+  let finish!: (page: Response) => void
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finish = resolve })))
+  const { unmount } = render(<BuildExportModal open projectId="prj_1" title="印前说明" slug="a" markdown={doc} onClose={vi.fn()} />)
+  await userEvent.click(screen.getByTestId('build-export-print'))
+  unmount()
+  const append = vi.spyOn(document.body, 'append')
+  finish(new Response('<p>Late</p>', { headers: { 'Content-Type': 'text/html' } }))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(append).not.toHaveBeenCalled()
 })
 
 it('does not turn an empty or non-HTML success response into a download', async () => {

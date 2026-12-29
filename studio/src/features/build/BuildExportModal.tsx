@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { AppWindow, Check, ClipboardCopy, FileText, Link2, ListTree, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AppWindow, Check, ClipboardCopy, FileText, Link2, ListTree, Loader2, Printer } from 'lucide-react'
 import { getDocumentPage } from '../../api/endpoints/projects'
 import { computeMarkdownStats, countsWords } from '../../components/markdown/markdownBlocks'
 import { extractMarkdownSections } from '../../components/markdown/markdownTokens'
@@ -9,7 +9,8 @@ import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
-import { documentLengthLabel } from '../../i18n/m18DocsCopy'
+import { documentLengthLabel, useDocsT } from '../../i18n/m18DocsCopy'
+import { printDocumentPage } from './printDocumentPage'
 import './export.css'
 
 export function stripYamlFrontmatter(markdown: string): string {
@@ -63,7 +64,7 @@ interface BuildExportModalProps {
   onClose: () => void
 }
 
-type Way = 'page' | 'markdown' | 'outline' | 'copy'
+type Way = 'page' | 'print' | 'markdown' | 'outline' | 'copy'
 
 /** One way to take the document along. The line itself does it, and says when it is done. */
 function Line({ icon, name, help, testId, busy, disabled, done, onClick }: { icon: ReactNode; name: string; help: string; testId: string; busy?: boolean; disabled?: boolean; done?: string; onClick: () => void }) {
@@ -83,6 +84,9 @@ function Line({ icon, name, help, testId, busy, disabled, done, onClick }: { ico
 
 function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, onClose }: Omit<BuildExportModalProps, 'open'>) {
   const { t, locale } = useI18n()
+  const dt = useDocsT()
+  const printJob = useRef<AbortController | null>(null)
+  useEffect(() => () => printJob.current?.abort(), [])
   const zh = locale === 'zh-CN'
   const body = stripYamlFrontmatter(markdown)
   const hasProperties = body !== markdown
@@ -109,7 +113,9 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
     try {
       setDone({ way, words: await work() })
     } catch {
-      setError(way === 'copy' ? (zh ? '没能复制，请再试一次。' : 'It could not be copied. Try again.') : (zh ? '网页没有做出来，请再试一次。' : 'Could not export the page. Try again.'))
+      if (way === 'print') setError(dt('printFailed'))
+      else if (way === 'copy') setError(zh ? '没能复制，请再试一次。' : 'It could not be copied. Try again.')
+      else setError(zh ? '网页没有做出来，请再试一次。' : 'Could not export the page. Try again.')
     } finally {
       setBusy(null)
     }
@@ -119,6 +125,14 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
     const made = await getDocumentPage(projectId, locale, part)
     setWithheld(made.withheld)
     return made.html
+  }
+
+  const printPage = async () => {
+    printJob.current?.abort()
+    const job = new AbortController()
+    printJob.current = job
+    await printDocumentPage(await page(), dt('printPage'), job.signal)
+    return dt('printRequested')
   }
 
   /** With its headings and marks where the browser allows it, and always as plain text beside that. */
@@ -152,8 +166,10 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
             {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To include ${withheld === 1 ? 'it' : 'them'}, change ${t('inspector.rightsLabel')} on ${withheld === 1 ? 'the asset' : 'each asset'}.`}
           </Say></div>
         )}
-        <Line icon={<AppWindow size={17} strokeWidth={1.7} />} name={zh ? '网页' : 'Web page'} help={zh ? '一个文件，双击就能看，图片在里面，也能打印成 PDF' : 'Keep the pictures in one offline file, ready to print as a PDF.'} testId="build-export-download-html" {...at('page')}
+        <Line icon={<AppWindow size={17} strokeWidth={1.7} />} name={zh ? '网页' : 'Web page'} help={zh ? '文字和图片放在一个文件里，双击就能看' : 'Keep the text and pictures in one offline file.'} testId="build-export-download-html" {...at('page')}
           onClick={() => void run('page', async () => { save(`${name}.html`, await page(), 'text/html'); return saved })} />
+        <Line icon={<Printer size={17} strokeWidth={1.7} />} name={dt('printPage')} help={dt('printHint')} testId="build-export-print" {...at('print')}
+          onClick={() => void run('print', printPage)} />
         <Line icon={<FileText size={17} strokeWidth={1.7} />} name="Markdown" help={zh ? '保留原文和素材引用，别的编辑器也能打开' : 'Keep the original text and asset references.'} testId="build-export-download-md" {...at('markdown')}
           onClick={() => void run('markdown', async () => { save(`${name}.md`, withProperties ? markdown : body, 'text/markdown'); return saved })} />
         {hasProperties && (
