@@ -27,7 +27,7 @@ function lineClass(distance: number, sung: boolean, choosing: boolean, reading: 
   if (choosing) return 'font-semibold text-[var(--ink)]'
   if (sung) return 'scale-100 font-bold text-[var(--ink)]'
   const size = distance === 1 ? 'scale-[0.94] font-semibold' : 'scale-[0.9] font-medium'
-  const veil = distance === 1 || reading ? '' : ' blur-[1.2px] opacity-40 hover:blur-none hover:opacity-100'
+  const veil = distance === 1 || reading ? '' : ' blur-[1.2px] hover:blur-none'
   return `${size} text-[var(--ink-2)]${veil}`
 }
 
@@ -84,8 +84,9 @@ function SongLines({ raw, currentTime, onSeek, track }: SyncedLyricsViewProps) {
   useEffect(() => {
     if (!busy) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
       const sheet = rootRef.current?.closest('[role="dialog"]') ?? rootRef.current
+      if (sheet?.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]')) return
       // Only keys of the player itself: a sheet or a menu over it answers its own.
       if (event.target !== document.body && !(event.target instanceof Node && sheet?.contains(event.target))) return
       event.preventDefault()
@@ -248,7 +249,7 @@ function SongLines({ raw, currentTime, onSeek, track }: SyncedLyricsViewProps) {
                   reading || query !== null,
                 )}${isSelected ? ' bg-[var(--bg-active)]' : selectMode && !shut ? ' hover:bg-[var(--bg-hover)]' : ''}${shut ? ' opacity-40' : ''}`}
               >
-                <span title={selectMode ? undefined : tM20('lyricsSeekHint')} className="mt-2 w-9 shrink-0 text-[12px] font-normal tabular-nums text-[var(--ink-3)]">
+                <span title={selectMode ? undefined : tM20('lyricsSeekHint')} className="mt-2 w-9 shrink-0 text-[12px] font-normal tabular-nums text-[var(--ink-2)]">
                   {formatClock(line.timeSec)}
                 </span>
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

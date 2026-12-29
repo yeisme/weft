@@ -23,6 +23,25 @@
   .weft-player-rows > * + * { border-top: 1px solid var(--line); }
   .weft-player-rows .weft-set-words { flex-basis: 72px; }
   .weft-player-tabs { display: flex; height: 44px; }
+  .weft-player-head :is(.weft-player-key, .weft-player-timer button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .weft-player-head .weft-tab:not([aria-pressed="true"]) { color: var(--ink-2); }
+  @media (max-width: 767px) {
+    .weft-player-head :is(.weft-player-key, .weft-tab, .weft-player-timer button) { min-width: 44px; min-height: 44px; }
+    .weft-player-head .weft-tab { justify-content: center; }
+    .weft-player-head .weft-tabs { gap: 8px; padding-right: 0; }
+    .weft-player-head .weft-player-timer { gap: 8px; }
+    .weft-player-timer [role="dialog"] { display: grid; gap: 8px; max-height: calc(100dvh - 130px); overflow-y: auto; }
+  }
+  /* Below one row of seven targets, keep the words intact on their own line.
+     The countdown also needs space for a clock and its cancel button. */
+  @media (max-width: 383px) {
+    .weft-player-head { flex-wrap: wrap; }
+    .weft-player-head .weft-player-tabs { order: 1; flex-basis: 100%; justify-content: center; }
+  }
+  @media (max-width: 499px) {
+    .weft-player-head:has(.weft-player-timer > span) { flex-wrap: wrap; }
+    .weft-player-head:has(.weft-player-timer > span) .weft-player-tabs { order: 1; flex-basis: 100%; justify-content: center; }
+  }
   @media (min-width: 1000px) {
     .weft-player { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; align-items: center; gap: 72px; max-width: 1040px; min-height: 100%; }
     .weft-player-cover > .music-cover { width: min(100%, 64dvh); }

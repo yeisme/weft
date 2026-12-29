@@ -72,7 +72,7 @@ export function NowPlayingSheet() {
   useEffect(() => {
     if (!visible || editorOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeSheet()
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) closeSheet()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -114,7 +114,7 @@ export function NowPlayingSheet() {
         />
       </div>
 
-      <header className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 pt-1 sm:px-6">
+      <header className="weft-player-head relative z-[11] flex shrink-0 items-center justify-between gap-2 px-2 pt-1 sm:px-6">
         <Tooltip label={t('closeSheet')}>
           <button
             type="button"
@@ -129,8 +129,8 @@ export function NowPlayingSheet() {
         <div className="weft-player-tabs">
           <Kinds<NowPlayingSheetTab> label={t('nowPlaying')} value={tab} onChange={setSheetTab} options={(['player', 'vinyl', 'lyrics', 'queue'] as const).map((value) => ({ value, label: tabLabels[value], testId: `sheet-tab-${value}` }))} />
         </div>
-        <div className="flex items-center gap-1">
-          <MusicSleepTimer popoverAlign="top-right" />
+        <div className="flex items-center gap-2">
+          <MusicSleepTimer popoverAlign="top-right" className="weft-player-timer" />
           <Tooltip label={t('editLyrics')}>
             <button
               type="button"

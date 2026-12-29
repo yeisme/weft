@@ -546,6 +546,17 @@ describe('NowPlayingSheet', () => {
     expect(screen.getByTestId('now-playing-close-pill')).toHaveTextContent('× Close queue')
   })
 
+  it('dismisses the timer before the player and returns keyboard focus to its button', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('lyrics')
+    const trigger = screen.getByTestId('sleep-timer-btn')
+    fireEvent.click(trigger)
+    fireEvent.keyDown(screen.getByTestId('sleep-preset-15m'), { key: 'Escape' })
+    expect(screen.queryByTestId('sleep-timer-popover')).toBeNull()
+    expect(trigger).toHaveFocus()
+    expect(screen.getByTestId('now-playing-sheet')).toBeInTheDocument()
+  })
+
   it('localises the lyrics close pill (× 关闭歌词)', () => {
     setStudioLocale('zh-CN')
     renderMusic(<NowPlayingSheet />)
@@ -559,6 +570,9 @@ describe('NowPlayingSheet', () => {
     const escape = (element: Element) => fireEvent.keyDown(element, { key: 'Escape' })
 
     fireEvent.click(screen.getByTestId('lyrics-search-btn'))
+    fireEvent.keyDown(screen.getByTestId('lyrics-filter-input'), { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(screen.getByTestId('lyrics-filter-input'), { key: 'Escape', keyCode: 229 })
+    expect(screen.getByTestId('lyrics-filter-input')).toBeInTheDocument()
     escape(screen.getByTestId('lyrics-filter-input'))
     expect(screen.queryByTestId('lyrics-filter-input')).toBeNull()
     expect(player().sheetOpen).toBe(true)
@@ -1193,7 +1207,9 @@ describe('SyncedLyricsView', () => {
     for (const far of ['Fourth line', 'Fifth line']) {
       expect(line(far)).toHaveAttribute('data-lyric-state', 'far')
       expect(line(far).className).toContain('blur-[1.2px]')
-      expect(line(far).className).toContain('opacity-40')
+      expect(line(far).className).toContain('text-[var(--ink-2)]')
+      expect(line(far).className).not.toContain('opacity-40')
+      expect(line(far).firstElementChild).toHaveClass('text-[var(--ink-2)]')
     }
   })
 

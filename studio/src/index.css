@@ -847,7 +847,7 @@
   }
 
   /* Tonal surfaces. --music-tint-soft / --music-tint-strong are set inline from musicTint.ts (the
-     same constants musicTint.test.ts proves against all four themes); the fallbacks mirror them.
+     same constants musicTint.test.ts checks against all five themes); the fallbacks mirror them.
        soft   12% — backdrops, sheet, mini-player: --ink and --ink-2 stay >= 4.5:1
        strong 28% — hero wash only: ONLY --ink is guaranteed, never --ink-2 / --ink-3 on it */
   .music-tonal-sheet {

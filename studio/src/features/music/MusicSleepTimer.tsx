@@ -41,13 +41,17 @@ export function MusicSleepTimer({
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setOpen(false)
+      rootRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')?.focus()
     }
     window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
       window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
     }
   }, [open])
 
@@ -76,17 +80,19 @@ export function MusicSleepTimer({
       {showCountdownPill && mode === 'minutes' && (
         <span
           data-testid="sleep-countdown-pill"
-          className="inline-flex h-6 items-center gap-0.5 text-[12px] font-medium tabular-nums text-[var(--signal)]"
+          className="inline-flex h-6 items-center gap-0.5 max-md:h-11 text-[12px] font-medium tabular-nums text-[var(--signal)]"
         >
           <span>{remainingClock}</span>
-          <button
-            type="button"
-            aria-label={tM20('sleepTimerCancel')}
-            onClick={() => setSleepTimer('off')}
-            className="rounded-full p-0.5 hover:bg-[var(--bg-hover)]"
-          >
-            <X className="h-3 w-3" />
-          </button>
+          <Tooltip label={tM20('sleepTimerCancel')}>
+            <button
+              type="button"
+              aria-label={tM20('sleepTimerCancel')}
+              onClick={() => setSleepTimer('off')}
+              className="grid place-items-center rounded-full p-0.5 max-md:size-11 hover:bg-[var(--bg-hover)]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </Tooltip>
         </span>
       )}
 
@@ -95,6 +101,7 @@ export function MusicSleepTimer({
           type="button"
           data-testid="sleep-timer-btn"
           aria-label={statusLabel}
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-pressed={mode !== 'off'}
           onClick={() => setOpen((v) => !v)}
@@ -134,7 +141,7 @@ export function MusicSleepTimer({
           data-testid="sleep-timer-popover"
           role="dialog"
           aria-label={tM20('sleepTimerLabel')}
-          className={`absolute ${popoverPosClass} z-[80] w-44 weft-popover rounded-[var(--radius-card)] p-1.5`}
+          className={`absolute ${popoverPosClass} z-[var(--z-popover)] w-44 weft-popover rounded-[var(--radius-card)] p-1.5`}
         >
           <div className="px-2 py-1 text-[12px] text-[var(--ink-3)]">
             {statusLabel}

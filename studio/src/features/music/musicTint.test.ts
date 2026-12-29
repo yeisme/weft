@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { studioThemeSource } from '../../test/studioThemeSource'
 import {
   ACCENT_LIGHTNESS_RANGE,
   ACCENT_MAX_SATURATION,
@@ -13,17 +14,14 @@ import {
   type RGB,
 } from './musicTint'
 
-/**
- * Theme tokens mirrored from src/index.css (`--bg-canvas`, `--bg-surface`, `--ink`, `--ink-2`,
- * `--accent`). `--accent` is the CSS fallback used when a track has no usable accent colour.
- */
-const THEMES = {
-  light: { canvas: '#f8f7f3', surface: '#fffefb', ink: '#161513', ink2: '#57534c', accent: '#161513' },
-  dark: { canvas: '#121211', surface: '#1a1a18', ink: '#edece8', ink2: '#aaa8a1', accent: '#edece8' },
-  sage: { canvas: '#f5f8f5', surface: '#fcfdfb', ink: '#17211b', ink2: '#4b5d52', accent: '#1f6f5c' },
-  sand: { canvas: '#faf7f0', surface: '#fffdf9', ink: '#241e18', ink2: '#5d5144', accent: '#9a5b25' },
-  midnight: { canvas: '#0f131a', surface: '#161b24', ink: '#e6eaf2', ink2: '#a7b0c2', accent: '#c3d0f4' },
-} as const
+// Use the same five palettes the player receives, so a token change exercises the tints too.
+const css = studioThemeSource()
+const THEMES = Object.fromEntries(['light', 'dark', 'sage', 'sand', 'midnight'].map((name) => {
+  const block = css.split('[data-theme="' + name + '"] {')[1]?.split('}')[0]
+  if (!block) throw new Error('Missing player palette for ' + name)
+  const values = Object.fromEntries(Array.from(block.matchAll(/--([\w-]+):\s*(#[\da-f]+);/gi), ([, key, value]) => [key, value]))
+  return [name, { canvas: values['bg-canvas'], surface: values['bg-surface'], ink: values.ink, ink2: values['ink-2'], accent: values.accent }]
+}))
 
 const rgb = (hex: string): RGB => {
   const parsed = parseHexColor(hex)
@@ -123,7 +121,7 @@ describe('tonalStyle', () => {
   })
 })
 
-describe('WCAG contrast of tinted surfaces across light / dark / sage / sand', () => {
+describe('WCAG contrast of tinted surfaces across all five themes', () => {
   const accents = accentGrid()
 
   for (const [name, theme] of Object.entries(THEMES)) {

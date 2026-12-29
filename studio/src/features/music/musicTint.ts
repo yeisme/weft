@@ -9,7 +9,7 @@ import type { CSSProperties } from 'react'
  *   2. let CSS dilute it into the active theme surface with `color-mix(in srgb, …)`.
  *
  * The strengths below are what index.css reads through `--music-tint-soft` / `--music-tint-strong`.
- * `musicTint.test.ts` proves the WCAG contrast promises for all four themes:
+ * `musicTint.test.ts` proves the WCAG contrast promises for all five themes:
  *   - soft (page / sheet / mini-player backdrops): `--ink` AND `--ink-2` stay >= 4.5:1
  *   - strong (hero wash): only `--ink` is guaranteed, so hero copy must not use `--ink-2` / `--ink-3`
  * `--ink-3` is never safe on a tint; keep it for plain canvas / surface.
