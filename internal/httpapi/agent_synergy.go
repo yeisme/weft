@@ -58,10 +58,12 @@ func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.R
 			return acp.BlockedReadOnlyResult(name), false
 		}
 		if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && !b.srv.mcpClients.IsToolReadOnly(name) {
+			if len(rawArgs) == 0 {
+				rawArgs = json.RawMessage(`{}`)
+			}
 			var argsObj map[string]any
-			_ = json.Unmarshal(rawArgs, &argsObj)
-			if argsObj == nil {
-				argsObj = map[string]any{}
+			if err := json.Unmarshal(rawArgs, &argsObj); err != nil || argsObj == nil {
+				return `{"error":{"message":"external tool arguments must be a JSON object"}}`, true
 			}
 			prop := domain.AgentProposal{
 				ID:         "prop_" + store.NewULID(),

@@ -49,7 +49,10 @@ func (s *Server) applyExternalCall(ctx context.Context, args proposalFields) (st
 		return "", domain.NewError(domain.ErrDaemonRequired, "external MCP client manager unavailable")
 	}
 	tool := args.text("tool")
-	rawArgs, _ := json.Marshal(args["arguments"])
+	rawArgs, err := json.Marshal(args["arguments"])
+	if err != nil || len(rawArgs) == 0 || rawArgs[0] != '{' {
+		return "", domain.NewError(domain.ErrInvalidArgument, "external tool arguments must be a JSON object")
+	}
 	out, isErr := s.mcpClients.CallPrefixedTool(ctx, tool, rawArgs)
 	if isErr {
 		return "", domain.NewError(domain.ErrInternal, out)
@@ -75,9 +78,18 @@ func (s *Server) applyPrototypeEdit(ctx context.Context, args proposalFields) (s
 		return "", domain.NewError(domain.ErrDaemonRequired, "prototype service unavailable")
 	}
 	pid, sid := args.text("prototype_id"), args.text("screen_id")
-	raw, _ := json.Marshal(args)
+	if pid == "" || sid == "" {
+		return "", domain.NewError(domain.ErrInvalidArgument, "prototype_id and screen_id are required")
+	}
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return "", domain.WrapError(domain.ErrInvalidArgument, "invalid prototype edit arguments", err)
+	}
 	var req apitypes.EditPrototypeScreenRequest
-	_ = json.Unmarshal(raw, &req)
+	// A type error can leave valid HTML or individual patches in a partially decoded request.
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return "", domain.WrapError(domain.ErrInvalidArgument, "invalid prototype edit arguments", err)
+	}
 	sc, resolved, _, eErr := s.protoSvc.EditScreen(ctx, pid, sid, req)
 	if eErr != nil {
 		return "", eErr

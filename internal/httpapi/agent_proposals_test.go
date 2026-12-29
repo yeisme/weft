@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/mcpserver"
@@ -59,6 +60,87 @@ func TestProposalHandoffAndInvalidArguments(t *testing.T) {
 	for _, body := range []string{"null", "[1]", "{", "{}"} {
 		if _, ok := buildInterceptedWriteProposal(mcpserver.ToolProjectManage, []byte(body)); ok {
 			t.Error("incomplete proposal accepted")
+		}
+	}
+}
+
+func TestPrototypeEditProposalRejectsPartialRequestsBeforeWriting(t *testing.T) {
+	ctx := t.Context()
+	srv, _, _ := newTestV3Server(t, false)
+	st, err := srv.metadataStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.CreatePrototype(ctx, domain.Prototype{Title: "Plates", Slug: "plates"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, err := srv.protoSvc.SaveHTMLBlob("<main>Original</main>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	screen, err := st.CreatePrototypeScreen(ctx, domain.PrototypeScreen{
+		PrototypeID: p.ID, Title: "Cover", Slug: "cover", HTMLBlobSHA256: sha,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(field string, value any) (string, bool, error) {
+		args := map[string]any{"prototype_id": p.ID, "screen_id": screen.ID, "html": "<main>Proof</main>", field: value}
+		_, msg, handled, err := srv.applyAgentProposal(ctx, domain.AgentProposal{Kind: "prototype_edit", PatchPayload: args})
+		return msg, handled, err
+	}
+	for _, tc := range []struct {
+		field string
+		value any
+	}{
+		{"prompt", 12}, {"edits", "bad edit"}, {"apply_queued_pins", "yes"},
+		{"edits", []any{map[string]any{"old_text": "Original", "new_text": "partial", "replace_all": 1}}},
+		{"agent_id", make(chan int)}, {"screen_id", true}, {"prototype_id", " "},
+	} {
+		msg, handled, err := apply(tc.field, tc.value)
+		if apiErr, ok := domain.AsAPIError(err); !ok || apiErr.Code != domain.ErrInvalidArgument || !handled || msg != "" {
+			t.Errorf("%s: expected rejected proposal, got %q %v %v", tc.field, msg, handled, err)
+		}
+	}
+	got, err := st.GetPrototypeScreen(ctx, screen.ID)
+	if err != nil || got.HTMLBlobSHA256 != sha || got.Revision != screen.Revision {
+		t.Fatalf("rejected proposals changed the screen: revision %d -> %d, %v", screen.Revision, got.Revision, err)
+	}
+	if revisions, err := st.ListPrototypeRevisions(ctx, screen.ID, 10); err != nil || len(revisions) != 0 {
+		t.Fatalf("rejected proposals created revisions: %d %v", len(revisions), err)
+	}
+	if msg, handled, err := apply("prompt", "Update cover"); err != nil || !handled || msg == "" {
+		t.Fatalf("valid edit: %q %v %v", msg, handled, err)
+	}
+	got, err = st.GetPrototypeScreen(ctx, screen.ID)
+	if err != nil || srv.protoSvc.ReadHTMLBlob(got.HTMLBlobSHA256) != "<main>Proof</main>" || got.Revision != screen.Revision+1 {
+		t.Fatalf("valid proposal failed to write one revision: %d %v", got.Revision, err)
+	}
+}
+
+func TestExternalCallProposalRequiresAnObjectBeforeReviewAndDispatch(t *testing.T) {
+	srv, _, _ := newTestV3Server(t, false)
+	ctx, proposals := acp.WithReviewApprovalCollector(t.Context())
+	bridge := mcpToolBridge{srv: srv}
+	const name = "ext__local__annotate"
+	for _, raw := range []string{"null", "[]", `{"title":"draft",`, `{"count":1e999}`} {
+		if out, failed := bridge.CallTool(ctx, name, json.RawMessage(raw)); !failed || len(proposals()) != 0 || !json.Valid([]byte(out)) {
+			t.Errorf("invalid arguments queued for review: %q %v", out, failed)
+		}
+	}
+	for _, raw := range []string{"", "{}", `{"title":"draft"}`} {
+		if out, failed := bridge.CallTool(ctx, name, json.RawMessage(raw)); failed || !strings.Contains(out, "queued_for_approval") {
+			t.Errorf("valid arguments not queued: %q %v", out, failed)
+		}
+	}
+	if list := proposals(); len(list) != 3 || !reflect.DeepEqual(list[2].PatchPayload["arguments"], map[string]any{"title": "draft"}) {
+		t.Errorf("review did not preserve the three valid payloads")
+	}
+	for _, value := range []any{make(chan string), "draft", []any{}, nil} {
+		msg, err := srv.applyExternalCall(t.Context(), proposalFields{"tool": name, "arguments": value})
+		if apiErr, ok := domain.AsAPIError(err); !ok || apiErr.Code != domain.ErrInvalidArgument || msg != "" {
+			t.Errorf("expected validation before dispatch, got %q %v", msg, err)
 		}
 	}
 }
