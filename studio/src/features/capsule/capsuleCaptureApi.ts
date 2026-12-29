@@ -1,5 +1,6 @@
 import { getSessionToken } from '../../api/client'
 import type { ClipboardInspection, DeepLinkCapturePayload } from '../../host'
+import type { Kept } from './capsuleWords'
 
 export function capsuleAuthHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) }
@@ -69,15 +70,14 @@ export async function postSnippetCapture(
 
 export async function saveSmartClipboardItem(
   info: ClipboardInspection,
-  onPasteBinary: () => Promise<void>,
-): Promise<string> {
+  onPasteBinary: () => Promise<boolean>,
+): Promise<Kept | null> {
   if (info.kind === 'image' || info.kind === 'files') {
-    await onPasteBinary()
-    return 'Saved clipboard media'
+    return (await onPasteBinary()) ? 'media' : null
   }
   if (info.kind === 'url' && info.url) {
     await postUrlCapture(info.url)
-    return 'Saved URL'
+    return 'url'
   }
   if (info.kind === 'color') {
     const label = info.colorRaw || info.colorHex || info.preview || ''
@@ -85,27 +85,27 @@ export async function saveSmartClipboardItem(
       title: `Color ${info.colorHex || label}`,
       tags: ['color', 'swatch'],
     })
-    return 'Saved Swatch'
+    return 'swatch'
   }
   if (info.kind === 'code') {
     await postSnippetCapture(info.content || info.preview || '', info.language || 'text')
-    return 'Saved Snippet'
+    return 'snippet'
   }
   if (info.content || info.preview) {
     await postThoughtCapture(info.content || info.preview || '')
-    return 'Saved Spark'
+    return 'thought'
   }
-  return 'Nothing to save'
+  return 'nothing'
 }
 
-export async function confirmDeepLinkCapture(payload: DeepLinkCapturePayload): Promise<string> {
+export async function confirmDeepLinkCapture(payload: DeepLinkCapturePayload): Promise<Kept> {
   if (payload.kind === 'url' && payload.url) {
     await postUrlCapture(payload.url, {
       title: payload.title,
       tags: payload.tags,
       collectionId: payload.collectionId,
     })
-    return 'Saved deep-link URL'
+    return 'url'
   }
   if (payload.text) {
     await postThoughtCapture(payload.text, {
@@ -113,7 +113,7 @@ export async function confirmDeepLinkCapture(payload: DeepLinkCapturePayload): P
       tags: payload.tags,
       collectionId: payload.collectionId,
     })
-    return 'Saved Spark'
+    return 'thought'
   }
-  return 'Nothing to save'
+  return 'nothing'
 }

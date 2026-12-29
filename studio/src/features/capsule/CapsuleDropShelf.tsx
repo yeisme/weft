@@ -1,9 +1,9 @@
-import { useI18n } from '../../i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileImage, FileText, Folder, Layers, Tag, Trash2, Upload, X } from 'lucide-react'
+import { FileImage, FileText, Folder, X } from 'lucide-react'
 import type { CollectionDTO, ListCollectionsResponse } from '../../api/types.gen'
 import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { capsuleAuthHeaders } from './capsuleCaptureApi'
+import { formatSize, useCapsuleWords } from './capsuleWords'
 
 interface StagedFile {
   id: string
@@ -12,18 +12,18 @@ interface StagedFile {
 }
 
 export interface CapsuleDropShelfProps {
+  /** Another view is on: the pane is out of sight but keeps what waits in it. */
+  away: boolean
+  /** Whether something waits here. */
+  onHold: (holding: boolean) => void
+  /** A pinned window stays open while files are fetched one at a time. */
+  pinned: boolean
   onIngested: (count: number) => void
   onStatus: (msg: string) => void
 }
 
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
-
-export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps) {
-  const zh = useI18n().locale === 'zh-CN'
+export function CapsuleDropShelf({ away, onHold, pinned, onIngested, onStatus }: CapsuleDropShelfProps) {
+  const words = useCapsuleWords()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [staged, setStaged] = useState<StagedFile[]>([])
   const [dragOver, setDragOver] = useState(false)
@@ -37,6 +37,11 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
   useEffect(() => {
     stagedRef.current = staged
   }, [staged])
+
+  const holding = staged.length > 0
+  useEffect(() => {
+    onHold(holding)
+  }, [holding, onHold])
 
   useEffect(() => {
     return () => {
@@ -136,25 +141,26 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
       setProgress({ done: i + 1, total: batch.length })
     }
 
-    setStaged(failed)
+    // Only what was taken in leaves the list: what failed stays, and so does what was dropped meanwhile.
+    const taken = new Set(batch.filter((item) => !failed.includes(item)).map((item) => item.id))
+    setStaged((now) => now.filter((item) => !taken.has(item.id)))
     setIngesting(false)
     setProgress(null)
     if (okCount > 0) {
       onIngested(okCount)
-      onStatus(
-        failed.length > 0
-          ? `Saved ${okCount}/${batch.length} assets`
-          : `Saved ${okCount} ${okCount === 1 ? 'asset' : 'assets'}`,
-      )
+      onStatus(words.added(okCount, batch.length))
     } else {
-      onStatus('Batch ingest failed')
+      onStatus(words.addedNone)
     }
   }
 
   return (
-    <div data-testid="capsule-drop-shelf" className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
+    <div data-testid="capsule-drop-shelf" className="weft-capsule-pane" hidden={away}>
+      {/* The whole of the pane takes files, not a box in it. */}
       <div
         data-testid="capsule-drop-zone"
+        data-over={dragOver || undefined}
+        className="weft-capsule-zone"
         onDragOver={(e) => {
           e.preventDefault()
           e.stopPropagation()
@@ -163,7 +169,8 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
         onDragLeave={(e) => {
           e.preventDefault()
           e.stopPropagation()
-          setDragOver(false)
+          // Passing from one line to the next is not leaving.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
         }}
         onDrop={(e) => {
           e.preventDefault()
@@ -173,17 +180,12 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
             addFiles(e.dataTransfer.files)
           }
         }}
-        className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border transition-colors motion-reduce:transition-none ${
-          dragOver
-            ? 'border-[var(--signal)] bg-[var(--signal-bg)] ring-2 ring-[var(--signal-border)]'
-            : 'border-[var(--line-control)] bg-[var(--bg-canvas)]'
-        }`}
       >
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          aria-label="Choose files to stage in Drop Shelf"
+          aria-label={words.chooseFiles}
           className="hidden"
           onChange={(e) => {
             if (e.target.files?.length) addFiles(e.target.files)
@@ -192,126 +194,61 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
         />
 
         {staged.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-1.5 px-4 text-center text-[var(--ink-2)] hover:text-[var(--ink)]"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-2)]">
-              <Layers className="h-4 w-4" />
-            </span>
-            <span className="text-xs font-medium text-[var(--ink)]">
-              {zh ? '拖入文件或点按选择' : 'Drop files from Finder or Browser'}
-            </span>
-            <span className="text-[11px] text-[var(--ink-3)]">
-              {zh ? '固定悬浮窗后可分次拖入，一起保存' : 'Pin Capsule to collect multiple assets, then batch save'}
-            </span>
-          </button>
+          <div className="weft-capsule-empty">
+            <p>{words.dropHere(pinned)}</p>
+            <button type="button" className="weft-capsule-say" onClick={() => fileInputRef.current?.click()}>
+              {words.chooseFiles}
+            </button>
+          </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] text-[var(--ink-2)]">
-              <span className="font-medium tabular-nums">
-                {staged.length} {zh ? '个文件' : staged.length === 1 ? 'item staged' : 'items staged'}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="cursor-pointer text-[11px] text-[var(--signal)] hover:underline"
-                >
-                  {zh ? '继续添加' : 'Add more'}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Clear staged files"
-                  onClick={clearAll}
-                  className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] text-[var(--ink-3)] hover:text-[var(--danger)]"
-                >
-                  <Trash2 className="h-3 w-3" />
-                  {zh ? '清空' : 'Clear'}
-                </button>
-              </div>
+          <>
+            <div className="weft-capsule-count">
+              <span>{words.fileCount(staged.length)}</span>
+              <button type="button" className="weft-capsule-say" onClick={() => fileInputRef.current?.click()}>{words.addMore}</button>
+              <button type="button" className="weft-capsule-say" disabled={ingesting} onClick={clearAll}>{words.clearAll}</button>
             </div>
-            <ul className="flex-1 space-y-1 overflow-y-auto px-2 pb-2">
+            <ul className="weft-capsule-files">
               {staged.map((item) => (
-                <li
-                  key={item.id}
-                  data-testid="capsule-staged-item"
-                  className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-surface)] px-2 py-1.5"
-                >
-                  {item.previewUrl ? (
-                    <img
-                      src={item.previewUrl}
-                      alt={item.file.name}
-                      className="h-7 w-7 shrink-0 rounded-[5px] object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] bg-[var(--bg-well)] text-[var(--ink-3)]">
-                      {item.file.type.startsWith('image/') ? (
-                        <FileImage className="h-3.5 w-3.5" />
-                      ) : (
-                        <FileText className="h-3.5 w-3.5" />
-                      )}
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[11px] font-medium text-[var(--ink)]">
-                      {item.file.name}
-                    </div>
-                    <div className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                      {formatBytes(item.file.size)}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${item.file.name}`}
-                    onClick={() => removeStaged(item.id)}
-                    className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-                  >
-                    <X className="h-3 w-3" />
+                <li key={item.id} data-testid="capsule-staged-item" className="weft-capsule-file">
+                  <span className="weft-capsule-face"><StagedFace item={item} /></span>
+                  <span className="weft-capsule-words">
+                    <span className="weft-capsule-name">{item.file.name}</span>
+                    <span className="weft-capsule-from">{formatSize(item.file.size)}</span>
+                  </span>
+                  <button type="button" className="weft-icon-btn" data-size="sm" title={words.takeOut} aria-label={words.takeOutNamed(item.file.name)} disabled={ingesting} onClick={() => removeStaged(item.id)}>
+                    <X size={14} />
                   </button>
                 </li>
               ))}
             </ul>
-          </div>
+
+            <div className="weft-capsule-save">
+              <div className="weft-capsule-where">
+                <FolderPicker folders={folders} value={collectionId} onChange={setCollectionId} />
+                <input
+                  aria-label={words.tags}
+                  value={tagsText}
+                  onChange={(e) => setTagsText(e.target.value)}
+                  placeholder={words.tagsHint}
+                  className="weft-bare-input"
+                />
+              </div>
+              <button type="button" data-testid="capsule-batch-ingest-btn" disabled={ingesting} onClick={() => void handleBatchIngest()} className="at-press at-ink">
+                {progress ? words.adding(progress.done, progress.total) : words.addAll(staged.length)}
+              </button>
+            </div>
+          </>
         )}
       </div>
-
-      <div className="grid grid-cols-2 gap-1.5">
-        <FolderPicker
-          folders={folders}
-          value={collectionId}
-          onChange={setCollectionId}
-        />
-
-        <label className="relative flex items-center">
-          <Tag className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--ink-3)]" />
-          <input
-            aria-label="Batch tags"
-            value={tagsText}
-            onChange={(e) => setTagsText(e.target.value)}
-            placeholder={zh ? '标签，如 ui, color' : 'Tags: ui, color'}
-            className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] pl-7 pr-2 text-[11px] placeholder:text-[var(--ink-3)]"
-          />
-        </label>
-      </div>
-
-      <button
-        type="button"
-        data-testid="capsule-batch-ingest-btn"
-        disabled={staged.length === 0 || ingesting}
-        onClick={() => void handleBatchIngest()}
-        className="at-press at-ink inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-92 disabled:pointer-events-none disabled:opacity-40"
-      >
-        <Upload className="h-3.5 w-3.5" />
-        <span>
-          {progress
-            ? `${zh ? '保存中' : 'Saving'} ${progress.done}/${progress.total}…`
-            : `${zh ? '保存至素材库' : 'Save to Vault'}${staged.length > 0 ? ` (${staged.length})` : ''}`}
-        </span>
-      </button>
     </div>
   )
+}
+
+/** A picture that cannot be drawn (a format this window does not read) is a sign like any other file. */
+function StagedFace({ item }: { item: StagedFile }) {
+  const [broken, setBroken] = useState(false)
+  if (item.previewUrl && !broken) return <img src={item.previewUrl} alt="" onError={() => setBroken(true)} />
+  return item.file.type.startsWith('image/') ? <FileImage size={15} aria-hidden /> : <FileText size={15} aria-hidden />
 }
 
 function FolderPicker({
@@ -323,26 +260,26 @@ function FolderPicker({
   value: string
   onChange: (next: string) => void
 }) {
-  const zh = useI18n().locale === 'zh-CN'
+  const words = useCapsuleWords()
   const options = useMemo<CustomSelectOption[]>(
     () => [
-      { value: '', label: zh ? '收集箱' : 'Unfiled (Spark)' },
+      { value: '', label: words.inbox },
       ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
     ],
-    [folders, zh],
+    [folders, words],
   )
   return (
     <CustomSelect
       value={value}
       options={options}
       onChange={onChange}
-      variant="compact"
-      size="sm"
+      variant="bare"
       placement="top"
-      leadingIcon={<Folder className="h-3.5 w-3.5" />}
-      ariaLabel="Target folder"
+      leadingIcon={<Folder size={14} aria-hidden />}
+      ariaLabel={words.folder}
       dataTestId="capsule-folder-select"
-      className="h-7 w-full"
+      className="weft-capsule-folder"
+      menuClassName="weft-capsule-menu"
     />
   )
 }

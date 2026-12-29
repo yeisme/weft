@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PREVIEW_VERSION } from '../../formats/registry'
 import type { HostAdapter, HostEvent } from '../../host'
 import { CapsuleApp } from './CapsuleApp'
@@ -102,6 +102,11 @@ const SAMPLE_ASSETS = [
   },
 ]
 
+// The desktop window opens at its closed height; jsdom would say it is already tall.
+beforeEach(() => {
+  Object.defineProperty(window, 'innerHeight', { value: 64, configurable: true, writable: true })
+})
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -129,7 +134,7 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     const shell = screen.getByTestId('capsule-shell')
     expect(shell).toHaveAttribute('data-expanded', 'false')
 
-    const searchInput = screen.getByLabelText(/Search Weft assets/i)
+    const searchInput = screen.getByLabelText('搜索素材，或记一句话')
     fireEvent.focus(searchInput)
     fireEvent.change(searchInput, { target: { value: 'paper' } })
     expect(shell).toHaveAttribute('data-expanded', 'true')
@@ -149,18 +154,18 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
 
     fireEvent.error(publicRow.querySelector('img')!)
     expect(publicRow.querySelector('img')).toBeNull()
-    expect(publicRow.querySelector('.at-well')).toBeInTheDocument()
+    expect(publicRow.querySelector('.weft-capsule-sign')).toBeInTheDocument()
     fireEvent.keyDown(searchInput, { key: 'Enter' })
     await waitFor(() => {
       expect(adapter.copyText).toHaveBeenCalledWith('weft://asset/ast_public_1')
     })
 
-    fireEvent.click(screen.getByLabelText('Copy asset ast_public_1'))
+    fireEvent.click(screen.getByLabelText('拷贝「Warm Paper Reference」的图片'))
     await waitFor(() => {
       expect(adapter.copyAsset).toHaveBeenCalledWith('ast_public_1')
     })
 
-    fireEvent.click(screen.getByLabelText('Open Warm Paper Reference in Weft'))
+    fireEvent.click(screen.getByLabelText('在 Weft 里打开「Warm Paper Reference」'))
     await waitFor(() => {
       expect(adapter.openMain).toHaveBeenCalledWith('/library?asset=ast_public_1')
     })
@@ -196,7 +201,7 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     })
 
     render(<CapsuleApp adapter={adapter} />)
-    fireEvent.focus(screen.getByLabelText(/Search Weft assets/i))
+    fireEvent.focus(screen.getByLabelText('搜索素材，或记一句话'))
 
     // Smart clipboard pill renders color suggestion + Find Similar + Save Swatch
     await waitFor(() => {
@@ -263,8 +268,11 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     await waitFor(() => {
       expect(adapter.setCapsuleMode).toHaveBeenCalledWith('drop')
       expect(screen.getByTestId('capsule-drop-shelf')).toBeInTheDocument()
-      expect(screen.getByTestId('capsule-folder-select')).toBeInTheDocument()
     })
+    // Empty, the pane is a sentence and the way to choose files: nothing to file, so nothing to file it with.
+    expect(screen.getByRole('button', { name: '选择文件' })).toBeInTheDocument()
+    expect(screen.queryByTestId('capsule-folder-select')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('capsule-batch-ingest-btn')).not.toBeInTheDocument()
 
     const f1 = new File(['abc'], 'hero.png', { type: 'image/png' })
     const f2 = new File(['def'], 'notes.md', { type: 'text/markdown' })
@@ -276,7 +284,7 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
 
     fireEvent.click(screen.getByTestId('capsule-folder-select'))
     fireEvent.click(await screen.findByRole('option', { name: 'Editorial Inspo' }))
-    fireEvent.change(screen.getByLabelText('Batch tags'), { target: { value: 'editorial, warm' } })
+    fireEvent.change(screen.getByLabelText('标签'), { target: { value: 'editorial, warm' } })
     fireEvent.click(screen.getByTestId('capsule-batch-ingest-btn'))
 
     await waitFor(() => {
@@ -310,7 +318,7 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     })
     expect(screen.getByTestId('capsule-recent-item-ast_secret_2').querySelectorAll('img')).toHaveLength(0)
 
-    fireEvent.click(screen.getByLabelText('Copy ref ast_public_1'))
+    fireEvent.click(screen.getByLabelText('拷贝引用 · Warm Paper Reference'))
     await waitFor(() => {
       expect(adapter.copyText).toHaveBeenCalledWith('weft://asset/ast_public_1')
     })
@@ -431,6 +439,14 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
       expect(adapter.openMain).toHaveBeenCalledWith('/library?q=color%3A%23A8482A')
       expect(adapter.setCapsuleMode).toHaveBeenCalledWith('close-loupe')
     })
+
+    // The window is only hidden: over the next picture there is no lens and no bar left from this one.
+    act(() => {
+      emit({ type: 'capsule.loupe_ready', frame: { cancelled: false, dataUrl: 'data:image/png;base64,BB==', width: 100, height: 100 } })
+    })
+    await screen.findByTestId('capsule-loupe-overlay')
+    expect(screen.queryByTestId('pixel-loupe-hex')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('capsule-loupe-picked-bar')).not.toBeInTheDocument()
   })
 
   it('saves full multi-line code snippet content from Smart Clipboard without truncating to line 1 preview', async () => {
@@ -461,7 +477,7 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     })
 
     render(<CapsuleApp adapter={adapter} />)
-    fireEvent.focus(screen.getByLabelText(/Search Weft assets/i))
+    fireEvent.focus(screen.getByLabelText('搜索素材，或记一句话'))
 
     await waitFor(() => {
       expect(screen.getByTestId('capsule-clipboard-pill')).toBeInTheDocument()

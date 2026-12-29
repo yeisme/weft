@@ -1,8 +1,9 @@
-import { useI18n } from '../../i18n'
-import type { KeyboardEvent, RefObject } from 'react'
-import { Plus, Search, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import { PencilLine, Search, X } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
 import { CapsuleResultRow } from './CapsuleResultRow'
+import { useCapsuleWords } from './capsuleWords'
 
 export interface CapsuleSearchPaneProps {
   inputRef: RefObject<HTMLInputElement | null>
@@ -13,6 +14,10 @@ export interface CapsuleSearchPaneProps {
   searchState: 'pending' | 'ready' | 'error'
   safeIndex: number
   hostKind: 'browser' | 'mygo'
+  /** What was copied or sent here, between the field and the results. */
+  offers?: ReactNode
+  /** What has just happened, said on the field's line while the window is closed and has no foot. */
+  said?: string | null
   onFocus: () => void
   onQueryChange: (value: string) => void
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void
@@ -32,6 +37,8 @@ export function CapsuleSearchPane({
   searchState,
   safeIndex,
   hostKind,
+  offers,
+  said,
   onFocus,
   onQueryChange,
   onKeyDown,
@@ -41,57 +48,58 @@ export function CapsuleSearchPane({
   onCopyAsset,
   onOpenMain,
 }: CapsuleSearchPaneProps) {
-  const zh = useI18n().locale === 'zh-CN'
+  const words = useCapsuleWords()
+  const list = useRef<HTMLDivElement>(null)
+  // The list follows the keyboard only. Following the pointer would move the lines under it.
+  const byKey = useRef(false)
+
+  useEffect(() => {
+    if (!byKey.current) return
+    byKey.current = false
+    list.current?.querySelector('[data-current]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [safeIndex])
+
   return (
     <>
-      <div className="flex h-[32px] shrink-0 items-center gap-1.5 px-2">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--ink-3)]" />
-          <input
-            ref={inputRef}
-            aria-label="Search Weft assets or capture a Spark"
-            value={query}
-            onFocus={onFocus}
-            onChange={(e) => onQueryChange(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={zh ? '搜索素材，Shift+回车存入收集箱' : 'Find assets or Shift+Enter to save'}
-            className="weft-field h-7 w-full rounded-[var(--radius-control-sm)] pl-7 pr-6 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => onQueryChange('')}
-              className="absolute right-1.5 cursor-pointer text-[var(--ink-3)] hover:text-[var(--ink)]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+      <div className="weft-capsule-find">
+        <Search size={15} aria-hidden />
+        <input
+          ref={inputRef}
+          aria-label={words.findLabel}
+          value={query}
+          onFocus={onFocus}
+          onChange={(e) => onQueryChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') byKey.current = true
+            onKeyDown(e)
+          }}
+          placeholder={words.findHint}
+          className="weft-bare-input"
+        />
+        {said && <span data-testid="capsule-status" role="status" className="weft-capsule-said">{said}</span>}
+        {query && (
+          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={words.clear} title={words.clear} onClick={() => onQueryChange('')}>
+            <X size={14} />
+          </button>
+        )}
         {trimmed && (
-          <button
-            type="button"
-            aria-label="Save query as Spark"
-            onClick={onCaptureThought}
-            className="at-ink inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control-sm)]"
-          >
-            <Plus className="h-3.5 w-3.5" />
+          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={words.writeDown} title={words.writeDown} onClick={onCaptureThought}>
+            <PencilLine size={15} />
           </button>
         )}
       </div>
 
       {expanded && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-[var(--line)]">
-          <div className="at-bound at-ledger flex-1 overflow-y-auto py-1.5 pr-1.5">
+        <>
+          {offers}
+          <div ref={list} className="weft-capsule-list">
             {items.length === 0 ? (
-              <div className="py-10 text-center text-[11px] text-[var(--ink-3)]">
-                <span role="status">
-                  {searchState === 'error' ? (zh ? '搜索失败，请重试' : 'Search failed. Try again.')
-                    : searchState === 'pending' ? (zh ? '搜索中…' : 'Searching…')
-                    : trimmed ? (zh ? '没有匹配的素材' : 'No matching assets')
-                    : (zh ? '暂无素材' : 'No assets yet')}
-                </span>
-              </div>
+              <p className="weft-capsule-none" role="status">
+                {searchState === 'error' ? words.searchFailed
+                  : searchState === 'pending' ? words.looking
+                  : trimmed ? words.nothingFound
+                  : words.nothingYet}
+              </p>
             ) : (
               items.map((asset, idx) => (
                 <CapsuleResultRow
@@ -101,13 +109,13 @@ export function CapsuleSearchPane({
                   hostKind={hostKind}
                   onHover={() => onHoverItem(idx)}
                   onCopyRef={() => onCopyRef(asset)}
-                  onCopyAsset={(id) => onCopyAsset(id)}
-                  onOpenMain={(route) => onOpenMain(route)}
+                  onCopyAsset={onCopyAsset}
+                  onOpenMain={onOpenMain}
                 />
               ))
             )}
           </div>
-        </div>
+        </>
       )}
     </>
   )

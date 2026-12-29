@@ -1,10 +1,9 @@
-import { useI18n } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { ExternalLink, Image as ImageIcon, Link2, Lock } from 'lucide-react'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
 import { capsuleAuthHeaders } from './capsuleCaptureApi'
-
 import { CapsuleThumbnail } from './CapsuleThumbnail'
+import { copiesAsPicture, nameOf, useCapsuleWords } from './capsuleWords'
 
 export interface CapsuleRecentStripProps {
   hostKind: 'browser' | 'mygo'
@@ -21,9 +20,10 @@ export function CapsuleRecentStrip({
   onCopyAsset,
   onOpenMain,
 }: CapsuleRecentStripProps) {
-  const zh = useI18n().locale === 'zh-CN'
+  const words = useCapsuleWords()
   const [items, setItems] = useState<AssetDTO[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -32,12 +32,19 @@ export function CapsuleRecentStrip({
       headers: capsuleAuthHeaders({ Accept: 'application/json' }),
       signal: controller.signal,
     })
-      .then((res) => (res.ok ? (res.json() as Promise<ListAssetsResponse>) : { items: [], total: 0 }))
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json() as Promise<ListAssetsResponse>
+      })
       .then((data) => {
         setItems((data.items ?? []).slice(0, 12))
+        setFailed(false)
         setLoaded(true)
       })
       .catch(() => {
+        if (controller.signal.aborted) return
+        // A library that could not be read is not an empty one.
+        setFailed(true)
         setLoaded(true)
       })
     return () => controller.abort()
@@ -45,9 +52,9 @@ export function CapsuleRecentStrip({
 
   if (!loaded) {
     return (
-      <div data-testid="capsule-recent-strip" className="weft-capsule-recent">
+      <div data-testid="capsule-recent-strip" className="weft-capsule-recent" aria-busy="true">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="rounded-[10px] bg-[var(--bg-well)]" />
+          <div key={i} className="weft-capsule-shot" />
         ))}
       </div>
     )
@@ -55,79 +62,48 @@ export function CapsuleRecentStrip({
 
   if (items.length === 0) {
     return (
-      <div
-        data-testid="capsule-recent-strip"
-        className="flex flex-1 flex-col items-center justify-center px-6 text-center text-[11px] text-[var(--ink-3)]"
-      >
-        {zh ? '还没有最近收集的素材。可截图、粘贴或拖入文件。' : 'Take a screenshot, paste an image, or drop files to start.'}
+      <div data-testid="capsule-recent-strip" className="weft-capsule-empty">
+        <p role="status">{failed ? words.recentFailed : words.recentEmpty}</p>
       </div>
     )
   }
 
   return (
-    <div
-      data-testid="capsule-recent-strip"
-      className="weft-capsule-recent"
-    >
+    <div data-testid="capsule-recent-strip" className="weft-capsule-recent">
       {items.map((asset) => {
         const isRestricted = asset.sensitivity === 'restricted'
         const route = `/library?asset=${encodeURIComponent(asset.id)}`
-        const label = asset.title || asset.id
+        const name = nameOf(asset, words)
 
         return (
-          <div
-            key={asset.id}
-            data-testid={`capsule-recent-item-${asset.id}`}
-            className="at-card at-card-sm at-mat group relative overflow-hidden"
-          >
-            <button
-              type="button"
-              aria-label={`Copy weft reference for ${label}`}
-              onClick={() => onCopyRef(asset)}
-              className="block h-full w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
-            >
+          <div key={asset.id} data-testid={`capsule-recent-item-${asset.id}`} className="weft-capsule-shot">
+            <button type="button" aria-label={words.copyRefOf(name)} onClick={() => onCopyRef(asset)} className="weft-capsule-shot-face">
               {/* STRICT PRIVACY: sensitivity=restricted assets NEVER render an <img> in Capsule */}
               {isRestricted ? (
-                <div
-                  data-testid={`capsule-recent-redacted-${asset.id}`}
-                  className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[var(--star-bg)] px-1.5 text-center text-[var(--star)]"
-                >
-                  <Lock className="h-4 w-4" />
-                  <span className="line-clamp-1 text-[10px] font-medium">{zh ? '受限' : 'Restricted'}</span>
-                </div>
+                <span data-testid={`capsule-recent-redacted-${asset.id}`} title={words.restrictedPicture} className="weft-capsule-sign">
+                  <Lock size={18} aria-hidden />
+                  <span>{words.restricted}</span>
+                </span>
               ) : (
                 <CapsuleThumbnail asset={asset} hostKind={hostKind} showName />
               )}
             </button>
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/35 to-transparent px-1.5 pb-1 pt-4 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              <div className="truncate text-[10px] font-medium text-[#fffefb]">{label}</div>
-              <div className="pointer-events-auto mt-1 flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  aria-label={`Copy ref ${asset.id}`}
-                  onClick={() => onCopyRef(asset)}
-                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-[4px] bg-black/55 text-[#fffefb] hover:bg-black/80"
-                >
-                  <Link2 className="h-3 w-3" />
+            <div className="weft-capsule-over">
+              <span className="weft-capsule-over-name">{name}</span>
+              <span className="weft-capsule-over-acts">
+                <button type="button" className="weft-icon-btn" data-size="sm" title={words.copyRef} aria-label={words.copyRefNamed(name)} onClick={() => onCopyRef(asset)}>
+                  <Link2 size={14} />
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Copy recent image ${asset.id}`}
-                  onClick={() => onCopyAsset(asset.id)}
-                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-[4px] bg-black/55 text-[#fffefb] hover:bg-black/80"
-                >
-                  <ImageIcon className="h-3 w-3" />
+                {copiesAsPicture(asset) && (
+                  <button type="button" className="weft-icon-btn" data-size="sm" title={words.copyPicture} aria-label={words.copyPictureOf(name)} onClick={() => onCopyAsset(asset.id)}>
+                    <ImageIcon size={14} />
+                  </button>
+                )}
+                <button type="button" className="weft-icon-btn" data-size="sm" title={words.openThere} aria-label={words.openNamed(name)} onClick={() => onOpenMain(route)}>
+                  <ExternalLink size={14} />
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Open recent ${label} in Weft`}
-                  onClick={() => onOpenMain(route)}
-                  className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-[4px] bg-black/55 text-[#fffefb] hover:bg-black/80"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                </button>
-              </div>
+              </span>
             </div>
           </div>
         )

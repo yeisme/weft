@@ -1,30 +1,122 @@
-/* The native capsule clips at its exact 360px window. Keep the rim inside it. */
-html:has(.weft-capsule), body:has(.weft-capsule), #root:has(.weft-capsule) {
-  background: transparent;
-}
-.weft-capsule {
-  box-shadow: var(--edge-hi), var(--edge-lo), inset 0 -2px 0 var(--line);
-}
-.weft-capsule [role="tablist"] { margin-bottom: 1px; }
-.weft-capsule-row + .weft-capsule-row { border-top: 1px solid var(--line); }
-.weft-capsule-row:focus-within { background-color: var(--bg-active); }
-.weft-capsule .at-mat { --mat: 4px; }
-.weft-capsule .at-mat > button { border-radius: var(--radius-control-sm); overflow: hidden; }
+/* The little window of the desktop app: one sheet of the desk. Lines divide it, nothing in it is boxed.
+   The sheet fills the window to its edge: the system draws the window's rim and rounds its corners.
 
-/* Give each row the full height of its tiles, even with a WebKit scroll bar. */
-.weft-capsule-recent {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: flex-start;
-  gap: 8px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 10px;
-}
-.weft-capsule-recent > div {
-  flex: none;
-  width: calc((100% - 16px) / 3);
-  aspect-ratio: 1;
+   The window is 360 px wide, so the kit's phone sizes reach in here. It is worked with a pointer and
+   closed it is two lines of 32 px, so the sizes of a desktop are set again. */
+@layer components {
+  .weft-capsule { display: flex; flex-direction: column; width: 360px; max-width: 100%; overflow: hidden; color: var(--ink); background: var(--bg-canvas); font-size: 13px; line-height: 20px; }
+  .weft-capsule .weft-icon-btn { width: 26px; min-width: 26px; height: 26px; }
+
+  /* The first line holds the window. */
+  .weft-capsule-head { display: flex; flex: none; align-items: stretch; gap: 14px; height: 32px; padding: 0 5px 0 12px; border-bottom: 1px solid var(--line); user-select: none; }
+  .weft-capsule-mark { display: inline-flex; flex: none; align-items: center; }
+  .weft-capsule-views { display: flex; gap: 16px; margin-bottom: -1px; }
+  .weft-capsule-view { position: relative; color: var(--ink-3); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .weft-capsule-view[aria-selected="true"] { color: var(--ink); }
+  .weft-capsule-view[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 1.5px; background: var(--ink); }
+  .weft-capsule-view:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; border-radius: 6px; box-shadow: none; }
+  .weft-capsule-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+  /* Pinned is said by the filled pin, not by a ground under it. */
+  .weft-capsule-head .weft-icon-btn[aria-pressed="true"] { color: var(--ink); background-color: transparent; }
+
+  /* The field is the whole of its line. The caret says enough. */
+  .weft-capsule-find { display: flex; flex: none; align-items: center; gap: 9px; height: 32px; padding: 0 5px 0 13px; color: var(--ink-3); }
+  .weft-capsule[data-expanded="true"] > .weft-capsule-find { border-bottom: 1px solid var(--line); }
+  .weft-capsule-find > svg { flex: none; }
+  .weft-capsule-find > input { flex: 1; min-width: 0; height: 100%; border: 0; color: var(--ink); background: transparent; font-size: 13px; }
+  .weft-capsule-find > input::placeholder, .weft-capsule-where > input::placeholder { color: var(--ink-3); }
+  .weft-capsule-said { flex: none; max-width: 60%; overflow: hidden; color: var(--ink-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* What was copied, and a link that wants to be kept: a line each. */
+  .weft-capsule-offer { display: flex; flex: none; align-items: center; gap: 9px; height: 36px; padding: 0 5px 0 13px; border-bottom: 1px solid var(--line); }
+  .weft-capsule-offer > svg { flex: none; color: var(--ink-3); }
+  .weft-capsule-offer > span { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+  .weft-capsule-swatch { flex: none; width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+  /* What can be done, in words. */
+  .weft-capsule-say { flex: none; height: 26px; padding: 0 8px; border-radius: var(--radius-control-sm); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .weft-capsule-say:disabled { opacity: .45; pointer-events: none; }
+  .weft-capsule-say:focus-visible, .weft-capsule-value:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
+
+  /* Lines: results, and files waiting to be taken in. */
+  .weft-capsule-list, .weft-capsule-files { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 4px; }
+  .weft-capsule-none { padding: 9px; color: var(--ink-3); }
+  .weft-capsule-hit, .weft-capsule-file { position: relative; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 1px 0 9px; border-radius: 8px; }
+  .weft-capsule-hit + .weft-capsule-hit::before,
+  .weft-capsule-file + .weft-capsule-file::before { content: ""; position: absolute; inset: 0 9px auto; height: 1px; background: var(--line); }
+  /* What the keyboard stands on. */
+  .weft-capsule-hit:is([data-current], :focus-within) { background: var(--bg-hover); }
+  .weft-capsule-hit:is([data-current], :focus-within)::before,
+  .weft-capsule-hit:is([data-current], :focus-within) + .weft-capsule-hit::before { opacity: 0; }
+
+  .weft-capsule-face { display: grid; flex: none; place-items: center; width: 34px; height: 34px; overflow: hidden; border-radius: var(--radius-plate); color: var(--ink-3); background: var(--bg-tile); }
+  .weft-capsule-face > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-capsule-words { flex: 1; min-width: 0; text-align: left; outline: none; }
+  button.weft-capsule-words { cursor: pointer; }
+  button.weft-capsule-words::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+  button.weft-capsule-words:focus-visible { box-shadow: none; }
+  button.weft-capsule-words:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .weft-capsule-name, .weft-capsule-from { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-capsule-name { color: var(--ink); font-size: 13px; line-height: 19px; }
+  .weft-capsule-from { color: var(--ink-3); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+  .weft-capsule-acts { position: relative; z-index: 1; display: flex; flex: none; gap: 1px; opacity: 0; }
+  .weft-capsule-hit:is([data-current], :hover, :focus-within) > .weft-capsule-acts { opacity: 1; }
+
+  /* What has no picture is its sign, and on a tile its name too. */
+  .weft-capsule-sign { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; padding: 0 6px; color: var(--ink-2); text-align: center; }
+  .weft-capsule-sign > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; text-wrap: balance; }
+
+  /* Collect: the whole pane takes files. */
+  .weft-capsule-pane, .weft-capsule-zone { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .weft-capsule-pane[hidden] { display: none; }
+  .weft-capsule-zone[data-over] { background: var(--signal-bg); }
+  .weft-capsule-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 36px; color: var(--ink-2); text-align: center; text-wrap: balance; }
+  .weft-capsule-count { display: flex; flex: none; align-items: center; gap: 2px; padding: 4px 5px 0 13px; color: var(--ink-3); font-size: 12px; }
+  .weft-capsule-count > span { margin-right: auto; }
+  .weft-capsule-save { display: flex; flex: none; flex-direction: column; gap: 6px; margin: 0 13px; padding: 6px 0 10px; border-top: 1px solid var(--line); }
+  .weft-capsule-save > button { flex: none; height: 32px; border-radius: var(--radius-control-sm); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .weft-capsule-save > button:disabled { opacity: .5; pointer-events: none; }
+  .weft-capsule-where { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: -8px; }
+  .weft-capsule-folder { flex: none; max-width: 164px; }
+  .weft-capsule-where > input { flex: 1; min-width: 0; height: 30px; border: 0; color: var(--ink); background: transparent; font-size: 13px; }
+  /* No line of the pane is lower than what stands in it: the folder's name never lies over the button. */
+  .weft-capsule .weft-select[data-bare] { min-height: 30px; font-size: 13px; }
+  .weft-capsule-menu .weft-menu-row { font-size: 13px; }
+
+  /* Recent: the pictures themselves, three to a row, each row as high as its tiles even beside a scroll bar. */
+  .weft-capsule-recent { display: flex; flex: 1; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 8px; min-height: 0; overflow-y: auto; padding: 10px; }
+  .weft-capsule-shot { position: relative; flex: none; width: calc((100% - 16px) / 3); aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-plate); background: var(--bg-tile); }
+  .weft-capsule-shot-face { display: block; width: 100%; height: 100%; cursor: pointer; }
+  .weft-capsule-shot-face > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-capsule-shot-face:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
+  .weft-capsule-over { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; padding: 3px 2px 2px; background: color-mix(in oklab, var(--bg-canvas) 92%, transparent); opacity: 0; pointer-events: none; }
+  .weft-capsule-over-name { overflow: hidden; padding-inline: 5px; color: var(--ink); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-capsule-over-acts { display: flex; justify-content: space-around; pointer-events: auto; }
+  .weft-capsule-shot:is(:hover, :focus-within) > .weft-capsule-over { opacity: 1; }
+  /* The name must not lie over the ring of the tile the keyboard stands on. */
+  .weft-capsule-shot:has(> .weft-capsule-shot-face:focus-visible) > .weft-capsule-over { inset: auto 2px 2px; }
+
+  /* The foot says what the keys do, or what has just happened. */
+  .weft-capsule-foot { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; height: 30px; padding: 0 5px 0 13px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+  .weft-capsule-foot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-capsule-foot > span[data-said] { color: var(--ink); }
+
+  /* The eyedropper's bar lies over a picture of the whole screen, so it has a ground of its own. */
+  .weft-capsule-picked { position: fixed; z-index: 60; right: 0; bottom: 24px; left: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; width: fit-content; max-width: calc(100% - 16px); margin-inline: auto; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); color: var(--ink); background: var(--bg-elevated); box-shadow: var(--shadow-float); font-size: 12px; line-height: 18px; cursor: default; }
+  .weft-capsule-picked > .weft-capsule-swatch { width: 24px; height: 24px; margin-right: 4px; border-radius: var(--radius-plate); }
+  .weft-capsule-picked > p { flex-basis: 100%; color: var(--danger); text-align: center; }
+  .weft-capsule-picked[data-still] { top: 50%; bottom: auto; transform: translateY(-50%); }
+  .weft-capsule-value { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: var(--radius-control-sm); font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+  .weft-capsule-waiting { position: fixed; inset: 0; background: rgb(0 0 0 / .25); }
+  /* Until the picture of the screen arrives its window is see-through: what is behind is only dimmed. */
+  html:has(.weft-capsule-waiting), body:has(.weft-capsule-waiting), #root:has(.weft-capsule-waiting) { background: transparent; }
+  /* The lens says what a click does, one thing to a line. */
+  .weft-capsule-lens > p > span:last-child { white-space: pre-line; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-capsule-view:hover { color: var(--ink); }
+    .weft-capsule-head .weft-icon-btn[aria-pressed="true"]:hover { background-color: var(--bg-hover); }
+    .weft-capsule-say:hover, .weft-capsule-value:hover { background: var(--bg-hover); }
+  }
+  @media (hover: none) { .weft-capsule-acts, .weft-capsule-over { opacity: 1; } }
 }

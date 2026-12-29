@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
 import type {
@@ -14,15 +14,22 @@ import {
   saveSmartClipboardItem,
 } from './capsuleCaptureApi'
 import type { CapsuleTab } from './CapsuleHeader'
+import type { CapsuleWords } from './capsuleWords'
 
-export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: boolean) {
+/** Above this the desktop window has grown: closed it is 64 px high, give or take the rounding of a scaled display. */
+const GROWN = 96
+
+export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: boolean, words: CapsuleWords) {
   const [tab, setTab] = useState<CapsuleTab>('search')
   const [pinned, setPinned] = useState(false)
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
   const [results, setResults] = useState<{ query: string; items: AssetDTO[]; failed: boolean }>()
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  // An object, so that the same words said again are shown for their full time again.
+  const [status, setStatus] = useState<{ text: string } | null>(null)
+  const statusMessage = status?.text ?? null
+  const setStatusMessage = useCallback((text: string) => setStatus({ text }), [])
   const [reloadSeq, setReloadSeq] = useState(0)
   const [clipSeq, setClipSeq] = useState(0)
   const [clipHint, setClipHint] = useState<ClipboardInspection | null>(null)
@@ -30,20 +37,45 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
   const [loupeFrame, setLoupeFrame] = useState<ScreenFreezeResult | null>(null)
   const [pendingDeepLink, setPendingDeepLink] = useState<DeepLinkCapturePayload | null>(null)
 
+  // The desktop window stays as tall as it last grew to: what is in it has to fill it.
+  const [tall, setTall] = useState(() => adapter.kind === 'mygo' && window.innerHeight > GROWN)
+  useEffect(() => {
+    if (adapter.kind !== 'mygo') return
+    const measure = () => setTall(window.innerHeight > GROWN)
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [adapter.kind])
+
   const trimmed = query.trim()
   // Enter only acts on results for the current query, even on a slow connection.
   const current = results?.query === trimmed ? results : undefined
   const items = current?.items ?? []
   const searchState = !current ? 'pending' as const : current.failed ? 'error' as const : 'ready' as const
   const expanded =
-    tab !== 'search' || focused || trimmed.length > 0 || pendingDeepLink !== null
+    tab !== 'search' || tall || focused || trimmed.length > 0 || pendingDeepLink !== null
   const safeIndex = items.length > 0 ? Math.min(selectedIndex, items.length - 1) : 0
 
+  // The desktop makes its window tall only for Recent and Collect, and keeps it tall afterwards. Without
+  // asking for Recent once, what is searched for would be drawn below the edge of a window 64 px high.
+  const echoes = useRef(0)
   useEffect(() => {
-    if (!statusMessage) return
-    const timer = setTimeout(() => setStatusMessage(null), 2400)
+    if (adapter.kind !== 'mygo' || isStandaloneLoupe || tab !== 'search' || !expanded || window.innerHeight > GROWN) return
+    echoes.current += 1
+    void (async () => {
+      try {
+        await adapter.setCapsuleMode?.('recent')
+        await adapter.setCapsuleMode?.('search')
+      } catch {
+        echoes.current -= 1
+      }
+    })()
+  }, [adapter, expanded, isStandaloneLoupe, tab])
+
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(null), 2400)
     return () => clearTimeout(timer)
-  }, [statusMessage])
+  }, [status])
 
   useEffect(() => {
     if (isStandaloneLoupe || !adapter.inspectClipboard) return
@@ -68,14 +100,16 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
   useEffect(() => {
     return adapter.onHostEvent((evt) => {
       if (evt.type === 'capsule.state') {
-        if (evt.state.mode === 'search' || evt.state.mode === 'drop' || evt.state.mode === 'recent') {
+        // The Recent that was only asked for to grow the window is not a change of view.
+        if (echoes.current > 0 && evt.state.mode === 'recent') echoes.current -= 1
+        else if (evt.state.mode === 'search' || evt.state.mode === 'drop' || evt.state.mode === 'recent') {
           setTab(evt.state.mode)
         }
         setPinned(evt.state.pinned)
         if (evt.state.visible) setClipSeq((n) => n + 1)
       } else if (evt.type === 'capsule.captured') {
         setReloadSeq((n) => n + 1)
-        setStatusMessage(`Captured ${evt.assetId}`)
+        setStatusMessage(words.captured)
       } else if (evt.type === 'capsule.loupe_ready') {
         setLoupeFrame(evt.frame)
       } else if (evt.type === 'capsule.deeplink_capture') {
@@ -83,7 +117,7 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
         setPendingDeepLink(evt.capture)
       }
     })
-  }, [adapter])
+  }, [adapter, setStatusMessage, words])
 
   useEffect(() => {
     if (isStandaloneLoupe || tab !== 'search' || !expanded) return
@@ -109,27 +143,35 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
     return () => controller.abort()
   }, [expanded, isStandaloneLoupe, reloadSeq, tab, trimmed])
 
+  /** Whether something came in: the caller must not say it did when it did not. */
   const handlePaste = useCallback(
     async (e?: ClipboardEvent) => {
       try {
         const res = await adapter.pasteToVault(e)
         if (!res) {
-          setStatusMessage('No clipboard image')
-          return
+          setStatusMessage(words.noPicture)
+          return false
         }
         setReloadSeq((n) => n + 1)
-        setStatusMessage(`Captured ${res.asset.id}`)
-      } catch {
-        setStatusMessage('Paste failed')
+        setStatusMessage(words.captured)
+        return true
+      } catch (err) {
+        // The desktop answers an empty clipboard with an error and not with nothing.
+        setStatusMessage(String((err as Error | undefined)?.message ?? err).includes('clipboard_empty') ? words.noPicture : words.pasteFailed)
+        return false
       }
     },
-    [adapter],
+    [adapter, setStatusMessage, words],
   )
 
   useEffect(() => {
     if (isStandaloneLoupe) return
     const onPaste = (e: ClipboardEvent) => {
-      const hasImage = Array.from(e.clipboardData?.files ?? []).some((f) => f.type.startsWith('image/'))
+      const files = Array.from(e.clipboardData?.files ?? [])
+      // Words going into a field (a tag, what is searched for) are the field's to take.
+      const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+      if (field && files.length === 0 && e.clipboardData?.getData('text/plain')) return
+      const hasImage = files.some((f) => f.type.startsWith('image/'))
       if (adapter.kind === 'mygo' || hasImage) {
         e.preventDefault()
         void handlePaste(e)
@@ -138,6 +180,23 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
   }, [adapter.kind, handlePaste, isStandaloneLoupe])
+
+  /**
+   * ⌘V in the field of the desktop app: words go into the field, anything else into the library. The desktop
+   * pastes from its own clipboard, so it is asked first which of the two is there.
+   */
+  const pasteIntoField = async (field: HTMLInputElement) => {
+    const start = field.selectionStart ?? field.value.length
+    const end = field.selectionEnd ?? start
+    const info = await adapter.inspectClipboard?.().catch(() => null)
+    if (info && (info.kind === 'text' || info.kind === 'url' || info.kind === 'code' || info.kind === 'color')) {
+      const text = (info.content || info.url || info.colorRaw || info.preview || '').replace(/\s*[\r\n]+\s*/g, ' ')
+      setQuery((now) => now.slice(0, start) + text + now.slice(end))
+      setSelectedIndex(0)
+      return
+    }
+    await handlePaste()
+  }
 
   const handleSwitchTab = async (next: CapsuleTab) => {
     setTab(next)
@@ -155,47 +214,48 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
     try {
       const confirmed = await adapter.setCapsulePinned?.(next)
       if (typeof confirmed === 'boolean') setPinned(confirmed)
-      setStatusMessage(next ? 'Pinned to corner' : 'Unpinned')
     } catch {
-      setStatusMessage('Pin toggle failed')
+      setPinned(!next)
+      setStatusMessage(words.pinFailed)
     }
   }
 
   const handleCaptureRegion = async () => {
     if (!adapter.captureRegion) {
-      setStatusMessage('Region capture requires Desktop')
+      setStatusMessage(words.desktopOnly)
       return
     }
     try {
       const res = await adapter.captureRegion({ stage: 'spark' })
-      if (res.cancelled) setStatusMessage('Screenshot cancelled')
-      else if (res.unsupported) setStatusMessage('Use clipboard screenshot on this OS')
+      if (res.cancelled) return
+      // A browser has no way to capture at all; a desktop may run on a system that cannot.
+      if (res.unsupported) setStatusMessage(adapter.kind === 'browser' ? words.desktopOnly : words.shotElsewhere)
       else if (res.asset?.asset.id) {
         setReloadSeq((n) => n + 1)
-        setStatusMessage(`Shot ${res.asset.asset.id}`)
+        setStatusMessage(words.shot)
       }
     } catch {
-      setStatusMessage('Screenshot failed')
+      setStatusMessage(words.shotFailed)
     }
   }
 
   const handleStartEyedropper = async () => {
     if (!adapter.startScreenEyedropper) {
-      setStatusMessage('Eyedropper requires Desktop')
+      setStatusMessage(words.desktopOnly)
       return
     }
     try {
       const res = await adapter.startScreenEyedropper()
-      if (res.cancelled) setStatusMessage('Eyedropper cancelled')
-      else if (res.unsupported) setStatusMessage('Eyedropper unavailable on this OS')
+      if (res.cancelled) return
+      if (res.unsupported) setStatusMessage(words.pickUnsupported)
       else if (res.pickedHex) {
         await adapter.copyText(res.pickedHex)
-        setStatusMessage(`Copied ${res.pickedHex}`)
+        setStatusMessage(words.copiedValue(res.pickedHex))
       } else if (!res.overlayOpened && res.dataUrl) {
         setLoupeFrame(res)
       }
     } catch {
-      setStatusMessage('Eyedropper failed')
+      setStatusMessage(words.pickFailed)
     }
   }
 
@@ -210,20 +270,23 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
       await postThoughtCapture(trimmed)
       setQuery('')
       setReloadSeq((n) => n + 1)
-      setStatusMessage('Saved Spark')
+      setStatusMessage(words.kept('thought'))
     } catch {
-      setStatusMessage('Capture failed')
+      setStatusMessage(words.lineFailed)
     }
   }
 
   const handleSaveClipboard = async (info: ClipboardInspection) => {
     try {
-      const msg = await saveSmartClipboardItem(info, () => handlePaste())
-      setReloadSeq((n) => n + 1)
+      const kept = await saveSmartClipboardItem(info, () => handlePaste())
+      // Nothing came in from the clipboard: paste has said why, and the line stays.
+      if (!kept) return
       setClipDismissed(true)
-      setStatusMessage(msg)
+      if (kept === 'media') return
+      setReloadSeq((n) => n + 1)
+      setStatusMessage(words.kept(kept))
     } catch {
-      setStatusMessage('Quick save failed')
+      setStatusMessage(words.keepFailed)
     }
   }
 
@@ -232,40 +295,50 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
     const dl = pendingDeepLink
     setPendingDeepLink(null)
     try {
-      const msg = await confirmDeepLinkCapture(dl)
+      const kept = await confirmDeepLinkCapture(dl)
       setReloadSeq((n) => n + 1)
-      setStatusMessage(msg)
+      setStatusMessage(words.kept(kept))
     } catch {
-      setStatusMessage('Deep-link capture failed')
+      // What was sent must not be lost: it waits on its line to be tried again.
+      setPendingDeepLink((now) => now ?? dl)
+      setStatusMessage(words.keepFailed)
     }
   }
 
   const handleCopyRef = async (asset: AssetDTO) => {
-    await adapter.copyText(`weft://asset/${asset.id}`)
-    setStatusMessage('Copied weft:// ref')
+    try {
+      await adapter.copyText(`weft://asset/${asset.id}`)
+      setStatusMessage(words.refCopied)
+    } catch {
+      setStatusMessage(words.copyFailed)
+    }
   }
 
   const handleCopyAssetImage = async (assetId: string) => {
     try {
       await adapter.copyAsset(assetId)
-      setStatusMessage(`Copied ${assetId}`)
+      setStatusMessage(words.pictureCopied)
     } catch {
-      setStatusMessage('Copy image failed')
+      setStatusMessage(adapter.kind === 'browser' ? words.desktopOnly : words.pictureFailed)
     }
   }
 
   const handleOpenMain = async (route: string) => {
-    if (adapter.openMain) {
+    if (!adapter.openMain) return
+    try {
       await adapter.openMain(route)
-      setStatusMessage('Opened in Weft')
+    } catch {
+      setStatusMessage(words.openFailed)
     }
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // While an input method is composing, Enter, Escape and the arrows are its keys.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
       if (adapter.kind === 'mygo') {
         e.preventDefault()
-        void handlePaste()
+        void pasteIntoField(e.currentTarget)
       }
       return
     }
@@ -298,6 +371,7 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
     pinned,
     query,
     trimmed,
+    tall,
     expanded,
     items,
     searchState,

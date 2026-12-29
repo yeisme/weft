@@ -1,8 +1,8 @@
-import { useI18n } from '../../i18n'
 import { ExternalLink, Image as ImageIcon, Lock } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
-
+import { useI18n } from '../../i18n'
 import { CapsuleThumbnail } from './CapsuleThumbnail'
+import { copiesAsPicture, nameOf, useCapsuleWords } from './capsuleWords'
 
 interface CapsuleResultRowProps {
   asset: AssetDTO
@@ -14,79 +14,54 @@ interface CapsuleResultRowProps {
   onOpenMain: (route: string) => void
 }
 
-export function CapsuleResultRow({
-  asset,
-  active,
-  hostKind,
-  onHover,
-  onCopyRef,
-  onCopyAsset,
-  onOpenMain,
-}: CapsuleResultRowProps) {
-  const { t, locale } = useI18n()
-  const zh = locale === 'zh-CN'
+function siteOf(url: string | undefined): string {
+  if (!url || !/^https?:/i.test(url)) return ''
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** One result: its picture, its name, where it is from. The line copies a reference to it. */
+export function CapsuleResultRow({ asset, active, hostKind, onHover, onCopyRef, onCopyAsset, onOpenMain }: CapsuleResultRowProps) {
+  const { t } = useI18n()
+  const words = useCapsuleWords()
   const isRestricted = asset.sensitivity === 'restricted'
+  const name = nameOf(asset, words)
   const route = `/library?asset=${encodeURIComponent(asset.id)}`
+  const from = [isRestricted && words.restricted, t(`stage.${asset.stage}`), siteOf(asset.source_url) || t(`source.${asset.source_type}`)]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
-    <div
-      data-testid={`capsule-item-${asset.id}`}
-      onMouseEnter={onHover}
-      className={`weft-capsule-row flex items-center gap-2 p-1.5 transition-colors ${
-        active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
-      }`}
-    >
+    <div data-testid={`capsule-item-${asset.id}`} data-current={active || undefined} onMouseEnter={onHover} className="weft-capsule-hit">
       {/* STRICT PRIVACY: sensitivity=restricted assets NEVER render an <img> in Capsule */}
       {isRestricted ? (
-        <div
-          data-testid={`capsule-redacted-${asset.id}`}
-          title="Restricted asset thumbnail redacted"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]"
-        >
-          <Lock className="h-3.5 w-3.5" />
-        </div>
+        <span data-testid={`capsule-redacted-${asset.id}`} title={words.restrictedPicture} className="weft-capsule-face">
+          <Lock size={15} aria-hidden />
+        </span>
       ) : (
-        <div className="h-8 w-8 shrink-0 overflow-hidden rounded-[5px] border border-[var(--line)] weft-checkerboard">
+        <span className="weft-capsule-face">
           <CapsuleThumbnail asset={asset} hostKind={hostKind} />
-        </div>
+        </span>
       )}
 
-      <button type="button" onClick={onCopyRef} className="min-w-0 flex-1 text-left cursor-pointer">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-xs font-medium text-[var(--ink)]">
-            {asset.title || asset.id}
-          </span>
-          {isRestricted && (
-            <span className="rounded-[3px] bg-[var(--star-bg)] px-1 py-0.2 text-[9px] font-medium text-[var(--star)]">
-              {zh ? '受限' : 'Restricted'}
-            </span>
-          )}
-        </div>
-        <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
-          {t(`stage.${asset.stage}`)} · {t(`source.${asset.source_type}`)}
-        </div>
+      <button type="button" title={words.copyRef} onClick={onCopyRef} className="weft-capsule-words">
+        <span className="weft-capsule-name">{name}</span>
+        <span className="weft-capsule-from">{from}</span>
       </button>
 
-      <div className="flex shrink-0 items-center gap-0.5">
-        <button
-          type="button"
-          title="Copy asset image"
-          aria-label={`Copy asset ${asset.id}`}
-          onClick={() => onCopyAsset(asset.id)}
-          className="rounded-[4px] p-1 text-[var(--ink-2)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <ImageIcon className="h-3.5 w-3.5" />
+      <span className="weft-capsule-acts">
+        {copiesAsPicture(asset) && (
+          <button type="button" className="weft-icon-btn" data-size="sm" title={words.copyPicture} aria-label={words.copyPictureOf(name)} onClick={() => onCopyAsset(asset.id)}>
+            <ImageIcon size={15} />
+          </button>
+        )}
+        <button type="button" className="weft-icon-btn" data-size="sm" title={words.openThere} aria-label={words.openNamed(name)} onClick={() => onOpenMain(route)}>
+          <ExternalLink size={15} />
         </button>
-        <button
-          type="button"
-          title="Open in Weft"
-          aria-label={`Open ${asset.title || asset.id} in Weft`}
-          onClick={() => onOpenMain(route)}
-          className="rounded-[4px] p-1 text-[var(--ink-2)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <ExternalLink className="h-3.5 w-3.5" />
-        </button>
-      </div>
+      </span>
     </div>
   )
 }

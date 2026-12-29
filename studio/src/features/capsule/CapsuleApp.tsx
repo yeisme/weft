@@ -1,11 +1,12 @@
-import { useI18n } from '../../i18n'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { host, type HostAdapter } from '../../host'
 import { CapsuleDropShelf } from './CapsuleDropShelf'
 import { CapsuleHeader } from './CapsuleHeader'
 import { CapsuleLoupeOverlay } from './CapsuleLoupeOverlay'
+import { CapsuleClipOffer, CapsuleLinkOffer } from './CapsuleOffers'
 import { CapsuleRecentStrip } from './CapsuleRecentStrip'
 import { CapsuleSearchPane } from './CapsuleSearchPane'
+import { useCapsuleWords } from './capsuleWords'
 import { useCapsuleController } from './useCapsuleController'
 
 export interface CapsuleAppProps {
@@ -22,10 +23,12 @@ function detectInitialWindowMode(explicit?: 'capsule' | 'loupe'): 'capsule' | 'l
 }
 
 export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProps) {
-  const zh = useI18n().locale === 'zh-CN'
+  const words = useCapsuleWords()
   const isStandaloneLoupe = detectInitialWindowMode(initialWindowMode) === 'loupe'
   const inputRef = useRef<HTMLInputElement>(null)
-  const ctrl = useCapsuleController(adapter, isStandaloneLoupe)
+  // Files that wait to be taken in stay while another view is looked at.
+  const [holding, setHolding] = useState(false)
+  const ctrl = useCapsuleController(adapter, isStandaloneLoupe, words)
 
   if (isStandaloneLoupe || ctrl.loupeFrame) {
     return (
@@ -33,16 +36,25 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
         frame={ctrl.loupeFrame}
         adapter={adapter}
         onClose={ctrl.handleCloseLoupe}
-        onPicked={(color) => ctrl.setStatusMessage(`Picked ${color.hex}`)}
+        onPicked={(color, format) => ctrl.setStatusMessage(words.copiedValue(format === 'oklch' ? color.oklchCss : color.hex))}
       />
     )
   }
 
-  const showClipPill =
-    ctrl.tab === 'search' &&
-    ctrl.expanded &&
-    !ctrl.clipDismissed &&
-    Boolean(ctrl.clipHint && ctrl.clipHint.kind !== 'empty' && ctrl.clipHint.kind !== 'text')
+  const clip =
+    ctrl.tab === 'search' && !ctrl.clipDismissed && ctrl.clipHint && ctrl.clipHint.kind !== 'empty' && ctrl.clipHint.kind !== 'text'
+      ? ctrl.clipHint
+      : null
+  const link = ctrl.pendingDeepLink && (
+    <CapsuleLinkOffer
+      capture={ctrl.pendingDeepLink}
+      onKeep={() => void ctrl.handleConfirmDeepLink()}
+      onDismiss={() => ctrl.setPendingDeepLink(null)}
+    />
+  )
+
+  // While the desktop window is still short the foot is out of sight: then the field's line says what happened.
+  const short = ctrl.tab === 'search' && (!ctrl.expanded || (adapter.kind === 'mygo' && !ctrl.tall))
 
   return (
     <div
@@ -50,29 +62,19 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
       data-mode={ctrl.tab}
       data-pinned={ctrl.pinned ? 'true' : 'false'}
       data-expanded={ctrl.expanded ? 'true' : 'false'}
-      className={`at-card at-float weft-capsule flex w-[360px] max-w-full flex-col overflow-hidden text-[var(--ink)] ${
-        ctrl.tab === 'drop' ? 'h-[360px]' : ctrl.expanded ? 'h-[420px]' : 'h-[64px]'
-      }`}
+      className={`weft-capsule ${ctrl.tab === 'drop' ? 'h-[360px]' : ctrl.expanded ? 'h-[420px]' : 'h-[64px]'}`}
     >
       <CapsuleHeader
         tab={ctrl.tab}
         pinned={ctrl.pinned}
-        pendingDeepLink={ctrl.pendingDeepLink}
-        clipHint={ctrl.clipHint}
-        showClipPill={showClipPill}
         onSwitchTab={(m) => void ctrl.handleSwitchTab(m)}
         onCaptureRegion={() => void ctrl.handleCaptureRegion()}
         onStartEyedropper={() => void ctrl.handleStartEyedropper()}
         onPaste={() => void ctrl.handlePaste()}
         onTogglePin={() => void ctrl.handleTogglePin()}
-        onConfirmDeepLink={() => void ctrl.handleConfirmDeepLink()}
-        onDismissDeepLink={() => ctrl.setPendingDeepLink(null)}
-        onSaveClipboard={(info) => void ctrl.handleSaveClipboard(info)}
-        onFindSimilarColor={(hex) =>
-          void ctrl.handleOpenMain(`/library?q=${encodeURIComponent(`color:${hex}`)}`)
-        }
-        onDismissClip={() => ctrl.setClipDismissed(true)}
       />
+
+      {ctrl.tab !== 'search' && link}
 
       {ctrl.tab === 'search' && (
         <CapsuleSearchPane
@@ -84,6 +86,20 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
           searchState={ctrl.searchState}
           safeIndex={ctrl.safeIndex}
           hostKind={adapter.kind}
+          said={short ? ctrl.statusMessage : null}
+          offers={
+            <>
+              {link}
+              {clip && (
+                <CapsuleClipOffer
+                  clip={clip}
+                  onKeep={() => void ctrl.handleSaveClipboard(clip)}
+                  onSimilar={(hex) => void ctrl.handleOpenMain(`/library?q=${encodeURIComponent(`color:${hex}`)}`)}
+                  onDismiss={() => ctrl.setClipDismissed(true)}
+                />
+              )}
+            </>
+          }
           onFocus={() => ctrl.setFocused(true)}
           onQueryChange={(v) => {
             ctrl.setQuery(v)
@@ -98,8 +114,11 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
         />
       )}
 
-      {ctrl.tab === 'drop' && (
+      {(ctrl.tab === 'drop' || holding) && (
         <CapsuleDropShelf
+          away={ctrl.tab !== 'drop'}
+          onHold={setHolding}
+          pinned={ctrl.pinned}
           onIngested={() => ctrl.setReloadSeq((n) => n + 1)}
           onStatus={(msg) => ctrl.setStatusMessage(msg)}
         />
@@ -116,20 +135,12 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
       )}
 
       {ctrl.expanded && (
-        <footer className="flex shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1 text-[10px] text-[var(--ink-3)]">
-          {ctrl.statusMessage ? (
-            <span data-testid="capsule-status" role="status" className="min-w-0 truncate text-[var(--ink-2)]">
-              {ctrl.statusMessage}
-            </span>
-          ) : (
-            <span>{zh ? '回车复制引用 · ⌘V 粘贴' : 'Enter copy ref · ⌘V paste'}</span>
-          )}
-          <button
-            type="button"
-            onClick={() => void ctrl.handleOpenMain('/library')}
-            className="shrink-0 cursor-pointer text-[var(--ink-2)] hover:text-[var(--ink)]"
-          >
-            {zh ? '打开 Weft' : 'Open Weft'}
+        <footer className="weft-capsule-foot">
+          {ctrl.statusMessage && !short
+            ? <span data-testid="capsule-status" role="status" data-said="">{ctrl.statusMessage}</span>
+            : <span>{ctrl.tab === 'drop' ? words.collectKeys : ctrl.tab === 'recent' ? words.recentKeys : words.findKeys}</span>}
+          <button type="button" className="weft-capsule-say" onClick={() => void ctrl.handleOpenMain('/library')}>
+            {words.openWeft}
           </button>
         </footer>
       )}
