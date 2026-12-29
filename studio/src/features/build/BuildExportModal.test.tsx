@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { host } from '../../host'
+import { printDocumentPage } from './printDocumentPage'
 import { setStudioLocale } from '../../i18n'
 import { BuildExportModal, buildOutlineSummaryText, stripYamlFrontmatter } from './BuildExportModal'
 
@@ -151,6 +152,32 @@ it('prints the saved, filtered page in isolation, keeps the withheld notice and 
   expect(row).toHaveFocus()
   expect(frame).not.toBeInTheDocument()
   expect(saved).toHaveLength(0)
+})
+
+it('acknowledges a deferred browser print event and keeps the frame until the dialog closes', async () => {
+  const target = Object.assign(new EventTarget(), { print: vi.fn() })
+  vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockReturnValue(target as unknown as Window)
+  const signal = new AbortController()
+  vi.useFakeTimers()
+  try {
+    const accepted = vi.fn()
+    const pending = printDocumentPage('<html><head></head><body>Proof</body></html>', 'Proof', signal.signal).then(accepted)
+    const frame = document.querySelector('iframe')!
+    frame.dispatchEvent(new Event('load'))
+    expect(target.print).toHaveBeenCalledOnce()
+    expect(accepted).not.toHaveBeenCalled()
+    target.dispatchEvent(new Event('beforeprint'))
+    await Promise.resolve()
+    expect(accepted).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(2500)
+    expect(frame).toBeInTheDocument()
+    target.dispatchEvent(new Event('afterprint'))
+    await pending
+    expect(frame).not.toBeInTheDocument()
+  } finally {
+    signal.abort()
+    vi.useRealTimers()
+  }
 })
 
 it('offers the offline page if print is blocked and leaves no frame or success state', async () => {

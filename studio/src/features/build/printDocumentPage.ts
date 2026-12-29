@@ -28,13 +28,24 @@ export function printDocumentPage(html: string, title: string, signal: AbortSign
       try {
         const view = frame.contentWindow
         if (!view?.print) return finish()
-        view.addEventListener('beforeprint', () => { started = true }, { once: true })
-        view.addEventListener('afterprint', () => { started = true; finish() }, { once: true })
-        view.print()
-        if (!frame.isConnected) return
-        // Some hosts return immediately and finish later. Others silently ignore print().
+        // A host may defer beforeprint until the load callback returns. Replace
+        // the short unsupported-host timeout as soon as the browser responds.
+        let returned = false
+        view.addEventListener('beforeprint', () => {
+          if (!frame.isConnected) return
+          started = true
+          clearTimeout(timer)
+          timer = window.setTimeout(finish, 90_000)
+          if (returned) resolve()
+        }, { once: true })
+        view.addEventListener('afterprint', () => {
+          started = true
+          finish()
+        }, { once: true })
         clearTimeout(timer)
-        timer = window.setTimeout(finish, started ? 90_000 : 2_000)
+        timer = window.setTimeout(finish, 2_000)
+        view.print()
+        returned = true
         if (started) resolve()
       } catch {
         started = false
