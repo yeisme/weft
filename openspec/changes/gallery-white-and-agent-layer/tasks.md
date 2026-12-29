@@ -44,6 +44,10 @@ The owner decided on 2026-12-27: the side bar follows the page, all settings on 
 - [x] 5.12 Canvas: the cards, and one stop for the Tab key instead of eleven, the rest by arrow keys or menu
 - [x] 5.13 Decision matrix, timeline of a run, comparison of changes, lyrics editor and poster, generated blocks in documents, the page for people without Weft
 - [x] 5.14 Words of the interface that no page uses any more (`i18n/`)
+- [x] 5.15 Give global and local searches full phone targets, keep task actions clear of the text and reserve the measured height of the Agent plus 28 px at the end of scrolling pages.
+- [x] 5.16 Put secondary document actions in More. Keep an editable opening heading and its anchor while showing a matching title once. Use shared loading rows, tooltips, layer tokens and reduced motion.
+- [x] 5.17 Give Deliver and Insights their own directories, check empty works, distinguish interface and document type choices, and fold engine diagnostics.
+- [x] 5.18 Print the filtered offline page, soften bright boards on dark walls and offer both papers and PNG copy from the lyrics poster.
 
 ## 6. Acceptance
 
