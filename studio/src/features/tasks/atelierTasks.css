@@ -43,6 +43,9 @@
     .weft-column > .weft-task-card { padding-block: 10px; }
     .weft-task-card[data-compact] { padding-block: 8px; }
     .weft-task-card > .weft-block-name { min-height: 44px; }
+    .weft-task-card > .weft-block-name::after { inset: 4px 2px; }
+    .weft-task-card > .weft-block-acts::before { content: ""; position: absolute; z-index: -1; inset: -8px; }
+    .weft-task-card + :is(.weft-lane-add, .weft-column-write) { margin-top: 4px; }
     .weft-task-card > .weft-block-facts { margin-top: 0; }
     .weft-task-card > .weft-block-acts {
       position: relative;
@@ -83,6 +86,11 @@
   .weft-lane-add:hover { color: var(--ink); background: var(--bg-hover); }
   .weft-lane .weft-column:is(:hover, :focus-within) > .weft-lane-add { opacity: 1; }
   @media (hover: none) { .weft-lane-add { opacity: 1; } }
+  @media (max-width: 767px) {
+    .weft-task-line > .weft-tick { margin-right: 7px; }
+    .weft-task-head { gap: 19px; }
+    .weft-lane .weft-board { padding-top: 8px; }
+  }
 
   /* ---- One task ---- What it is called, what it is about, and under a hairline everything that is chosen: names on the left, how it is on the right. */
   .weft-task-head { display: flex; align-items: flex-start; gap: 10px; }
