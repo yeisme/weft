@@ -3,8 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -436,148 +434,38 @@ func (s *Server) handleAgentSessionMessages(w http.ResponseWriter, r *http.Reque
 	wantsSSE := strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/event-stream") ||
 		strings.EqualFold(r.URL.Query().Get("stream"), "true") ||
 		body.Stream
-	if !wantsSSE {
-		turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
-		if err != nil && turn.Message == nil {
-			WriteError(w, err)
-			return
-		}
-		out := apitypes.AgentPromptResponse{
-			Session:     toAgentSessionDTO(turn.Session),
-			TurnID:      turn.TurnID,
-			RunID:       turn.RunID,
-			Queued:      turn.Queued,
-			QueuedCount: turn.QueuedCount,
-		}
-		if turn.Message != nil {
-			mDTO := toAgentMessageDTO(*turn.Message)
-			out.Message = &mDTO
-			if mDTO.RunID != "" {
-				out.RunID = mDTO.RunID
-			}
-		}
-		status := http.StatusOK
-		if turn.Async {
-			status = http.StatusAccepted
-		}
-		WriteJSON(w, status, out)
+	if wantsSSE {
+		s.streamAgentTurn(w, r.Context(), id, req)
 		return
 	}
+	s.submitAgentTurn(w, r.Context(), id, req)
+}
 
-	if s.hub == nil {
-		writeErrorCode(w, domain.ErrDaemonRequired, "event stream unavailable", nil)
-		return
-	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeErrorCode(w, domain.ErrInternal, "streaming unsupported", nil)
-		return
-	}
-	sub, err := s.hub.Subscribe(r.Context(), 0)
-	if err != nil {
+func (s *Server) submitAgentTurn(w http.ResponseWriter, ctx context.Context, id string, req apitypes.AgentPromptRequest) {
+	turn, err := s.acpMgr.Submit(ctx, id, req, nil)
+	if err != nil && turn.Message == nil {
 		WriteError(w, err)
 		return
 	}
-	defer sub.Cancel()
-
-	req.Async = true
-	turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
-	if err != nil {
-		WriteError(w, err)
-		return
+	out := apitypes.AgentPromptResponse{
+		Session:     toAgentSessionDTO(turn.Session),
+		TurnID:      turn.TurnID,
+		RunID:       turn.RunID,
+		Queued:      turn.Queued,
+		QueuedCount: turn.QueuedCount,
 	}
-
-	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, ": connected\n\n")
-	flusher.Flush()
-
-	writeSSE := func(eventName string, payload map[string]any) {
-		raw, _ := json.Marshal(payload)
-		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", eventName, raw)
-		flusher.Flush()
-	}
-
-	ticker := time.NewTicker(s.sseHeartbeat)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-ticker.C:
-			_, _ = io.WriteString(w, ": keepalive\n\n")
-			flusher.Flush()
-		case ev, open := <-sub.Events:
-			if !open {
-				return
-			}
-			if ev.Type != domain.EventAgentChunk && ev.Type != domain.EventAgentStatus {
-				continue
-			}
-			var payload map[string]any
-			if json.Unmarshal(ev.Data, &payload) != nil || payload == nil {
-				continue
-			}
-			if sid, _ := payload["session_id"].(string); sid != id {
-				continue
-			}
-			if tid, _ := payload["turn_id"].(string); tid != "" && turn.TurnID != "" && tid != turn.TurnID {
-				continue
-			}
-			if rid, _ := payload["run_id"].(string); rid != "" && turn.RunID != "" && rid != turn.RunID {
-				continue
-			}
-			// A message removed while it waited never starts, so nothing else would end this stream.
-			if turn.Queued && payload["turn_id"] == nil && s.acpMgr.Dropped(r.Context(), id, turn.TurnID) {
-				writeSSE("cancelled", map[string]any{"session_id": id, "turn_id": turn.TurnID, "run_id": turn.RunID, "kind": "cancelled", "status": "cancelled"})
-				return
-			}
-
-			if ev.Type == domain.EventAgentChunk {
-				kind, _ := payload["kind"].(string)
-				switch kind {
-				case "tool_start":
-					if stVal, ok := payload["step_status"]; ok {
-						payload["status"] = stVal
-					}
-					writeSSE("tool_start", payload)
-				case "tool":
-					payload["kind"] = "tool_result"
-					if stVal, ok := payload["step_status"]; ok {
-						payload["status"] = stVal
-					}
-					writeSSE("tool_result", payload)
-				case "done", "error", "cancelled":
-					writeSSE(kind, payload)
-					return
-				case "":
-					writeSSE("text", payload)
-				default:
-					writeSSE(kind, payload)
-				}
-				continue
-			}
-
-			statusVal, _ := payload["status"].(string)
-			switch statusVal {
-			case "completed":
-				payload["kind"] = "done"
-				writeSSE("done", payload)
-				return
-			case "failed":
-				payload["kind"] = "error"
-				writeSSE("error", payload)
-				return
-			case "cancelled":
-				payload["kind"] = "cancelled"
-				writeSSE("cancelled", payload)
-				return
-			}
+	if turn.Message != nil {
+		mDTO := toAgentMessageDTO(*turn.Message)
+		out.Message = &mDTO
+		if mDTO.RunID != "" {
+			out.RunID = mDTO.RunID
 		}
 	}
+	status := http.StatusOK
+	if turn.Async {
+		status = http.StatusAccepted
+	}
+	WriteJSON(w, status, out)
 }
 
 func (s *Server) completeLLM(ctx context.Context, providerID, model, system, prompt string) (string, bool, error) {
