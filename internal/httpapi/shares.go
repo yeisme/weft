@@ -186,7 +186,8 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	assets := make([]apitypes.PublicShareAssetDTO, 0, len(p.Assets))
 	coverURL := ""
 	tokenPrefix := "/api/v1/public/shares/" + rec.Token + "/assets/"
-	for _, pa := range p.Assets {
+	gatherer := s.pageGatherer(st)
+	for _, pa := range gatherer.WithCover(r.Context(), p).Assets {
 		a := pa.Asset
 		if a == nil || a.Blob == nil || a.PackExclusionReason() != "" {
 			continue
@@ -206,6 +207,11 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 				coverURL = previewURL
 			} else {
 				coverURL = contentURL
+			}
+			// Choosing a cover grants its picture, not a second attachment
+			// with the library title or notes.
+			if _, attached := names[a.ID]; !attached {
+				continue
 			}
 		}
 		assets = append(assets, apitypes.PublicShareAssetDTO{

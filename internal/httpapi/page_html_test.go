@@ -44,6 +44,36 @@ func TestDocumentPageInHeadlessStudio(t *testing.T) {
 	}
 }
 
+func TestPublicCoverDoesNotRequireAnExtraAttachment(t *testing.T) {
+	srv, svc := newTestServer(t)
+	cover, _, err := svc.IngestAsset(t.Context(), kernel.IngestAssetInput{
+		FilenameHint: "unpublished-name.svg", Title: "Cover metadata", Rights: domain.RightsInternal,
+		Reader: strings.NewReader(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := svc.Store().CreateProject(t.Context(), domain.CreatorProject{Title: "Cover only", CoverAssetID: cover.ID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var share apitypes.ProjectShareDTO
+	rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/projects/"+project.ID+"/shares", builtinToken, map[string]any{})
+	if err := json.Unmarshal(rec.Body.Bytes(), &share); err != nil || share.Token == "" {
+		t.Fatalf("new link: %d %v", rec.Code, err)
+	}
+	path := "/api/v1/public/shares/" + share.Token
+	rec = doJSONReq(t, srv, http.MethodGet, path, "", nil)
+	var view apitypes.PublicShareViewResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || !strings.HasPrefix(view.CoverURL, path+"/assets/"+cover.ID+"/content") || len(view.Assets) != 0 || strings.Contains(rec.Body.String(), cover.Title) {
+		t.Errorf("a cover on its own should expose only its picture URL, got %d attachments, url present: %t, error: %v", len(view.Assets), view.CoverURL != "", err)
+	}
+	image := doJSONReq(t, srv, http.MethodGet, path+"/assets/"+cover.ID+"/content?download=1", "", nil)
+	if image.Code != http.StatusOK || image.Header().Get("Cache-Control") != "no-store" || strings.Contains(image.Header().Get("Content-Disposition"), "unpublished-name") {
+		t.Errorf("unexpected public cover headers, status %d", image.Code)
+	}
+}
+
 func TestADocumentIsSavedAsOnePage(t *testing.T) {
 	srv, svc := newTestServer(t)
 	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/vault/starter:seed?locale=zh-CN", builtinToken, nil); rec.Code != http.StatusOK {
