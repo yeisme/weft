@@ -67,8 +67,10 @@ type Way = 'page' | 'markdown' | 'outline' | 'copy'
 
 /** One way to take the document along. The line itself does it, and says when it is done. */
 function Line({ icon, name, help, testId, busy, disabled, done, onClick }: { icon: ReactNode; name: string; help: string; testId: string; busy?: boolean; disabled?: boolean; done?: string; onClick: () => void }) {
+  // A native disabled button drops keyboard focus as soon as the save starts.
   return (
-    <button type="button" className="weft-line" data-tall="" data-testid={testId} disabled={disabled || busy} aria-busy={busy || undefined} onClick={onClick}>
+    <button type="button" className="weft-line" data-tall="" data-testid={testId}
+      disabled={disabled && !busy} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={busy ? undefined : onClick}>
       <span className="weft-line-sign">{icon}</span>
       <span className="weft-line-words">
         <b>{name}</b>
@@ -147,7 +149,7 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
         {error && <Say tone="bad" role="alert">{error}</Say>}
         {withheld !== null && withheld > 0 && (
           <div className="pb-2"><Say tone="warn" role="status" testId="build-export-withheld">
-            {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To include ${withheld === 1 ? 'it' : 'them'} along, change ${t('inspector.rightsLabel')} on the asset.`}
+            {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To include ${withheld === 1 ? 'it' : 'them'}, change ${t('inspector.rightsLabel')} on ${withheld === 1 ? 'the asset' : 'each asset'}.`}
           </Say></div>
         )}
         <Line icon={<AppWindow size={17} strokeWidth={1.7} />} name={zh ? '网页' : 'Web page'} help={zh ? '一个文件，双击就能看，图片在里面，也能打印成 PDF' : 'Keep the pictures in one offline file, ready to print as a PDF.'} testId="build-export-download-html" {...at('page')}

@@ -39,6 +39,26 @@ it('writes the draft down first, then saves the page the service makes of it', a
   expect(screen.getByText('已下载')).toBeInTheDocument()
 })
 
+it('keeps the initiating row focused and ignores keyboard repeats while the page is being prepared', async () => {
+  let finish!: (page: Response) => void
+  const pending = new Promise<Response>((resolve) => { finish = resolve })
+  const { order } = opened(() => pending)
+  const row = screen.getByTestId('build-export-download-html')
+  row.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(row).toHaveAttribute('aria-busy', 'true')
+  expect(row).toHaveAttribute('aria-disabled', 'true')
+  expect(row).not.toBeDisabled()
+  expect(screen.getByTestId('build-export-open-share')).toBeDisabled()
+  await userEvent.keyboard('{Enter}')
+  finish(new Response('<p>印前说明</p>', { headers: { 'Content-Type': 'text/html' } }))
+  await screen.findByText('已下载')
+  expect(row).toHaveFocus()
+  expect(row).not.toHaveAttribute('aria-disabled')
+  expect(order).toEqual(['saved', '/api/v1/projects/prj_1/page.html?locale=zh-CN'])
+  expect(saved).toHaveLength(1)
+})
+
 it('says how many private assets the page goes without, and where to change that', async () => {
   opened(async () => new Response('<h1>印前说明</h1>', { status: 200, headers: { 'Content-Type': 'text/html', 'X-Weft-Withheld': '2' } }))
   expect(screen.queryByTestId('build-export-withheld')).toBeNull()
