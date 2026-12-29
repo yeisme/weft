@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"sort"
@@ -92,6 +93,9 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 		return apitypes.UnifiedSearchResponse{}, domain.NewError(domain.ErrInvalidArgument, "scope must be one of all, assets, tasks, topics, projects, prototypes, digests, tags")
 	}
 
+	if err := ctx.Err(); err != nil {
+		return apitypes.UnifiedSearchResponse{}, err
+	}
 	stage := strings.TrimSpace(opts.Stage)
 	mediaKind := strings.TrimSpace(opts.MediaKind)
 	source := strings.TrimSpace(opts.Source)
@@ -119,23 +123,37 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 	}
 	// Scope selects the returned hits. Counts still cover every eligible group,
 	// and an unavailable secondary source must not discard the other groups.
+	readErrors := make(map[string]error)
 	if !assetOnlyFilters {
 		if stage == "" {
-			groups.taskHits = taskSearchHits(ctx, st, terms, tagFilter)
-			groups.topicHits = topicSearchHits(ctx, st, terms, tagFilter)
+			groups.taskHits, readErrors["tasks"] = taskSearchHits(ctx, st, terms, tagFilter)
+			groups.topicHits, readErrors["topics"] = topicSearchHits(ctx, st, terms, tagFilter)
 		}
-		groups.projectHits = projectSearchHits(ctx, st, terms, tagFilter, stage)
+		groups.projectHits, readErrors["projects"] = projectSearchHits(ctx, st, terms, tagFilter, stage)
 		if stage == "" {
-			groups.prototypeHits = prototypeSearchHits(ctx, st, terms, tagFilter)
+			groups.prototypeHits, readErrors["prototypes"] = prototypeSearchHits(ctx, st, terms, tagFilter)
 			if tagFilter == "" {
-				groups.digestHits = digestSearchHits(ctx, st, terms)
+				groups.digestHits, readErrors["digests"] = digestSearchHits(ctx, st, terms)
 			}
 			if idx != nil {
-				groups.tagHits = tagSearchHits(ctx, st, idx, terms, tagFilter)
+				groups.tagHits, readErrors["tags"] = tagSearchHits(ctx, st, idx, terms, tagFilter)
 			}
 		}
 	}
-	return groups.response(query, scope, limit), nil
+	if err := ctx.Err(); err != nil {
+		return apitypes.UnifiedSearchResponse{}, err
+	}
+	page := groups.response(query, scope, limit)
+	// An empty combined page is only conclusive when all eligible reads succeeded.
+	// For a selected source its own read must succeed, even for a partial page.
+	if scope == "all" && page.Total == 0 {
+		readErrors[scope] = errors.Join(readErrors["tasks"], readErrors["topics"], readErrors["projects"],
+			readErrors["prototypes"], readErrors["digests"], readErrors["tags"])
+	}
+	if err := readErrors[scope]; err != nil {
+		return apitypes.UnifiedSearchResponse{}, domain.WrapError(domain.ErrInternal, "could not read search results", err).WithRetryable(true)
+	}
+	return page, nil
 }
 
 func (g searchGroups) response(query, scope string, limit int) apitypes.UnifiedSearchResponse {

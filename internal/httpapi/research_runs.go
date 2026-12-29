@@ -239,10 +239,10 @@ func (s *Server) handlePutResearchSettings(w http.ResponseWriter, r *http.Reques
 
 // researchReportHits are the reports of research from links that hold every term, newest first. Search shows them beside
 // the digests of watches.
-func researchReportHits(ctx context.Context, st *store.Store, terms []string) []apitypes.SearchHitDTO {
+func researchReportHits(ctx context.Context, st *store.Store, terms []string) ([]apitypes.SearchHitDTO, error) {
 	runs, err := st.ListResearchRuns(ctx, store.ResearchRunFilter{Limit: 200})
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var hits []apitypes.SearchHitDTO
 	for _, run := range runs {
@@ -284,7 +284,7 @@ func researchReportHits(ctx context.Context, st *store.Store, terms []string) []
 			},
 		})
 	}
-	return hits
+	return hits, nil
 }
 
 // steerOpenResearch hands a message to the research run that is open in its conversation, if there is one. The prompt

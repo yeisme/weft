@@ -1,13 +1,88 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
+
+func TestUnifiedSearchDoesNotReportReadFailureAsNoMatches(t *testing.T) {
+	ctx := t.Context()
+	srv, tok, _ := newTestV3Server(t, true)
+	st, err := srv.metadataStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.CreatePrototype(ctx, domain.Prototype{Title: "Almanac", Slug: "almanac"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreatePrototypeScreen(ctx, domain.PrototypeScreen{PrototypeID: p.ID, Title: "Plates", Slug: "plates"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateProject(ctx, domain.CreatorProject{Title: "Almanac"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().ExecContext(ctx, `UPDATE prototype_screens SET position='invalid-position' WHERE prototype_id=?`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []string{"projects", "all"} {
+		page, err := ExecuteUnifiedSearch(ctx, st, srv.index, UnifiedSearchOptions{Query: "Almanac", Scope: scope})
+		if err != nil || page.Total != 1 || len(page.Hits) != 1 || page.Hits[0].EntityKind != "project" {
+			t.Errorf("healthy match lost for %s: %+v %v", scope, page, err)
+		}
+	}
+	for _, query := range []string{"scope=prototypes&q=Almanac", "scope=all&q=unrelated"} {
+		rec := doV3Req(t, srv, http.MethodGet, "/api/v1/search?"+query, tok, nil)
+		body := rec.Body.String()
+		if rec.Code != http.StatusInternalServerError || !strings.Contains(body, `"code":"INTERNAL"`) || !strings.Contains(body, `"retryable":true`) {
+			t.Errorf("%s: want retryable read error, got %d %s", query, rec.Code, body)
+		}
+		if strings.Contains(body, "invalid-position") || strings.Contains(body, "prototype_screens") || strings.Contains(body, "Almanac") {
+			t.Errorf("read error exposed data: %s", body)
+		}
+	}
+	healthy, err := ExecuteUnifiedSearch(ctx, st, srv.index, UnifiedSearchOptions{Scope: "projects", Query: "unrelated"})
+	if err != nil || healthy.Total != 0 {
+		t.Errorf("unrelated source masked a valid empty result: %+v %v", healthy, err)
+	}
+}
+
+func TestUnifiedSearchDistinguishesFailedSkippedAndCanceledReads(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "closed.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	idx := index.New()
+	for _, scope := range []string{"tasks", "topics", "projects", "prototypes", "digests", "tags", "all", ""} {
+		_, err := ExecuteUnifiedSearch(ctx, st, idx, UnifiedSearchOptions{Scope: scope})
+		if apiErr, ok := domain.AsAPIError(err); !ok || apiErr.Code != domain.ErrInternal || !apiErr.Retryable || apiErr.Cause == nil {
+			t.Errorf("%q: want a retryable read error with cause, got %v", scope, err)
+		}
+	}
+	for _, opts := range []UnifiedSearchOptions{{Scope: "assets"}, {Scope: "tasks", Stage: "building"}, {Scope: "digests", Tag: "print"}, {MediaKind: "image"}} {
+		if _, err := ExecuteUnifiedSearch(ctx, st, idx, opts); err != nil {
+			t.Errorf("unrequested source with %+v: %v", opts, err)
+		}
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := ExecuteUnifiedSearch(canceled, st, idx, UnifiedSearchOptions{Scope: "assets"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("lost cancellation: %v", err)
+	}
+}
 
 func TestUnifiedSearchPreservesScopeTotalsAndStableTies(t *testing.T) {
 	tied := func(kind string) []scoredHit {

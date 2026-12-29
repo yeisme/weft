@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -54,169 +55,178 @@ func indexedAssetHits(idx *index.Engine, terms []string, req index.SearchRequest
 	return assetHits, res.Total
 }
 
-func taskSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter string) []scoredHit {
+func taskSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter string) ([]scoredHit, error) {
 	var taskHits []scoredHit
-	if tasks, err := st.ListTasks(ctx, store.TaskFilter{Tag: tagFilter}); err == nil {
-		for _, tsk := range tasks {
-			title := SanitizeString(tsk.Title)
-			haystack := title + " " + tsk.DescriptionMD + " " + strings.Join(tsk.Tags, " ") + " " + string(tsk.Status) + " " + string(tsk.Priority)
-			matched, ok := matchTermsAll(terms, haystack)
-			if !ok {
-				continue
-			}
-
-			score := searchScore(90, terms, title)
-			taskHits = append(taskHits, scoredHit{
-				score: score,
-				hit: apitypes.SearchHitDTO{
-					EntityKind:   "task",
-					ID:           tsk.ID,
-					Title:        title,
-					Snippet:      makeSearchSnippet(tsk.DescriptionMD, terms, 160),
-					MatchedTerms: matched,
-					Meta: map[string]any{
-						"status":        string(tsk.Status),
-						"priority":      string(tsk.Priority),
-						"assignee_kind": string(tsk.AssigneeKind),
-						"topic_id":      tsk.TopicID,
-						"tags":          nonNilStrs(tsk.Tags),
-					},
-					Route: "/tasks?task=" + url.QueryEscape(tsk.ID),
-				},
-			})
-		}
+	tasks, err := st.ListTasks(ctx, store.TaskFilter{Tag: tagFilter})
+	if err != nil {
+		return nil, err
 	}
-	return taskHits
+	for _, tsk := range tasks {
+		title := SanitizeString(tsk.Title)
+		haystack := title + " " + tsk.DescriptionMD + " " + strings.Join(tsk.Tags, " ") + " " + string(tsk.Status) + " " + string(tsk.Priority)
+		matched, ok := matchTermsAll(terms, haystack)
+		if !ok {
+			continue
+		}
+
+		score := searchScore(90, terms, title)
+		taskHits = append(taskHits, scoredHit{
+			score: score,
+			hit: apitypes.SearchHitDTO{
+				EntityKind:   "task",
+				ID:           tsk.ID,
+				Title:        title,
+				Snippet:      makeSearchSnippet(tsk.DescriptionMD, terms, 160),
+				MatchedTerms: matched,
+				Meta: map[string]any{
+					"status":        string(tsk.Status),
+					"priority":      string(tsk.Priority),
+					"assignee_kind": string(tsk.AssigneeKind),
+					"topic_id":      tsk.TopicID,
+					"tags":          nonNilStrs(tsk.Tags),
+				},
+				Route: "/tasks?task=" + url.QueryEscape(tsk.ID),
+			},
+		})
+	}
+	return taskHits, nil
 }
 
-func topicSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter string) []scoredHit {
+func topicSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter string) ([]scoredHit, error) {
 	var topicHits []scoredHit
-	if topics, err := st.ListTopics(ctx, ""); err == nil {
-		for _, tp := range topics {
-			if tagFilter != "" && !sliceHasTag(tp.Tags, tagFilter) {
-				continue
-			}
-			var modText strings.Builder
-			for _, m := range tp.Modules {
-				modText.WriteString(" " + m.Name + " " + m.Summary)
-			}
-			title := SanitizeString(tp.Name)
-			haystack := title + " " + tp.Slug + " " + tp.Description + " " + strings.Join(tp.Tags, " ") + modText.String()
-			matched, ok := matchTermsAll(terms, haystack)
-			if !ok {
-				continue
-			}
-
-			score := searchScore(95, terms, title)
-			meta := map[string]any{
-				"slug":             tp.Slug,
-				"status":           string(tp.Status),
-				"color":            tp.Color,
-				"module_count":     len(tp.Modules),
-				"open_task_count":  tp.OpenTaskCount,
-				"total_task_count": tp.TotalTaskCount,
-				"tags":             nonNilStrs(tp.Tags),
-			}
-			if tp.CoverAssetID != "" {
-				meta["cover_url"] = store.DerivedURL(tp.CoverAssetID, "preview1024")
-			}
-			topicHits = append(topicHits, scoredHit{
-				score: score,
-				hit: apitypes.SearchHitDTO{
-					EntityKind:   "topic",
-					ID:           tp.ID,
-					Title:        title,
-					Snippet:      makeSearchSnippet(tp.Description, terms, 160),
-					MatchedTerms: matched,
-					Meta:         meta,
-					Route:        "/topics?topic=" + url.QueryEscape(tp.ID),
-				},
-			})
-		}
+	topics, err := st.ListTopics(ctx, "")
+	if err != nil {
+		return nil, err
 	}
-	return topicHits
+	for _, tp := range topics {
+		if tagFilter != "" && !sliceHasTag(tp.Tags, tagFilter) {
+			continue
+		}
+		var modText strings.Builder
+		for _, m := range tp.Modules {
+			modText.WriteString(" " + m.Name + " " + m.Summary)
+		}
+		title := SanitizeString(tp.Name)
+		haystack := title + " " + tp.Slug + " " + tp.Description + " " + strings.Join(tp.Tags, " ") + modText.String()
+		matched, ok := matchTermsAll(terms, haystack)
+		if !ok {
+			continue
+		}
+
+		score := searchScore(95, terms, title)
+		meta := map[string]any{
+			"slug":             tp.Slug,
+			"status":           string(tp.Status),
+			"color":            tp.Color,
+			"module_count":     len(tp.Modules),
+			"open_task_count":  tp.OpenTaskCount,
+			"total_task_count": tp.TotalTaskCount,
+			"tags":             nonNilStrs(tp.Tags),
+		}
+		if tp.CoverAssetID != "" {
+			meta["cover_url"] = store.DerivedURL(tp.CoverAssetID, "preview1024")
+		}
+		topicHits = append(topicHits, scoredHit{
+			score: score,
+			hit: apitypes.SearchHitDTO{
+				EntityKind:   "topic",
+				ID:           tp.ID,
+				Title:        title,
+				Snippet:      makeSearchSnippet(tp.Description, terms, 160),
+				MatchedTerms: matched,
+				Meta:         meta,
+				Route:        "/topics?topic=" + url.QueryEscape(tp.ID),
+			},
+		})
+	}
+	return topicHits, nil
 }
 
-func projectSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter, stage string) []scoredHit {
+func projectSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter, stage string) ([]scoredHit, error) {
 	var projectHits []scoredHit
-	if projects, err := st.ListProjects(ctx, domain.ProjectStage(stage)); err == nil {
-		for _, p := range projects {
-			if tagFilter != "" && !sliceHasTag(p.Tags, tagFilter) {
-				continue
-			}
-			title := SanitizeString(p.Title)
-			haystack := title + " " + p.Slug + " " + p.Summary + " " + p.MarkdownDoc + " " + strings.Join(p.Tags, " ")
-			matched, ok := matchTermsAll(terms, haystack)
-			if !ok {
-				continue
-			}
-
-			score := searchScore(92, terms, title)
-			projectHits = append(projectHits, scoredHit{
-				score: score,
-				hit: apitypes.SearchHitDTO{
-					EntityKind:   "project",
-					ID:           p.ID,
-					Title:        title,
-					Snippet:      makeSearchSnippet(firstNonEmptyStr(p.Summary, p.MarkdownDoc), terms, 160),
-					MatchedTerms: matched,
-					Meta: map[string]any{
-						"slug":         p.Slug,
-						"stage":        string(p.Stage),
-						"license_tier": string(p.LicenseTier),
-						"tags":         nonNilStrs(p.Tags),
-					},
-					Route: "/build?project=" + url.QueryEscape(p.ID),
-				},
-			})
-		}
+	projects, err := st.ListProjects(ctx, domain.ProjectStage(stage))
+	if err != nil {
+		return nil, err
 	}
-	return projectHits
+	for _, p := range projects {
+		if tagFilter != "" && !sliceHasTag(p.Tags, tagFilter) {
+			continue
+		}
+		title := SanitizeString(p.Title)
+		haystack := title + " " + p.Slug + " " + p.Summary + " " + p.MarkdownDoc + " " + strings.Join(p.Tags, " ")
+		matched, ok := matchTermsAll(terms, haystack)
+		if !ok {
+			continue
+		}
+
+		score := searchScore(92, terms, title)
+		projectHits = append(projectHits, scoredHit{
+			score: score,
+			hit: apitypes.SearchHitDTO{
+				EntityKind:   "project",
+				ID:           p.ID,
+				Title:        title,
+				Snippet:      makeSearchSnippet(firstNonEmptyStr(p.Summary, p.MarkdownDoc), terms, 160),
+				MatchedTerms: matched,
+				Meta: map[string]any{
+					"slug":         p.Slug,
+					"stage":        string(p.Stage),
+					"license_tier": string(p.LicenseTier),
+					"tags":         nonNilStrs(p.Tags),
+				},
+				Route: "/build?project=" + url.QueryEscape(p.ID),
+			},
+		})
+	}
+	return projectHits, nil
 }
 
-func prototypeSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter string) []scoredHit {
+func prototypeSearchHits(ctx context.Context, st *store.Store, terms []string, tagFilter string) ([]scoredHit, error) {
 	var prototypeHits []scoredHit
-	if protos, err := st.ListPrototypes(ctx, store.PrototypeFilter{Tag: tagFilter}); err == nil {
-		for _, pr := range protos {
-			title := SanitizeString(pr.Title)
-			var scText strings.Builder
-			for _, sc := range pr.Screens {
-				scText.WriteString(" " + sc.Title + " " + sc.Slug)
-			}
-			haystack := title + " " + pr.Slug + " " + pr.Summary + " " + string(pr.ArtifactKind) + " " + strings.Join(pr.Tags, " ") + scText.String()
-			matched, ok := matchTermsAll(terms, haystack)
-			if !ok {
-				continue
-			}
-
-			score := searchScore(93, terms, title)
-			prototypeHits = append(prototypeHits, scoredHit{
-				score: score,
-				hit: apitypes.SearchHitDTO{
-					EntityKind:   "prototype",
-					ID:           pr.ID,
-					Title:        title,
-					Snippet:      makeSearchSnippet(firstNonEmptyStr(pr.Summary, fmt.Sprintf("%s · %d screens", pr.ArtifactKind, len(pr.Screens))), terms, 160),
-					MatchedTerms: matched,
-					Meta: map[string]any{
-						"slug":          pr.Slug,
-						"artifact_kind": string(pr.ArtifactKind),
-						"device_type":   string(pr.DeviceType),
-						"screen_count":  len(pr.Screens),
-						"project_id":    pr.ProjectID,
-						"tags":          nonNilStrs(pr.Tags),
-					},
-					Route: "/prototypes/" + url.PathEscape(pr.ID),
-				},
-			})
-		}
+	protos, err := st.ListPrototypes(ctx, store.PrototypeFilter{Tag: tagFilter})
+	if err != nil {
+		return nil, err
 	}
-	return prototypeHits
+	for _, pr := range protos {
+		title := SanitizeString(pr.Title)
+		var scText strings.Builder
+		for _, sc := range pr.Screens {
+			scText.WriteString(" " + sc.Title + " " + sc.Slug)
+		}
+		haystack := title + " " + pr.Slug + " " + pr.Summary + " " + string(pr.ArtifactKind) + " " + strings.Join(pr.Tags, " ") + scText.String()
+		matched, ok := matchTermsAll(terms, haystack)
+		if !ok {
+			continue
+		}
+
+		score := searchScore(93, terms, title)
+		prototypeHits = append(prototypeHits, scoredHit{
+			score: score,
+			hit: apitypes.SearchHitDTO{
+				EntityKind:   "prototype",
+				ID:           pr.ID,
+				Title:        title,
+				Snippet:      makeSearchSnippet(firstNonEmptyStr(pr.Summary, fmt.Sprintf("%s · %d screens", pr.ArtifactKind, len(pr.Screens))), terms, 160),
+				MatchedTerms: matched,
+				Meta: map[string]any{
+					"slug":          pr.Slug,
+					"artifact_kind": string(pr.ArtifactKind),
+					"device_type":   string(pr.DeviceType),
+					"screen_count":  len(pr.Screens),
+					"project_id":    pr.ProjectID,
+					"tags":          nonNilStrs(pr.Tags),
+				},
+				Route: "/prototypes/" + url.PathEscape(pr.ID),
+			},
+		})
+	}
+	return prototypeHits, nil
 }
 
-func digestSearchHits(ctx context.Context, st *store.Store, terms []string) []scoredHit {
+func digestSearchHits(ctx context.Context, st *store.Store, terms []string) ([]scoredHit, error) {
 	var digestHits []scoredHit
-	if digests, _, err := st.ListResearchDigests(ctx, store.ResearchDigestFilter{Limit: 200}); err == nil {
+	digests, _, err := st.ListResearchDigests(ctx, store.ResearchDigestFilter{Limit: 200})
+	if err == nil {
 		for _, d := range digests {
 			var srcText strings.Builder
 			for _, src := range d.Sources {
@@ -255,18 +265,18 @@ func digestSearchHits(ctx context.Context, st *store.Store, terms []string) []sc
 			})
 		}
 	}
-	for _, hit := range researchReportHits(ctx, st, terms) {
-
+	reports, reportErr := researchReportHits(ctx, st, terms)
+	for _, hit := range reports {
 		score := searchScore(88, terms, hit.Title)
 		digestHits = append(digestHits, scoredHit{score: score, hit: hit})
 	}
-	return digestHits
+	return digestHits, errors.Join(err, reportErr)
 }
 
-func tagSearchHits(ctx context.Context, st *store.Store, idx *index.Engine, terms []string, tagFilter string) []scoredHit {
+func tagSearchHits(ctx context.Context, st *store.Store, idx *index.Engine, terms []string, tagFilter string) ([]scoredHit, error) {
 	var tagHits []scoredHit
 	tagCounts, _ := idx.TagCounts()
-	metaMap, _ := st.TagMetaMap(ctx)
+	metaMap, err := st.TagMetaMap(ctx)
 	keys := make([]string, 0, len(tagCounts))
 	for k := range tagCounts {
 		keys = append(keys, k)
@@ -301,5 +311,5 @@ func tagSearchHits(ctx context.Context, st *store.Store, idx *index.Engine, term
 			},
 		})
 	}
-	return tagHits
+	return tagHits, err
 }
