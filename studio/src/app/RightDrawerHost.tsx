@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FileText, PanelRightClose, SlidersHorizontal, MessageSquareText } from 'lucide-react'
 import { SegmentedPill } from '../components/ui/SegmentedPill'
@@ -166,13 +166,15 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
 
   const isExpanded = rightDrawerMode === 'pinned' && inspectorOpen
   const panelRef = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isExpanded || !(isMobile || overlay)) return
     const previous = document.activeElement
     const panel = panelRef.current
     panel?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('[data-popover-open="true"], [role="dialog"]:not([data-testid="right-inspector"])')) return
+      if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
+      if (document.querySelector('[data-popover-open="true"], [role="dialog"]:not([data-testid="right-inspector"])')) return
+      event.preventDefault()
       setRightDrawerMode('collapsed')
     }
     window.addEventListener('keydown', onKey)

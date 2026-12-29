@@ -103,6 +103,29 @@ describe('RightDrawerHost unified docked rail & free drag-resize (single top-bar
     expect(screen.queryByTestId('right-edge-handle')).not.toBeInTheDocument()
   })
 
+  it('lets the input method finish before Escape returns from an overlay to its opener', () => {
+    const width = window.innerWidth
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    try {
+      Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true })
+      renderRightDrawer()
+      opener.focus()
+      fireEvent.keyDown(window, { key: '.', metaKey: true })
+      const panel = screen.getByTestId('right-inspector')
+      expect(panel).toHaveFocus()
+      fireEvent.keyDown(panel, { key: 'Escape', isComposing: true })
+      fireEvent.keyDown(panel, { key: 'Escape', keyCode: 229 })
+      expect(panel).toHaveFocus()
+      fireEvent.keyDown(panel, { key: 'Escape' })
+      expect(screen.queryByTestId('right-inspector')).toBeNull()
+      expect(opener).toHaveFocus()
+    } finally {
+      opener.remove()
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+    }
+  })
+
   it('supports free drag resize (280-680px), keyboard resize, double-click reset, and remembers width across collapse', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     renderRightDrawer()
