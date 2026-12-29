@@ -1,12 +1,18 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/yeisme/weft/internal/agent"
+	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/mcpserver"
+	"github.com/yeisme/weft/internal/vault/store"
 )
 
 func TestReviewProposalShapes(t *testing.T) {
@@ -39,5 +45,55 @@ func TestReviewProposalShapes(t *testing.T) {
 		if ok && (!strings.HasPrefix(p.ID, "prop_") || p.Title == "" || p.BeforeText == "" || p.AfterText == "" || !reflect.DeepEqual(tc.args, p.PatchPayload)) {
 			t.Errorf("incomplete preview or changed arguments for %s", tc.kind)
 		}
+	}
+}
+
+func TestProposalHandoffAndInvalidArguments(t *testing.T) {
+	srv, _, _ := newTestV3Server(t, false)
+	for _, kind := range []string{"tag_batch", "project_doc_patch", "unrecognized"} {
+		cid, msg, handled, err := srv.applyAgentProposal(t.Context(), domain.AgentProposal{Kind: kind})
+		if cid != "" || msg != "" || handled || err != nil {
+			t.Errorf("unexpected handling of %s", kind)
+		}
+	}
+	for _, body := range []string{"null", "[1]", "{", "{}"} {
+		if _, ok := buildInterceptedWriteProposal(mcpserver.ToolProjectManage, []byte(body)); ok {
+			t.Error("incomplete proposal accepted")
+		}
+	}
+}
+
+func TestProviderStoreCancellationKeepsOriginalEntry(t *testing.T) {
+	srv, _, _ := newTestV3Server(t, false)
+	st, err := srv.metadataStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	srv.creds = agent.NewCredentials(dir)
+	p := store.ProviderRecord{AgentProvider: domain.AgentProvider{ID: "local-fixture", Name: "Local", Kind: "openai"}, CredentialRef: "first"}
+	if err := srv.creds.SetToken(p.CredentialRef, "first-fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveProvider(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := srv.saveAgentProvider(ctx, st, p, "second-fixture", true); err == nil {
+		t.Fatal("cancelled write reported success")
+	}
+	// This file belongs to this test's private temporary directory only.
+	raw, err := os.ReadFile(filepath.Join(dir, "provider_credentials.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries map[string]string
+	if json.Unmarshal(raw, &entries) != nil || len(entries) != 1 || entries["first"] != "first-fixture" {
+		t.Error("rotation left an orphan or removed the previous entry")
+	}
+	saved, err := st.Providers(t.Context())
+	if err != nil || len(saved) != 1 || saved[0].CredentialRef != "first" {
+		t.Error("database no longer points at the previous entry")
 	}
 }
