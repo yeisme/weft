@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from 'lucide-react'
+import { ChevronDown, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, SlidersHorizontal } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { Choice } from '../../components/page/PageBar'
 import { SetRow } from '../../components/page/Part'
@@ -8,7 +8,7 @@ import { useI18n } from '../../i18n'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore, type PlaybackSpeed } from '../../state/audioPlayerStore'
 import { ABLoopControl } from './ABLoopControl'
-import { AudioEqSelector } from './AudioEqSelector'
+import { AudioEqSelector, useEqName } from './AudioEqSelector'
 import { AudioSpectrumCanvas } from './AudioSpectrumCanvas'
 import { formatClock, largeCover } from './musicFormat'
 import { PlayerVolume } from './PlayerVolume'
@@ -35,6 +35,7 @@ export function NowPlayingPlayerView({ track, vinylMode = false }: { track: Audi
   const duration = useAudioPlayerStore((state) => state.durationSec)
   const playing = useAudioPlayerStore((state) => state.playing)
   const speed = useAudioPlayerStore((state) => state.playbackRate)
+  const eqName = useEqName()
   const shuffle = useAudioPlayerStore((state) => state.shuffle)
   const repeat = useAudioPlayerStore((state) => state.repeat)
   const loopA = useAudioPlayerStore((state) => state.loopA)
@@ -72,9 +73,22 @@ export function NowPlayingPlayerView({ track, vinylMode = false }: { track: Audi
         </div>
         <div className="weft-player-rows">
           <PlayerVolume target="desktop" />
-          <SetRow name={t('speed')}><Choice label={t('speed')} value={String(speed)} onChange={(value) => { const match = SPEEDS.find((one) => String(one) === value); if (match) setPlaybackRate(match) }} options={SPEEDS.map((value) => ({ value: String(value), label: `${value}×`, testId: `speed-${value}` }))} /></SetRow>
-          <SetRow name={zh ? '音色' : 'Sound'} testId="audio-eq-selector"><AudioEqSelector /></SetRow>
-          <ABLoopControl />
+          <details className="weft-player-settings">
+            <summary data-testid="playback-settings">
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              <span className="sr-only">{zh ? '播放设置' : 'Playback settings'}</span>
+              <span>{speed}× · {eqName} · {loopA === null ? 'A–B' : `${formatClock(loopA)}–${loopB === null ? 'B' : formatClock(loopB)}`}</span>
+              <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            <SetRow name={t('speed')}>
+              <Choice label={t('speed')} value={String(speed)} onChange={(value) => {
+                const match = SPEEDS.find((one) => String(one) === value)
+                if (match) setPlaybackRate(match)
+              }} options={SPEEDS.map((value) => ({ value: String(value), label: `${value}×`, testId: `speed-${value}` }))} />
+            </SetRow>
+            <SetRow name={zh ? '音色' : 'Sound'} testId="audio-eq-selector"><AudioEqSelector /></SetRow>
+            <ABLoopControl />
+          </details>
         </div>
       </div>
     </div>

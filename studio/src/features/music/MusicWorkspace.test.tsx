@@ -645,17 +645,28 @@ describe('NowPlayingSheet', () => {
   it('offers 0.75x–2x playback speed', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet()
+    const tools = screen.getByTestId('playback-settings')
+    expect(screen.getByTestId('speed-1')).not.toBeVisible()
+    fireEvent.click(tools)
+    expect(screen.getByTestId('speed-1')).toBeVisible()
     for (const value of [0.75, 1, 1.25, 1.5, 2]) {
       fireEvent.click(screen.getByTestId(`speed-${value}`))
       expect(player().playbackRate).toBe(value)
       expect(screen.getByTestId(`speed-${value}`)).toHaveAttribute('aria-pressed', 'true')
     }
+    fireEvent.click(screen.getByTestId('eq-preset-vocal'))
+    fireEvent.click(tools)
+    expect(tools).toHaveTextContent('2×')
+    expect(tools).toHaveTextContent('Voice')
+    expect(screen.getByTestId('audio-eq-selector')).not.toBeVisible()
   })
 
   it('builds an A-B loop: Set A → Set B → Clear, with a visible loop band', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet()
     const bar = screen.getByTestId('ab-loop-bar')
+    const tools = screen.getByTestId('playback-settings')
+    fireEvent.click(tools)
     expect(bar).toHaveAttribute('data-loop-state', 'idle')
     expect(screen.queryByTestId('ab-clear')).toBeNull()
 
@@ -670,6 +681,9 @@ describe('NowPlayingSheet', () => {
     expect(player().loopB).toBe(25)
     expect(bar).toHaveAttribute('data-loop-state', 'active')
     expect(bar).toHaveTextContent('0:10 to 0:25, over and over')
+    fireEvent.click(tools)
+    expect(tools).toHaveTextContent('0:10–0:25')
+    fireEvent.click(tools)
     expect(screen.getByTestId('scrubber-loop-band')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('ab-clear'))
@@ -1990,6 +2004,24 @@ describe('Phase 2B · Now Playing sheet affordances', () => {
 })
 
 describe('Phase 2B · spectrum analyser gating', () => {
+  it('draws a centered peak envelope when paused and a continuous baseline for silence', () => {
+    const ctx = {
+      setTransform: vi.fn(), clearRect: vi.fn(), beginPath: vi.fn(),
+      fill: vi.fn(), roundRect: vi.fn(), fillRect: vi.fn(),
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    const view = (peaks: number[]) => <AudioSpectrumCanvas playing={false} currentTimeSec={0} durationSec={100} waveformPeaks={peaks} />
+    const { rerender } = render(view([0.1, 0.2, 1]))
+    const bars = ctx.roundRect.mock.calls
+    expect(bars.length).toBeGreaterThan(24)
+    expect(bars[0][3]).toBeLessThan(bars.at(-1)![3])
+    for (const [, y, , h] of bars) expect(y + h / 2).toBeCloseTo(18)
+    ctx.roundRect.mockClear()
+    rerender(view([0, 0]))
+    expect(ctx.roundRect).not.toHaveBeenCalled()
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 17, 264, 2)
+  })
+
   const stubAnalyser = () => {
     const analyser = {
       frequencyBinCount: 512,

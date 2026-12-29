@@ -5,6 +5,12 @@ import { AUDIO_EQ_PRESETS, type AudioEqPreset } from './audioEqEngine'
 
 const NAMES: Record<AudioEqPreset, M20ShellAiKey> = { flat: 'eqFlat', warm_paper: 'eqWarmPaper', vocal: 'eqVocal', late_night: 'eqLateNight', studio: 'eqStudio' }
 
+export function useEqName() {
+  const t = useM20ShellAiT()
+  const preset = useAudioPlayerStore((s) => s.eqPreset)
+  return t(NAMES[preset])
+}
+
 /** How the song sounds. */
 export function AudioEqSelector() {
   const t = useM20ShellAiT()

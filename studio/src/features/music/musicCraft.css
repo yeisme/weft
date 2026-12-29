@@ -22,10 +22,23 @@
   @media (hover: hover) and (pointer: fine) { .weft-player-key:hover { background: var(--bg-hover); } }
   .weft-player-rows > * + * { border-top: 1px solid var(--line); }
   .weft-player-rows .weft-set-words { flex-basis: 72px; }
+  .weft-player-settings > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; list-style: none; color: var(--ink-2); font-size: var(--text-body); line-height: var(--leading-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .weft-player-settings > summary::-webkit-details-marker { display: none; }
+  .weft-player-settings > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .weft-player-settings > summary > svg { flex: none; }
+  .weft-player-settings > summary > svg:last-child { margin-left: auto; }
+  .weft-player-settings[open] > summary > svg:last-child { transform: rotate(180deg); }
+  .weft-player-settings > [role="group"] { border-top: 1px solid var(--line); }
   .weft-player-tabs { display: flex; height: 44px; }
   .weft-player-head :is(.weft-player-key, .weft-player-timer button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   .weft-player-head .weft-tab:not([aria-pressed="true"]) { color: var(--ink-2); }
   @media (max-width: 767px) {
+    .weft-player-settings .weft-set-control { flex: 1 1 100%; justify-content: flex-start; }
+    .weft-player-settings .weft-seg { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; border-radius: var(--radius-control); }
+    .weft-player-settings :is(.weft-seg > button, .weft-chip, .weft-icon-btn),
+    .weft-player [data-testid="visualizer-mode-toggle"] { min-width: 44px; min-height: 44px; padding-inline: 5px; }
+    .weft-player [data-testid="wavy-scrubber"] { height: 44px; }
+    .weft-player [data-testid="wavy-scrubber"] svg { margin-top: 6px; }
     .weft-player-head :is(.weft-player-key, .weft-tab, .weft-player-timer button) { min-width: 44px; min-height: 44px; }
     .weft-player-head .weft-tab { justify-content: center; }
     .weft-player-head .weft-tabs { gap: 8px; margin-bottom: 0; padding-right: 0; }

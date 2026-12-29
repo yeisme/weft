@@ -251,6 +251,7 @@ export function resetWorld() {
   useAudioPlayerStore.getState().stopAndClear()
   useAudioPlayerStore.setState({
     playbackRate: 1,
+    eqPreset: 'flat',
     shuffle: false,
     repeat: 'all',
     sheetTab: 'player',

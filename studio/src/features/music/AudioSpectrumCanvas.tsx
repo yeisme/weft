@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, BarChart3 } from 'lucide-react'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
+import { useUIStore } from '../../state/ui'
+import { resamplePeaks } from './audioPeaks'
 import { useAudioAnalyser } from './useAudioAnalyser'
 
 type VisualizerMode = 'bars' | 'scope'
 
 const STORAGE_KEY = 'weft-music-visualizer:v1'
-const BAR_COUNT = 24
+const BAR_COUNT = 48
 /** Last-resort ink when a canvas is measured before the theme stylesheet resolves. */
 const FALLBACK_INK = '#161513'
 
@@ -59,6 +61,8 @@ export function AudioSpectrumCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const decayRef = useRef<number[]>(Array.from({ length: BAR_COUNT }, () => 0))
   const { analyser } = useAudioAnalyser(playing)
+  const still = useUIStore((s) => s.reducedMotion)
+  const peaks = useMemo(() => resamplePeaks(waveformPeaks, BAR_COUNT), [waveformPeaks])
 
   const toggleMode = () => {
     const next: VisualizerMode = mode === 'bars' ? 'scope' : 'bars'
@@ -83,13 +87,15 @@ export function AudioSpectrumCanvas({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const reduced = prefersReducedMotion()
+    const reduced = still || prefersReducedMotion()
     const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null
     const timeData = analyser ? new Uint8Array(analyser.fftSize) : null
 
+    // A double-density backing surface keeps the thin strokes sharp on Retina displays.
+    ctx.setTransform(2, 0, 0, 2, 0, 0)
     const drawFrame = () => {
-      const w = canvas.width
-      const h = canvas.height
+      const w = canvas.width / 2
+      const h = canvas.height / 2
       ctx.clearRect(0, 0, w, h)
 
       const styles = getComputedStyle(canvas)
@@ -117,10 +123,9 @@ export function AudioSpectrumCanvas({
         } else {
           const progress = durationSec > 0 ? currentTimeSec / durationSec : 0
           for (let x = 0; x < w; x += 2) {
-            const peakIdx = Math.floor((x / w) * Math.max(1, waveformPeaks.length))
-            const amp = waveformPeaks[peakIdx] ?? 0.25
-            const phase = (x / w) * Math.PI * 6 + progress * Math.PI * 10
-            const y = h / 2 + (playing && !reduced ? Math.sin(phase) * amp * (h * 0.36) : 0)
+            const amp = peaks?.[Math.floor((x / w) * BAR_COUNT)] ?? 0
+            const phase = (x / w) * Math.PI * 12 + (playing && !reduced ? progress * Math.PI * 10 : 0)
+            const y = h / 2 + Math.sin(phase) * amp * (h * 0.4)
             if (x === 0) ctx.moveTo(x, y)
             else ctx.lineTo(x, y)
           }
@@ -130,7 +135,7 @@ export function AudioSpectrumCanvas({
         return
       }
 
-      // 24-bar spectrum
+      // Paused and reduced-motion views retain the song's actual outline.
       if (analyser && freqData && playing && !reduced) {
         analyser.getByteFrequencyData(freqData)
         const minBin = 2
@@ -142,46 +147,40 @@ export function AudioSpectrumCanvas({
           decayRef.current[i] = Math.max(level, decayRef.current[i] * 0.86)
         }
       } else {
-        const progress = durationSec > 0 ? currentTimeSec / durationSec : 0
         for (let i = 0; i < BAR_COUNT; i += 1) {
-          if (playing && !reduced) {
-            const peakIdx = Math.floor((i / BAR_COUNT) * Math.max(1, waveformPeaks.length))
-            const base = waveformPeaks[peakIdx] ?? 0.3
-            const wave = 0.65 + 0.35 * Math.sin(progress * 40 + i * 0.9)
-            decayRef.current[i] = Math.min(1, base * wave)
-          } else if (reduced) {
-            const peakIdx = Math.floor((i / BAR_COUNT) * Math.max(1, waveformPeaks.length))
-            decayRef.current[i] = waveformPeaks[peakIdx] ?? 0.25
-          } else {
-            decayRef.current[i] = decayRef.current[i] * 0.82
-          }
+          decayRef.current[i] = peaks?.[i] ?? 0
         }
       }
 
-      const gap = 4
+      if (!decayRef.current.some((level) => level > 0.01)) {
+        ctx.fillStyle = inkColor
+        ctx.globalAlpha = 0.35
+        ctx.fillRect(0, h / 2 - 1, w, 2)
+        ctx.globalAlpha = 1
+        return
+      }
+
+      const gap = 2
       const barW = Math.max(2, (w - gap * (BAR_COUNT - 1)) / BAR_COUNT)
       for (let i = 0; i < BAR_COUNT; i += 1) {
-        const level = Math.max(0.06, decayRef.current[i])
-        const barH = Math.max(3, level * (h - 6))
+        const level = Math.sqrt(decayRef.current[i])
+        const barH = Math.max(4, level * (h - 4))
         const x = i * (barW + gap)
-        const y = h - barH
+        const y = (h - barH) / 2
 
-        ctx.fillStyle = inkColor
-        ctx.globalAlpha = 0.85
+        const passed = durationSec > 0 && i / BAR_COUNT < currentTimeSec / durationSec
+        ctx.fillStyle = passed ? accentColor : inkColor
+        ctx.globalAlpha = passed ? 0.95 : 0.55 + level * 0.25
         ctx.beginPath()
         ctx.roundRect?.(x, y, barW, barH, 2)
         if (!ctx.roundRect) ctx.rect(x, y, barW, barH)
         ctx.fill()
-
-        ctx.fillStyle = accentColor
-        ctx.globalAlpha = 0.9
-        ctx.fillRect(x, Math.max(0, y - 3), barW, 2)
       }
       ctx.globalAlpha = 1
     }
 
     drawFrame()
-    if (reduced || !visible || !playing) return
+    if (reduced || !visible || !playing || (!analyser && mode === 'bars')) return
 
     let rafId = 0
     const loop = () => {
@@ -192,7 +191,7 @@ export function AudioSpectrumCanvas({
     }
     rafId = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(rafId)
-  }, [analyser, currentTimeSec, durationSec, mode, playing, visible, waveformPeaks])
+  }, [analyser, currentTimeSec, durationSec, mode, playing, visible, peaks, still])
 
   const nextLabel = mode === 'bars' ? t('oscilloscope') : t('spectrumBars')
 
@@ -205,8 +204,8 @@ export function AudioSpectrumCanvas({
     >
       <canvas
         ref={canvasRef}
-        width={264}
-        height={36}
+        width={528}
+        height={72}
         aria-hidden="true"
         className="h-9 min-w-0 flex-1"
       />
