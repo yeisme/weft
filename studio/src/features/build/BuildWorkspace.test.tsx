@@ -2276,6 +2276,8 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     const trigger = await screen.findByTestId('build-more-btn')
     fireEvent.click(trigger)
     const item = screen.getByTestId('build-overflow-exportModal')
+    expect(item).toHaveAccessibleName('导出或打印…')
+    expect(screen.getByTestId('build-overflow-export')).toHaveAccessibleName('下载 Markdown')
     item.focus()
     fireEvent.click(item)
     const sheet = screen.getByRole('dialog')

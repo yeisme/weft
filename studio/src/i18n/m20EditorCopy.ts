@@ -20,7 +20,7 @@ export const M20_EDITOR_EN = {
   'find.menuAction': 'Find & Replace (⌘F)',
 
   // Feature 5: Export Modal
-  'export.menuAction': 'Export…',
+  'export.menuAction': 'Export or print…',
 
   // Feature 6: Dynamic TOC
   'toc.title': 'Contents',
@@ -95,7 +95,7 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   'find.menuAction': '查找与替换 (⌘F)',
 
   // Feature 5: Export Modal
-  'export.menuAction': '导出…',
+  'export.menuAction': '导出或打印…',
 
   // Feature 6: Dynamic TOC
   'toc.title': '目录',

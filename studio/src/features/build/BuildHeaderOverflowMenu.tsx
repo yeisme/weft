@@ -60,7 +60,7 @@ export const HeaderIconBtn = forwardRef<HTMLButtonElement, HeaderIconBtnProps>(f
   ref,
 ) {
   return (
-    <Tooltip label={label} disabled={rest['aria-expanded'] === true}>
+    <Tooltip label={label} side="bottom" disabled={rest['aria-expanded'] === true}>
       <button ref={ref} type="button" data-testid={testId} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className={`weft-icon-btn ${className}`} {...rest}>
         {children}
       </button>
