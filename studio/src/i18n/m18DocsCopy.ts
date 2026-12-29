@@ -81,6 +81,8 @@ const en = {
   calloutExpand: 'Expand',
 
   // #31 document status bar
+  statusChar: '{count} character',
+  statusWord: '{count} word',
   statusChars: '{count} characters',
   statusWords: '{count} words',
   statusReadTime: '~{min} min',
@@ -227,6 +229,8 @@ const zhCN: Record<M18DocsKey, string> = {
   calloutCollapse: '收起',
   calloutExpand: '展开',
 
+  statusChar: '{count} 字',
+  statusWord: '{count} 词',
   statusChars: '{count} 字',
   statusWords: '{count} 词',
   statusReadTime: '约 {min} 分钟',
@@ -311,6 +315,11 @@ export function translateDocs(locale: StudioLocale, key: M18DocsKey, params?: M1
   return raw.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
     params[name] === undefined ? placeholder : String(params[name]),
   )
+}
+
+export function documentLengthLabel(locale: StudioLocale, units: number, words: boolean): string {
+  const key = words ? (units === 1 ? 'statusWord' : 'statusWords') : (units === 1 ? 'statusChar' : 'statusChars')
+  return translateDocs(locale, key, { count: units.toLocaleString(locale) })
 }
 
 export function useDocsT(): M18DocsT {

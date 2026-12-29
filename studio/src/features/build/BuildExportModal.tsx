@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AppWindow, Check, ClipboardCopy, FileText, Link2, ListTree, Loader2 } from 'lucide-react'
 import { getDocumentPage } from '../../api/endpoints/projects'
-import { computeMarkdownStats } from '../../components/markdown/markdownBlocks'
+import { computeMarkdownStats, countsWords } from '../../components/markdown/markdownBlocks'
 import { extractMarkdownSections } from '../../components/markdown/markdownTokens'
 import { findFrontmatterEnd } from '../../components/markdown/yamlFrontmatter'
 import { Say } from '../../components/page/Part'
@@ -9,6 +9,7 @@ import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { documentLengthLabel } from '../../i18n/m18DocsCopy'
 import './export.css'
 
 export function stripYamlFrontmatter(markdown: string): string {
@@ -21,12 +22,12 @@ export function stripYamlFrontmatter(markdown: string): string {
 /** The headings of a document one under the other, with a line about its length above them. */
 export function buildOutlineSummaryText(title: string, markdown: string, zh = false): string {
   const stats = computeMarkdownStats(markdown)
-  const count = stats.totalUnits.toLocaleString(zh ? 'zh-CN' : 'en')
+  const count = documentLengthLabel(zh ? 'zh-CN' : 'en', stats.totalUnits, countsWords(stats, zh))
   const tasks = stats.tasksTotal > 0 && (zh ? `任务 ${stats.tasksDone}/${stats.tasksTotal}` : `${stats.tasksDone} of ${stats.tasksTotal} tasks done`)
   return [
     title,
     '='.repeat(Math.max(4, Math.min(40, title.length))),
-    [zh ? `${count} 字` : `${count} words`, zh ? `约 ${stats.readingMinutes} 分钟` : `${stats.readingMinutes} min`, tasks].filter(Boolean).join(' · '),
+    [count, zh ? `约 ${stats.readingMinutes} 分钟` : `${stats.readingMinutes} min`, tasks].filter(Boolean).join(' · '),
     '',
     ...extractMarkdownSections(markdown).map((h) => `${'  '.repeat(Math.max(0, h.level - 1))}- ${h.title}`),
   ].join('\n')
@@ -106,7 +107,7 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
     try {
       setDone({ way, words: await work() })
     } catch {
-      setError(way === 'copy' ? (zh ? '没能复制，请再试一次。' : 'It could not be copied. Try again.') : (zh ? '网页没有做出来，请再试一次。' : 'The page could not be made. Try again.'))
+      setError(way === 'copy' ? (zh ? '没能复制，请再试一次。' : 'It could not be copied. Try again.') : (zh ? '网页没有做出来，请再试一次。' : 'Could not export the page. Try again.'))
     } finally {
       setBusy(null)
     }
@@ -146,24 +147,24 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
         {error && <Say tone="bad" role="alert">{error}</Say>}
         {withheld !== null && withheld > 0 && (
           <div className="pb-2"><Say tone="warn" role="status" testId="build-export-withheld">
-            {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To take ${withheld === 1 ? 'it' : 'them'} along, change ${t('inspector.rightsLabel')} on the asset.`}
+            {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To include ${withheld === 1 ? 'it' : 'them'} along, change ${t('inspector.rightsLabel')} on the asset.`}
           </Say></div>
         )}
-        <Line icon={<AppWindow size={17} strokeWidth={1.7} />} name={zh ? '网页' : 'Web page'} help={zh ? '一个文件，双击就能看，图片在里面，也能打印成 PDF' : 'One file with its pictures. Opens in any browser and prints as a PDF'} testId="build-export-download-html" {...at('page')}
+        <Line icon={<AppWindow size={17} strokeWidth={1.7} />} name={zh ? '网页' : 'Web page'} help={zh ? '一个文件，双击就能看，图片在里面，也能打印成 PDF' : 'Keep the pictures in one offline file, ready to print as a PDF.'} testId="build-export-download-html" {...at('page')}
           onClick={() => void run('page', async () => { save(`${name}.html`, await page(), 'text/html'); return saved })} />
-        <Line icon={<FileText size={17} strokeWidth={1.7} />} name="Markdown" help={zh ? '原文，别的编辑器也能打开' : 'The text as it was written, for any editor'} testId="build-export-download-md" {...at('markdown')}
+        <Line icon={<FileText size={17} strokeWidth={1.7} />} name="Markdown" help={zh ? '保留原文和素材引用，别的编辑器也能打开' : 'Keep the original text and asset references.'} testId="build-export-download-md" {...at('markdown')}
           onClick={() => void run('markdown', async () => { save(`${name}.md`, withProperties ? markdown : body, 'text/markdown'); return saved })} />
         {hasProperties && (
           <div className="pb-2 pl-8 max-md:pt-2">
-            <Checkbox dataTestId="build-export-include-fm" disabled={busy !== null} checked={withProperties} onCheckedChange={setWithProperties} label={zh ? '带上开头的属性' : 'With the properties at its head'} />
+            <Checkbox dataTestId="build-export-include-fm" disabled={busy !== null} checked={withProperties} onCheckedChange={setWithProperties} label={zh ? '带上开头的属性' : 'Include document properties'} />
           </div>
         )}
-        <Line icon={<ListTree size={17} strokeWidth={1.7} />} name={zh ? '大纲' : 'Outline'} help={zh ? '只有标题，纯文本' : 'Only the headings, as plain text'} testId="build-export-download-outline" {...at('outline')}
+        <Line icon={<ListTree size={17} strokeWidth={1.7} />} name={zh ? '大纲' : 'Outline'} help={zh ? '标题层级、字数和任务进度，纯文本' : 'Headings and reading stats in a text file'} testId="build-export-download-outline" {...at('outline')}
           onClick={() => void run('outline', async () => { save(`${name}-${zh ? '大纲' : 'outline'}.txt`, buildOutlineSummaryText(title, markdown, zh), 'text/plain'); return saved })} />
-        <Line icon={<ClipboardCopy size={17} strokeWidth={1.7} />} name={zh ? '复制全文' : 'Copy the text'} help={zh ? '粘贴到 Word、飞书、Notion 里，标题和加粗都还在' : 'Headings and bold words stay when it is pasted into Word, Notion or a mail'} testId="build-export-copy-rich" {...at('copy')}
+        <Line icon={<ClipboardCopy size={17} strokeWidth={1.7} />} name={zh ? '复制全文' : 'Copy the text'} help={zh ? '粘贴到 Word、飞书、Notion 里，标题和加粗都还在' : 'Keep headings and bold text in Word, Notion or email.'} testId="build-export-copy-rich" {...at('copy')}
           onClick={() => void run('copy', copy)} />
         {onOpenShare && (
-          <Line icon={<Link2 size={17} strokeWidth={1.7} />} name={zh ? '分享链接…' : 'Share a link…'} help={zh ? 'Weft 开着的时候能看，之后还能收回' : 'Readable while Weft is running, and you can take it back'} testId="build-export-open-share" disabled={busy !== null}
+          <Line icon={<Link2 size={17} strokeWidth={1.7} />} name={zh ? '分享链接…' : 'Share a link…'} help={zh ? 'Weft 开着的时候能看，之后还能收回' : 'Readers need Weft to stay online. You can revoke access later.'} testId="build-export-open-share" disabled={busy !== null}
             onClick={() => { onClose(); onOpenShare() }} />
         )}
       </div>

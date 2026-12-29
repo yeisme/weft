@@ -16,11 +16,11 @@ export const expired = (share: ProjectShareDTO, now: number) => !!share.expires_
 function factsOf(share: ProjectShareDTO, zh: boolean, ended: boolean): string[] {
   const until = shortDay(share.expires_at, zh)
   return [
-    share.revoked_at ? (zh ? '停用了' : 'Switched off') : ended ? (zh ? '已经到期' : 'Has run out') : '',
+    share.revoked_at ? (zh ? '停用了' : 'Inactive') : ended ? (zh ? '已经到期' : 'Expired') : '',
     share.view_count > 0 ? (zh ? `看过 ${share.view_count} 次` : `Seen ${share.view_count === 1 ? 'once' : `${share.view_count} times`}`) : (zh ? '还没人看过' : 'Not seen yet'),
-    share.has_passcode ? (zh ? '要口令' : 'Asks for a passcode') : '',
+    share.has_passcode ? (zh ? '要口令' : 'Passcode required') : '',
     until && !ended ? (zh ? `${until}到期` : `Until ${until}`) : '',
-    zh ? `${shortDay(share.created_at, zh)}生成` : `Made ${shortDay(share.created_at, zh)}`,
+    zh ? `${shortDay(share.created_at, zh)}生成` : `Created ${shortDay(share.created_at, zh)}`,
   ].filter(Boolean)
 }
 
@@ -97,7 +97,7 @@ export function ShareLinkRow({ share, fresh, now, onMenu }: {
       {showing && !gone && !here && code && (
         <div className="weft-link-code">
           <img src={code} alt={zh ? '这个链接的二维码' : 'The QR code of this link'} />
-          <p>{nearby(url) ? (zh ? '手机连着同一个网络，扫一下就能看，不用登录。' : 'A phone on the same network can scan it and read, without signing in.') : (zh ? '用手机扫一下就能看，不用登录。' : 'Scan it with a phone and read, without signing in.')}</p>
+          <p>{nearby(url) ? (zh ? '手机连着同一个网络，扫一下就能看，不用登录。' : 'Scan with a phone on the same network to open this document.') : (zh ? '用手机扫一下就能看，不用登录。' : 'Scan with your phone to open this document.')}</p>
         </div>
       )}
     </li>

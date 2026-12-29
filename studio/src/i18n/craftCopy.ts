@@ -14,8 +14,6 @@ export const CRAFT_EN = {
   'tags.paletteLabel': 'Dominant palette',
 
   // Magazine-Grade Markdown
-  'md.words': '{count} words',
-  'md.chars': '{count} characters',
   'md.readMin': '~{min} min read',
   'md.copyMarkdown': 'Copy Markdown',
   'md.copyPlain': 'Copy Text',
@@ -195,8 +193,6 @@ export const CRAFT_ZH_CN: CraftCopyDict = {
   'tags.paletteLabel': '主色带',
 
   // Magazine-Grade Markdown
-  'md.words': '{count} 词',
-  'md.chars': '{count} 字',
   'md.readMin': '约 {min} 分钟',
   'md.copyMarkdown': '复制源码',
   'md.copyPlain': '复制纯文本',

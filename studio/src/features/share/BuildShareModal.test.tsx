@@ -116,6 +116,16 @@ it('asks for a language only where there is another one', async () => {
   expect(await screen.findByTestId('share-locale')).toBeInTheDocument()
 })
 
+it('describes the local-only link and labels the creation controls in English', async () => {
+  setStudioLocale('en')
+  service([], 'http://localhost:7000')
+  show({ onExport: vi.fn() })
+  expect(await screen.findByTestId('share-only-here')).toHaveTextContent('Only this computer can open these links.')
+  expect(screen.getByTestId('share-expiry')).toHaveAccessibleName('Expires')
+  expect(screen.getByTestId('build-share-create-btn')).toHaveAccessibleName('Create link')
+  expect(screen.getByRole('switch', { name: 'Allow Markdown downloads' })).toBeChecked()
+})
+
 it('makes and changes nothing in read-only mode', async () => {
   service([link({ expires_at: '2020-01-01T00:00:00Z' })])
   show({ readOnly: true })

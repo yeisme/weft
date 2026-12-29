@@ -77,8 +77,8 @@ export function RevisionChanges({ id, state, before, current }: {
 }) {
   const zh = useI18n().locale === 'zh-CN'
   const views = [
-    before && { value: 'made' as const, label: zh ? '这一版改了什么' : 'What it changed', testId: `revision-view-made-${id}` },
-    !sameState(state, current) && { value: 'now' as const, label: zh ? '和现在比' : 'Against now', testId: `revision-view-now-${id}` },
+    before && { value: 'made' as const, label: zh ? '这一版改了什么' : 'Changes', testId: `revision-view-made-${id}` },
+    !sameState(state, current) && { value: 'now' as const, label: zh ? '和现在比' : 'Compare to current', testId: `revision-view-now-${id}` },
     { value: 'page' as const, label: zh ? '全文' : 'Full text', testId: `revision-view-page-${id}` },
   ].filter((view) => !!view)
   const [chosen, setChosen] = useState<View | null>(null)
@@ -86,14 +86,14 @@ export function RevisionChanges({ id, state, before, current }: {
 
   return (
     <div className="weft-rev-changes" data-testid={`revision-changes-${id}`}>
-      {views.length > 1 && <Choice label={zh ? '看什么' : 'What to see'} value={view!} onChange={setChosen} options={views} />}
+      {views.length > 1 && <Choice label={zh ? '看什么' : 'Version view'} value={view!} onChange={setChosen} options={views} />}
       {view === 'made' && before && (
-        <RevisionDiffView from={before.doc} to={state.doc} head={titleRows(before, state, zh)} testId={`revision-visual-${id}`} label={zh ? '这一版改了什么' : 'What it changed'} />
+        <RevisionDiffView from={before.doc} to={state.doc} head={titleRows(before, state, zh)} testId={`revision-visual-${id}`} label={zh ? '这一版改了什么' : 'Changes'} />
       )}
       {view === 'now' && (
         <>
-          <p className="weft-rev-note">{zh ? '回到这一版会这样改现在的文档：' : 'Going back to it would change the document like this:'}</p>
-          <RevisionDiffView from={current.doc} to={state.doc} head={titleRows(current, state, zh)} testId={`revision-visual-${id}`} label={zh ? '回到这一版会改什么' : 'What going back would change'} />
+          <p className="weft-rev-note">{zh ? '以下是恢复这一版后的变化。' : 'Preview the changes before restoring.'}</p>
+          <RevisionDiffView from={current.doc} to={state.doc} head={titleRows(current, state, zh)} testId={`revision-visual-${id}`} label={zh ? '回到这一版会改什么' : 'Changes after restoring'} />
         </>
       )}
       {view === 'page' && (

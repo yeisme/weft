@@ -87,6 +87,8 @@ it('copies the marks as well where it can', async () => {
 it('writes an outline in the language of the page', () => {
   expect(buildOutlineSummaryText('印前说明', doc, true)).toBe('印前说明\n====\n11 字 · 约 1 分钟 · 任务 1/2\n\n- 印前说明\n  - 颜色')
   expect(buildOutlineSummaryText('Demo', '# One\n\nTwo words')).toBe('Demo\n====\n3 words · 1 min\n\n- One')
+  expect(buildOutlineSummaryText('One', '# One')).toContain('1 word · 1 min')
+  expect(buildOutlineSummaryText('校样', '# 校样')).toContain('2 characters · 1 min')
 })
 
 it('keeps an unsaved draft off the clipboard and does not download the last saved copy', async () => {
@@ -108,6 +110,13 @@ it('does not turn an empty or non-HTML success response into a download', async 
   opened(async () => Response.json({ items: [] }))
   await userEvent.click(screen.getByTestId('build-export-download-html'))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(saved).toHaveLength(0)
+})
+
+it('does not save a blank HTML body as a document', async () => {
+  opened(async () => new Response('  ', { headers: { 'Content-Type': 'text/html' } }))
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  await screen.findByRole('alert')
   expect(saved).toHaveLength(0)
 })
 

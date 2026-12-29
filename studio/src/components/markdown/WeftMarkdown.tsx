@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { documentLengthLabel } from '../../i18n/m18DocsCopy'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
@@ -173,7 +174,7 @@ export function WeftMarkdown({
     )
   }
 
-  const countLabel = ct(countsWords(stats, isZh) ? 'md.words' : 'md.chars', { count: stats.totalUnits.toLocaleString() })
+  const countLabel = documentLengthLabel(locale, stats.totalUnits, countsWords(stats, isZh))
 
   return (
     <div data-testid={testId} data-mode={mode} className={`flex min-h-0 flex-col ${className}`}>

@@ -162,7 +162,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
         <header className="weft-revs-head">
           <div>
             <h2>{t('revisions.title')}</h2>
-            <p>{readOnly ? t('revisions.readOnly') : zh ? '回到旧版本时，现在这一版也会留下，随时能撤销。' : 'Going back keeps the present version too, and can be undone.'}</p>
+            <p>{readOnly ? t('revisions.readOnly') : zh ? '回到旧版本时，现在这一版也会留下，随时能撤销。' : 'Restoring saves your current version. You can undo it.'}</p>
           </div>
           <Tooltip label={t('revisions.close')} keys={['Esc']}>
             <button type="button" className="weft-icon-btn" data-testid="revisions-close" aria-label={t('revisions.close')} disabled={!!restoringId} onClick={onClose}>
@@ -181,7 +181,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
           ) : query.isLoading ? (
             <Skeleton lines={4} label={t('revisions.loading')} />
           ) : versions.length === 0 ? (
-            <p className="weft-part-none" data-testid="revisions-empty">{zh ? '还没有历史版本。改过并保存之后就有了。' : 'No earlier versions yet. There is one after the next change is saved.'}</p>
+            <p className="weft-part-none" data-testid="revisions-empty">{zh ? '还没有历史版本。改过并保存之后就有了。' : 'Your first edit will appear here when you save.'}</p>
           ) : (
             <ol>
               {versions.map((version, i) => (
@@ -199,7 +199,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
               ))}
             </ol>
           )}
-          {records.length >= KEPT && <p className="weft-part-none">{zh ? `只保留最近 ${KEPT} 次改动，再早的已经清掉了。` : `The last ${KEPT} changes are kept; older ones are gone.`}</p>}
+          {records.length >= KEPT && <p className="weft-part-none">{zh ? `只保留最近 ${KEPT} 次改动，再早的已经清掉了。` : `Only the last ${KEPT} changes are kept.`}</p>}
         </div>
       </div>
     </div>

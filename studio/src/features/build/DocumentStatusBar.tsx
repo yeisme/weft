@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { historyQueryKeys, getProjectBacklinks } from '../../api/endpoints/changes'
 import { computeMarkdownStats, countsWords } from '../../components/markdown/markdownBlocks'
 import { useI18n } from '../../i18n'
-import { useDocsT } from '../../i18n/m18DocsCopy'
+import { documentLengthLabel, useDocsT } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 
 /**
@@ -63,7 +63,7 @@ export function DocumentStatusBar({
       ? dt('statusBacklinkSingular')
       : dt('statusBacklinks', { count: backlinks })
   const stats = computeMarkdownStats(doc)
-  const unitLabel = dt(countsWords(stats, locale === 'zh-CN') ? 'statusWords' : 'statusChars', { count: stats.totalUnits.toLocaleString() })
+  const unitLabel = documentLengthLabel(locale, stats.totalUnits, countsWords(stats, locale === 'zh-CN'))
 
   return (
     <div className="weft-doc-column">

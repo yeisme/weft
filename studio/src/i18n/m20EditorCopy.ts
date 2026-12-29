@@ -34,9 +34,9 @@ export const M20_EDITOR_EN = {
 
   // Feature 8: Reading Progress & Detailed Stats Popover
   'stats.progressAria': 'Reading progress',
-  'stats.detailsTitle': 'Document Statistics',
-  'stats.cjkChars': 'CJK characters',
-  'stats.englishWords': 'English words',
+  'stats.detailsTitle': 'Document statistics',
+  'stats.cjkChars': 'Han characters',
+  'stats.englishWords': 'Other words',
   'stats.lines': 'Lines',
   'stats.tasks': 'Tasks completed',
   'stats.readingTime': 'Est. reading time',
@@ -110,8 +110,8 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   // Feature 8: Reading Progress & Detailed Stats Popover
   'stats.progressAria': '阅读进度',
   'stats.detailsTitle': '文档字数统计',
-  'stats.cjkChars': '中文字符',
-  'stats.englishWords': '英文单词',
+  'stats.cjkChars': '汉字',
+  'stats.englishWords': '其他词数',
   'stats.lines': '总行数',
   'stats.tasks': '任务完成度',
   'stats.readingTime': '预计阅读',
