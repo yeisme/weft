@@ -41,7 +41,7 @@
     .weft-player [data-testid="wavy-scrubber"] svg { margin-top: 6px; }
     .weft-player-head :is(.weft-player-key, .weft-tab, .weft-player-timer button) { min-width: 44px; min-height: 44px; }
     .weft-player-head .weft-tab { justify-content: center; }
-    .weft-player-head .weft-tabs { gap: 8px; margin-bottom: 0; padding-right: 0; }
+    .weft-player-head .weft-tabs { gap: 8px; margin-bottom: 0; padding-right: 0; mask-image: none; }
     .weft-player-head .weft-player-timer { gap: 8px; }
     .weft-player-timer [role="dialog"] { display: grid; gap: 8px; max-height: calc(100dvh - 130px); overflow-y: auto; }
   }

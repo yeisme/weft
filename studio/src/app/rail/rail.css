@@ -15,7 +15,13 @@
 
 @layer components {
   .weft-rail { --ground: var(--bg-rail); --rail-here: color-mix(in oklab, var(--ink) 9%, var(--bg-rail)); background: var(--bg-rail); }
-  .weft-rail nav { scrollbar-color: transparent transparent; scrollbar-width: thin; }
+  .weft-rail nav {
+    scrollbar-color: transparent transparent;
+    scrollbar-width: thin;
+    scroll-padding-bottom: 16px;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+  }
   .weft-rail nav:hover { scrollbar-color: var(--line-strong) transparent; }
   .weft-rail-group + .weft-rail-group { margin-top: 20px; }
   /* Nothing is pinned: the place to pin lies in the gap, over nothing and moving nothing. */

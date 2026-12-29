@@ -346,8 +346,13 @@
   @media (max-width: 767px) {
     /* The same left edge as the name above and the content below: 16px. */
     .weft-page-bar { gap: 4px; margin-inline: 16px; }
-    .weft-page-left:has(> .weft-tabs) { -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
-    .weft-tabs { gap: 20px; padding-right: 20px; }
+    .weft-tabs {
+      gap: 20px;
+      padding-right: 20px;
+      scroll-padding-right: 20px;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+    }
     .weft-tab { min-width: 28px; justify-content: center; font-size: 14px; }
     .weft-tab:first-child { justify-content: flex-start; }
     .weft-page-tools { gap: 0; margin-right: -12px; }
