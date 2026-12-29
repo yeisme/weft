@@ -25,7 +25,7 @@ export function GatherModal({ tag: first, onClose }: { tag?: string; onClose: ()
   const [tag, setTag] = useState(first ?? '')
   const [query, setQuery] = useState('')
   const gather = useMutation({
-    mutationFn: () => synthesizePlaybook({ tag: query.trim() ? undefined : tag, query: query.trim() || undefined, save_as_build: true, locale }),
+    mutationFn: () => synthesizePlaybook({ tag: query.trim() ? undefined : tag, query: query.trim() || undefined, title: t('gatherTitle').replace('{about}', query.trim() || word(tag)), save_as_build: true, locale }),
     onSuccess: (made) => {
       void qc.invalidateQueries({ predicate: (q) => /project/.test(String(q.queryKey[0])) })
       onClose()

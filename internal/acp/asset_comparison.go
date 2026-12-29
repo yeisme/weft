@@ -75,7 +75,7 @@ func (m *Manager) CompareAssets(ctx context.Context, args json.RawMessage) (doma
 	reply := "```weft-ui\n" + strings.ReplaceAll(string(safe), "`", `\u0060`) + "\n```"
 	prompt := fmt.Sprintf("Compare these %d assets.", len(card.Items))
 	if req.Locale == "zh-CN" {
-		prompt = fmt.Sprintf("对比这 %d 项素材。", len(card.Items))
+		prompt = fmt.Sprintf("对比这 %d 份素材。", len(card.Items))
 	}
 	// Make separate comparisons recognizable in session history. Use only the
 	// same sanitized metadata that was included in the tool response.

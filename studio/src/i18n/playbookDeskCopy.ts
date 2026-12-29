@@ -93,6 +93,7 @@ const words = {
   gatherPick: ['选一个标签', 'Choose a tag'],
   gatherQuery: ['或者按搜索词', 'Or by search'],
   gatherGo: ['汇成文档', 'Gather'],
+  gatherTitle: ['{about} 合集', '{about}, gathered'],
   optional: ['不写也行', 'Optional'],
   tasteAbout: ['内置的 Agent 回答前、生成原型前，都会先读开着的守则。', 'The built-in Agent and new prototypes start from the rules that are on.'],
   noRules: ['还没有守则', 'No rules yet'],

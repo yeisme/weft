@@ -198,10 +198,10 @@ func TestReadOnlyBuiltinAgentNativeOrchestrator(t *testing.T) {
 		{"create prototype Refused prototype", nil, "weft_prototype_manage"},
 	} {
 		sess, msg := promptBuiltin(t, srv, tc.prompt, tc.wctx)
-		if msg.ProviderMode != "native_tools" || !strings.Contains(msg.ContentMarkdown, "read-only") {
+		if msg.ProviderMode != "native_tools" || !strings.Contains(msg.ContentMarkdown, "nothing was changed") {
 			t.Fatalf("%q: mode %q reply:\n%s", tc.prompt, msg.ProviderMode, msg.ContentMarkdown)
 		}
-		for _, claim := range []string{"Auto-Fixed", "Updated Build Document", "Created Task", "Created Folder", "Created Prototype", "Queued"} {
+		for _, claim := range []string{"mended", "Added to", "The task “", "The folder “", "The prototype “", "waits below"} {
 			if strings.Contains(msg.ContentMarkdown, claim) {
 				t.Fatalf("%q: reply claims %q:\n%s", tc.prompt, claim, msg.ContentMarkdown)
 			}

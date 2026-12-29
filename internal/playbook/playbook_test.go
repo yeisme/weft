@@ -85,7 +85,7 @@ func TestTaxonomyPromptRenderDistillReverseAndSynthesis(t *testing.T) {
 		SaveAsBuild: true,
 		Locale:      "zh-CN",
 	})
-	if err != nil || syn.ProjectID == "" || !strings.Contains(syn.Markdown, "```weft-ui") {
+	if err != nil || syn.ProjectID == "" || syn.PatternCount == 0 || !strings.HasPrefix(syn.Markdown, "# pricing 合集\n\n## 模式\n\n### ") {
 		t.Fatalf("SynthesizePlaybook: %+v err=%v", syn, err)
 	}
 }

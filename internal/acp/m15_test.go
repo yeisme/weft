@@ -107,7 +107,7 @@ func TestM15CleanContextAndOfflineLinks(t *testing.T) {
 	}
 	a.Summary = ""
 	for _, loc := range []string{"en", "zh-CN"} {
-		text := synthesizeOfflineAgentReply(loc, "Review", []domain.Asset{a}, nil)
+		text := synthesizeOfflineAgentReply(loc, []domain.Asset{a})
 		if !strings.Contains(text, "(weft://asset/a)") || strings.Contains(text, "<style>") || strings.Contains(text, "<!doctype") {
 			t.Fatal(text)
 		}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 
@@ -560,122 +559,6 @@ func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]a
 	}
 	s.publish(ctx, map[string]any{"op": "inbox_approved", "id": upd.ID, "committed_id": committedID})
 	return map[string]any{"inbox": upd, "committed_id": committedID, "entity": createdEntity}, nil
-}
-
-// SynthesizePlaybook summarizes accumulated Vault assets & pattern cards for a tag/topic/query into a structured Playbook brief.
-func (s *Service) SynthesizePlaybook(ctx context.Context, req apitypes.SynthesizePlaybookRequest) (apitypes.SynthesizePlaybookResponse, error) {
-	_ = s.EnsureDefaults(ctx)
-	isZH := strings.HasPrefix(strings.ToLower(req.Locale), "zh")
-	q := strings.TrimSpace(req.Query)
-	if q == "" && strings.TrimSpace(req.Tag) != "" {
-		q = "tag:" + s.store.ResolveTagAlias(ctx, req.Tag)
-	}
-	assets := s.gatherAssets(ctx, req.AssetIDs, q)
-	patterns, _ := s.store.ListPatternCards(ctx, store.PlaybookFilter{Tag: req.Tag, Query: req.Query, IncludePrivate: true})
-
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		scopeLabel := firstNonEmpty(req.Tag, req.Query, "Workspace")
-		if isZH {
-			title = fmt.Sprintf("%s · 设计知识沉淀综述", scopeLabel)
-		} else {
-			title = fmt.Sprintf("%s · Design Playbook Synthesis", scopeLabel)
-		}
-	}
-
-	// Tally top tags & dominant swatches across gathered assets.
-	tagFreq := map[string]int{}
-	swatchFreq := map[string]int{}
-	var assetIDs []string
-	for _, a := range assets {
-		assetIDs = append(assetIDs, a.ID)
-		for _, tg := range a.Tags {
-			tagFreq[s.store.ResolveTagAlias(ctx, tg.Key())]++
-		}
-		if a.Blob != nil {
-			for _, sw := range a.Blob.Palette {
-				swatchFreq[strings.ToUpper(sw)]++
-			}
-		}
-	}
-
-	var md strings.Builder
-	md.WriteString("# " + title + "\n\n")
-	if isZH {
-		md.WriteString(fmt.Sprintf("> 聚合分析 **%d 项素材** 与 **%d 张功能/模式卡**，用于沉淀长期设计决策与复用规范。\n\n", len(assets), len(patterns)))
-	} else {
-		md.WriteString(fmt.Sprintf("> Synthesized from **%d Vault assets** and **%d distilled Pattern Cards**.\n\n", len(assets), len(patterns)))
-	}
-	md.WriteString("```weft-ui\n")
-	metricsJSON, _ := json.Marshal(map[string]any{
-		"kind": "metrics", "title": title,
-		"items": []map[string]string{
-			{"label": "Assets Analyzed", "value": fmt.Sprintf("%d", len(assets))},
-			{"label": "Pattern Cards", "value": fmt.Sprintf("%d", len(patterns))},
-			{"label": "Unique Tags", "value": fmt.Sprintf("%d", len(tagFreq))},
-			{"label": "Color Swatches", "value": fmt.Sprintf("%d", len(swatchFreq))},
-		},
-	})
-	md.Write(metricsJSON)
-	md.WriteString("\n```\n\n")
-
-	if len(patterns) > 0 {
-		md.WriteString("## Distilled Feature & Interaction Patterns\n\n")
-		for _, p := range patterns {
-			md.WriteString(fmt.Sprintf("### %s\n%s\n", p.Title, p.Summary))
-			for _, step := range p.UserFlow {
-				md.WriteString("- " + step + "\n")
-			}
-			md.WriteByte('\n')
-		}
-	}
-	if len(assets) > 0 {
-		md.WriteString("## Grounded Reference Evidence\n\n")
-		for _, a := range assets {
-			md.WriteString(fmt.Sprintf("- %s — %s\n", domain.FormatAssetRef(a.Title, a.ID), firstNonEmpty(a.Summary, a.Excerpt, string(a.Stage))))
-		}
-		md.WriteByte('\n')
-	}
-	if len(tagFreq) > 0 {
-		type kv struct {
-			k string
-			v int
-		}
-		var list []kv
-		for k, v := range tagFreq {
-			list = append(list, kv{k, v})
-		}
-		sort.Slice(list, func(i, j int) bool { return list[i].v > list[j].v })
-		md.WriteString("## Dominant Taxonomy Signals\n\n")
-		for i := 0; i < len(list) && i < 8; i++ {
-			md.WriteString(fmt.Sprintf("- `%s` (%d)\n", list[i].k, list[i].v))
-		}
-		md.WriteByte('\n')
-	}
-
-	var projID string
-	if req.SaveAsBuild && !s.store.ReadOnly() {
-		proj, err := s.store.CreateProject(ctx, domain.CreatorProject{
-			Title:       title,
-			Summary:     fmt.Sprintf("Synthesized design playbook (%d assets, %d patterns).", len(assets), len(patterns)),
-			Stage:       domain.ProjectBuilding,
-			MarkdownDoc: md.String(),
-		}, assetIDs)
-		if err == nil {
-			projID = proj.ID
-			if s.index != nil {
-				s.index.SyncProjects(ctx, s.store)
-			}
-		}
-	}
-
-	return apitypes.SynthesizePlaybookResponse{
-		Title:        title,
-		Markdown:     md.String(),
-		AssetCount:   len(assets),
-		PatternCount: len(patterns),
-		ProjectID:    projID,
-	}, nil
 }
 
 func (s *Service) gatherAssets(ctx context.Context, ids []string, query string) []domain.Asset {

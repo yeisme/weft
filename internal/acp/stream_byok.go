@@ -45,30 +45,28 @@ func cleanAssetSummaryForAgent(a domain.Asset, locale string) string {
 			return truncateRunes(domain.RedactSensitiveText(clean), 89)
 		}
 	}
-	zh := isChineseLocale(locale)
+	words := wordsFor(locale)
 	if isHTML {
-		if zh {
-			return "交互式 HTML 样张"
-		}
-		return "Interactive HTML sample"
+		return words.say("可以点的网页", "A page you can click through")
 	}
 	if a.Language != "" {
 		lang := a.Language
 		if strings.EqualFold(lang, "typescript") {
 			lang = "TypeScript"
 		}
-		if zh {
-			return lang + " 代码片段"
-		}
-		return lang + " code snippet"
+		return lang + words.say(" 代码片段", " code snippet")
 	}
-	if mime != "" {
-		return mime
+	switch kind, _, _ := strings.Cut(mime, "/"); kind {
+	case "":
+		return words.say("参考素材", "Reference")
+	case "image":
+		return words.say("图片", "Picture")
+	case "video":
+		return words.say("视频", "Video")
+	case "audio":
+		return words.say("声音", "Sound")
 	}
-	if zh {
-		return "参考素材"
-	}
-	return "Reference asset"
+	return mime
 }
 
 // Keep already-incremental provider tokens immediate, and split buffered CLI

@@ -186,7 +186,7 @@ func TestManagerConcurrencyHealthAndSSEEvents(t *testing.T) {
 	updated, msg, queued, err := mgr.PromptSession(ctx, sess.ID, apitypes.AgentPromptRequest{
 		Prompt: "帮我整理素材", Locale: "zh-CN",
 	})
-	if err != nil || queued || msg == nil || updated.Status != "completed" || !strings.Contains(msg.ContentMarkdown, "本地离线模式") {
+	if err != nil || queued || msg == nil || updated.Status != "completed" || !strings.Contains(msg.ContentMarkdown, "还没有接模型") {
 		t.Fatalf("PromptSession = (status=%s queued=%v msg=%+v err=%v)", updated.Status, queued, msg, err)
 	}
 

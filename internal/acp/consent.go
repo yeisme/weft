@@ -141,24 +141,24 @@ func (m *Manager) PreviewHistory(ctx context.Context, sessionID string, req apit
 		project = w.ProjectID
 	}
 	if len(assets) > 0 {
-		out.Scopes = append(out.Scopes, fmt.Sprintf(label("%d 项素材及可用预览", "%d assets and available previews"), len(assets)))
+		out.Scopes = append(out.Scopes, fmt.Sprintf(label("%d 份素材和它们的预览图", "%d assets with their previews"), len(assets)))
 	}
 	if project != "" {
-		out.Scopes = append(out.Scopes, label("项目摘要与正文节选", "Project summary and excerpt"))
+		out.Scopes = append(out.Scopes, label("文档的简介和一段正文", "The document’s summary and part of its text"))
 	}
 	if w != nil {
 		if len(w.References) > 0 {
-			out.Scopes = append(out.Scopes, fmt.Sprintf(label("%d 项引用的元数据", "Metadata for %d references"), len(w.References)))
+			out.Scopes = append(out.Scopes, fmt.Sprintf(label("你提到的 %d 样东西的名字和说明", "Names and descriptions of %d things you mention"), len(w.References)))
 		}
 		if w.Route != "" || w.TopicID != "" || w.ScreenID != "" {
-			out.Scopes = append(out.Scopes, label("工作区位置", "Workspace location"))
+			out.Scopes = append(out.Scopes, label("你现在打开的是哪一页", "Which page you have open"))
 		}
 		if w.PrototypeID != "" || w.CanvasBoardID != "" {
-			out.Scopes = append(out.Scopes, label("原型或画布快照", "Prototype or canvas snapshot"))
+			out.Scopes = append(out.Scopes, label("原型或画布现在的样子", "The prototype or canvas as it is now"))
 		}
 	}
 	if m.tools != nil {
-		out.Scopes = append(out.Scopes, label("可用的个人创作偏好", "Personal creative preferences if available"))
+		out.Scopes = append(out.Scopes, label("你写下的创作偏好（如果有）", "Your own taste notes, if you wrote any"))
 	}
 	out.HistoryToken = historySignature(sess, t, req, time.Now().Add(5*time.Minute).Unix())
 	return out, nil

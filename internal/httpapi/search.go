@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/internal/webpage"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -539,8 +541,21 @@ func hasAnyTitleMatch(terms []string, title string) bool {
 	return false
 }
 
+var (
+	bareRefs  = regexp.MustCompile(`weft://[a-z]+/[\w-]+`)
+	docLinks  = regexp.MustCompile(`!?\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]`)
+	tickBoxes = regexp.MustCompile(`(?m)^([ \t]*[-*+][ \t]+)\[[ xX]\][ \t]+`)
+)
+
+// readableWords is Markdown the way somebody reads it: names without the addresses behind them, and no marks.
+func readableWords(markdown string) string {
+	named := docLinks.ReplaceAllString(strings.ReplaceAll(tickBoxes.ReplaceAllString(markdown, "$1"), "@[", "["), "$1")
+	return bareRefs.ReplaceAllString(webpage.PlainText(named), "")
+}
+
+// makeSearchSnippet cuts the words around the first hit. It cuts what is read, so that no half of an address is left over.
 func makeSearchSnippet(text string, terms []string, maxRunes int) string {
-	clean := strings.Join(strings.Fields(strings.TrimSpace(text)), " ")
+	clean := strings.Join(strings.Fields(readableWords(text)), " ")
 	if clean == "" {
 		return ""
 	}

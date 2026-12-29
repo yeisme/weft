@@ -90,8 +90,8 @@ func TestAgentNativeToolSynergyEndToEnd(t *testing.T) {
 	if promptRes.Message == nil || promptRes.Message.ProviderMode != "native_tools" {
 		t.Fatalf("expected native_tools mode, got %+v", promptRes.Message)
 	}
-	if !strings.Contains(promptRes.Message.ContentMarkdown, "Live DOM Telemetry") {
-		t.Fatalf("expected live DOM telemetry in agent reply, got:\n%s", promptRes.Message.ContentMarkdown)
+	if !strings.Contains(promptRes.Message.ContentMarkdown, "When opened: 1 script failed and the content is wider than the screen.") {
+		t.Fatalf("expected what the running screen showed in the reply, got:\n%s", promptRes.Message.ContentMarkdown)
 	}
 	var autofixPropID string
 	for _, p := range promptRes.Message.Proposals {

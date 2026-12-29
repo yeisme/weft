@@ -735,8 +735,7 @@ func makeCanvasManageHandler(st *store.Store, idx *index.Engine, hub kernel.Even
 				}
 			}
 			p, err := st.CreateProject(ctx, domain.CreatorProject{
-				Title: projTitle, Summary: fmt.Sprintf("Synthesized from Canvas board %q (%d nodes)", boardID, len(nodes)),
-				Stage: domain.ProjectBuilding, MarkdownDoc: md,
+				Title: projTitle, Stage: domain.ProjectBuilding, MarkdownDoc: md,
 			}, assetIDs)
 			if err != nil {
 				return nil, err

@@ -342,8 +342,7 @@ func (s *Server) wireAgentSynergy() {
 				}
 			}
 			p, cErr := st.CreateProject(ctx, domain.CreatorProject{
-				Title: title, Summary: fmt.Sprintf("Synthesized from Canvas %q (%d nodes)", boardID, len(nodes)),
-				Stage: domain.ProjectBuilding, MarkdownDoc: md,
+				Title: title, Stage: domain.ProjectBuilding, MarkdownDoc: md,
 			}, assetIDs)
 			if cErr != nil {
 				return "", "", true, cErr

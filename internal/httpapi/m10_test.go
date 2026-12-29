@@ -75,7 +75,7 @@ func TestM10ACPEngineTranslationsBilingualShowcaseAndCraft(t *testing.T) {
 	}
 	var skillRun apitypes.SkillRunDTO
 	_ = json.Unmarshal(rec.Body.Bytes(), &skillRun)
-	if !strings.Contains(skillRun.ResponseMarkdown, "关联参考素材") || len(skillRun.Proposals) == 0 || !strings.Contains(skillRun.Proposals[0].Title, "创作蓝图") {
+	if !strings.Contains(skillRun.ResponseMarkdown, "## 参考\n") || len(skillRun.Proposals) == 0 || skillRun.Proposals[0].Title != "新建文档「作品计划」" {
 		t.Fatalf("expected localized zh-CN skill output: %+v", skillRun)
 	}
 
