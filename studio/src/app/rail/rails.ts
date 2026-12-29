@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react'
+import { DeliveryRail } from './DeliveryRail'
 import { DocsRail } from './DocsRail'
+import { InsightsRail } from './InsightsRail'
 import { LibraryRail } from './LibraryRail'
 import { MusicRail } from './MusicRail'
 import { PlaybookRail } from './PlaybookRail'
@@ -24,6 +26,8 @@ const RAILS: Record<string, Rail> = {
   '/playbook': { zh: '沉淀库', en: 'Playbook', Content: PlaybookRail },
   '/prototypes': { zh: '原型', en: 'Prototypes', Content: PrototypesRail },
   '/music': { zh: '音乐', en: 'Music', Content: MusicRail },
+  '/share': { zh: '交付', en: 'Deliver', Content: DeliveryRail },
+  '/insights': { zh: '洞察', en: 'Insights', Content: InsightsRail },
   '/settings': { zh: '设置', en: 'Settings', Content: SettingsRail },
 }
 

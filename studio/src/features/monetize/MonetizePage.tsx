@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { PackageOpen, RefreshCw } from 'lucide-react'
 import { createProject, exportProjectPack, listProjects } from '../../api/endpoints/projects'
 import { listShareSeries } from '../../api/endpoints/shareExports'
@@ -29,8 +29,8 @@ import { NewPackModal } from './MonetizeModals'
 import { PackProductCard } from './PackProductCard'
 import { ShareExportPanel } from './ShareExportPanel'
 import { StorefrontPreviewModal } from './StorefrontPreviewModal'
+import { useDeliveryView, type DeliveryView } from './useDeliveryView'
 
-type View = 'works' | 'sent' | 'publish'
 /** Which dialog is open, and for which work. */
 type Dialog = { what: 'export' | 'preview' | 'footer' | 'deploy'; id: string } | null
 
@@ -40,22 +40,13 @@ export function MonetizePage() {
   const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const { view, setView, names } = useDeliveryView()
   const readOnly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [adding, setAdding] = useState(false)
   const [opening, setOpening] = useState(false)
   const [busyId, setBusyId] = useState('')
-
-  const tab = params.get('tab')
-  const view: View = tab === 'sent' || tab === 'publish' ? tab : 'works'
-  const setView = (next: View) => {
-    const now = new URLSearchParams(params)
-    if (next === 'works') now.delete('tab')
-    else now.set('tab', next)
-    setParams(now, { replace: true })
-  }
 
   const projects = useQuery({ queryKey: queryKeys.projectsAll, queryFn: ({ signal }) => listProjects(undefined, signal) })
   const series = useQuery({ queryKey: shareKeys.series, queryFn: listShareSeries })
@@ -131,11 +122,11 @@ export function MonetizePage() {
       title={t('share.title')}
       main={readOnly ? undefined : { label: t('monetize.newPack'), onClick: () => setAdding(true), testId: 'share-new-work' }}
       toolbar={
-        <Kinds<View> label={t('monetize.tabsAria')} value={view} onChange={setView}
+        <Kinds<DeliveryView> label={t('monetize.tabsAria')} value={view} onChange={setView}
           options={[
-            { value: 'works', label: zh ? '作品' : 'Works', count: works.length || undefined, testId: 'monetize-tab-packs' },
-            { value: 'sent', label: zh ? '发出去的' : 'Sent', count: series.data?.items?.length || undefined, testId: 'share-tab-sent' },
-            { value: 'publish', label: zh ? '发布到网站' : 'Publish', testId: 'monetize-tab-deploy' },
+            { value: 'works', label: names.works, count: works.length || undefined, testId: 'monetize-tab-packs' },
+            { value: 'sent', label: names.sent, count: series.data?.items?.length || undefined, testId: 'share-tab-sent' },
+            { value: 'publish', label: names.publish, testId: 'monetize-tab-deploy' },
           ]} />
       }
       actions={(

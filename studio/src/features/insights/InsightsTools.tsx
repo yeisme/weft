@@ -20,7 +20,7 @@ export function InsightsTools({ pulse, telemetry }: { pulse?: StudioPulseDTO; te
   )
   return (
     <>
-      <Part name={zh ? 'Agent 与自动化' : 'Agents and automation'} testId="insights-tools">
+      <Part name={zh ? 'Agent 与自动化' : 'Agents and automation'} id="insights-tools" testId="insights-tools">
         {pulse && line('rules', 'rules', zh ? '自动化' : 'Automation', zh ? `最近 7 天跑了 ${pulse.automation_runs_7d.toLocaleString()} 次` : `${pulse.automation_runs_7d.toLocaleString()} runs in 7 days`)}
         {pulse && pulse.remote_acp_nodes > 0 && line('agents', 'agents', zh ? '远程 Agent' : 'Remote Agents', [
           zh ? `${pulse.remote_acp_nodes} 台里 ${pulse.remote_acp_online} 台在线` : `${pulse.remote_acp_online} of ${pulse.remote_acp_nodes} online`,

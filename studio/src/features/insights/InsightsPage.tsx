@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, RefreshCw } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { getCreatorInsights, type CreatorInsightsV2Response } from '../../api/endpoints/insights'
 import { listProjects } from '../../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
@@ -37,6 +37,18 @@ export function InsightsPage() {
   const tasks = useQuery({ queryKey: tasksQueryKeys.all, queryFn: ({ signal }) => listTasks(undefined, signal), staleTime: 30_000, retry: false })
   const docs = useQuery({ queryKey: queryKeys.projectsAll, queryFn: ({ signal }) => listProjects(undefined, signal), staleTime: 30_000, retry: false })
   const data = insights.data
+  const { hash, key } = useLocation()
+  const loaded = Boolean(data)
+  // A direct link can arrive before the data. A refresh must not pull the reader back to the heading.
+  useEffect(() => {
+    if (!loaded || !hash.startsWith('#insights-')) return
+    const section = document.getElementById(hash.slice(1))
+    const heading = section?.querySelector('h2')
+    if (!section || !heading) return
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+    section.scrollIntoView?.({ block: 'start' })
+  }, [hash, key, loaded])
   const days = useMemo(() => lastDays(
     data?.distribution.daily_velocity ?? [],
     countByDay((tasks.data?.items ?? []).filter((task) => task.status === 'done').map((task) => task.updated_at || task.created_at)),
@@ -84,7 +96,7 @@ export function InsightsPage() {
     <>
       {others.some((query) => query.isError) && <PartialDataNotice testId="insights-partial-warning" body={zh ? '任务或文档没能读出来，下面少了它们的部分。' : 'Tasks or documents could not be read, so their parts are missing below.'} retryLabel={zh ? '再试一次' : 'Try again'} onRetry={() => { for (const query of others) void query.refetch() }} />}
       <Sheet>
-        <Part name={zh ? '现在' : 'Now'} testId="insights-now">
+        <Part name={zh ? '现在' : 'Now'} id="insights-now" testId="insights-now">
           <div className="weft-figures pt-2.5 pb-1" data-six="">
             {figure('assets', zh ? '素材' : 'Assets', dist.total_assets.toLocaleString(), zh ? `最近 7 天收了 ${sum.week.toLocaleString()} 个` : `${sum.week.toLocaleString()} in the last 7 days`, () => find('added:7d'))}
             {pulse && figure('tasks', zh ? '做完的任务' : 'Tasks done', pulse.tasks_total ? `${pulse.tasks_done} / ${pulse.tasks_total}` : '0', !pulse.tasks_total ? (zh ? '还没有任务' : 'No tasks yet') : zh ? `${pulse.tasks_in_progress} 件在做` : `${pulse.tasks_in_progress} in progress`, () => navigate('/tasks'))}
@@ -95,7 +107,7 @@ export function InsightsPage() {
           </div>
         </Part>
 
-        <Part name={zh ? '最近 30 天' : 'Last 30 days'} testId="insights-days-part"
+        <Part name={zh ? '最近 30 天' : 'Last 30 days'} id="insights-days" testId="insights-days-part"
           note={sum.total ? (zh ? `收了 ${sum.total} 个素材，有 ${sum.active} 天在收。点一天看那天收了什么。` : `${sum.total} assets on ${sum.active} days. Press a day to see what came in.`) : zh ? '还没有收进来素材。' : 'Nothing came in yet.'}>
           <DaysChart days={days} onDay={(date) => find(`added:${date}`)} />
           <WeeklyGoal week={sum.week} streak={sum.streak} />
@@ -110,7 +122,7 @@ export function InsightsPage() {
           </Part>
         )}
 
-        <Part name={zh ? '素材' : 'Assets'} testId="insights-kinds">
+        <Part name={zh ? '素材' : 'Assets'} id="insights-kinds" testId="insights-kinds">
           <div className="weft-ranked-row">
             <RankedList title={zh ? '是什么' : 'What they are'} testId="insights-media" empty="—" onPick={(kind) => find(`type:${kind}`)} items={dist.by_media_kind.filter((item) => item.count).sort(most).map((item) => ({ id: item.kind, name: t(`media.${item.kind}` as 'media.image'), count: item.count }))} />
             <RankedList title={zh ? '从哪里来' : 'Where they are from'} testId="insights-sources" empty="—" onPick={(source) => find(`source:${source}`)} items={dist.by_source_type.filter((item) => item.count).sort(most).map((item) => ({ id: item.source, name: t(`source.${item.source}` as 'source.local'), count: item.count }))} />
@@ -118,7 +130,7 @@ export function InsightsPage() {
           </div>
         </Part>
 
-        <Part name={zh ? '标签和颜色' : 'Tags and colours'} testId="insights-tags">
+        <Part name={zh ? '标签和颜色' : 'Tags and colours'} id="insights-tags" testId="insights-tags">
           <div className="weft-ranked-row">
             <RankedList title={zh ? '用得最多' : 'Used the most'} testId="insights-top-tags" empty={zh ? '还没有标签' : 'No tags yet'} onPick={(tag) => find(`tag:${tag}`)} items={dist.top_tags.filter((item) => isOwnTag(item.tag)).slice(0, 6).map((item) => ({ id: item.tag, name: item.tag, count: item.count }))} />
             <RankedList title={zh ? '常在一起' : 'Often together'} testId="insights-pairs" empty={zh ? '一个素材有两个以上标签时，这里会列出常在一起的' : 'Assets with two tags or more show here which go together'} onPick={(id) => { const [a, b] = id.split('\n'); find(`tag:${a} tag:${b}`) }}

@@ -236,6 +236,36 @@ function mockApiFetch(requestedUrls?: string[], options: { failTasks?: boolean }
 }
 
 describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
+  it('follows a directory link through asynchronous loading and moves the keyboard to the chosen heading', async () => {
+    mockApiFetch([])
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/insights#insights-days']}><StudioRoutes /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const days = await screen.findByTestId('insights-days-part')
+    expect(within(days).getByRole('heading', { name: 'Last 30 days' })).toHaveFocus()
+    expect(screen.getByTestId('insights-rail-days')).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByTestId('insights-rail-tools'))
+    expect(within(screen.getByTestId('insights-tools')).getByRole('heading', { name: 'Agents and automation' })).toHaveFocus()
+    expect(screen.getByTestId('insights-rail-tools')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('keeps the delivery directory in sync with the current tab', async () => {
+    mockApiFetch([])
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/share']}><StudioRoutes /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('monetize-row-prj_01')
+    expect(screen.getByTestId('delivery-rail-works')).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByTestId('delivery-rail-sent'))
+    expect(screen.getByTestId('share-tab-sent')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('monetize-tab-packs'))
+    expect(screen.getByTestId('delivery-rail-works')).toHaveAttribute('aria-current', 'page')
+  })
+
   it('sets the numbers, thirty days, what there is most of and what is under way as parts of one page', async () => {
     const urls: string[] = []
     mockApiFetch(urls)

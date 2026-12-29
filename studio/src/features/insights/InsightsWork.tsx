@@ -38,11 +38,11 @@ export function InsightsWork({ docs, tasks }: { docs: readonly CreatorProjectDTO
   )
   return (
     <>
-      <Part name={zh ? '文档' : 'Documents'} count={open.length} testId="insights-docs">
+      <Part name={zh ? '文档' : 'Documents'} count={open.length} id="insights-docs" testId="insights-docs">
         {byChange(open).map((doc) => line('project', doc.id, doc.title, t(`stage.${doc.stage}` as const), doc.updated_at, () => navigate(buildBuildUrl(doc.id))))}
         {!open.length && <p className="weft-part-none">{zh ? '没有在写的文档。' : 'No document is under way.'}</p>}
       </Part>
-      <Part name={zh ? '任务' : 'Tasks'} count={undone.length} testId="insights-tasks">
+      <Part name={zh ? '任务' : 'Tasks'} count={undone.length} id="insights-tasks" testId="insights-tasks">
         {byChange(undone).map((task) => line('task', task.id, task.title, t(taskStatusLabelKey(task.status)), task.updated_at, () => navigate(`/tasks?task=${encodeURIComponent(task.id)}`)))}
         {!undone.length && <p className="weft-part-none">{tasks.length ? (zh ? '任务都做完了。' : 'All tasks are done.') : zh ? '还没有任务。' : 'No tasks yet.'}</p>}
       </Part>
