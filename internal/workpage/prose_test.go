@@ -54,12 +54,20 @@ func TestProseTrustsNothing(t *testing.T) {
 func TestDrawnBlocksAreReadable(t *testing.T) {
 	block := func(json string) string { return "```weft-ui\n" + json + "\n```" }
 	for _, c := range []struct{ name, doc, want string }{
-		{"figures", block(`{"kind":"metrics","title":"Reach","items":[{"label":"Readers","value":1200,"delta":"+4%"}]}`),
-			`<figure><figcaption>Reach</figcaption><dl class="figures"><div><dt>Readers</dt><dd>1200<small>+4%</small></dd></div></dl></figure>`},
+		{"figures", block(`{"kind":"metrics","title":"Reach","items":[{"label":"Readers","value":1200,"delta":"+4%"},{"label":"Late","value":3,"delta":0},{"label":"Open","value":9,"delta":"2","trend":"down","hint":"less is *better*"}]}`),
+			`<figure><figcaption>Reach</figcaption><dl class="figures"><div><dt>Readers</dt><dd>1200<small>+4%</small></dd></div><div><dt>Late</dt><dd>3<small>±0</small></dd></div><div><dt>Open</dt><dd>9<small>↓ 2</small></dd><dd class="hint">less is <em>better</em></dd></div></dl></figure>`},
 		{"bars", block(`{"type":"bar-chart","data":[{"label":"Mon","value":2},{"label":"Tue","value":4}]}`),
 			`<figure><div class="bars"><div><span>Mon</span><i style="width:50.0%"></i><b>2</b></div><div><span>Tue</span><i style="width:100.0%"></i><b>4</b></div></div></figure>`},
+		{"a unit that is a word stands apart from its number", block(`{"type":"bar-chart","unit":"件","data":[{"label":"Mon","value":2}]}`), `<figure><div class="bars"><div><span>Mon</span><i style="width:100.0%"></i><b>2 件</b></div></div></figure>`},
+		{"one that is a sign does not", block(`{"type":"bar-chart","unit":"%","data":[{"label":"Mon","value":2}]}`), `<figure><div class="bars"><div><span>Mon</span><i style="width:100.0%"></i><b>2%</b></div></div></figure>`},
 		{"a comparison", block(`{"kind":"comparison","columns":["A",{"label":"B"}],"rows":[{"label":"Price","values":["$0",true]},["Export",false,"x"]]}`),
 			`<figure><div class="wide"><table><thead><tr><th></th><th>A</th><th>B</th></tr></thead><tbody><tr><th>Price</th><td>$0</td><td>✓</td></tr><tr><th>Export</th><td>—</td><td>x</td></tr></tbody></table></div></figure>`},
+		{"a comparison with a head for the names", block(`{"type":"comparison","columns":["What","A","B"],"rows":[["Price","$0","$9"],["Export",true,false]]}`),
+			`<figure><div class="wide"><table><thead><tr><th>What</th><th>A</th><th>B</th></tr></thead><tbody><tr><th>Price</th><td>$0</td><td>$9</td></tr><tr><th>Export</th><td>✓</td><td>—</td></tr></tbody></table></div></figure>`},
+		{"two assets", block(`{"type":"asset-compare","title":"Which","items":[{"title":"One","media":"image","stage":"curated","width":1600,"height":1200,"colors":["#f4efe6","red;x"],"tags":["a","<b>"]},{"title":"Two","media":"image","stage":"spark","size":2048}]}`),
+			`<figure><figcaption>Which</figcaption><div class="wide"><table><thead><tr><th></th><th>One</th><th>Two</th></tr></thead><tbody><tr><th>Type</th><td>Picture</td><td>Picture</td></tr><tr><th>Dimensions</th><td>1600 × 1200</td><td></td></tr><tr><th>Size</th><td></td><td>2 KB</td></tr><tr><th>Stage</th><td>Curated</td><td>Spark</td></tr><tr><th>Colours</th><td><span class="dots"><i style="background-color:#f4efe6"></i></span></td><td></td></tr><tr><th>Tags</th><td>a, &lt;b&gt;</td><td></td></tr></tbody></table></div></figure>`},
+		{"a choice", block(`{"type":"select-list","options":[{"label":"Web"},{"label":"Print","selected":true,"description":"On paper"},{"label":"Both"}]}`),
+			`<figure><ul class="steps"><li><b>Print</b><p>On paper</p></li></ul></figure>`},
 		{"steps", block(`{"kind":"timeline","steps":[{"title":"Print","date":"May","description":"On paper"},"Bind"]}`),
 			`<figure><ol class="steps"><li><b>Print</b><time>May</time><p>On paper</p></li><li><b>Bind</b></li></ol></figure>`},
 		{"things to do", block(`{"kind":"checklist","items":[{"label":"a","done":true},"b"]}`), `<figure><ul class="ticks"><li data-done>a</li><li data-open>b</li></ul></figure>`},

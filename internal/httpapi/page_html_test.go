@@ -1,0 +1,206 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/workpage"
+	"github.com/yeisme/weft/pkg/apitypes"
+)
+
+func TestADocumentIsSavedAsOnePage(t *testing.T) {
+	srv, svc := newTestServer(t)
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/vault/starter:seed?locale=zh-CN", builtinToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("starter: %d %s", rec.Code, rec.Body)
+	}
+	var listed struct {
+		Items []apitypes.AssetDTO `json:"items"`
+	}
+	if err := json.Unmarshal(doJSONReq(t, srv, http.MethodGet, "/api/v1/vault/assets?limit=100", builtinToken, nil).Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	id := map[string]string{}
+	for _, a := range listed.Items {
+		id[a.Title] = a.ID
+	}
+	grid, note := id["瑞士暖纸十二栏版面网格"], id["创作工作台工艺准则"]
+	secret, _, err := svc.IngestAsset(t.Context(), kernel.IngestAssetInput{
+		FilenameHint: "client.svg", Title: "Client brief", Rights: domain.RightsUserPrivate,
+		Reader: strings.NewReader(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"></svg>`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made apitypes.CreatorProjectDTO
+	rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/projects", builtinToken, map[string]any{
+		"title": "印前说明", "summary": "给印厂", "price_cents": 4900,
+		"markdown_doc": strings.Join([]string{
+			"# 印前说明", "一**句**话。", "@[别名](weft://asset/" + grid + ")", "- 见 @[别名](weft://asset/" + grid + ")", "weft://asset/" + secret.ID,
+			"![说明](weft://asset/" + note + ")", "```\nweft://asset/" + grid + "\n```", "> [!TIP] 小窍门\n> 先打样。", "<script>alert(1)</script>",
+		}, "\n\n"),
+	})
+	if err := json.Unmarshal(rec.Body.Bytes(), &made); err != nil || made.ID == "" {
+		t.Fatalf("project: %d %s", rec.Code, rec.Body)
+	}
+
+	path := "/api/v1/projects/" + made.ID + "/page.html"
+	rec = doJSONReq(t, srv, http.MethodGet, path+"?locale=zh-CN&download=1", "", nil)
+	page := rec.Body.String()
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Security-Policy") != "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:" || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), `attachment; filename="`) {
+		t.Fatalf("page: %d %v", rec.Code, rec.Header())
+	}
+	if n := rec.Header().Get("X-Weft-Withheld"); n != "1" {
+		t.Errorf("%s private assets are said to be left out, want 1", n)
+	}
+	for _, want := range []string{
+		`<html lang="zh-CN">`, "<h1>印前说明</h1>", `<p class="summary">给印厂</p>`, "<p>一<b>句</b>话。</p>", `<figure class="shown"><img src="data:image/`,
+		"<figcaption>瑞士暖纸十二栏版面网格</figcaption>", "<li>见 瑞士暖纸十二栏版面网格</li>", "（没有放进来的素材）", `<p class="named">创作工作台工艺准则 <span>`,
+		`<aside data-kind="tip"><b>小窍门</b><p>先打样。</p></aside>`, "&lt;script&gt;alert(1)",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	for _, bad := range []string{secret.Title, secret.ID, "weft://", "别名", "$49", "里面有什么", "Weft", "\x03", "<script"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the page holds %q", bad)
+		}
+	}
+	if n := strings.Count(page, "<figure"); n != 1 {
+		t.Errorf("%d pictures, want the one that stands on a line of its own", n)
+	}
+
+	text := doJSONReq(t, srv, http.MethodGet, path+"?locale=zh-CN&part=text", "", nil).Body.String()
+	if !strings.HasPrefix(text, "<p>一<b>句</b>话。</p>") || strings.Contains(text, "<img") || !strings.Contains(text, `<p class="named">瑞士暖纸十二栏版面网格 <span>`) {
+		t.Errorf("the text to paste: %s", text)
+	}
+	if rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects/prj_nobody/page.html", "", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a document that is not there -> %d", rec.Code)
+	}
+}
+
+func TestDocumentAndPublicShareHidePrivateMetadata(t *testing.T) {
+	srv, svc := newTestServer(t)
+	secret, _, err := svc.IngestAsset(t.Context(), kernel.IngestAssetInput{
+		FilenameHint: "memo.txt", Title: "Private label", Rights: domain.RightsUserPrivate,
+		Reader: strings.NewReader("draft for the team"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := "![Private label](weft://asset/" + secret.ID + ")"
+	pair := fmt.Sprintf("{\"kind\":\"asset-compare\",\"title\":\"Proofs\",\"items\":[{\"id\":%q,\"title\":\"Old private title\",\"tags\":[\"embargoed\"],\"media\":\"image\"},{\"id\":\"deleted\",\"title\":\"Lost\",\"media\":\"audio\"}]}", secret.ID)
+	doc := strings.Join([]string{"---", "icon: 📎", "", "revenue: private-property", "cover_y: 30", "---", "# Paper", "", "Public words", "Compare " + alias, "[Old name](weft://asset/" + secret.ID + ")", "weft://asset/" + secret.ID + "#region=private-region", "<!-- private-comment -->", "~~~weft-ui", pair, "~~~", "/Users/demo/PrivateMemo", "weft://task/tsk_private"}, "\r\n")
+	var project apitypes.CreatorProjectDTO
+	rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/projects", builtinToken, map[string]any{
+		"title": "Paper", "markdown_doc": doc, "summary": "See " + alias, "cover_asset_id": secret.ID,
+	})
+	if err := json.Unmarshal(rec.Body.Bytes(), &project); err != nil || project.ID == "" {
+		t.Fatalf("project: %d %v", rec.Code, err)
+	}
+	if _, err := svc.Store().UpsertTranslation(t.Context(), domain.ContentTranslation{
+		EntityType: "project", EntityID: project.ID, Locale: "zh-CN", Title: "译文", Summary: alias, MarkdownDoc: doc + "\r\n这是一段译文。",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(name, text string) {
+		t.Helper()
+		if !strings.Contains(text, "Public words") {
+			t.Errorf("%s lost the document", name)
+		}
+		for _, bad := range []string{secret.ID, "Private label", "Old name", "Old private title", "private-property", "private-region", "private-comment", "/Users/demo", "tsk_private", "embargoed", "weft://asset/"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s includes %q", name, bad)
+			}
+		}
+	}
+	base := "/api/v1/projects/" + project.ID
+	for _, part := range []string{"/page.html?locale=en", "/page.html?locale=zh-CN&part=text", "/showcase.html?locale=bilingual"} {
+		rec = doJSONReq(t, srv, http.MethodGet, base+part, builtinToken, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s got %d", part, rec.Code)
+		}
+		check(part, rec.Body.String())
+		if strings.HasPrefix(part, "/page") && rec.Header().Get("X-Weft-Withheld") != "1" {
+			t.Errorf("each private asset counted once, got %q", rec.Header().Get("X-Weft-Withheld"))
+		}
+	}
+	var share apitypes.ProjectShareDTO
+	rec = doJSONReq(t, srv, http.MethodPost, base+"/shares", builtinToken, map[string]any{"locale": "en", "allow_download": true})
+	if err := json.Unmarshal(rec.Body.Bytes(), &share); err != nil || share.Token == "" {
+		t.Fatalf("share: %d %v", rec.Code, err)
+	}
+	public := "/api/v1/public/shares/" + share.Token
+	rec = doJSONReq(t, srv, http.MethodGet, public, "", nil)
+	var view apitypes.PublicShareViewResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || len(view.Translations) != 1 {
+		t.Fatalf("public share: %d %v", rec.Code, err)
+	}
+	check("public view", rec.Body.String())
+	check("translation", view.Translations[0].MarkdownDoc)
+	if !strings.Contains(view.MarkdownDoc, "cover_y: 30") {
+		t.Error("safe display properties were lost")
+	}
+	check("download", doJSONReq(t, srv, http.MethodGet, public+"/download.md", "", nil).Body.String())
+	saved, err := svc.Store().GetProject(t.Context(), project.ID)
+	if err != nil || !strings.Contains(saved.MarkdownDoc, "private-property") {
+		t.Fatal("export changed original document")
+	}
+}
+
+func TestDocumentExportsStayIndependent(t *testing.T) {
+	_, svc := newTestServer(t)
+	ctx := t.Context()
+	st := svc.Store()
+	secret, _, err := svc.IngestAsset(ctx, kernel.IngestAssetInput{FilenameHint: "unpublished.txt", Title: "Draft", Rights: domain.RightsUserPrivate, Reader: strings.NewReader("A")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.CreateProject(ctx, domain.CreatorProject{Title: "Written today", MarkdownDoc: "Original text"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range []domain.ContentTranslation{
+		{EntityType: "project", EntityID: p.ID, Locale: "en", SourceHash: "previous", MarkdownDoc: "Removed yesterday"},
+		{EntityType: "project", EntityID: p.ID, Locale: "zh-CN", Title: "翻译", MarkdownDoc: "译文 " + domain.AssetRefPrefix + secret.ID},
+	} {
+		if _, err := st.UpsertTranslation(ctx, tr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := workpage.Gatherer{Store: st, Pictures: svc}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := g.Document(cancelled, p, workpage.Tongue{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled read returned %v", err)
+	}
+	var wg sync.WaitGroup
+	for i := range 10 {
+		wg.Go(func() {
+			lang := workpage.Tongue{ZH: i%2 == 1}
+			d, err := g.Document(ctx, p, lang)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			out, err := d.Page(lang)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			got := string(out)
+			if strings.Contains(got, secret.ID) || strings.Contains(got, "Removed yesterday") || strings.Contains(got, "Original text") == lang.ZH || strings.Contains(got, "译文") != lang.ZH || (d.Withheld == 1) != lang.ZH {
+				t.Errorf("wrong body or withheld count for %v", lang)
+			}
+		})
+	}
+	wg.Wait()
+}

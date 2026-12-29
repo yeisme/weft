@@ -19,6 +19,8 @@ type ProjectShareDTO struct {
 
 type ListProjectSharesResponse struct {
 	Items []ProjectShareDTO `json:"items"`
+	// BaseURL is where the links lead, also while there is none yet.
+	BaseURL string `json:"base_url"`
 }
 
 type CreateProjectShareRequest struct {

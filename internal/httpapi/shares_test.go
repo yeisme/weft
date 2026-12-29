@@ -66,6 +66,12 @@ func TestProjectShareLinksLifecycleSecurityAndPublicView(t *testing.T) {
 		t.Fatalf("link private asset -> %d: %s", linkRec.Code, linkRec.Body.String())
 	}
 
+	// Where links lead is said before there is one, so that nobody makes one only this computer can open.
+	var none apitypes.ListProjectSharesResponse
+	if err := json.Unmarshal(doJSONReq(t, srv, http.MethodGet, "/api/v1/projects/"+project.ID+"/shares", "test-token", nil).Body.Bytes(), &none); err != nil || len(none.Items) != 0 || !strings.HasPrefix(none.BaseURL, "http://") {
+		t.Fatalf("the list of links before the first: %v %+v", err, none)
+	}
+
 	// Create open share link.
 	createRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/projects/"+project.ID+"/shares", "test-token", map[string]any{
 		"locale":         "zh-CN",

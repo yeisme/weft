@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // A block an Agent has drawn into a document is JSON. In the Studio it is a part one can use; here it is the same facts as
@@ -64,6 +68,32 @@ func number(v any) (float64, bool) {
 	return n, err == nil
 }
 
+var nothingRe = regexp.MustCompile(`^0(\.0+)?\s*%?$`)
+
+// change says which way a number went where its words do not, and marks no change at all, so that a lone 0 is not read as
+// a part of the number.
+func change(m fields) string {
+	delta := m.text("delta", "change")
+	switch first, _ := utf8.DecodeRuneInString(delta); {
+	case nothingRe.MatchString(delta):
+		return "±" + delta
+	case delta == "" || strings.ContainsRune("+-−±↑↓▲▼", first):
+	case m.text("trend") == "up":
+		return "↑ " + delta
+	case m.text("trend") == "down":
+		return "↓ " + delta
+	}
+	return delta
+}
+
+// withUnit sets a space before a unit that is a word, and none before a sign or a lone letter.
+func withUnit(n, unit string) string {
+	if first, size := utf8.DecodeRuneInString(unit); unicode.IsLetter(first) && (len(unit) > 1 || size > 1) {
+		return n + " " + unit
+	}
+	return n + unit
+}
+
 func (p *prose) figure(raw string) {
 	var one map[string]any
 	if json.Unmarshal([]byte(raw), &one) != nil {
@@ -86,41 +116,42 @@ func (p *prose) spec(f fields) {
 			b.WriteString("<" + tag + ">" + inline(text) + "</" + tag + ">")
 		}
 	}
-	switch strings.ToLower(f.text("kind", "type")) {
+	switch strings.ToLower(f.text("type", "kind", "component")) {
 	case "metrics", "metric", "kpi", "kpis", "stats", "stat":
 		for _, item := range f.list("items", "metrics", "data", "stats") {
 			m := fieldsOf(item, "label")
 			b.WriteString("<div>")
 			say("dt", m.text("label", "name", "title"))
 			b.WriteString("<dd>" + inline(m.text("value", "amount", "number")))
-			say("small", m.text("delta", "change"))
-			b.WriteString("</dd></div>")
+			say("small", change(m))
+			b.WriteString("</dd>")
+			if hint := m.text("hint", "note", "description"); hint != "" {
+				b.WriteString(`<dd class="hint">` + inline(hint) + "</dd>")
+			}
+			b.WriteString("</div>")
 		}
 		p.titled(f, "dl", "figures", b.String())
 	case "bar-chart", "barchart", "bar", "chart":
 		p.titled(f, "div", "bars", bars(f))
 	case "comparison", "compare", "table":
-		b.WriteString("<table><thead><tr><th></th>")
-		for _, column := range f.list("columns", "options", "headers") {
-			b.WriteString("<th>" + inline(fieldsOf(column, "label").text("label", "name", "title")) + "</th>")
-		}
-		b.WriteString("</tr></thead><tbody>")
-		for _, row := range f.list("rows", "features", "items") {
-			name, values := "", []any(nil)
-			if cells, ok := row.([]any); ok && len(cells) > 0 {
-				name, values = words(cells[0]), cells[1:]
-			} else {
-				r := fieldsOf(row, "label")
-				name, values = r.text("label", "name", "feature"), r.list("values", "cells", "data")
+		p.titled(f, "div", "wide", comparison(f))
+	case "asset-compare":
+		p.titled(f, "div", "wide", p.assets(f))
+	case "select-list", "select", "dropdown", "options", "choices":
+		// Only what was chosen. The others stay with whoever wrote it.
+		options := f.list("options", "items", "choices", "data")
+		for i, option := range options {
+			o := fieldsOf(option, "label")
+			if chosen, _ := o.first("selected", "default").(bool); !chosen && i > 0 {
+				continue
 			}
-			b.WriteString("<tr><th>" + inline(name) + "</th>")
-			for _, value := range values {
-				b.WriteString("<td>" + inline(words(value)) + "</td>")
-			}
-			b.WriteString("</tr>")
+			b.Reset()
+			b.WriteString("<li>")
+			say("b", o.text("label", "title", "name"))
+			say("p", o.text("description", "hint", "note"))
+			b.WriteString("</li>")
 		}
-		b.WriteString("</tbody></table>")
-		p.titled(f, "div", "wide", b.String())
+		p.titled(f, "ul", "steps", b.String())
 	case "timeline", "steps", "roadmap":
 		for _, step := range f.list("steps", "items", "events", "milestones") {
 			s := fieldsOf(step, "title")
@@ -159,6 +190,120 @@ func (p *prose) spec(f fields) {
 	}
 }
 
+func comparison(f fields) string {
+	type row struct {
+		name   string
+		values []any
+	}
+	var rows []row
+	for _, raw := range f.list("rows", "features", "items") {
+		if cells, ok := raw.([]any); ok && len(cells) > 0 {
+			rows = append(rows, row{words(cells[0]), cells[1:]})
+			continue
+		}
+		r := fieldsOf(raw, "label")
+		rows = append(rows, row{r.text("label", "name", "feature"), r.list("values", "cells", "data")})
+	}
+	var heads []string
+	for _, column := range f.list("columns", "options", "headers") {
+		heads = append(heads, fieldsOf(column, "label").text("label", "name", "title"))
+	}
+	// Some tables are written with a head for the names of the rows as well. It belongs in the corner, otherwise every
+	// value stands under the wrong name.
+	corner := ""
+	if len(heads) > 1 && len(rows) > 0 && !slices.ContainsFunc(rows, func(r row) bool { return len(r.values) != len(heads)-1 }) {
+		corner, heads = heads[0], heads[1:]
+	}
+	var b strings.Builder
+	b.WriteString("<table><thead><tr><th>" + inline(corner) + "</th>")
+	for _, head := range heads {
+		b.WriteString("<th>" + inline(head) + "</th>")
+	}
+	b.WriteString("</tr></thead><tbody>")
+	for _, r := range rows {
+		b.WriteString("<tr><th>" + inline(r.name) + "</th>")
+		for _, value := range r.values {
+			b.WriteString("<td>" + inline(words(value)) + "</td>")
+		}
+		b.WriteString("</tr>")
+	}
+	b.WriteString("</tbody></table>")
+	return b.String()
+}
+
+var (
+	mediaNames = map[string]Text{"image": {"图片", "Picture"}, "audio": {"音频", "Audio"}, "video": {"视频", "Video"}, "document": {"文档", "Document"}, "interactive": {"网页", "Web page"}}
+	stageNames = map[string]Text{"spark": {"收集箱", "Spark"}, "curated": {"已整理", "Curated"}, "building": {"实现中", "Building"}, "realized": {"已定稿", "Ready"}, "monetized": {"已交付", "Shipped"}}
+)
+
+// assets sets two assets side by side: what each is, and nothing where neither says anything.
+func (p *prose) assets(f fields) string {
+	items := f.list("items")
+	if len(items) < 2 {
+		return ""
+	}
+	pair := [2]fields{fieldsOf(items[0], "title"), fieldsOf(items[1], "title")}
+	in := func(t Text) string {
+		if p.zh {
+			return t.ZH
+		}
+		return t.EN
+	}
+	only, _ := f.first("differencesOnly").(bool)
+	var b strings.Builder
+	row := func(name Text, read func(fields) string) {
+		left, right := read(pair[0]), read(pair[1])
+		if left == "" && right == "" || only && left == right {
+			return
+		}
+		b.WriteString("<tr><th>" + in(name) + "</th><td>" + left + "</td><td>" + right + "</td></tr>")
+	}
+	row(Text{"类型", "Type"}, func(a fields) string { return in(mediaNames[a.text("media")]) })
+	row(Text{"尺寸", "Dimensions"}, func(a fields) string {
+		width, height := a.text("width"), a.text("height")
+		if width == "" || height == "" {
+			return ""
+		}
+		return html.EscapeString(width + " × " + height)
+	})
+	row(Text{"文件大小", "Size"}, func(a fields) string {
+		if size, ok := a.first("size").(float64); ok && size > 0 {
+			return Bytes(int64(size))
+		}
+		return ""
+	})
+	row(Text{"评分", "Rating"}, func(a fields) string {
+		if stars, ok := a.first("rating").(float64); ok && stars > 0 {
+			return fmt.Sprintf("%.0f / 5", stars)
+		}
+		return ""
+	})
+	row(Text{"阶段", "Stage"}, func(a fields) string { return in(stageNames[a.text("stage")]) })
+	row(Text{"颜色", "Colours"}, func(a fields) string {
+		var dots strings.Builder
+		for _, colour := range a.list("colors") {
+			if hex, _ := colour.(string); colourRe.MatchString(hex) {
+				dots.WriteString(`<i style="background-color:` + hex + `"></i>`)
+			}
+		}
+		if dots.Len() == 0 {
+			return ""
+		}
+		return `<span class="dots">` + dots.String() + "</span>"
+	})
+	row(Text{"标签", "Tags"}, func(a fields) string {
+		var tags []string
+		for _, tag := range a.list("tags") {
+			tags = append(tags, html.EscapeString(words(tag)))
+		}
+		return strings.Join(tags, in(Text{"、", ", "}))
+	})
+	if b.Len() == 0 {
+		return ""
+	}
+	return "<table><thead><tr><th></th><th>" + inline(pair[0].text("title")) + "</th><th>" + inline(pair[1].text("title")) + "</th></tr></thead><tbody>" + b.String() + "</tbody></table>"
+}
+
 func (p *prose) titled(f fields, tag, class, body string) {
 	if body == "" {
 		return
@@ -180,7 +325,11 @@ func bars(f fields) string {
 	source := f.first("data", "items", "bars", "values", "series")
 	if named, ok := source.(map[string]any); ok {
 		source = nil
-		for label, value := range named {
+		for i, label := range slices.Sorted(maps.Keys(named)) {
+			if i == 24 {
+				break
+			}
+			value := named[label]
 			if n, ok := number(value); ok {
 				all, most = append(all, bar{label, words(value), n}), max(most, n)
 			}
@@ -203,7 +352,7 @@ func bars(f fields) string {
 		}
 		shown := entry.text("display", "text")
 		if shown == "" {
-			shown = words(value) + f.text("unit")
+			shown = withUnit(words(value), f.text("unit"))
 		}
 		all, most = append(all, bar{label, shown, n}), max(most, n)
 	}

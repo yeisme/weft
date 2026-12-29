@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/ingest"
@@ -39,7 +40,8 @@ type Gatherer struct {
 	Store    *store.Store
 	Pictures Pictures
 	Clean    func(string) string // whatever else the caller takes out, before what always goes
-	room     int
+	each     int64               // the largest picture, as it is stored
+	room     int                 // for all that are still to come, as they stand in the page
 }
 
 var controlRe = regexp.MustCompile(`[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]`)
@@ -62,10 +64,10 @@ func (g *Gatherer) picture(ctx context.Context, a *domain.Asset, variant string,
 	}
 	defer f.Close()
 	shows := meta.MIME == "image/png" || meta.MIME == "image/jpeg" || meta.MIME == "image/svg+xml"
-	if !shows || meta.Size <= 0 || meta.Size > maxPicture || base64.StdEncoding.EncodedLen(int(meta.Size)) > min(most, g.room) {
+	if !shows || meta.Size <= 0 || meta.Size > g.each || base64.StdEncoding.EncodedLen(int(meta.Size)) > min(most, g.room) {
 		return ""
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, maxPicture+1))
+	raw, err := io.ReadAll(io.LimitReader(f, g.each+1))
 	if err != nil || int64(len(raw)) != meta.Size {
 		return ""
 	}
@@ -110,6 +112,15 @@ func (g *Gatherer) translations(ctx context.Context, kind string, ids []string) 
 	return out
 }
 
+// A translation tied to a previous draft can still contain text the author removed.
+func currentTranslation(p domain.CreatorProject, tr domain.ContentTranslation) bool {
+	return tr.SourceHash == "" || tr.SourceHash == translate.ComputeSourceHash(p.Title, p.Summary, "", p.MarkdownDoc)
+}
+
+func (g *Gatherer) publicLabel(translated, original string) string {
+	return PublicText(g.either(translated, original))
+}
+
 func given(a *domain.Asset) bool {
 	return a != nil && a.Blob != nil && a.PackExclusionReason() == ""
 }
@@ -126,14 +137,23 @@ func (g *Gatherer) WithCover(ctx context.Context, p domain.CreatorProject) domai
 }
 
 // Work gathers one project. get is the address where it can be had, checked by the caller.
-func (g *Gatherer) Work(ctx context.Context, p domain.CreatorProject, slug, get string) Work {
-	p, g.room = g.WithCover(ctx, p), maxAll
+func (g Gatherer) Work(ctx context.Context, p domain.CreatorProject, slug, get string) Work {
+	p, g.each, g.room = g.WithCover(ctx, p), maxPicture, maxAll
 	own := g.translations(ctx, "project", []string{p.ID})[p.ID]
 	zh, en := own["zh-CN"], own["en"]
+	if !currentTranslation(p, zh) {
+		zh = domain.ContentTranslation{}
+	}
+	if !currentTranslation(p, en) {
+		en = domain.ContentTranslation{}
+	}
 	w := Work{
-		Title:   Text{g.either(zh.Title, p.Title), g.either(en.Title, p.Title)},
-		Summary: Text{g.either(zh.Summary, p.Summary), g.either(en.Summary, p.Summary)},
-		Tags:    p.Tags, Slug: slug, Get: get, Foot: footOf(p),
+		Title:   Text{g.publicLabel(zh.Title, p.Title), g.publicLabel(en.Title, p.Title)},
+		Summary: Text{g.publicLabel(zh.Summary, p.Summary), g.publicLabel(en.Summary, p.Summary)},
+		Tags:    slices.Clone(p.Tags), Slug: slug, Get: get, Foot: footOf(p),
+	}
+	for i, tag := range w.Tags {
+		w.Tags[i] = PublicText(g.clean(tag))
 	}
 	w.Prices, w.Licence = pricesOf(p)
 
@@ -160,13 +180,13 @@ func (g *Gatherer) Work(ctx context.Context, p domain.CreatorProject, slug, get 
 			continue
 		}
 		tz, te := translated[a.ID]["zh-CN"], translated[a.ID]["en"]
-		name := Text{g.either(tz.Title, a.Title), g.either(te.Title, a.Title)}
-		about := g.either(a.Summary, a.Note)
+		name := Text{g.publicLabel(tz.Title, a.Title), g.publicLabel(te.Title, a.Title)}
+		about := g.publicLabel(a.Summary, a.Note)
 		names[a.ID] = name
 		bytes += a.Blob.Size
 		w.Files = append(w.Files, File{
 			Name:  name,
-			About: Text{firstOf(g.either(tz.Summary, tz.Note), about), firstOf(g.either(te.Summary, te.Note), about)},
+			About: Text{firstOf(g.publicLabel(tz.Summary, tz.Note), about), firstOf(g.publicLabel(te.Summary, te.Note), about)},
 			Kind:  kindOf(a.Blob), Size: Bytes(a.Blob.Size),
 		})
 		if a.Blob.MediaKind != "image" {
@@ -195,19 +215,25 @@ func (g *Gatherer) Work(ctx context.Context, p domain.CreatorProject, slug, get 
 }
 
 // Shelf gathers the works that are finished. address gives the place of each, or nothing.
-func (g *Gatherer) Shelf(ctx context.Context, name string, projects []domain.CreatorProject, address func(domain.CreatorProject) string) Shelf {
-	g.room = maxAll
+func (g Gatherer) Shelf(ctx context.Context, name string, projects []domain.CreatorProject, address func(domain.CreatorProject) string) Shelf {
+	g.each, g.room = maxPicture, maxAll
 	ids := make([]string, len(projects))
 	for i, p := range projects {
 		ids[i] = p.ID
 	}
 	translated := g.translations(ctx, "project", ids)
-	s := Shelf{Name: name}
+	s := Shelf{Name: PublicText(g.clean(name))}
 	for i, p := range projects {
 		zh, en := translated[p.ID]["zh-CN"], translated[p.ID]["en"]
+		if !currentTranslation(p, zh) {
+			zh = domain.ContentTranslation{}
+		}
+		if !currentTranslation(p, en) {
+			en = domain.ContentTranslation{}
+		}
 		on := OnShelf{
-			Title:   Text{g.either(zh.Title, p.Title), g.either(en.Title, p.Title)},
-			Summary: Text{g.either(zh.Summary, p.Summary), g.either(en.Summary, p.Summary)},
+			Title:   Text{g.publicLabel(zh.Title, p.Title), g.publicLabel(en.Title, p.Title)},
+			Summary: Text{g.publicLabel(zh.Summary, p.Summary), g.publicLabel(en.Summary, p.Summary)},
 			Price:   startsAt(p), URL: address(p),
 		}
 		if p.CoverAssetID != "" {
@@ -242,17 +268,17 @@ func (g *Gatherer) colours(ctx context.Context, a *domain.Asset, have []string) 
 }
 
 func named(doc string, names map[string]Text, in func(Text) string, missing string) string {
-	doc = domain.ReplaceAssetRefs(doc, func(id string) string {
+	doc = publicFigures(withoutProperties(doc), func(id string) bool { _, ok := names[id]; return ok })
+	return rewriteRefs(doc, func(id string) string {
 		if name, ok := names[id]; ok {
 			return in(name)
 		}
 		return missing
 	})
-	return domain.ReplaceNonAssetEntityLabels(doc)
 }
 
 func footOf(p domain.CreatorProject) Foot {
-	return Foot{Hide: p.HideBranding, Own: strings.TrimSpace(p.CustomFooter)}
+	return Foot{Hide: p.HideBranding, Own: PublicText(strings.TrimSpace(p.CustomFooter))}
 }
 
 func ratioOf(b *domain.BlobMeta) float64 {

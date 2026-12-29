@@ -351,6 +351,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/v1/projects/{id}", s.handleProjectAction)
 	m.HandleFunc("GET /api/v1/projects/{id}/pack-audit", s.handlePackAudit)
 	m.HandleFunc("GET /api/v1/projects/{id}/showcase.html", s.handleProjectShowcaseHTML)
+	m.HandleFunc("GET /api/v1/projects/{id}/page.html", s.handleProjectPageHTML)
 	m.HandleFunc("GET /api/v1/projects/{id}/revisions", s.handleListProjectRevisions)
 	m.HandleFunc("POST /api/v1/projects/{id}/revisions/{rev_id}", s.handleRestoreProjectRevision)
 	m.HandleFunc("GET /api/v1/projects/{id}/backlinks", s.handleProjectBacklinks)

@@ -49,11 +49,14 @@ type prose struct {
 	shift int // added to the level of every heading, so that the first ones stand right under the title of the page
 	notes []string
 	zh    bool
+	held  map[string]held
 }
 
 // setProse turns a document into HTML. A first heading that only says the title again is left out.
-func setProse(doc, title string, zh bool) template.HTML {
-	lines := strings.Split(strings.ReplaceAll(withoutProperties(commentRe.ReplaceAllString(doc, "")), "\r\n", "\n"), "\n")
+func setProse(doc, title string, zh bool) template.HTML { return setText(doc, title, zh, nil) }
+
+func setText(doc, title string, zh bool, with map[string]held) template.HTML {
+	lines := strings.Split(withoutProperties(commentRe.ReplaceAllString(doc, "")), "\n")
 	for i, line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
@@ -63,7 +66,7 @@ func setProse(doc, title string, zh bool) template.HTML {
 		}
 		break
 	}
-	p := &prose{zh: zh, shift: 2 - topLevel(lines)}
+	p := &prose{zh: zh, shift: 2 - topLevel(lines), held: with}
 	p.blocks(lines)
 	if len(p.notes) > 0 {
 		p.out.WriteString("<ol class=\"notes\">" + strings.Join(p.notes, "") + "</ol>")
@@ -71,23 +74,27 @@ func setProse(doc, title string, zh bool) template.HTML {
 	return template.HTML(p.out.String())
 }
 
-// withoutProperties drops the fields at the head of a document. They are for its author.
-func withoutProperties(doc string) string {
-	rest, ok := strings.CutPrefix(strings.TrimLeft(doc, "\ufeff\r\n "), "---\n")
-	if !ok {
-		return doc
-	}
-	if head, body, closed := strings.Cut("\n"+rest, "\n---"); closed && !strings.Contains(head, "\n\n") {
-		return strings.TrimLeft(body, "-")
-	}
-	return doc
+func endsFence(line, fence string) bool {
+	end := strings.TrimSpace(line)
+	return strings.HasPrefix(end, fence) && strings.Trim(end, fence[:1]) == ""
 }
 
 func topLevel(lines []string) int {
-	top, fence := 6, ""
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if m := fenceRe.FindStringSubmatch(line); m != nil && (fence == "" || strings.HasPrefix(m[1], fence)) {
+	top := 6
+	eachOutside(lines, func(i int) {
+		if m := headingRe.FindStringSubmatch(strings.TrimSpace(lines[i])); m != nil {
+			top = min(top, len(m[1]))
+		}
+	})
+	return top
+}
+
+// eachOutside goes through the lines that are no code.
+func eachOutside(lines []string, look func(i int)) {
+	fence := ""
+	for i := range lines {
+		line := strings.TrimSpace(lines[i])
+		if m := fenceRe.FindStringSubmatch(line); m != nil && (fence == "" || endsFence(line, fence)) {
 			if fence == "" {
 				fence = m[1]
 			} else {
@@ -95,11 +102,10 @@ func topLevel(lines []string) int {
 			}
 			continue
 		}
-		if m := headingRe.FindStringSubmatch(line); m != nil && fence == "" {
-			top = min(top, len(m[1]))
+		if fence == "" {
+			look(i)
 		}
 	}
-	return top
 }
 
 func plain(s string) string {
@@ -116,6 +122,9 @@ func (p *prose) blocks(lines []string) {
 		line := strings.TrimSpace(lines[i])
 		switch {
 		case line == "" || studioRe.MatchString(line):
+			i++
+		case strings.HasPrefix(line, mark):
+			p.out.WriteString(p.held[strings.TrimPrefix(line, mark)].html())
 			i++
 		case fenceRe.MatchString(line):
 			i = p.fence(lines, i)
@@ -150,7 +159,7 @@ func (p *prose) fence(lines []string, i int) int {
 	indent := len(lines[i]) - len(strings.TrimLeft(lines[i], " \t"))
 	var body []string
 	for i++; i < len(lines); i++ {
-		if end := strings.TrimSpace(lines[i]); strings.HasPrefix(end, m[1]) && strings.Trim(end, m[1][:1]) == "" {
+		if endsFence(lines[i], m[1]) {
 			i++
 			break
 		}
@@ -158,7 +167,7 @@ func (p *prose) fence(lines []string, i int) int {
 	}
 	text := strings.Join(body, "\n")
 	switch strings.ToLower(m[2]) {
-	case "weft-ui", "generative-ui", "weft-card":
+	case "weft-ui", "generative-ui", "weft-card", "intelligent-ui":
 		p.figure(text)
 	case "weft-svg", "svg":
 		if strings.Contains(text, "<svg") && len(text) <= maxDrawing {

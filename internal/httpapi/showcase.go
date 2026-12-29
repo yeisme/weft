@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -99,12 +100,50 @@ func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Reques
 		WriteError(w, err)
 		return
 	}
+	writePage(w, r, page, slug+"-storefront.html")
+}
+
+// handleProjectPageHTML gives a document as one file to read anywhere, or its text alone to be put into another document.
+func (s *Server) handleProjectPageHTML(w http.ResponseWriter, r *http.Request) {
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	p, err := st.GetProject(r.Context(), r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	speaks := workpage.Tongue{ZH: strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.URL.Query().Get("locale"))), "zh")}
+	gatherer := s.pageGatherer(st)
+	fragment := r.URL.Query().Get("part") == "text"
+	if fragment {
+		gatherer.Pictures = nil
+	}
+	doc, err := gatherer.Document(r.Context(), p, speaks)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	w.Header().Set("X-Weft-Withheld", strconv.Itoa(doc.Withheld))
+	var page []byte
+	if fragment {
+		page = []byte(doc.Fragment(speaks))
+	} else if page, err = doc.Page(speaks); err != nil {
+		WriteError(w, err)
+		return
+	}
+	writePage(w, r, page, workpage.FileName(p.Slug, "document")+".html")
+}
+
+// writePage sends a page that holds everything it needs, so it may ask for nothing and run nothing.
+func writePage(w http.ResponseWriter, r *http.Request, page []byte, name string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", showcaseCSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	if download := r.URL.Query().Get("download"); download == "1" || download == "true" {
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-storefront.html"`, slug))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	}
 	_, _ = w.Write(page)
 }

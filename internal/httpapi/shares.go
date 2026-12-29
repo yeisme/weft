@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/internal/workpage"
@@ -33,13 +34,8 @@ func shareIsExpired(rec store.ProjectShareRecord, now time.Time) bool {
 		return false
 	}
 	exp, err := time.Parse(time.RFC3339Nano, rec.ExpiresAt)
-	if err != nil {
-		if exp2, err2 := time.Parse(time.RFC3339, rec.ExpiresAt); err2 == nil {
-			return !now.Before(exp2)
-		}
-		return false
-	}
-	return !now.Before(exp)
+	// An invalid stored deadline cannot prove that a link is still active.
+	return err != nil || !now.Before(exp)
 }
 
 func (s *Server) handleListProjectShares(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +53,7 @@ func (s *Server) handleListProjectShares(w http.ResponseWriter, r *http.Request)
 	for _, item := range items {
 		dtos = append(dtos, item.DTO(base))
 	}
-	WriteJSON(w, http.StatusOK, apitypes.ListProjectSharesResponse{Items: dtos})
+	WriteJSON(w, http.StatusOK, apitypes.ListProjectSharesResponse{Items: dtos, BaseURL: base})
 }
 
 func (s *Server) handleCreateProjectShare(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +129,16 @@ func sharePasscodeHeader(r *http.Request) string {
 	return strings.TrimSpace(r.URL.Query().Get("passcode"))
 }
 
+func sharedNames(p domain.CreatorProject) map[string]string {
+	names := make(map[string]string)
+	for _, link := range p.Assets {
+		if a := link.Asset; a != nil && a.Blob != nil && a.PackExclusionReason() == "" {
+			names[a.ID] = workpage.PublicText(SanitizeString(a.Title))
+		}
+	}
+	return names
+}
+
 func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	st, rec, ok := s.resolveActiveShare(w, r)
 	if !ok {
@@ -146,9 +152,10 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	base := s.shareBaseURL(r)
 	shareDTO := rec.DTO(base)
 
-	title := SanitizeString(p.Title)
+	title := workpage.PublicText(SanitizeString(p.Title))
 	if strings.TrimSpace(rec.TitleOverride) != "" {
-		title = SanitizeString(rec.TitleOverride)
+		title = workpage.PublicText(SanitizeString(rec.TitleOverride))
+		shareDTO.TitleOverride = title
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
@@ -166,9 +173,15 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = st.IncrementShareViewCount(r.Context(), rec.ID)
-	shareDTO.ViewCount++
-
+	trs, err := st.ListTranslations(r.Context(), "project", p.ID)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if err := st.IncrementShareViewCount(r.Context(), rec.ID); err == nil {
+		shareDTO.ViewCount++
+	}
+	names := sharedNames(p)
 	assets := make([]apitypes.PublicShareAssetDTO, 0, len(p.Assets))
 	coverURL := ""
 	tokenPrefix := "/api/v1/public/shares/" + rec.Token + "/assets/"
@@ -196,8 +209,8 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		}
 		assets = append(assets, apitypes.PublicShareAssetDTO{
 			AssetID:    a.ID,
-			Title:      SanitizeString(a.Title),
-			Summary:    SanitizeString(a.Summary),
+			Title:      names[a.ID],
+			Summary:    workpage.PublicText(SanitizeString(a.Summary)),
 			MediaKind:  a.Blob.MediaKind,
 			Role:       string(pa.Role),
 			ContentURL: contentURL,
@@ -207,20 +220,21 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var translations []apitypes.PublicShareTranslationDTO
-	if trs, trErr := st.ListTranslations(r.Context(), "project", p.ID); trErr == nil {
-		for _, tr := range trs {
-			translations = append(translations, apitypes.PublicShareTranslationDTO{
-				Locale:      tr.Locale,
-				Title:       SanitizeString(tr.Title),
-				Summary:     SanitizeString(tr.Summary),
-				MarkdownDoc: tr.MarkdownDoc,
-			})
+	sourceHash := translate.ComputeSourceHash(p.Title, p.Summary, "", p.MarkdownDoc)
+	for _, tr := range trs {
+		if tr.SourceHash != "" && tr.SourceHash != sourceHash {
+			continue
 		}
+		translations = append(translations, apitypes.PublicShareTranslationDTO{
+			Locale: tr.Locale, Title: workpage.PublicText(SanitizeString(tr.Title)),
+			Summary:     workpage.PublicText(SanitizeString(tr.Summary)),
+			MarkdownDoc: workpage.PublicMarkdown(tr.MarkdownDoc, names, strings.HasPrefix(tr.Locale, "zh"), false),
+		})
 	}
 
-	tags := p.Tags
-	if tags == nil {
-		tags = []string{}
+	tags := make([]string, 0, len(p.Tags))
+	for _, tag := range p.Tags {
+		tags = append(tags, workpage.PublicText(SanitizeString(tag)))
 	}
 
 	WriteJSON(w, http.StatusOK, apitypes.PublicShareViewResponse{
@@ -228,9 +242,9 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		ProjectID:    p.ID,
 		Slug:         p.Slug,
 		Title:        title,
-		Summary:      SanitizeString(p.Summary),
+		Summary:      workpage.PublicText(SanitizeString(p.Summary)),
 		Stage:        string(p.Stage),
-		MarkdownDoc:  p.MarkdownDoc,
+		MarkdownDoc:  workpage.PublicMarkdown(p.MarkdownDoc, names, workpage.Chinese(p.Title, p.MarkdownDoc), false),
 		CoverURL:     coverURL,
 		Tags:         tags,
 		Assets:       assets,
@@ -275,7 +289,7 @@ func (s *Server) handlePublicShareAssetContent(w http.ResponseWriter, r *http.Re
 	}
 	a, err := st.GetAsset(r.Context(), assetID)
 	variant := r.URL.Query().Get("variant")
-	if err != nil || a.Blob == nil || a.Blob.MediaKind != "image" || variant != "" && variant != "original" && variant != "thumb256" && variant != "preview1024" {
+	if err != nil || a.PackExclusionReason() != "" || a.Blob == nil || a.Blob.MediaKind != "image" || variant != "" && variant != "original" && variant != "thumb256" && variant != "preview1024" {
 		writeErrorCode(w, domain.ErrNotFound, "shared picture unavailable", nil)
 		return
 	}
@@ -313,5 +327,5 @@ func (s *Server) handlePublicShareDownloadMD(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, workpage.FileName(p.Slug, "shared-document")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(p.MarkdownDoc))
+	_, _ = w.Write([]byte(workpage.PublicMarkdown(p.MarkdownDoc, sharedNames(p), workpage.Chinese(p.Title, p.MarkdownDoc), true)))
 }

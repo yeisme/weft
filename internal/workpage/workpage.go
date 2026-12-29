@@ -75,7 +75,7 @@ type Tongue struct {
 	ZH   bool
 }
 
-//go:embed look.css work.html shelf.html
+//go:embed look.css work.html shelf.html document.html
 var parts embed.FS
 
 func read(name string) string {
@@ -90,6 +90,8 @@ var pages = template.Must(template.Must(template.New("work.html").Funcs(template
 	// Set for each page, because what they say depends on its languages.
 	"say": func(Text) template.HTML { return "" }, "words": func(string, string) template.HTML { return "" }, "doc": func(Text, Text) template.HTML { return "" },
 }).Parse(read("work.html"))).New("shelf.html").Parse(read("shelf.html")))
+
+func init() { template.Must(pages.New("document.html").Parse(read("document.html"))) }
 
 var look = template.CSS(read("look.css"))
 
