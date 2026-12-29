@@ -355,7 +355,6 @@
 }
 .weft-doc-tools { display: flex; gap: 2px; min-height: 32px; margin-left: -10px; }
 .weft-doc-tools > .weft-tool, .weft-doc-tools > div > .weft-tool { height: 30px; padding-inline: 10px; color: var(--ink-3); }
-@media (max-width: 767px) { .weft-doc-tools > .weft-tool, .weft-doc-tools > div > .weft-tool { height: 44px; } }
 .weft-doc-icon { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 0 8px -6px; border-radius: 14px; font-size: 40px; line-height: 1; cursor: pointer; }
 .weft-doc-icon:hover:enabled { background: var(--bg-hover); }
 .weft-doc-icon:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -389,7 +388,14 @@
 @media (max-width: 767px) {
   .weft-doc-column { padding-inline: 20px; }
   .weft-doc-page .weft-doc-measure, .weft-doc-page .weft-doc-measure[data-readonly] { padding-inline: 10px; }
+  .weft-doc-page .weft-doc-measure :is([data-block-kind][tabindex="0"], [data-md-active-row]) {
+    min-height: 44px;
+    margin-bottom: 8px;
+  }
   .weft-doc-cover { width: calc(100% - 24px); height: 168px; margin-top: 4px; }
+  .weft-doc-cover-tools, .weft-doc-tools { gap: 8px; }
+  .weft-doc-tools { margin-bottom: 8px; }
+  .weft-doc-tools > .weft-tool, .weft-doc-tools > div > .weft-tool { height: 44px; }
   .weft-doc-head { padding-top: 16px; }
   .weft-doc-name { font-size: 27px; line-height: 36px; }
   .weft-doc-summary { font-size: 16px; line-height: 25px; }
