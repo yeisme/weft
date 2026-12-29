@@ -111,14 +111,7 @@ func (s *Server) applyCanvasExport(ctx context.Context, st *store.Store, args pr
 	if title == "" {
 		title = boardTitle
 	}
-	var assetIDs []string
-	seen := map[string]bool{}
-	for _, n := range nodes {
-		if n.Kind == domain.CanvasNodeAsset && n.RefID != "" && !seen[n.RefID] {
-			seen[n.RefID] = true
-			assetIDs = append(assetIDs, n.RefID)
-		}
-	}
+	assetIDs := canvasAssetIDs(nodes)
 	p, cErr := st.CreateProject(ctx, domain.CreatorProject{
 		Title: title, Stage: domain.ProjectBuilding, MarkdownDoc: md,
 	}, assetIDs)
