@@ -1,13 +1,10 @@
-import { SegmentedPill } from '../ui/SegmentedPill'
+import { Kinds } from '../page/PageBar'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { BookmarkPicker } from './BookmarkPicker'
 import { MentionCandidateList, SlashCommandList, type SlashCommandItem } from './MarkdownMentionList'
 import type { MentionCandidate, MentionFilterTab } from './mentionSources'
 
-/**
- * Presentational body of the `@` / `/` popover: tab strip, candidate list, slash list or the
- * `/bookmark` web-clip picker. Extracted so the host hook wiring stays small.
- */
+/** What the menu behind `@` or `/` holds: the kinds and what was found, the blocks, or the saved web pages behind `/bookmark`. */
 export function MentionPickerBody({
   mode,
   bookmarkPicking,
@@ -40,61 +37,26 @@ export function MentionPickerBody({
   onCancelBookmark: () => void
 }) {
   const { isZh, mbt } = useMdBuildT()
-
-  if (mode === 'mention' && bookmarkPicking) {
-    return (
-      <BookmarkPicker
-        assets={projectAssets ?? []}
-        onPick={onPickBookmark}
-        onCancel={onCancelBookmark}
-      />
-    )
-  }
-
-  if (mode === 'mention') {
-    return (
-      <>
-        <div className="mb-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-          <SegmentedPill
-            size="xs"
-            value={activeTab}
-            onChange={(next) => onTabChange(next)}
-            ariaLabel={mbt('mention.title')}
-            options={[
-              { value: 'all', label: mbt('mention.tabAll'), testId: 'mention-tab-all' },
-              { value: 'asset', label: mbt('mention.tabAsset'), testId: 'mention-tab-asset' },
-              { value: 'project', label: isZh ? '项目' : 'Projects', testId: 'mention-tab-project' },
-              { value: 'task', label: mbt('mention.tabTask'), testId: 'mention-tab-task' },
-              { value: 'topic', label: mbt('mention.tabTopic'), testId: 'mention-tab-topic' },
-              { value: 'prototype', label: isZh ? '原型' : 'Prototypes', testId: 'mention-tab-prototype' },
-              { value: 'module', label: mbt('mention.tabModule'), testId: 'mention-tab-module' },
-              { value: 'tag', label: mbt('mention.tabTag'), testId: 'mention-tab-tag' },
-            ]}
-          />
-        </div>
-        <MentionCandidateList
-          items={candidates}
-          loading={loading}
-          activeTab={activeTab}
-          activeIndex={activeIndex}
-          onHoverIndex={onHoverIndex}
-          onSelect={onPickCandidate}
-        />
-      </>
-    )
-  }
-
+  if (mode === 'slash') return <SlashCommandList items={slashItems} activeIndex={activeIndex} onHoverIndex={onHoverIndex} onSelect={onPickSlash} />
+  if (bookmarkPicking) return <BookmarkPicker assets={projectAssets ?? []} onPick={onPickBookmark} onCancel={onCancelBookmark} />
   return (
     <>
-      <div className="mb-1.5 px-2 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">
-        {mbt('slash.title')}
-      </div>
-      <SlashCommandList
-        items={slashItems}
-        activeIndex={activeIndex}
-        onHoverIndex={onHoverIndex}
-        onSelect={onPickSlash}
+      <Kinds
+        label={mbt('mention.title')}
+        value={activeTab}
+        onChange={onTabChange}
+        options={[
+          { value: 'all', label: mbt('mention.tabAll'), testId: 'mention-tab-all' },
+          { value: 'asset', label: mbt('mention.tabAsset'), testId: 'mention-tab-asset' },
+          { value: 'project', label: isZh ? '文档' : 'Documents', testId: 'mention-tab-project' },
+          { value: 'task', label: mbt('mention.tabTask'), testId: 'mention-tab-task' },
+          { value: 'topic', label: mbt('mention.tabTopic'), testId: 'mention-tab-topic' },
+          { value: 'prototype', label: isZh ? '原型' : 'Prototypes', testId: 'mention-tab-prototype' },
+          { value: 'module', label: mbt('mention.tabModule'), testId: 'mention-tab-module' },
+          { value: 'tag', label: mbt('mention.tabTag'), testId: 'mention-tab-tag' },
+        ]}
       />
+      <MentionCandidateList items={candidates} loading={loading} activeTab={activeTab} activeIndex={activeIndex} onHoverIndex={onHoverIndex} onSelect={onPickCandidate} />
     </>
   )
 }

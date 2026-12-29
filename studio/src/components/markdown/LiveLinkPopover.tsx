@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ExternalLink, Pencil, Unlink, X } from 'lucide-react'
+import { ArrowUpRight, Check, Pencil, Unlink, X } from 'lucide-react'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import './caretMenu.css'
 import { isSafeHref } from './WeftMarkdownInline'
 
-const WIDTH = 304
+const WIDTH = 320
 
 export interface LiveLinkPopoverProps {
   /** The `<a>` inside the editing surface the caret sits in. */
@@ -16,9 +17,6 @@ export interface LiveLinkPopoverProps {
   onUnlink: () => void
   onClose: () => void
 }
-
-const ICON_BTN =
-  'flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
 
 function EditForm({ href, onApply, onCancel }: { href: string; onApply: (href: string) => void; onCancel: () => void }) {
   const { mbt } = useMdBuildT()
@@ -37,22 +35,9 @@ function EditForm({ href, onApply, onCancel }: { href: string; onApply: (href: s
   }
 
   return (
-    <form
-      data-testid="live-link-form"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-      className="flex items-center gap-1"
-    >
+    <form data-testid="live-link-form" onSubmit={(e) => { e.preventDefault(); submit() }} className="contents">
       <input
-        ref={inputRef}
-        data-testid="live-link-input"
-        defaultValue={href}
-        aria-label={mbt('link.url')}
-        aria-invalid={invalid || undefined}
-        placeholder="https://"
-        spellCheck={false}
+        ref={inputRef} data-testid="live-link-input" defaultValue={href} aria-label={mbt('link.url')} aria-invalid={invalid || undefined} placeholder="https://" spellCheck={false}
         onChange={() => setInvalid(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -61,21 +46,10 @@ function EditForm({ href, onApply, onCancel }: { href: string; onApply: (href: s
             onCancel()
           }
         }}
-        className={`h-7 min-w-0 flex-1 rounded-[7px] border bg-[var(--bg-canvas)] px-2 text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
-          invalid ? 'border-[var(--danger)]' : 'border-[var(--line)] focus:border-[var(--line-strong)]'
-        }`}
       />
-      <button type="submit" data-testid="live-link-apply" aria-label={mbt('link.apply')} title={mbt('link.apply')} className={ICON_BTN}>
-        <Check className="h-3.5 w-3.5" />
-      </button>
-      <button type="button" data-testid="live-link-cancel" aria-label={mbt('link.cancel')} title={mbt('link.cancel')} onClick={onCancel} className={ICON_BTN}>
-        <X className="h-3.5 w-3.5" />
-      </button>
-      {invalid && (
-        <span role="alert" className="sr-only">
-          {mbt('link.invalid')}
-        </span>
-      )}
+      <button type="submit" data-testid="live-link-apply" aria-label={mbt('link.apply')} title={mbt('link.apply')} className="weft-icon-btn"><Check size={15} /></button>
+      <button type="button" data-testid="live-link-cancel" aria-label={mbt('link.cancel')} title={mbt('link.cancel')} onClick={onCancel} className="weft-icon-btn"><X size={15} /></button>
+      {invalid && <span role="alert" className="sr-only">{mbt('link.invalid')}</span>}
     </form>
   )
 }
@@ -123,33 +97,17 @@ export function LiveLinkPopover({ anchor, mode, onModeChange, onApply, onUnlink,
         if (!(e.target as HTMLElement).closest('input')) e.preventDefault()
       }}
       style={{ top: rect.bottom + 6, left, width }}
-      className="weft-glass-float fixed z-[70] rounded-[11px] border border-[var(--line-strong)] p-1"
+      className="weft-popover weft-caret-menu weft-caret-bar"
     >
       {mode === 'edit' ? (
         <EditForm href={href} onApply={onApply} onCancel={() => onModeChange('view')} />
       ) : (
-        <div className="flex items-center gap-0.5">
-          <span data-testid="live-link-href" title={href} className="min-w-0 flex-1 truncate px-2 text-[11px] text-[var(--ink-2)]">
-            {href}
-          </span>
-          <button type="button" data-testid="live-link-edit" aria-label={mbt('link.edit')} title={mbt('link.edit')} onClick={() => onModeChange('edit')} className={ICON_BTN}>
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="live-link-open"
-            aria-label={mbt('link.open')}
-            title={mbt('link.open')}
-            className={ICON_BTN}
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-          <button type="button" data-testid="live-link-unlink" aria-label={mbt('link.unlink')} title={mbt('link.unlink')} onClick={onUnlink} className={ICON_BTN}>
-            <Unlink className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <>
+          <span data-testid="live-link-href" title={href} className="weft-caret-address">{href}</span>
+          <button type="button" data-testid="live-link-edit" aria-label={mbt('link.edit')} title={mbt('link.edit')} onClick={() => onModeChange('edit')} className="weft-icon-btn"><Pencil size={14} /></button>
+          <a href={href} target="_blank" rel="noopener noreferrer" data-testid="live-link-open" aria-label={mbt('link.open')} title={mbt('link.open')} className="weft-icon-btn"><ArrowUpRight size={15} /></a>
+          <button type="button" data-testid="live-link-unlink" aria-label={mbt('link.unlink')} title={mbt('link.unlink')} onClick={onUnlink} className="weft-icon-btn"><Unlink size={14} /></button>
+        </>
       )}
     </div>
   )

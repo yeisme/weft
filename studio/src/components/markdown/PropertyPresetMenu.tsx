@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Sparkles, Trash2 } from 'lucide-react'
+import { LayoutTemplate, Plus, Trash2 } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { useM20EditorT, type M20EditorCopyKey } from '../../i18n/m20EditorCopy'
 import { IconPickerPopover, WeftIconDisplay } from '../icons/IconPicker'
+import './caretMenu.css'
 import { parseFrontmatter, setProperty, type PropertyType, type PropertyValue } from './yamlFrontmatter'
 
 export type PropertyPresetId = 'article' | 'design-spec' | 'video-script' | 'release'
@@ -22,6 +23,7 @@ export interface CustomPropertyPreset {
 }
 
 const CUSTOM_YAML_PRESETS_KEY = 'weft-yaml-custom-presets'
+const MENU_WIDTH = 252
 
 function loadCustomYamlPresets(): CustomPropertyPreset[] {
   try {
@@ -155,8 +157,7 @@ export function PropertyPresetMenu({ doc = '', onApply, onApplyCustom, buttonCla
     const sync = () => {
       const r = triggerRef.current?.getBoundingClientRect()
       if (!r || (r.width === 0 && r.height === 0)) return
-      const width = 224
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - MENU_WIDTH - 8))
       const top = Math.min(r.bottom + 6, Math.max(8, window.innerHeight - 280))
       setMenuPos({ top, left })
     }
@@ -222,122 +223,53 @@ export function PropertyPresetMenu({ doc = '', onApply, onApplyCustom, buttonCla
     saveCustomYamlPresets(next)
   }
 
+  const line = (key: string, icon: string | undefined, label: string, onPick: () => void, testId?: string) => (
+    <button key={key} type="button" role="menuitem" data-testid={testId} className="weft-menu-row" onClick={() => { setOpen(false); onPick() }}>
+      <span className="weft-caret-sign"><WeftIconDisplay icon={icon} iconClassName="h-[15px] w-[15px]" /></span>
+      <span className="weft-caret-name">{label}</span>
+    </button>
+  )
+
   const menuNode = open ? (
     <div
       ref={menuRef}
       role="menu"
       data-testid="doc-properties-templates-menu"
       aria-label={mt('props.templatesTitle')}
-      style={{ top: menuPos.top, left: menuPos.left, width: 224 }}
-      className="weft-glass-float fixed z-[var(--z-popover)] rounded-[10px] border border-[var(--line-strong)] p-1.5 shadow-[var(--shadow-float)]"
+      style={{ top: menuPos.top, left: menuPos.left, width: MENU_WIDTH }}
+      className="weft-popover weft-caret-menu"
     >
-      <div className="mb-1 flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-3)]">
-        <span>{mt('props.templatesTitle')}</span>
-        {onApplyCustom && currentProps.length > 0 && (
-          <button
-            type="button"
-            data-testid="doc-properties-save-template-btn"
-            onClick={() => setCreating((v) => !v)}
-            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <Plus className="h-2.5 w-2.5" />
-            <span>{isZh ? '存为模板' : 'Save'}</span>
+      {onApplyCustom && customs.map((c) => (
+        <div key={c.id} className="weft-preset">
+          {line(c.id, c.icon, c.label, () => onApplyCustom(c))}
+          <button type="button" data-size="sm" aria-label={isZh ? '删除模板' : 'Delete template'} title={isZh ? '删除模板' : 'Delete template'} onClick={() => handleDeleteCustom(c.id)} className="weft-icon-btn">
+            <Trash2 size={13} />
           </button>
-        )}
-      </div>
-
-      {creating && (
-        <div className="mb-1.5 space-y-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5">
-          <div className="flex items-center gap-1">
-            <button
-              ref={iconBtnRef}
-              type="button"
-              data-testid="yaml-preset-icon-trigger"
-              onClick={() => setIconOpen((v) => !v)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--signal)] cursor-pointer"
-            >
-              <WeftIconDisplay icon={newIcon} iconClassName="h-3.5 w-3.5" />
-            </button>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={isZh ? '模板名称…' : 'Template name…'}
-              className="weft-bare-input h-6 min-w-0 flex-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 text-[11px] text-[var(--ink)]"
-            />
-          </div>
-          <IconPickerPopover
-            open={iconOpen}
-            anchorRef={iconBtnRef}
-            value={newIcon}
-            onChange={setNewIcon}
-            onClose={() => setIconOpen(false)}
-            testId="yaml-preset-icon-picker-popover"
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleSaveCustom}
-              className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-fg)] cursor-pointer"
-            >
-              {isZh ? '保存' : 'Save'}
-            </button>
-          </div>
         </div>
-      )}
-
-      {customs.length > 0 && onApplyCustom && (
-        <div className="mb-1 border-b border-[var(--line)] pb-1">
-          {customs.map((c) => (
-            <div key={c.id} className="flex items-center gap-1 rounded-[7px] hover:bg-[var(--bg-hover)]">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false)
-                  onApplyCustom(c)
-                }}
-                className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left text-[11px] text-[var(--ink)] cursor-pointer"
-              >
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--signal)]">
-                  <WeftIconDisplay icon={c.icon} iconClassName="h-3.5 w-3.5" />
-                </span>
-                <span className="truncate">{c.label}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={isZh ? '删除模板' : 'Delete template'}
-                onClick={() => handleDeleteCustom(c.id)}
-                className="mr-1 rounded p-0.5 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
-              >
-                <Trash2 className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
+      ))}
       {(Object.keys(PRESETS) as PropertyPresetId[]).map((id) => {
         const label = mt(PRESETS[id].labelKey)
-        return (
-          <button
-            key={id}
-            type="button"
-            role="menuitem"
-            data-testid={`doc-properties-preset-${id}`}
-            onClick={() => {
-              setOpen(false)
-              onApply(id, label)
-            }}
-            className="flex w-full items-center gap-1.5 rounded-[7px] px-2 py-1.5 text-left text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--ink-3)]">
-              <WeftIconDisplay icon={PRESETS[id].icon} iconClassName="h-3.5 w-3.5" />
-            </span>
-            <span className="flex-1 truncate">{label}</span>
-          </button>
-        )
+        return line(id, PRESETS[id].icon, label, () => onApply(id, label), `doc-properties-preset-${id}`)
       })}
+
+      {onApplyCustom && currentProps.length > 0 && (
+        <div className="weft-caret-foot">
+          {creating ? (
+            <form className="weft-preset-new" onSubmit={(e) => { e.preventDefault(); handleSaveCustom() }}>
+              <button ref={iconBtnRef} type="button" data-size="sm" data-testid="yaml-preset-icon-trigger" aria-label={isZh ? '换图标' : 'Change icon'} title={isZh ? '换图标' : 'Change icon'} onClick={() => setIconOpen((v) => !v)} className="weft-icon-btn">
+                <WeftIconDisplay icon={newIcon} iconClassName="h-[15px] w-[15px]" />
+              </button>
+              <input type="text" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} aria-label={isZh ? '模板名称' : 'Template name'} placeholder={isZh ? '给模板起个名字' : 'Name the template'} />
+              <button type="submit" disabled={!newName.trim()} className="weft-tool">{isZh ? '保存' : 'Save'}</button>
+              <IconPickerPopover open={iconOpen} anchorRef={iconBtnRef} value={newIcon} onChange={setNewIcon} onClose={() => setIconOpen(false)} testId="yaml-preset-icon-picker-popover" />
+            </form>
+          ) : (
+            <button type="button" data-testid="doc-properties-save-template-btn" onClick={() => setCreating(true)} className="weft-menu-row">
+              <Plus size={15} />{isZh ? '把现在的属性存成模板' : 'Save these properties as a template'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   ) : null
 
@@ -352,7 +284,7 @@ export function PropertyPresetMenu({ doc = '', onApply, onApplyCustom, buttonCla
         onClick={() => setOpen((v) => !v)}
         className={buttonClassName}
       >
-        <Sparkles className="h-3 w-3" />
+        <LayoutTemplate size={13} />
         <span>{mt('props.templates')}</span>
       </button>
       {menuNode && (typeof document !== 'undefined' ? createPortal(menuNode, document.body) : menuNode)}

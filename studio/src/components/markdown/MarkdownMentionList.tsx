@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   CheckSquare,
   FileText,
   Film,
   Hash,
-  Heading1,
   Image as ImageIcon,
   Layers,
   LayoutTemplate,
   Music,
-  Sparkles,
+  Globe,
+  type LucideIcon,
 } from 'lucide-react'
-import type { MediaKind } from '../../api/types.gen'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import './caretMenu.css'
 import type { MentionCandidate, MentionFilterTab } from './mentionSources'
 
 export interface SlashCommandItem {
@@ -20,7 +20,7 @@ export interface SlashCommandItem {
   label: string
   desc: string
   keywords: string
-  icon: typeof Heading1
+  icon: LucideIcon
   run: (mbt: ReturnType<typeof useMdBuildT>['mbt']) => {
     snippet: string
     caretOffset: number
@@ -30,22 +30,27 @@ export interface SlashCommandItem {
   }
 }
 
-function MediaIcon({ kind }: { kind?: MediaKind }) {
-  if (kind === 'image') return <ImageIcon className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-  if (kind === 'video') return <Film className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-  if (kind === 'audio') return <Music className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-  if (kind === 'interactive') return <Sparkles className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-  return <FileText className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+/** The list keeps the chosen line in sight while the arrow keys walk through it. */
+function CaretList({ activeIndex, count, children }: { activeIndex: number; count: number; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex, count])
+  return <div ref={list} className="weft-caret-list">{children}</div>
 }
 
-export function MentionCandidateList({
-  items,
-  loading,
-  activeTab,
-  activeIndex,
-  onHoverIndex,
-  onSelect,
-}: {
+const MEDIA_SIGNS: Record<string, LucideIcon> = { image: ImageIcon, video: Film, audio: Music, interactive: Globe }
+const KIND_SIGNS: Partial<Record<MentionCandidate['kind'], LucideIcon>> = { project: FileText, prototype: LayoutTemplate, task: CheckSquare, module: Layers, tag: Hash }
+
+function CandidateSign({ item }: { item: MentionCandidate }) {
+  const [broken, setBroken] = useState(false)
+  if (item.kind === 'topic') return <i style={{ backgroundColor: item.color || 'var(--ink-3)' }} />
+  if (item.kind === 'asset' && item.thumbUrl && !broken) return <img src={item.thumbUrl} alt="" onError={() => setBroken(true)} />
+  const Sign = (item.kind === 'asset' ? MEDIA_SIGNS[item.mediaKind ?? ''] : KIND_SIGNS[item.kind]) ?? FileText
+  return <Sign size={15} strokeWidth={1.8} aria-hidden="true" />
+}
+
+export function MentionCandidateList({ items, loading, activeTab, activeIndex, onHoverIndex, onSelect }: {
   items: MentionCandidate[]
   loading: boolean
   activeTab: MentionFilterTab
@@ -54,178 +59,60 @@ export function MentionCandidateList({
   onSelect: (item: MentionCandidate) => void
 }) {
   const { isZh, mbt } = useMdBuildT()
-  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({})
-  const listRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const activeEl = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')
-    activeEl?.scrollIntoView?.({ block: 'nearest' })
-  }, [activeIndex, items.length])
-
-  const statusText = (status?: string) => {
-    if (status === 'in_progress') return mbt('mention.taskInProgress')
-    if (status === 'review') return mbt('mention.taskReview')
-    if (status === 'done') return mbt('mention.taskDone')
-    if (status === 'todo') return mbt('mention.taskTodo')
-    return undefined
+  const kinds: Record<MentionCandidate['kind'], string> = {
+    asset: mbt('mention.kindAsset'), project: isZh ? '文档' : 'Document', prototype: isZh ? '原型' : 'Prototype',
+    task: mbt('mention.kindTask'), topic: mbt('mention.kindTopic'), module: mbt('mention.kindModule'), tag: mbt('mention.kindTag'),
   }
-
-  const kindLabel = (kind: MentionCandidate['kind']) => {
-    if (kind === 'asset') return mbt('mention.kindAsset')
-    if (kind === 'project') return isZh ? '项目' : 'Project'
-    if (kind === 'prototype') return isZh ? '原型' : 'Prototype'
-    if (kind === 'task') return mbt('mention.kindTask')
-    if (kind === 'topic') return mbt('mention.kindTopic')
-    if (kind === 'module') return mbt('mention.kindModule')
-    return mbt('mention.kindTag')
+  const states: Record<string, string> = {
+    todo: mbt('mention.taskTodo'), in_progress: mbt('mention.taskInProgress'), review: mbt('mention.taskReview'), done: mbt('mention.taskDone'),
   }
+  const hintOf = (item: MentionCandidate) =>
+    item.kind === 'task' ? states[item.status ?? ''] : item.kind === 'tag' && item.count !== undefined ? mbt('mention.tagCount', { count: item.count }) : item.subtitle
 
-  if (loading && items.length === 0) {
-    return (
-      <div className="px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
-        {mbt('mention.loading')}
-      </div>
-    )
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
-        {mbt('mention.empty')}
-      </div>
-    )
-  }
+  if (items.length === 0) return <div className="weft-caret-none">{mbt(loading ? 'mention.loading' : 'mention.empty')}</div>
 
   return (
-    <div ref={listRef} className="max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
-      {items.map((item, idx) => {
-        const selected = idx === activeIndex
-        const showThumb =
-          item.kind === 'asset' &&
-          Boolean(item.thumbUrl) &&
-          !brokenThumbs[item.id]
-        const secondary =
-          item.kind === 'task'
-            ? statusText(item.status)
-            : item.kind === 'tag' && item.count !== undefined
-              ? mbt('mention.tagCount', { count: item.count })
-              : item.subtitle
-
-        return (
-          <button
-            key={`${item.kind}:${item.id}`}
-            type="button"
-            role="option"
-            aria-selected={selected}
-            data-testid={`mention-option-${item.kind}-${item.id}`}
-            onMouseEnter={() => onHoverIndex(idx)}
-            onClick={() => onSelect(item)}
-            className={`flex w-full items-center gap-2.5 rounded-[9px] border px-2 py-1.5 text-left transition-colors cursor-pointer ${
-              selected
-                ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-2xs'
-                : 'border-transparent hover:bg-[var(--bg-hover)]'
-            }`}
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">
-              {showThumb ? (
-                <img
-                  src={item.thumbUrl}
-                  alt={item.title}
-                  onError={() => setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))}
-                  className="h-full w-full object-cover"
-                />
-              ) : item.kind === 'asset' ? (
-                <MediaIcon kind={item.mediaKind} />
-              ) : item.kind === 'project' ? (
-                <FileText className="h-3.5 w-3.5 text-[var(--signal)]" />
-              ) : item.kind === 'prototype' ? (
-                <LayoutTemplate className="h-3.5 w-3.5 text-[var(--signal)]" />
-              ) : item.kind === 'task' ? (
-                <CheckSquare className="h-3.5 w-3.5 text-[var(--ok)]" />
-              ) : item.kind === 'topic' ? (
-                <span
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: item.color || 'var(--star)' }}
-                />
-              ) : item.kind === 'module' ? (
-                <Layers className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-              ) : (
-                <Hash className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-[var(--ink)]">
-                {item.title}
-              </span>
-              {secondary && (
-                <span className="block truncate text-[10px] text-[var(--ink-3)]">{secondary}</span>
-              )}
-            </span>
-            {activeTab === 'all' && (
-              <span className="shrink-0 text-[10px] text-[var(--ink-3)]">
-                {kindLabel(item.kind)}
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </div>
+    <CaretList activeIndex={activeIndex} count={items.length}>
+      {items.map((item, idx) => (
+        <button
+          key={`${item.kind}:${item.id}`} type="button" role="option" aria-selected={idx === activeIndex} data-testid={`mention-option-${item.kind}-${item.id}`}
+          onMouseEnter={() => onHoverIndex(idx)} onClick={() => onSelect(item)} className="weft-menu-row"
+        >
+          <span className="weft-caret-sign"><CandidateSign item={item} /></span>
+          <span className="weft-caret-name">{item.title}</span>
+          <span className="weft-caret-hint">{hintOf(item)}</span>
+          {activeTab === 'all' && <span className="weft-caret-end">{kinds[item.kind]}</span>}
+        </button>
+      ))}
+    </CaretList>
   )
 }
 
-export function SlashCommandList({
-  items,
-  activeIndex,
-  onHoverIndex,
-  onSelect,
-}: {
+export function SlashCommandList({ items, activeIndex, onHoverIndex, onSelect }: {
   items: SlashCommandItem[]
   activeIndex: number
   onHoverIndex: (idx: number) => void
   onSelect: (cmd: SlashCommandItem) => void
 }) {
   const { mbt } = useMdBuildT()
-
-  if (items.length === 0) {
-    return (
-      <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]">
-        {mbt('mention.empty')}
-      </div>
-    )
-  }
-
   return (
-    <div className="max-h-60 space-y-0.5 overflow-y-auto pr-0.5">
-      {items.map((cmd, idx) => {
-        const Icon = cmd.icon
-        const selected = idx === activeIndex
-        return (
-          <button
-            key={cmd.id}
-            type="button"
-            role="option"
-            aria-selected={selected}
-            data-testid={`slash-option-${cmd.id}`}
-            onMouseEnter={() => onHoverIndex(idx)}
-            onClick={() => onSelect(cmd)}
-            className={`flex w-full items-center gap-2.5 rounded-[9px] border px-2 py-1.5 text-left transition-colors cursor-pointer ${
-              selected
-                ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-2xs'
-                : 'border-transparent hover:bg-[var(--bg-hover)]'
-            }`}
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink-2)]">
-              <Icon className="h-3.5 w-3.5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-[var(--ink)]">
-                {cmd.label}
-              </span>
-              <span className="block truncate text-[10px] text-[var(--ink-3)]">{cmd.desc}</span>
-            </span>
-          </button>
-        )
-      })}
-    </div>
+    <>
+      <div className="weft-caret-title">{mbt('slash.title')}</div>
+      {items.length === 0 ? <div data-testid="markdown-slash-empty" className="weft-caret-none">{mbt('slash.empty')}</div> : (
+        <CaretList activeIndex={activeIndex} count={items.length}>
+          {items.map((cmd, idx) => (
+            <button
+              key={cmd.id} type="button" role="option" aria-selected={idx === activeIndex} data-testid={`slash-option-${cmd.id}`}
+              onMouseEnter={() => onHoverIndex(idx)} onClick={() => onSelect(cmd)} className="weft-menu-row"
+            >
+              <cmd.icon size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span className="weft-caret-name">{cmd.label}</span>
+              <span className="weft-caret-hint" data-end="">{cmd.desc}</span>
+            </button>
+          ))}
+        </CaretList>
+      )}
+    </>
   )
 }

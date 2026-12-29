@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom'
 import { Bold, Code, Highlighter, Italic, Link2, Sparkles, Strikethrough } from 'lucide-react'
 import { useI18n, type TranslationKey } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import './caretMenu.css'
 import { measureTextareaCaretCoords } from './mentionSources'
 
-const BUBBLE_WIDTH = 252
+const BUBBLE_WIDTH = 304
 const BUBBLE_HEIGHT = 36
 
 export interface TextEdit {
@@ -80,13 +81,12 @@ const FORMAT_ACTIONS: ReadonlyArray<{
   label: TranslationKey
   icon: typeof Bold
   edit: (value: string, start: number, end: number) => TextEdit
-  accent?: boolean
 }> = [
   { id: 'bold', label: 'mdx.bubble.bold', icon: Bold, edit: (v, s, e) => toggleInlineMarker(v, s, e, '**') },
   { id: 'italic', label: 'mdx.bubble.italic', icon: Italic, edit: (v, s, e) => toggleInlineMarker(v, s, e, '*') },
   { id: 'code', label: 'mdx.bubble.code', icon: Code, edit: (v, s, e) => toggleInlineMarker(v, s, e, '`') },
   { id: 'strike', label: 'mdx.bubble.strike', icon: Strikethrough, edit: (v, s, e) => toggleInlineMarker(v, s, e, '~~') },
-  { id: 'highlight', label: 'mdx.highlight', icon: Highlighter, edit: (v, s, e) => toggleInlineMarker(v, s, e, '=='), accent: true },
+  { id: 'highlight', label: 'mdx.highlight', icon: Highlighter, edit: (v, s, e) => toggleInlineMarker(v, s, e, '==') },
   { id: 'link', label: 'mdx.bubble.link', icon: Link2, edit: wrapAsLink },
 ]
 
@@ -167,43 +167,15 @@ export function MarkdownSelectionBubble({
     setSel(null)
   }
 
-  const buttonClass =
-    'flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer'
-
   const bubble = (
-    <div
-      role="toolbar"
-      aria-label={t('mdx.bubble.aria')}
-      data-testid="md-bubble"
-      onMouseDown={(e) => e.preventDefault()}
-      style={{ top: pos.top, left: pos.left }}
-      className="weft-glass-float fixed z-[70] flex items-center gap-0.5 rounded-[11px] border border-[var(--line-strong)] p-1"
-    >
-      {FORMAT_ACTIONS.map(({ id, label, icon: Icon, edit, accent }) => (
-        <button
-          key={id}
-          type="button"
-          data-testid={`md-bubble-${id}`}
-          title={t(label)}
-          aria-label={t(label)}
-          onClick={() => applyEdit(edit(valueRef.current, sel.start, sel.end))}
-          className={`${buttonClass} ${accent ? '!text-[var(--star)]' : ''}`}
-        >
-          <Icon className="h-3.5 w-3.5" />
+    <div role="toolbar" aria-label={t('mdx.bubble.aria')} data-testid="md-bubble" onMouseDown={(e) => e.preventDefault()} style={{ top: pos.top, left: pos.left }} className="weft-popover weft-caret-menu weft-caret-bar">
+      {FORMAT_ACTIONS.map(({ id, label, icon: Icon, edit }) => (
+        <button key={id} type="button" data-testid={`md-bubble-${id}`} title={t(label)} aria-label={t(label)} onClick={() => applyEdit(edit(valueRef.current, sel.start, sel.end))} className="weft-icon-btn">
+          <Icon size={15} />
         </button>
       ))}
-      <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--line)]" />
-      <button
-        type="button"
-        data-testid="md-bubble-polish"
-        title={t('mdx.bubble.polish')}
-        aria-label={t('mdx.bubble.polish')}
-        onClick={polish}
-        className="inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-      >
-        <Sparkles className="h-3 w-3" />
-        <span>{t('mdx.bubble.polish')}</span>
-      </button>
+      <hr aria-hidden="true" />
+      <button type="button" data-testid="md-bubble-polish" onClick={polish} className="weft-tool"><Sparkles size={14} />{t('mdx.bubble.polish')}</button>
     </div>
   )
   return typeof document !== 'undefined' ? createPortal(bubble, document.body) : bubble

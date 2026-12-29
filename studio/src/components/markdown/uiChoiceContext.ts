@@ -14,6 +14,8 @@ export const UiDocumentContext = createContext<{
   state: UiDocumentState
   streaming: boolean
   mode: 'document' | 'reply' | 'readonly'
+  /** The page was given to somebody outside. There is no vault behind it, and nothing of the Studio to go to. */
+  handedOut?: boolean
 } | null>(null)
 
 export const UiChoiceKey = createContext<string | null>(null)

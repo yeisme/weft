@@ -1,21 +1,8 @@
 import { useI18n, type StudioLocale } from './index'
 
 export const M20_EDITOR_EN = {
-  // Feature 3: Slash command expansion
-  'slash.math': 'Math block',
-  'slash.mathDesc': 'Display math equation ($$...$$)',
-  'slash.svg': 'SVG diagram',
-  'slash.svgDesc': 'Starter weft-svg vector diagram',
-  'slash.ui': 'Metrics UI card',
-  'slash.uiDesc': 'Starter weft-ui metrics grid',
-  'slash.table': 'Table (3×3)',
-  'slash.tableDesc': 'Structured markdown data table',
-  'slash.toc': 'Table of contents',
-  'slash.tocDesc': 'Dynamic [TOC] outline',
-  'slash.date': 'Today date',
-  'slash.dateDesc': 'Insert current YYYY-MM-DD date',
-  'slash.video': 'Video embed',
-  'slash.videoDesc': 'Embed a video asset block',
+  // Where the caret stands in the source
+  'source.at': 'Line {line}, column {col}',
 
   // Feature 4: Find & Replace Bar
   'find.title': 'Find & Replace',
@@ -127,22 +114,7 @@ export const M20_EDITOR_EN = {
 } as const
 
 export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
-  // Feature 3: Slash command expansion
-  'slash.math': '数学公式块',
-  'slash.mathDesc': '块级 LaTeX 公式 ($$...$$)',
-  'slash.svg': 'SVG 矢量图',
-  'slash.svgDesc': '插入 weft-svg 矢量图示模板',
-  'slash.ui': '指标数据卡片',
-  'slash.uiDesc': '插入 weft-ui 指标网格卡片',
-  'slash.table': '表格 (3×3)',
-  'slash.tableDesc': '插入结构化 Markdown 表格',
-  'slash.toc': '自动目录',
-  'slash.tocDesc': '自动生成 [TOC] 目录',
-  'slash.date': '今日日期',
-  'slash.dateDesc': '插入当前 YYYY-MM-DD 日期',
-  'slash.video': '视频嵌入',
-  'slash.videoDesc': '插入视频素材嵌入块',
-
+  'source.at': '第 {line} 行，第 {col} 列',
   // Feature 4: Find & Replace Bar
   'find.title': '查找与替换',
   'find.placeholder': '在文档中查找…',

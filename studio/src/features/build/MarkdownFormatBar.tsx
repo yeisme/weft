@@ -183,10 +183,9 @@ export function MarkdownFormatBar({
     id: MarkdownInsertAction
     label: string
     icon: typeof Heading1
-    iconOnly?: boolean
   }> = [
-    { id: 'h1', label: ct('mdBar.h1'), icon: Heading1, iconOnly: true },
-    { id: 'h2', label: ct('mdBar.h2'), icon: Heading2, iconOnly: true },
+    { id: 'h1', label: ct('mdBar.h1'), icon: Heading1 },
+    { id: 'h2', label: ct('mdBar.h2'), icon: Heading2 },
     { id: 'bold', label: ct('mdBar.bold'), icon: Bold },
     { id: 'code', label: ct('mdBar.code'), icon: Code2 },
     { id: 'checklist', label: ct('mdBar.checklist'), icon: CheckSquare },
@@ -206,7 +205,7 @@ export function MarkdownFormatBar({
             ? { top: popoverPos.top, left: popoverPos.left, width: popoverPos.width }
             : { top: 80, left: 16, width: 320 }
         }
-        className="weft-glass-float fixed z-50 rounded-[14px] p-2.5"
+        className="weft-popover fixed z-50 rounded-[var(--radius-card)] p-2.5"
       >
         <FormatBarAssetPicker
           search={search}
@@ -233,31 +232,12 @@ export function MarkdownFormatBar({
     ) : null
 
   return (
-    <div
-      data-testid="markdown-format-bar"
-      className="at-float @container flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--line)] bg-[var(--bg-surface)]/85 px-3 py-1.5"
-    >
-      <div className="flex flex-wrap items-center gap-0.5">
-        {buttons.map(({ id, label, icon: Icon, iconOnly }) => (
-          <button
-            key={id}
-            type="button"
-            disabled={disabled}
-            data-testid={`md-btn-${id}`}
-            title={label}
-            aria-label={label}
-            onClick={() => handleAction(id)}
-            className={`inline-flex h-6 items-center gap-1 rounded-[7px] text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
-              iconOnly ? 'px-1.5' : 'px-2'
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5 shrink-0" />
-            {!iconOnly && <span className="hidden @min-[720px]:inline">{label}</span>}
-          </button>
-        ))}
-      </div>
+    <div data-testid="markdown-format-bar" role="toolbar" aria-label={ct('mdBar.name')} className="weft-format-bar">
+      {buttons.map(({ id, label, icon: Icon }) => (
+        <button key={id} type="button" disabled={disabled} data-testid={`md-btn-${id}`} title={label} aria-label={label} onClick={() => handleAction(id)} className="weft-icon-btn"><Icon size={16} /></button>
+      ))}
 
-      <div ref={triggerRef} className="relative">
+      <div ref={triggerRef}>
         <button
           type="button"
           disabled={disabled}
@@ -268,10 +248,10 @@ export function MarkdownFormatBar({
             if (!pickerOpen) updatePopoverPos()
             setPickerOpen((v) => !v)
           }}
-          className="inline-flex h-6 items-center gap-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--signal)] shadow-2xs transition-[scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--line-strong)] hover:bg-[var(--signal-bg)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          className="weft-tool"
         >
-          <Layers className="h-3 w-3 shrink-0" />
-          <span>{ct('mdBar.insertAsset')}</span>
+          <Layers size={15} />
+          {ct('mdBar.insertAsset')}
         </button>
 
         {pickerDialog && typeof document !== 'undefined'

@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { UNSAFE_NavigationContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { X } from 'lucide-react'
 import { updateProject } from '../../api/endpoints/projects'
 import { prototypeQueryKeys, synthesizePrototypeFromProject } from '../../api/endpoints/prototypes'
 import type { CreatorProjectDTO } from '../../api/types.gen'
@@ -18,6 +19,7 @@ import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { applyMarkdownSnippet } from './buildMarkdownUtils'
 import { BuildExportModal } from './BuildExportModal'
+import './documentViews.css'
 import { BuildFindReplaceBar } from './BuildFindReplaceBar'
 import { BuildHeader } from './BuildHeader'
 import { BuildShareModal } from '../share/BuildShareModal'
@@ -261,34 +263,10 @@ export function ProjectEditor(props: ProjectEditorProps) {
       />
 
       {draft.externalUpdate && (
-        <div
-          data-testid="build-external-update-banner"
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--signal-border)] bg-[var(--signal-bg)] px-4 py-1.5 text-xs text-[var(--ink)]"
-        >
-          <span>
-            {draft.locale === 'zh-CN'
-              ? 'Agent 或外部工具已更新此文档（已暂停自动保存以避免覆盖）'
-              : 'An Agent or external tool updated this document (autosave paused to protect your draft)'}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="build-accept-external-btn"
-              onClick={draft.acceptExternalUpdate}
-              className="rounded-md bg-[var(--signal)] px-2.5 py-0.5 text-[11px] font-medium text-white hover:opacity-90 cursor-pointer"
-            >
-              {draft.locale === 'zh-CN' ? '加载最新版本' : 'Load latest'}
-            </button>
-            <button
-              type="button"
-              data-testid="build-keep-local-btn"
-              onClick={draft.dismissExternalUpdate}
-              className="rounded-md border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {draft.locale === 'zh-CN' ? '保留我的草稿' : 'Keep my draft'}
-            </button>
-          </div>
+        <div data-testid="build-external-update-banner" role="status" className="weft-doc-news">
+          <span>{draft.locale === 'zh-CN' ? '这份文档在别处被改过。为了不盖掉任何一边，自动保存先停下了。' : 'This document was changed elsewhere. Saving waits, so that neither version is lost.'}</span>
+          <button type="button" data-testid="build-accept-external-btn" onClick={draft.acceptExternalUpdate} className="weft-tool">{draft.locale === 'zh-CN' ? '换成最新的' : 'Take the new one'}</button>
+          <button type="button" data-testid="build-keep-local-btn" onClick={draft.dismissExternalUpdate} className="weft-tool">{draft.locale === 'zh-CN' ? '留着我写的' : 'Keep mine'}</button>
         </div>
       )}
 
@@ -351,17 +329,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
         {zen.announcement ?? ''}
       </span>
       {zen.zenMode && (
-        <button
-          type="button"
-          data-testid="zen-exit-btn"
-          aria-label={dt('zenExitButton')}
-          title={dt('zenExitButton')}
-          onClick={zen.exit}
-          className="fixed top-3 right-3 z-[80] flex h-6 items-center gap-1 rounded-full bg-[var(--ink)]/25 px-2 text-[11px] font-medium text-[var(--bg-surface)] backdrop-blur-sm transition-colors hover:bg-[var(--ink)]/40 cursor-pointer"
-        >
-          <span aria-hidden="true">×</span>
-          <span>{dt('zenExitButton')}</span>
-        </button>
+        <button type="button" data-testid="zen-exit-btn" aria-label={dt('zenExitButton')} title={dt('zenExitButton')} onClick={zen.exit} className="weft-tool weft-zen-exit"><X size={14} />{dt('zenExitButton')}</button>
       )}
     </div>
   )

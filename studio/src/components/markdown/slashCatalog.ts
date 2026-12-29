@@ -20,20 +20,18 @@ import {
   Sigma,
   Table2,
 } from 'lucide-react'
-import type { TranslatorFn } from '../../i18n'
+import type { StudioLocale, TranslatorFn } from '../../i18n'
 import { useI18n, useI18nStore } from '../../i18n'
-import { translateDocs, useDocsT } from '../../i18n/m18DocsCopy'
-import { formatM20EditorCopy, type M20EditorCopyKey } from '../../i18n/m20EditorCopy'
 import type { SlashCommandItem } from './MarkdownMentionList'
+
+type Words = Record<StudioLocale, string>
 
 interface SlashEntry {
   id: string
-  labelKey?: Parameters<TranslatorFn>[0]
-  descKey?: Parameters<TranslatorFn>[0]
-  m20LabelKey?: M20EditorCopyKey
-  m20DescKey?: M20EditorCopyKey
-  localizedLabel?: { 'zh-CN': string; en: string }
-  localizedDesc?: { 'zh-CN': string; en: string }
+  /** What it is called: a key of the dictionary, or the words themselves. */
+  name: Parameters<TranslatorFn>[0] | Words
+  /** The signs it is written with, or a few words where the name does not say enough. */
+  hint: string | Words
   /** zh + en search terms so `/标题`, `/heading` and `/h2` all land on the same block. */
   keywords: string
   icon: SlashCommandItem['icon']
@@ -48,64 +46,64 @@ interface SlashEntry {
 export const SLASH_ENTRIES: readonly SlashEntry[] = [
   {
     id: 'h1',
-    labelKey: 'mdx.slash.h1',
-    descKey: 'mdx.slash.h1Desc',
+    name: 'mdx.slash.h1',
+    hint: '#',
     keywords: 'h1 heading title 一级标题 标题 大标题',
     icon: Heading1,
     build: () => ({ snippet: '# ' }),
   },
   {
     id: 'h2',
-    labelKey: 'mdx.slash.h2',
-    descKey: 'mdx.slash.h2Desc',
+    name: 'mdx.slash.h2',
+    hint: '##',
     keywords: 'h2 heading subtitle 二级标题 副标题',
     icon: Heading2,
     build: () => ({ snippet: '## ' }),
   },
   {
     id: 'h3',
-    labelKey: 'mdx.slash.h3',
-    descKey: 'mdx.slash.h3Desc',
+    name: 'mdx.slash.h3',
+    hint: '###',
     keywords: 'h3 heading 三级标题 小标题',
     icon: Heading3,
     build: () => ({ snippet: '### ' }),
   },
   {
     id: 'checklist',
-    labelKey: 'mdx.slash.checklist',
-    descKey: 'mdx.slash.checklistDesc',
+    name: 'mdx.slash.checklist',
+    hint: '- [ ]',
     keywords: 'todo task checklist checkbox 待办 任务 清单 勾选',
     icon: CheckSquare,
     build: () => ({ snippet: '- [ ] ' }),
   },
   {
     id: 'callout-note',
-    labelKey: 'mdx.slash.calloutNote',
-    descKey: 'mdx.slash.calloutNoteDesc',
+    name: { 'zh-CN': '说明', en: 'Note' },
+    hint: { 'zh-CN': '带底色的一段', en: 'On a tinted ground' },
     keywords: 'callout note info 提示块 说明 备注',
     icon: Info,
     build: () => ({ snippet: '> [!note]\n> ' }),
   },
   {
     id: 'callout-tip',
-    labelKey: 'mdx.slash.calloutTip',
-    descKey: 'mdx.slash.calloutTipDesc',
+    name: { 'zh-CN': '提示', en: 'Tip' },
+    hint: { 'zh-CN': '带底色的一段', en: 'On a tinted ground' },
     keywords: 'callout tip hint 提示 技巧 小贴士',
     icon: Lightbulb,
     build: () => ({ snippet: '> [!tip]\n> ' }),
   },
   {
     id: 'callout-warn',
-    labelKey: 'mdx.slash.calloutWarn',
-    descKey: 'mdx.slash.calloutWarnDesc',
+    name: { 'zh-CN': '注意', en: 'Warning' },
+    hint: { 'zh-CN': '带底色的一段', en: 'On a tinted ground' },
     keywords: 'callout warning warn caution 注意 警告 警示',
     icon: AlertTriangle,
     build: () => ({ snippet: '> [!warning]\n> ' }),
   },
   {
     id: 'toggle',
-    labelKey: 'mdx.slash.toggle',
-    descKey: 'mdx.slash.toggleDesc',
+    name: 'mdx.slash.toggle',
+    hint: { 'zh-CN': '点一下才展开', en: 'Opens with a click' },
     keywords: 'toggle collapse collapsible details fold 折叠 展开 收起 折叠块',
     icon: ChevronRightSquare,
     // Caret lands on the (empty) title so the user can name the toggle right away.
@@ -113,8 +111,8 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
   },
   {
     id: 'table',
-    labelKey: 'mdx.slash.table',
-    descKey: 'mdx.slash.tableDesc',
+    name: 'mdx.slash.table',
+    hint: { 'zh-CN': '两列', en: 'Two columns' },
     keywords: 'table grid 表格',
     icon: Table2,
     build: (t) => {
@@ -124,48 +122,48 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
   },
   {
     id: 'code',
-    labelKey: 'mdx.slash.code',
-    descKey: 'mdx.slash.codeDesc',
+    name: 'mdx.slash.code',
+    hint: '```',
     keywords: 'code snippet block 代码 代码块',
     icon: Code2,
     build: () => ({ snippet: '```\n\n```', caretOffset: 4 }),
   },
   {
     id: 'divider',
-    labelKey: 'mdx.slash.divider',
-    descKey: 'mdx.slash.dividerDesc',
+    name: 'mdx.slash.divider',
+    hint: '---',
     keywords: 'divider hr line rule 分割线 分隔线',
     icon: Minus,
     build: () => ({ snippet: '---\n' }),
   },
   {
     id: 'bookmark',
-    labelKey: 'mdx.slash.asset',
-    descKey: 'mdx.slash.assetDesc',
+    name: { 'zh-CN': '书签', en: 'Saved page' },
+    hint: { 'zh-CN': '存下来的网页', en: 'A web page you saved' },
     keywords: 'bookmark link url web clip 页面 网页 链接 书签 剪藏',
     icon: Bookmark,
     build: () => ({ snippet: '', openBookmark: true }),
   },
   {
     id: 'asset',
-    labelKey: 'mdx.slash.asset',
-    descKey: 'mdx.slash.assetDesc',
+    name: { 'zh-CN': '素材', en: 'Asset' },
+    hint: { 'zh-CN': '图片、声音、文件', en: 'Picture, sound, file' },
     keywords: 'asset audio sound music embed image 音频 音乐 素材 引用 素材 图片',
     icon: Music,
     build: () => ({ snippet: '@', openMention: true }),
   },
   {
     id: 'math',
-    m20LabelKey: 'slash.math',
-    m20DescKey: 'slash.mathDesc',
+    name: { 'zh-CN': '公式', en: 'Formula' },
+    hint: '$$',
     keywords: 'math latex katex formula equation 公式 数学',
     icon: Sigma,
     build: () => ({ snippet: '$$\nE = mc^2\n$$', caretOffset: 3 }),
   },
   {
     id: 'svg',
-    m20LabelKey: 'slash.svg',
-    m20DescKey: 'slash.svgDesc',
+    name: { 'zh-CN': '矢量图', en: 'Drawing' },
+    hint: 'SVG',
     keywords: 'svg weft-svg diagram vector chart 矢量图 图表',
     icon: Shapes,
     build: () => ({
@@ -176,8 +174,8 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
   },
   {
     id: 'ui',
-    m20LabelKey: 'slash.ui',
-    m20DescKey: 'slash.uiDesc',
+    name: { 'zh-CN': '指标', en: 'Figures' },
+    hint: { 'zh-CN': '一排数字', en: 'A row of numbers' },
     keywords: 'ui weft-ui metrics card dashboard 卡片 指标 面板',
     icon: LayoutGrid,
     build: () => ({
@@ -188,38 +186,38 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
   },
   {
     id: 'table-3x3',
-    m20LabelKey: 'slash.table',
-    m20DescKey: 'slash.tableDesc',
+    name: 'mdx.slash.table',
+    hint: { 'zh-CN': '三列', en: 'Three columns' },
     keywords: 'table 3x3 grid 表格 三列',
     icon: Table2,
     build: (t) => {
       const c1 = t('mdx.slash.tableCol1')
       const c2 = t('mdx.slash.tableCol2')
-      const c3 = 'Col 3'
+      const c3 = c2.replace('2', '3')
       const snippet = `| ${c1} | ${c2} | ${c3} |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |`
       return { snippet, caretOffset: snippet.indexOf('|  |') + 2 }
     },
   },
   {
     id: 'toc',
-    m20LabelKey: 'slash.toc',
-    m20DescKey: 'slash.tocDesc',
+    name: { 'zh-CN': '目录', en: 'Contents' },
+    hint: '[TOC]',
     keywords: 'toc contents outline 目录 大纲',
     icon: ListTree,
     build: () => ({ snippet: '[TOC]\n' }),
   },
   {
     id: 'footnote',
-    localizedLabel: { 'zh-CN': '脚注', en: 'Footnote' },
-    localizedDesc: { 'zh-CN': '插入 [^1] 脚注引用与定义', en: 'Insert [^1] footnote reference & definition' },
+    name: { 'zh-CN': '脚注', en: 'Footnote' },
+    hint: '[^1]',
     keywords: 'footnote fn note reference 脚注 注释 引用',
     icon: Asterisk,
     build: () => ({ snippet: '[^1]\n\n[^1]: ' }),
   },
   {
     id: 'date',
-    m20LabelKey: 'slash.date',
-    m20DescKey: 'slash.dateDesc',
+    name: { 'zh-CN': '今天的日期', en: 'Today' },
+    hint: 'YYYY-MM-DD',
     keywords: 'date today iso 日期 今天',
     icon: Calendar,
     build: () => {
@@ -231,45 +229,26 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
   },
   {
     id: 'video',
-    m20LabelKey: 'slash.video',
-    m20DescKey: 'slash.videoDesc',
+    name: { 'zh-CN': '视频', en: 'Video' },
+    hint: { 'zh-CN': '从素材库里放进来', en: 'From the library' },
     keywords: 'video movie mp4 embed 视频 影片 嵌入',
     icon: Film,
     build: () => ({ snippet: '@', openMention: true }),
   },
 ]
 
-export interface SlashCatalogDeps {
-  t: TranslatorFn
-  bookmarkLabel: string
-  bookmarkDesc: string
-}
+const speak = (words: string | Words, locale: StudioLocale) => (typeof words === 'string' ? words : words[locale] ?? words.en)
 
-/** Localised, filterable catalogue. Exported so the filter rules are unit-testable. */
-export function buildSlashCatalog({ t, bookmarkLabel, bookmarkDesc }: SlashCatalogDeps, query = ''): SlashCommandItem[] {
+/** The blocks one can put into a text, those that answer to `query`. */
+export function buildSlashItems(t: TranslatorFn, query = ''): SlashCommandItem[] {
   const q = query.trim().toLowerCase()
   const locale = useI18nStore.getState().locale
   return SLASH_ENTRIES.map((entry) => {
     const built = entry.build(t)
-    const isBookmark = entry.id === 'bookmark'
-    const label = isBookmark
-      ? bookmarkLabel
-      : entry.localizedLabel
-        ? (entry.localizedLabel[locale] ?? entry.localizedLabel.en)
-        : entry.m20LabelKey
-          ? formatM20EditorCopy(locale, entry.m20LabelKey)
-          : t(entry.labelKey!)
-    const desc = isBookmark
-      ? bookmarkDesc
-      : entry.localizedDesc
-        ? (entry.localizedDesc[locale] ?? entry.localizedDesc.en)
-        : entry.m20DescKey
-          ? formatM20EditorCopy(locale, entry.m20DescKey)
-          : t(entry.descKey!)
     return {
       id: entry.id,
-      label,
-      desc,
+      label: typeof entry.name === 'string' ? t(entry.name) : speak(entry.name, locale),
+      desc: speak(entry.hint, locale),
       keywords: entry.keywords,
       icon: entry.icon,
       run: () => ({
@@ -279,47 +258,10 @@ export function buildSlashCatalog({ t, bookmarkLabel, bookmarkDesc }: SlashCatal
         switchToBookmark: built.openBookmark,
       }),
     }
-  }).filter(
-    (item) =>
-      !q ||
-      item.id.includes(q) ||
-      item.label.toLowerCase().includes(q) ||
-      item.desc.toLowerCase().includes(q) ||
-      item.keywords.toLowerCase().includes(q),
-  )
+  }).filter((item) => !q || [item.id, item.label, item.desc, item.keywords].some((words) => words.toLowerCase().includes(q)))
 }
 
-/** Hook form used by both hosts so the catalogue is rebuilt only when the locale changes. */
 export function useSlashCatalog(): (query?: string) => SlashCommandItem[] {
   const { t } = useI18n()
-  const dt = useDocsT()
-  return (query = '') =>
-    buildSlashCatalog(
-      { t, bookmarkLabel: dt('bookmarkSlashLabel'), bookmarkDesc: dt('bookmarkSlashDesc') },
-      query,
-    )
-}
-
-export function filterSlashItems(items: SlashCommandItem[], query: string): SlashCommandItem[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return items
-  return items.filter(
-    (item) =>
-      item.id.includes(q) ||
-      item.label.toLowerCase().includes(q) ||
-      item.desc.toLowerCase().includes(q) ||
-      item.keywords.toLowerCase().includes(q),
-  )
-}
-
-/**
- * Backward-compatible builder used by unit tests: the full catalogue with the `/bookmark` label
- * resolved from the shared docs copy in the *current* studio locale.
- */
-export function buildSlashItems(t: TranslatorFn, query = ''): SlashCommandItem[] {
-  const locale = useI18nStore.getState().locale
-  return buildSlashCatalog(
-    { t, bookmarkLabel: translateDocs(locale, 'bookmarkSlashLabel'), bookmarkDesc: translateDocs(locale, 'bookmarkSlashDesc') },
-    query,
-  )
+  return (query = '') => buildSlashItems(t, query)
 }

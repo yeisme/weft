@@ -68,7 +68,7 @@ export function MarkdownTocBlock({ headings, activeHeadingId, onSelectHeading }:
       {!collapsed && (headings.length === 0 ? <div className="weft-toc-none">{mt('toc.empty')}</div> : headings.map((h) => (
         <button
           key={h.id} type="button" data-testid={`md-toc-item-${h.id}`} aria-current={activeHeadingId === h.id ? 'location' : undefined}
-          data-top={h.level === top || undefined} style={{ '--depth': Math.min(3, h.level - top) } as CSSProperties}
+          data-top={h.level === top || undefined} style={{ '--toc-depth': Math.min(3, h.level - top) } as CSSProperties}
           onClick={() => handleJump(h.id)} className="weft-toc-item"
         >
           {h.title}

@@ -290,7 +290,7 @@ export function LiveMarkdownEditor({
               disabled={readOnly}
               data-testid="live-md-empty-prompt"
               onClick={() => openNewBlock()}
-              className="w-full rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--bg-surface)]/60 px-4 py-8 text-left text-xs leading-relaxed text-[var(--ink-3)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink-2)] disabled:cursor-default cursor-text"
+              className="weft-prose weft-live-empty"
             >
               {placeholder || mbt('live.emptyHint')}
             </button>
@@ -355,7 +355,7 @@ export function LiveMarkdownEditor({
 
         {activeSession?.kind === 'new' && activeSession.anchor === null && renderNewRow(activeSession)}
 
-        {!readOnly && activeSession?.kind !== 'new' && (
+        {!readOnly && activeSession?.kind !== 'new' && visibleBlocks.length > 0 && (
           <div className="mt-3 pl-11 max-md:pl-0">
             <button
               type="button"

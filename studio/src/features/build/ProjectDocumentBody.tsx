@@ -14,6 +14,7 @@ import { useDocsT } from '../../i18n/m18DocsCopy'
 import { useUIStore, type UIState } from '../../state/ui'
 import { BuildDocumentInspector } from './BuildDocumentInspector'
 import { buildDocTypographyCss, useDocTypography } from './docTypography'
+import './documentViews.css'
 import { DocScrollRegion } from './DocScrollRegion'
 import { DocumentStatusBar } from './DocumentStatusBar'
 import { MarkdownFormatBar } from './MarkdownFormatBar'
@@ -129,7 +130,7 @@ export function ProjectDocumentBody({
   const css = useMemo(() => buildDocTypographyCss(typo), [typo])
 
   const assets: ProjectAssetLinkDTO[] = draft.projectAssets
-  const staticHeader = header ? <div className="shrink-0">{header}</div> : null
+  const staticHeader = header ? <div className="weft-doc-still" data-two={draft.bilingualView === 'original' ? undefined : ''}>{header}</div> : null
 
   return (
     <>
@@ -302,6 +303,8 @@ function BilingualPane({
       onChangeTargetLocale={draft.setBilingualTarget}
       originalTitle={draft.title}
       originalSummary={draft.summary}
+      onOriginalTitleChange={draft.setTitle}
+      onOriginalSummaryChange={draft.setSummary}
       originalDoc={draft.doc}
       onOriginalDocChange={draft.setDoc}
       translation={draft.translations.find((tr) => tr.locale === target)}

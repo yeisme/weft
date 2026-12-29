@@ -1,0 +1,57 @@
+/*
+ * What opens at the caret while somebody writes: the list behind `/`, the one behind `@`, the marks for words that are selected, and
+ * the address of a link. It lies over the text it was called from, so each thing in it is one line and nothing in it has a frame.
+ */
+@layer components {
+  .weft-caret-menu { position: fixed; z-index: 70; padding: 6px; border-radius: 12px; }
+  .weft-caret-title { padding: 2px 8px 4px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-caret-list { max-height: 272px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .weft-caret-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-caret-hint { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-caret-hint[data-end] { text-align: end; }
+  .weft-caret-end { flex: none; margin-left: auto; color: var(--ink-3); font-size: 12px; }
+  .weft-caret-sign { display: grid; flex: none; place-items: center; width: 22px; height: 22px; overflow: hidden; border-radius: 4px; color: var(--ink-2); }
+  .weft-caret-sign > img { width: 100%; height: 100%; object-fit: cover; }
+  .weft-caret-sign > i { width: 9px; height: 9px; border-radius: 50%; }
+  .weft-caret-none { padding: 12px 8px; color: var(--ink-3); }
+  .weft-caret-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 6px 8px 2px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-caret-menu > .weft-tabs { gap: 16px; height: 32px; margin: -2px 8px 6px; border-bottom: 1px solid var(--line); }
+
+  /* Marks for the words that are selected, and what a link leads to: one row of buttons. */
+  .weft-caret-bar { display: flex; align-items: center; gap: 1px; padding: 3px; border-radius: 17px; }
+  .weft-caret-bar .weft-tool { height: 28px; padding-inline: 9px 11px; font-size: 12px; }
+  .weft-caret-bar .weft-icon-btn { width: 28px; height: 28px; }
+  .weft-caret-bar > hr { width: 1px; height: 16px; margin-inline: 4px; border: 0; background: var(--line); }
+  .weft-caret-address { flex: 1; min-width: 0; padding-inline: 10px 6px; overflow: hidden; color: var(--ink-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-caret-bar input { flex: 1; min-width: 0; height: 28px; padding-inline: 10px; border: 1px solid transparent; border-radius: 14px; color: var(--ink); background: var(--bg-well); font-size: 13px; }
+  .weft-caret-bar input:focus { border-color: var(--focus-ring); outline: none; box-shadow: none; }
+  .weft-caret-bar input[aria-invalid] { border-color: var(--danger); }
+
+  .weft-preset { position: relative; }
+  .weft-preset > .weft-icon-btn { position: absolute; top: 4px; right: 4px; opacity: 0; }
+  .weft-preset:is(:hover, :focus-within) > .weft-icon-btn { opacity: 1; }
+  .weft-preset > .weft-menu-row { padding-right: 34px; }
+  .weft-caret-foot > .weft-menu-row { margin: -4px -8px 0; width: calc(100% + 16px); color: var(--ink-2); font-size: 13px; }
+  .weft-preset-new { display: flex; flex: 1; align-items: center; gap: 2px; margin: 0 -8px 0 -6px; }
+  .weft-preset-new > input { flex: 1; min-width: 0; height: 26px; padding-inline: 8px; border: 1px solid transparent; border-radius: 8px; color: var(--ink); background: var(--bg-well); font-size: 13px; }
+  .weft-preset-new > input:focus { border-color: var(--focus-ring); outline: none; box-shadow: none; }
+  .weft-preset-new > .weft-tool { height: 26px; padding-inline: 10px; font-size: 12px; }
+
+  /* The block that is written in as Markdown: its words on a ground, and what to know below. */
+  .weft-raw-block { padding: 10px 12px 8px; border-radius: var(--radius-control); background: var(--bg-well); }
+  .weft-raw-block > textarea { display: block; width: 100%; overflow: hidden; resize: none; color: var(--ink); background: transparent; font: 13px/21px var(--font-mono); }
+  .weft-raw-block > textarea:focus { outline: none; box-shadow: none; }
+  .weft-raw-block > textarea::placeholder { color: var(--ink-3); }
+  .weft-raw-foot { display: flex; align-items: center; gap: 2px; min-height: 28px; margin: 4px -8px 0 0; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-raw-foot > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-raw-foot > .weft-tool { height: 26px; padding-inline: 10px; font-size: 12px; }
+  .weft-raw-key { position: absolute; top: 2px; right: 2px; color: var(--ink-3); opacity: 0; }
+  [data-surface="rich"]:hover > .weft-raw-key, .weft-raw-key:focus-visible { opacity: 1; }
+
+  @media (hover: none) { .weft-preset > .weft-icon-btn { opacity: 1; } }
+  @media (max-width: 767px) {
+    .weft-caret-bar { border-radius: 23px; }
+    .weft-caret-bar :is(.weft-icon-btn, .weft-tool, input) { height: 40px; }
+    .weft-raw-foot > .weft-tool { height: 44px; }
+  }
+}

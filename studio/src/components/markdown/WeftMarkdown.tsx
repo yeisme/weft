@@ -1,16 +1,8 @@
 import { useMemo, useState } from 'react'
-import {
-  ChevronDown,
-  ChevronRight,
-  Columns2,
-  Copy,
-  Eye,
-  FileCode2,
-  ListTree,
-} from 'lucide-react'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
 import type { AssetPreviewMeta } from './AssetRefChip'
 import {
@@ -22,15 +14,20 @@ import { extractMarkdownSections, slugifyHeading, type NonAssetEntityKind } from
 import type { FootnoteItem } from './MarkdownFootnotesBlock'
 import type { TocHeading } from './MarkdownTocBlock'
 import { CALLOUT_COLLAPSE_CSS } from './CalloutShell'
+import './embeds.css'
 import { snapshotMarkdown } from './uiDocument'
 import { UiDocumentContext, useUiChoices, type UiDocumentState } from './uiChoiceContext'
 import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
 export type MarkdownViewMode = 'rendered' | 'source' | 'split'
 
+const VIEW_MODES = [['rendered', 'markdown.modeRendered'], ['source', 'markdown.modeSource'], ['split', 'markdown.modeSplit']] as const
+
 export interface WeftMarkdownProps {
   content: string
   uiMode?: 'document' | 'reply' | 'readonly'
+  /** The page was given to somebody outside: no word in it leads into the Studio, and nothing asks the vault. */
+  handedOut?: boolean
   uiState?: UiDocumentState
   streaming?: boolean
   className?: string
@@ -62,6 +59,7 @@ export interface WeftMarkdownProps {
 export function WeftMarkdown({
   content,
   uiMode = 'document',
+  handedOut = false,
   uiState,
   streaming = false,
   className = '',
@@ -94,6 +92,7 @@ export function WeftMarkdown({
   const local = useUiChoices()
   const state = uiState ?? local
   const { isZh, ct } = useCraftT()
+  const mt = useM20EditorT()
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [requestedMode, setMode] = useState<MarkdownViewMode>(defaultMode)
@@ -181,110 +180,23 @@ export function WeftMarkdown({
   return (
     <div data-testid={testId} data-mode={mode} className={`flex min-h-0 flex-col ${className}`}>
       {uiMode !== 'readonly' && (showToolbar || effectiveShowMeta) && (
-        <div
-          data-testid="weft-md-meta-strip"
-          className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2 text-[10px] text-[var(--ink-3)]"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {effectiveShowMeta && stats.totalUnits > 0 && (
-              <span className="font-mono tabular-nums text-[var(--ink-2)]">
-                {countLabel} · {ct('md.readMin', { min: stats.readingMinutes })}
-                {stats.tasksTotal > 0 && (
-                  <> · {ct('md.taskProgress', { done: stats.tasksDone, total: stats.tasksTotal })}</>
-                )}
-              </span>
-            )}
-
-            {sections.length >= 2 && (
-              <button
-                type="button"
-                data-testid="weft-md-toc-toggle"
-                onClick={() => setTocOpen((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <ListTree className="h-3 w-3" />
-                <span>
-                  {t('markdown.outline')} ({sections.length})
-                </span>
-                {tocOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {effectiveShowMeta && (
-              <div className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPlain()}
-                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <Copy className="h-2.5 w-2.5" />
-                  <span>{ct('md.copyPlain')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyMarkdown()}
-                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <FileCode2 className="h-2.5 w-2.5" />
-                  <span>{ct('md.copyMarkdown')}</span>
-                </button>
-              </div>
-            )}
-
-            {showToolbar && (
-              <div
-                role="group"
-                aria-label="Markdown view mode"
-                className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5 text-[10px]"
-              >
-                {(
-                  [
-                    ['rendered', Eye, t('markdown.modeRendered')],
-                    ['source', FileCode2, t('markdown.modeSource')],
-                    ['split', Columns2, t('markdown.modeSplit')],
-                  ] as const
-                ).map(([m, Icon, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    data-testid={`weft-md-mode-${m}`}
-                    aria-pressed={mode === m}
-                    onClick={() => setMode(m)}
-                    className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                      mode === m
-                        ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    <Icon className="h-3 w-3" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        <div data-testid="weft-md-meta-strip" className="weft-doc-facts">
+          {effectiveShowMeta && stats.totalUnits > 0 && (
+            <span>{[countLabel, ct('md.readMin', { min: stats.readingMinutes }), stats.tasksTotal > 0 && ct('md.taskProgress', { done: stats.tasksDone, total: stats.tasksTotal })].filter(Boolean).join(' · ')}</span>
+          )}
+          {sections.length >= 2 && <button type="button" data-testid="weft-md-toc-toggle" aria-expanded={tocOpen} aria-pressed={tocOpen} onClick={() => setTocOpen((v) => !v)}>{mt('toc.title')} {sections.length}</button>}
+          {effectiveShowMeta && <button type="button" onClick={() => void handleCopyPlain()}>{ct('md.copyPlain')}</button>}
+          {effectiveShowMeta && <button type="button" onClick={() => void handleCopyMarkdown()}>{ct('md.copyMarkdown')}</button>}
+          {showToolbar && VIEW_MODES.map(([view, label]) => (
+            <button key={view} type="button" data-testid={`weft-md-mode-${view}`} aria-pressed={mode === view} onClick={() => setMode(view)}>{t(label)}</button>
+          ))}
         </div>
       )}
 
       {tocOpen && sections.length >= 2 && (
-        <nav
-          data-testid="weft-md-toc"
-          aria-label={ct('md.outlineJump')}
-          className="mb-2.5 flex flex-wrap gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-2"
-        >
+        <nav data-testid="weft-md-toc" aria-label={ct('md.outlineJump')} className="weft-embed weft-toc">
           {sections.map((sec) => (
-            <button
-              key={sec.id}
-              type="button"
-              onClick={() => {
-                document.getElementById(sec.id)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
-              }}
-              className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {sec.title}
-            </button>
+            <button key={sec.id} type="button" className="weft-toc-item" onClick={() => document.getElementById(sec.id)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })}>{sec.title}</button>
           ))}
         </nav>
       )}
@@ -299,15 +211,8 @@ export function WeftMarkdown({
             <style aria-hidden="true">{CALLOUT_COLLAPSE_CSS}</style>
           )}
         {(mode === 'rendered' || mode === 'split') && (
-          <div
-            data-testid="weft-md-rendered"
-            className={`weft-prose ${compact ? 'weft-prose-compact' : ''} ${
-              mode === 'split'
-                ? 'rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-3'
-                : ''
-            }`}
-          >
-            <UiDocumentContext.Provider value={{ state, streaming, mode: uiMode }}>
+          <div data-testid="weft-md-rendered" className={compact ? 'weft-prose weft-prose-compact' : 'weft-prose'}>
+            <UiDocumentContext.Provider value={{ state, streaming, mode: uiMode, handedOut }}>
               <WeftMarkdownBlocks
                 blocks={blocks}
                 sectionByTitle={sectionByTitle}
@@ -332,12 +237,7 @@ export function WeftMarkdown({
         )}
 
         {(mode === 'source' || mode === 'split') && (
-          <pre
-            data-testid="weft-md-source"
-            className="min-h-[120px] overflow-auto whitespace-pre-wrap break-words rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-3 font-mono text-[12px] leading-relaxed text-[var(--ink-2)]"
-          >
-            {content}
-          </pre>
+          <pre data-testid="weft-md-source" className="weft-embed-source">{content}</pre>
         )}
       </div>
     </div>

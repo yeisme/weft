@@ -745,7 +745,7 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
 
     // no match → friendly empty state, and Enter must not insert (or finish editing)
     fireEvent.change(ta, { target: { value: '/zzzz' } })
-    expect(await screen.findByTestId('markdown-slash-empty')).toHaveTextContent('没有匹配的块')
+    expect(await screen.findByTestId('markdown-slash-empty')).toHaveTextContent('没有这样的块')
     fireEvent.keyDown(ta, { key: 'Enter' })
     expect(ta.value).toBe('/zzzz')
     expect(screen.getByTestId('live-md-block-textarea')).toBeInTheDocument()

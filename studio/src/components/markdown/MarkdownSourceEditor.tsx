@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type RefObject } from 'react'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { tokenizeMarkdownSource, type MarkdownTokenKind } from './markdownSyntaxHighlight'
 
 const TOKEN_CLASS: Record<MarkdownTokenKind, string> = {
@@ -11,9 +12,9 @@ const TOKEN_CLASS: Record<MarkdownTokenKind, string> = {
   h2: 'text-[var(--syn-fn)]',
   h3: 'text-[var(--syn-keyword)]',
   fence: 'text-[var(--syn-fn)]',
-  code: 'text-[var(--syn-string)] bg-[var(--bg-well)] rounded-[2px]',
-  math: 'text-[var(--star)] bg-[var(--star-bg)] rounded-[2px]',
-  ref: 'text-[var(--signal)] bg-[var(--signal-bg)] rounded-[2px]',
+  code: 'text-[var(--syn-string)]',
+  math: 'text-[var(--star)]',
+  ref: 'text-[var(--signal)]',
   link: 'text-[var(--syn-fn)] underline decoration-[color-mix(in_srgb,var(--syn-fn)_40%,transparent)]',
   quote: 'text-[var(--ink-2)]',
   'task-done': 'text-[var(--ok)]',
@@ -21,7 +22,7 @@ const TOKEN_CLASS: Record<MarkdownTokenKind, string> = {
   bullet: 'text-[var(--signal)]',
   bold: 'text-[var(--syn-keyword)]',
   emph: 'text-[var(--ink-2)]',
-  toc: 'text-[var(--signal)] bg-[var(--signal-bg)] rounded-[2px]',
+  toc: 'text-[var(--signal)]',
 }
 
 interface MarkdownSourceEditorProps {
@@ -44,6 +45,7 @@ export function MarkdownSourceEditor({
   placeholder,
   onChange,
 }: MarkdownSourceEditorProps) {
+  const mt = useM20EditorT()
   const backdropRef = useRef<HTMLPreElement>(null)
   const [cursorInfo, setCursorInfo] = useState<{ line: number; col: number }>({ line: 1, col: 1 })
   const tokenLines = useMemo(() => tokenizeMarkdownSource(value), [value])
@@ -68,41 +70,14 @@ export function MarkdownSourceEditor({
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div
-        data-testid="build-source-status"
-        className="flex h-7 shrink-0 items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)]/75 px-4 font-mono text-[10px] text-[var(--ink-3)]"
-      >
-        <div className="flex items-center gap-3">
-          <span className="tabular-nums">
-            Ln {cursorInfo.line}, Col {cursorInfo.col}
-          </span>
-          <span className="hidden sm:inline">
-            · Markdown + YAML + KaTeX + SVG
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]" />
-            <span># / @</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--syn-string)]" />
-            <span>Code</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" />
-            <span>Math</span>
-          </span>
-        </div>
-      </div>
-
+    <div className="weft-raw-source relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <span data-testid="build-source-status" className="weft-source-at">{mt('source.at', cursorInfo)}</span>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <pre
           ref={backdropRef}
           aria-hidden="true"
           data-testid="build-source-highlight-layer"
-          className="weft-source-metrics pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-[var(--ink)] select-none"
+          className="weft-source-metrics pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words px-6 pt-4 pb-40 font-mono text-xs leading-relaxed text-[var(--ink)] select-none"
         >
           {tokenLines.map((spans, lineIdx) => (
             <span key={lineIdx}>
@@ -132,7 +107,7 @@ export function MarkdownSourceEditor({
             updateCursor()
           }}
           placeholder={placeholder}
-          className="weft-bare-input weft-source-metrics weft-source-textarea relative z-[1] h-full min-h-0 w-full resize-none scroll-pb-40 bg-transparent px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-transparent caret-[var(--ink)] placeholder:text-[var(--ink-3)]"
+          className="weft-bare-input weft-source-metrics weft-source-textarea relative z-[1] h-full min-h-0 w-full resize-none scroll-pb-40 bg-transparent px-6 pt-4 pb-40 font-mono text-xs leading-relaxed text-transparent caret-[var(--ink)] placeholder:text-[var(--ink-3)]"
         />
       </div>
     </div>

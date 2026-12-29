@@ -16,8 +16,8 @@ import { useSlashCatalog } from './slashCatalog'
 
 export { buildSlashItems } from './slashCatalog'
 
-const MENU_WIDTH = 304
-const MENU_HEIGHT = 330
+const MENU_WIDTH = 288
+const MENU_HEIGHT = 316
 
 export interface MarkdownSlashMenuProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>
@@ -195,7 +195,7 @@ export function MarkdownSlashMenu({
       data-testid="markdown-slash-menu"
       onMouseDown={(e) => e.preventDefault()}
       style={{ top: pos.top, left: pos.left, width: pos.width }}
-      className="weft-editor-float at-float fixed z-[70] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
+      className="weft-popover weft-caret-menu"
     >
       {bookmarkPicking ? (
         <BookmarkPicker
@@ -203,31 +203,7 @@ export function MarkdownSlashMenu({
           onPick={applyBookmark}
           onCancel={close}
         />
-      ) : (
-        <>
-          <div className="mb-1.5 px-2 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">
-            {t('mdx.slash.title')}
-          </div>
-          {items.length === 0 ? (
-            <div
-              data-testid="markdown-slash-empty"
-              className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]"
-            >
-              {t('mdx.slash.empty')}
-            </div>
-          ) : (
-            <SlashCommandList
-              items={items}
-              activeIndex={safeIndex}
-              onHoverIndex={setActiveIndex}
-              onSelect={(item) => apply(item, trigger)}
-            />
-          )}
-          <div className="mt-1.5 border-t border-[var(--line)] px-2 pt-1.5 text-[10px] text-[var(--ink-3)]">
-            {t('mdx.slash.kbdHint')}
-          </div>
-        </>
-      )}
+      ) : <SlashCommandList items={items} activeIndex={safeIndex} onHoverIndex={setActiveIndex} onSelect={(item) => apply(item, trigger)} />}
     </div>
   )
   return typeof document !== 'undefined' ? createPortal(menu, document.body) : menu

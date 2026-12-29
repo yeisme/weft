@@ -261,7 +261,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar & BuildPage', () => {
     const textarea = screen.getByTestId('harness-textarea') as HTMLTextAreaElement
 
     const h1Btn = screen.getByTestId('md-btn-h1')
-    expect(h1Btn).toHaveAttribute('aria-label', 'H1')
+    expect(h1Btn).toHaveAttribute('aria-label', '一级标题')
     expect(h1Btn.textContent).toBe('')
     fireEvent.click(h1Btn)
     expect(textarea.value).toContain('# 章节标题')
@@ -2176,7 +2176,7 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
 })
 
 describe('Build & Library Markdown polish regressions', () => {
-  it('docks Split source status strip at the top edge and gives source + preview panes pb-40 clearance', async () => {
+  it('says where the caret stands above the source and gives source + preview panes pb-40 clearance', async () => {
     mockProjectApi([])
     renderBuildPage()
     await screen.findByTestId('live-markdown-editor')
@@ -2187,9 +2187,9 @@ describe('Build & Library Markdown polish regressions', () => {
     const highlight = screen.getByTestId('build-source-highlight-layer')
     const previewPane = screen.getByTestId('build-split-preview-pane')
 
-    // Top-docked source status bar precedes the textarea in DOM order so it never collides with FloatingAgentBar.
+    // At the top of the source, so that it never lies under the box of the Agent.
     expect(status.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(status.className.split(/\s+/)).toContain('border-b')
+    expect(status).toHaveTextContent('第 1 行，第 1 列')
     expect(textarea.className.split(/\s+/)).toContain('pb-40')
     expect(highlight.className.split(/\s+/)).toContain('pb-40')
     expect(previewPane.className.split(/\s+/)).toContain('pb-40')

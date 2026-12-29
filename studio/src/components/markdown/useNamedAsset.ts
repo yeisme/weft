@@ -12,8 +12,8 @@ export function useAnswers() {
   return { client: answers ?? NOBODY, live: Boolean(answers) }
 }
 
-/** Whether this text is a page that was handed to somebody. There is no vault behind it, and nothing of the Studio to go to. */
-export const useHandedOut = () => useContext(UiDocumentContext)?.mode === 'readonly'
+/** Whether this text stands on a page that was given to somebody outside. */
+export const useHandedOut = () => Boolean(useContext(UiDocumentContext)?.handedOut)
 
 /** What the vault knows about an asset that a text names. It is asked once for everybody who names it. */
 export function useNamedAsset(assetId: string, wanted = true) {

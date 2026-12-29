@@ -329,9 +329,10 @@ export function LiveRichBlock({
             title={mbt('live.sourceToggle')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={onToggleSource}
-            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] hover:opacity-100 focus-visible:opacity-100 group-hover/rich:opacity-75 cursor-pointer"
+            data-size="sm"
+            className="weft-icon-btn weft-raw-key"
           >
-            <FileCode2 className="h-3.5 w-3.5" />
+            <FileCode2 size={14} />
           </button>
           <MarkdownEditorOverlays
             textareaRef={surfaceRef as unknown as RefObject<HTMLTextAreaElement | null>}

@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Save, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import {
   deleteTranslation,
   translationQueryKeys,
@@ -14,11 +14,12 @@ import { LiveMarkdownEditor } from '../../components/markdown/LiveMarkdownEditor
 import { toggleMarkdownTaskAtLine } from '../../components/markdown/markdownBlocks'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
+import { Choice } from '../../components/page/PageBar'
 import { Button } from '../../components/ui/Button'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import './documentViews.css'
 import type { BuildEditorMode } from './useProjectDraft'
 
 interface ProjectBilingualPaneProps {
@@ -28,6 +29,8 @@ interface ProjectBilingualPaneProps {
   onChangeTargetLocale: (locale: TranslationLocale) => void
   originalTitle: string
   originalSummary: string
+  onOriginalTitleChange: (title: string) => void
+  onOriginalSummaryChange: (summary: string) => void
   originalDoc: string
   onOriginalDocChange: (nextDoc: string) => void
   translation?: TranslationDTO
@@ -39,6 +42,30 @@ interface ProjectBilingualPaneProps {
   onAssetClick: (assetId: string) => void
 }
 
+/** What stands above the text of one language: which one it is, its title and what it says in short. */
+function LangHead({ name, title, summary, disabled, titleHint, summaryHint, onTitle, onSummary, children }: {
+  name?: string
+  title: string
+  summary: string
+  disabled: boolean
+  titleHint: string
+  summaryHint: string
+  onTitle: (title: string) => void
+  onSummary: (summary: string) => void
+  children?: ReactNode
+}) {
+  return (
+    <div className="weft-lang-head">
+      <div className="weft-lang-words">
+        {name && <small>{name}</small>}
+        <input disabled={disabled} value={title} aria-label={titleHint} placeholder={titleHint} onChange={(e) => onTitle(e.target.value)} />
+        <input disabled={disabled} value={summary} aria-label={summaryHint} placeholder={summaryHint} onChange={(e) => onSummary(e.target.value)} />
+      </div>
+      {children && <div className="weft-lang-tools">{children}</div>}
+    </div>
+  )
+}
+
 export function ProjectBilingualPane({
   projectId,
   mode,
@@ -46,6 +73,8 @@ export function ProjectBilingualPane({
   onChangeTargetLocale,
   originalTitle,
   originalSummary,
+  onOriginalTitleChange,
+  onOriginalSummaryChange,
   originalDoc,
   onOriginalDocChange,
   translation,
@@ -124,54 +153,22 @@ export function ProjectBilingualPane({
     })
   }
 
-  const translationMetaInputs = (
-    <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-rail)]/40 px-3 py-2">
-      <div className="min-w-0 flex-1 space-y-1">
-        <input
-          disabled={readOnly}
-          value={active.title}
-          onChange={(e) => setDraft({ ...active, title: e.target.value })}
-          placeholder={ct('bilingual.titleLabel', { locale: localeLabel })}
-          className="w-full bg-transparent text-xs font-semibold text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-        />
-        <input
-          disabled={readOnly}
-          value={active.summary}
-          onChange={(e) => setDraft({ ...active, summary: e.target.value })}
-          placeholder={ct('bilingual.summaryLabel', { locale: localeLabel })}
-          className="w-full bg-transparent text-[11px] text-[var(--ink-2)] placeholder:text-[var(--ink-3)] focus:outline-none"
-        />
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {mode === 'bilingual' && (
-          <SegmentedPill
-            size="xs"
-            value={targetLocale}
-            onChange={onChangeTargetLocale}
-            options={[
-              { value: 'zh-CN', label: '中文' },
-              { value: 'en', label: 'EN' },
-            ]}
-          />
-        )}
-        {!readOnly && translation && (
-          <button
-            type="button"
-            title={ct('bilingual.deleteVersion')}
-            onClick={() => void handleDelete()}
-            className="rounded-[7px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
-        )}
-        {!readOnly && (
-          <Button size="xs" variant="primary" disabled={!dirty || saving} onClick={() => void handleSave()}>
-            <Save className="h-3 w-3" />
-            <span>{ct('bilingual.saveVersion', { locale: localeLabel })}</span>
-          </Button>
-        )}
-      </div>
-    </div>
+  const translationHead = (
+    <LangHead
+      name={ct('bilingual.rightTarget')} title={active.title} summary={active.summary} disabled={readOnly}
+      titleHint={ct('bilingual.titleLabel', { locale: localeLabel })} summaryHint={ct('bilingual.summaryLabel', { locale: localeLabel })}
+      onTitle={(title) => setDraft({ ...active, title })} onSummary={(summary) => setDraft({ ...active, summary })}
+    >
+      {mode === 'bilingual' && (
+        <Choice label={ct('bilingual.rightTarget')} value={targetLocale} onChange={onChangeTargetLocale} options={[{ value: 'zh-CN', label: '中文' }, { value: 'en', label: 'English' }]} />
+      )}
+      {!readOnly && translation && (
+        <button type="button" title={ct('bilingual.deleteVersion')} aria-label={ct('bilingual.deleteVersion')} onClick={() => void handleDelete()} className="weft-icon-btn"><Trash2 size={15} /></button>
+      )}
+      {!readOnly && (dirty || saving) && (
+        <Button size="sm" variant="primary" disabled={saving} onClick={() => void handleSave()}>{ct('bilingual.saveVersion', { locale: localeLabel })}</Button>
+      )}
+    </LangHead>
   )
 
   if (mode === 'bilingual') {
@@ -181,13 +178,12 @@ export function ProjectBilingualPane({
           data-testid="project-bilingual-split"
           className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-[var(--line)] overflow-hidden @min-[760px]:grid-cols-2 @min-[760px]:divide-x @min-[760px]:divide-y-0"
         >
-          <div className="flex min-h-0 flex-col overflow-hidden">
-            <div className="border-b border-[var(--line)] bg-[var(--bg-rail)]/40 px-4 py-2">
-              <div className="truncate text-xs font-semibold text-[var(--ink)]">{originalTitle}</div>
-              <div className="truncate text-[11px] text-[var(--ink-2)]">
-                {originalSummary || ct('bilingual.leftSource')}
-              </div>
-            </div>
+          <div className="weft-lang" data-editor={editorMode}>
+            <LangHead
+              name={ct('bilingual.leftSource')} title={originalTitle} summary={originalSummary} disabled={readOnly}
+              titleHint={t('build.projectTitlePlaceholder')} summaryHint={t('build.projectSummaryPlaceholder')}
+              onTitle={onOriginalTitleChange} onSummary={onOriginalSummaryChange}
+            />
             {editorMode === 'live' ? (
               <LiveMarkdownEditor
                 value={originalDoc}
@@ -199,7 +195,7 @@ export function ProjectBilingualPane({
                 onAssetClick={onAssetClick}
               />
             ) : editorMode === 'preview' ? (
-              <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-40">
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-40">
                 <WeftMarkdown
                   content={originalDoc}
                   showToolbar={false}
@@ -219,13 +215,14 @@ export function ProjectBilingualPane({
                 value={originalDoc}
                 disabled={readOnly}
                 onChange={(e) => onOriginalDocChange(e.target.value)}
-                className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-[var(--ink)] focus:outline-none"
+                aria-label={ct('bilingual.leftSource')}
+                className="weft-lang-source"
               />
             )}
           </div>
 
-          <div className="flex min-h-0 flex-col overflow-hidden">
-            {translationMetaInputs}
+          <div className="weft-lang" data-editor={editorMode}>
+            {translationHead}
             {editorMode === 'live' ? (
               <LiveMarkdownEditor
                 value={active.markdownDoc}
@@ -238,7 +235,7 @@ export function ProjectBilingualPane({
                 onAssetClick={onAssetClick}
               />
             ) : editorMode === 'preview' ? (
-              <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-40">
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-40">
                 <WeftMarkdown
                   content={active.markdownDoc}
                   showToolbar={false}
@@ -258,7 +255,7 @@ export function ProjectBilingualPane({
                   disabled={readOnly}
                   onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
                   placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
-                  className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                  className="weft-lang-source"
                 />
                 <MarkdownMentionPopover
                   textareaRef={transTextareaRef}
@@ -276,8 +273,8 @@ export function ProjectBilingualPane({
   }
 
   return (
-    <div data-testid={`project-translation-${targetLocale}`} className="flex min-h-0 flex-1 flex-col">
-      {translationMetaInputs}
+    <div data-testid={`project-translation-${targetLocale}`} className="weft-lang" data-editor={editorMode}>
+      {translationHead}
       {editorMode === 'live' ? (
         <LiveMarkdownEditor
           value={active.markdownDoc}
@@ -307,7 +304,7 @@ export function ProjectBilingualPane({
                   disabled={readOnly}
                   onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
                   placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
-                  className="h-full min-h-0 w-full flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                  className="weft-lang-source"
                 />
                 <MarkdownMentionPopover
                   textareaRef={transTextareaRef}
@@ -319,7 +316,7 @@ export function ProjectBilingualPane({
               </>
             )}
             {(editorMode === 'preview' || editorMode === 'split') && (
-              <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-40">
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-40">
                 <WeftMarkdown
                   content={active.markdownDoc}
                   showToolbar={false}

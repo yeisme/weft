@@ -972,9 +972,9 @@ describe('offline contract · nothing here may need a relaxed CSP or a CDN', () 
 })
 
 // ---------------------------------------------------------------------------------------------
-// A document that was handed to somebody (`uiMode="readonly"`)
+// A document that was given to somebody outside (`handedOut`)
 // ---------------------------------------------------------------------------------------------
-describe('a page that was handed to somebody', () => {
+describe('a page that was given to somebody outside', () => {
   const DOC = [
     '说到 @[封面](weft://asset/ast_pic) 、@[收尾](weft://task/tsk_1) 、[[另一份文档]] 和 #排版。',
     '@[封面](weft://asset/ast_pic)',
@@ -994,7 +994,7 @@ describe('a page that was handed to somebody', () => {
     setStudioLocale('zh-CN')
     render(
       <QueryClientProvider client={createStudioQueryClient()}>
-        <MemoryRouter><WeftMarkdown content={DOC} showToolbar={false} hideMeta uiMode="readonly" assetMetaMap={META} /></MemoryRouter>
+        <MemoryRouter><WeftMarkdown content={DOC} showToolbar={false} hideMeta uiMode="readonly" handedOut assetMetaMap={META} /></MemoryRouter>
       </QueryClientProvider>,
     )
     expect(screen.getByTestId('weft-asset-card-ast_pic').querySelector('img')).toHaveAttribute('src', META.ast_pic.preview_url)
@@ -1007,5 +1007,17 @@ describe('a page that was handed to somebody', () => {
     expect(screen.queryByTestId('weft-svg-save')).toBeNull() // whoever reads it has no library to put it in
     await act(async () => { await Promise.resolve() })
     expect(fetching).not.toHaveBeenCalled()
+  })
+
+  it('still leads to a thing from a text that is only read inside the Studio', () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 404 }))
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter><WeftMarkdown content={DOC} showToolbar={false} hideMeta uiMode="readonly" assetMetaMap={META} /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('weft-task-chip-tsk_1').tagName).toBe('BUTTON')
+    expect(screen.getByTestId('weft-video-player-ast_film')).toBeInTheDocument()
+    expect(screen.getByTestId('weft-audio-embed-ast_rain')).toBeInTheDocument()
   })
 })

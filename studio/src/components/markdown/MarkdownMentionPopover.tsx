@@ -251,8 +251,8 @@ export function MarkdownMentionPopover({
         measureTextareaCaretCoords(
           el,
           caret,
-          next.mode === 'mention' ? 396 : 296,
-          next.mode === 'mention' ? 324 : 300,
+          next.mode === 'mention' ? 400 : 288,
+          next.mode === 'mention' ? 326 : 316,
         ),
       )
       if (!wasOpen) onOpenChangeRef.current?.(true)
@@ -343,7 +343,7 @@ export function MarkdownMentionPopover({
       data-mode={trigger.mode}
       onMouseDown={(e) => e.preventDefault()}
       style={{ top: pos.top, left: pos.left, width: pos.width }}
-      className="fixed z-[70] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
+      className="weft-popover weft-caret-menu"
     >
       <MentionPickerBody
         mode={trigger.mode}
@@ -364,12 +364,6 @@ export function MarkdownMentionPopover({
         onPickBookmark={(snippet) => applyBookmark(snippet, trigger)}
         onCancelBookmark={closePopover}
       />
-
-      {!(trigger.mode === 'mention' && bookmarkPicking) && (
-        <div className="mt-1.5 border-t border-[var(--line)] px-2 pt-1.5 text-[10px] text-[var(--ink-3)]">
-          {mbt('mention.kbdHint')}
-        </div>
-      )}
     </div>
   )
 
