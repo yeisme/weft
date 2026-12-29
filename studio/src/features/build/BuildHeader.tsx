@@ -77,11 +77,8 @@ export interface BuildHeaderProps {
   synthesizingPrototype?: boolean
 }
 
-/**
- * One row in the shell's top bar: which document, how far along it is, how it is written; then whether it is saved, how it
- * looks, what it leans on and who may see it. Everything rarer lives in `⋯`. Once the title in the page has scrolled away,
- * the switcher turns into that title, and a press on it goes back to the top.
- */
+/** Keep writing, sharing and the stage in reach. When the page title scrolls away,
+ * the project switcher becomes a shortcut back to the top. */
 export function BuildHeader(props: BuildHeaderProps) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'

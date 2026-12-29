@@ -40,7 +40,7 @@ export function SaveStatusBadge({ state }: { state: SaveState }) {
   return (
     <span data-testid="build-save-status" data-state={state} role="status" className={`inline-flex items-center gap-1.5 whitespace-nowrap ${state === 'dirty' ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'}`}>
       {state === 'saving' ? <Loader2 size={14} className="motion-safe:animate-spin" /> : state === 'dirty' ? <i className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" /> : <Check size={14} />}
-      <span className="hidden @min-[760px]:inline">{label}</span>
+      <span className="sr-only @min-[760px]:not-sr-only">{label}</span>
     </span>
   )
 }

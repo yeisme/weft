@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { Fragment, forwardRef, useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Check, MoreHorizontal } from 'lucide-react'
 import { Popover } from '../../components/ui/Popover'
 import { Tooltip } from '../../components/ui/Tooltip'
@@ -68,6 +68,26 @@ export const HeaderIconBtn = forwardRef<HTMLButtonElement, HeaderIconBtnProps>(f
   )
 })
 
+const MENU_ITEMS = 'button[role^="menuitem"]:not(:disabled)'
+
+function moveMenuFocus(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return
+  const { key, currentTarget } = event
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight'
+  if (!horizontal && !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
+  const focused = document.activeElement
+  const group = horizontal ? focused?.closest('[role="group"]') : currentTarget
+  if (!group || !currentTarget.contains(group)) return
+  const items = [...group.querySelectorAll<HTMLButtonElement>(MENU_ITEMS)]
+  if (!items.length) return
+  event.preventDefault()
+  event.stopPropagation()
+  const index = items.findIndex((item) => item === focused)
+  const step = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1
+  const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1 : (index + step + items.length) % items.length
+  items[next]?.focus()
+}
+
 /** Restore a lost focus without taking it from a field or sheet opened by the selected action. */
 export function HeaderPopoverSurface({
   open, onClose, triggerRef, width = 236, ariaLabel, testId, role = 'menu', align = 'end', trigger, children,
@@ -84,6 +104,15 @@ export function HeaderPopoverSurface({
   trigger?: ReactNode
   children: ReactNode
 }) {
+  const content = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const panel = content.current
+    if (!open || !panel || panel.contains(document.activeElement)) return
+    const first = role === 'menu'
+      ? panel.querySelector<HTMLButtonElement>('button[role="menuitemradio"][aria-checked="true"]:not(:disabled)') ?? panel.querySelector<HTMLButtonElement>(MENU_ITEMS)
+      : panel.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    first?.focus({ preventScroll: true })
+  }, [open, role])
   const wasOpen = useRef(open)
   useEffect(() => {
     if (wasOpen.current && !open && document.activeElement === document.body) triggerRef.current?.focus({ preventScroll: true })
@@ -94,7 +123,9 @@ export function HeaderPopoverSurface({
     <>
       {trigger}
       <Popover open={open} anchorRef={triggerRef} onClose={onClose} name={testId} label={ariaLabel} role={role} align={align} width={width} testId={testId} className={role === 'menu' ? 'p-1.5' : 'p-3'}>
-        {children}
+        <div ref={content} role="none" className="contents" onKeyDown={role === 'menu' ? moveMenuFocus : undefined}>
+          {children}
+        </div>
       </Popover>
     </>
   )
@@ -115,7 +146,7 @@ export function OverflowMenuItem({ action }: { action: OverflowAction }) {
 
 /**
  * Everything the row has no room for, in groups: what the page looks like, what can be done with the words, what they
- * can become. Phones also choose the way of writing here, because the switch itself is hidden there.
+ * can become. All writing modes stay reachable here regardless of the width of the header.
  */
 export function BuildHeaderOverflowMenu<TMode extends string>({
   open, onOpenChange, triggerRef, groups, modes, modeGroupLabel,

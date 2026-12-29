@@ -204,5 +204,12 @@ html[data-host="desktop"] body {
   [data-testid="build-header-row-1"] :is(button, a) { min-width: 44px; min-height: 44px; }
   [data-testid="build-header-lead"] { min-width: 54px; }
   [data-testid="build-header-row-1"] { gap: 8px; }
+  :is([data-testid="build-stage-popover"], [data-testid="build-more-popover"]) .weft-menu-row {
+    font-size: var(--text-emph);
+    min-height: 44px;
+  }
+  :is([data-testid="build-stage-popover"], [data-testid="build-more-popover"]) .weft-menu-row + .weft-menu-row { margin-block-start: 8px; }
+  [data-testid="build-overflow-modes"] { gap: 8px; }
+  [data-testid="build-overflow-modes"] > button { min-width: 44px; min-height: 44px; }
   .weft-doc-facts [data-testid="build-linked-assets-trigger"] { min-height: 44px; }
 }
