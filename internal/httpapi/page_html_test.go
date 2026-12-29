@@ -262,3 +262,36 @@ func TestDocumentExportsStayIndependent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestDocumentRepeatedPicturesAndSharedCover(t *testing.T) {
+	srv, svc := newTestServer(t)
+	ctx := t.Context()
+	image, _, err := svc.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "paper.svg", Title: "Paper proof", Rights: domain.RightsInternal,
+		Reader: strings.NewReader("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect width=\"32\" height=\"32\"/></svg>"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.Store().UpsertTranslation(ctx, domain.ContentTranslation{EntityType: "asset", EntityID: image.ID, Locale: "zh-CN", Title: "校样"}); err != nil {
+		t.Fatal(err)
+	}
+	ref := domain.AssetRefPrefix + image.ID
+	p, err := svc.Store().CreateProject(ctx, domain.CreatorProject{Title: "Proofs", CoverAssetID: image.ID, MarkdownDoc: strings.Join([]string{
+		ref, "In the text: @[alias](" + ref + ")", "![](" + ref + ")", domain.AssetRefPrefix + "missing",
+	}, "\n\n")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"", "&part=text"} {
+		rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects/"+p.ID+"/page.html?locale=zh-CN"+part, builtinToken, nil)
+		body := rec.Body.String()
+		want := 3
+		if part != "" {
+			want = 0
+		}
+		if rec.Code != http.StatusOK || rec.Header().Get("X-Weft-Withheld") != "0" || strings.Count(body, "<img ") != want || strings.Count(body, "校样") != 3 || strings.Contains(body, "weft://") || !strings.Contains(body, "没有放进来的素材") {
+			t.Errorf("part %q: status %d, withheld %q, %d images, %d translated labels", part, rec.Code, rec.Header().Get("X-Weft-Withheld"), strings.Count(body, "<img "), strings.Count(body, "校样"))
+		}
+	}
+}

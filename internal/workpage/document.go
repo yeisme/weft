@@ -43,6 +43,31 @@ const mark = "\x03"
 // image budgets independent across requests, including concurrent exports.
 func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongue) (Document, error) {
 	g.each, g.room = pictureInDocument, allInDocument
+	d, err := g.documentText(ctx, p, t)
+	if err != nil {
+		return Document{}, err
+	}
+	refs, err := g.collectDocumentAssets(ctx, &d, p.CoverAssetID)
+	if err != nil {
+		return Document{}, err
+	}
+	if err := g.labelDocumentAssets(ctx, &d, refs, t); err != nil {
+		return Document{}, err
+	}
+	lines := strings.Split(d.Doc, "\n")
+	if err := g.embedDocumentPictures(ctx, &d, lines, refs.byID); err != nil {
+		return Document{}, err
+	}
+	d.Doc = rewriteRefs(strings.Join(lines, "\n"), func(id string) string {
+		if h, ok := d.held[id]; ok {
+			return h.name
+		}
+		return missingAsset(t.ZH)
+	})
+	return d, ctx.Err()
+}
+
+func (g *Gatherer) documentText(ctx context.Context, p domain.CreatorProject, t Tongue) (Document, error) {
 	tr, lookupErr := g.Store.GetTranslation(ctx, "project", p.ID, t.lang())
 	if lookupErr != nil && !notFound(lookupErr) {
 		return Document{}, lookupErr
@@ -50,14 +75,25 @@ func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongu
 	if !currentTranslation(p, tr) {
 		tr = domain.ContentTranslation{}
 	}
-	var err error
 	d := Document{
-		Title:   PublicText(g.either(tr.Title, p.Title)),
-		Summary: PublicText(g.either(tr.Summary, p.Summary)),
+		Title:   g.publicLabel(tr.Title, p.Title),
+		Summary: g.publicLabel(tr.Summary, p.Summary),
 		Doc:     withoutProperties(g.either(tr.MarkdownDoc, p.MarkdownDoc)),
 		held:    map[string]held{},
 	}
 	d.Doc = commentRe.ReplaceAllString(d.Doc, "")
+	return d, nil
+}
+
+// A nil entry remembers a missing or withheld asset. Count each at most once,
+// even when the same reference is in the cover, a comparison and the prose.
+type documentAssets struct {
+	byID  map[string]*domain.Asset
+	order []string
+}
+
+func (g *Gatherer) collectDocumentAssets(ctx context.Context, d *Document, cover string) (documentAssets, error) {
+	var err error
 	assets := map[string]*domain.Asset{}
 	var ids []string
 	// Missing or trashed assets are unavailable. A store error must not be
@@ -85,37 +121,44 @@ func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongu
 		ids = append(ids, id)
 		return true
 	}
-	if p.CoverAssetID != "" && resolve(p.CoverAssetID) {
-		d.Cover = g.sharp(ctx, assets[p.CoverAssetID], 4)
+	if cover != "" && resolve(cover) {
+		d.Cover = g.sharp(ctx, assets[cover], 4)
 	}
 	d.Doc = publicFigures(d.Doc, resolve)
 	rewriteRefs(d.Doc, func(id string) string { resolve(id); return "" })
 	if err != nil {
-		return Document{}, err
+		return documentAssets{}, err
 	}
-	translations, err := g.Store.ListTranslationsForEntities(ctx, "asset", ids)
+	return documentAssets{byID: assets, order: ids}, nil
+}
+
+func (g *Gatherer) labelDocumentAssets(ctx context.Context, d *Document, refs documentAssets, t Tongue) error {
+	translations, err := g.Store.ListTranslationsForEntities(ctx, "asset", refs.order)
 	if err != nil {
-		return Document{}, err
+		return err
 	}
 	titles := make(map[string]string)
 	for _, tr := range translations {
-		a := assets[tr.EntityID]
+		a := refs.byID[tr.EntityID]
 		if a != nil && tr.Locale == t.lang() && (tr.SourceHash == "" || tr.SourceHash == translate.ComputeSourceHash(a.Title, a.Summary, a.Note, "")) {
 			titles[tr.EntityID] = tr.Title
 		}
 	}
-	for _, id := range ids {
-		a := assets[id]
-		name := PublicText(g.either(titles[id], a.Title))
+	for _, id := range refs.order {
+		a := refs.byID[id]
+		name := g.publicLabel(titles[id], a.Title)
 		kind := t.one(kindOf(a.Blob))
 		if name == "" || name == id {
 			name = kind
 		}
 		d.held[id] = held{name: name, kind: kind}
 	}
-	// Only standalone pictures need to be read. In particular a clipboard
-	// fragment never opens the image store, even for a large document.
-	lines := strings.Split(d.Doc, "\n")
+	return nil
+}
+
+// Replace standalone lines before rewriting inline links. Repeated pictures
+// share a read but each copy counts towards the size of the exported page.
+func (g *Gatherer) embedDocumentPictures(ctx context.Context, d *Document, lines []string, assets map[string]*domain.Asset) error {
 	counts := map[string]int{}
 	var pictures []string
 	eachOutside(lines, func(i int) {
@@ -133,7 +176,7 @@ func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongu
 	})
 	for i, id := range pictures {
 		if err := ctx.Err(); err != nil {
-			return Document{}, err
+			return err
 		}
 		// The data URL is repeated in the file for every occurrence.
 		available := g.room
@@ -144,13 +187,7 @@ func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongu
 		d.held[id] = h
 		g.room = available - (before-g.room)*counts[id]
 	}
-	d.Doc = rewriteRefs(strings.Join(lines, "\n"), func(id string) string {
-		if h, ok := d.held[id]; ok {
-			return h.name
-		}
-		return missingAsset(t.ZH)
-	})
-	return d, ctx.Err()
+	return nil
 }
 
 func notFound(err error) bool {
