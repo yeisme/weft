@@ -187,6 +187,11 @@ function ExportWindow({ projectId, title, slug, markdown, savedRevision, onSave,
         {withheld === undefined && savedRevision !== undefined && (
           <OmissionPreview key={`${locale}-${savedRevision}`} projectId={projectId} />
         )}
+        {withheld === null && !busy && !error && (
+          <div className="pb-2"><Say tone="warn" role="status" testId="build-export-count-unknown">
+            {dt('skipResultUnknown')}
+          </Say></div>
+        )}
         {withheld != null && withheld > 0 && (
           <div className="pb-2"><Say tone="warn" role="status" testId="build-export-withheld">
             {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To include ${withheld === 1 ? 'it' : 'them'}, change ${t('inspector.rightsLabel')} on ${withheld === 1 ? 'the asset' : 'each asset'}.`}

@@ -88,6 +88,7 @@ it('stays quiet for zero omissions and does not repeat the preview between filte
     await waitFor(() => expect(saved).toHaveLength(i + 1))
   }
   expect(methods).toEqual(['HEAD', 'GET', 'GET'])
+  expect(screen.queryByTestId('build-export-count-unknown')).toBeNull()
 })
 
 it('checks the saved document without saving or downloading and defers to the actual response', async () => {
@@ -131,8 +132,10 @@ it('discards stale counts when the draft changes, closes or finishes exporting',
   await act(async () => { release(preview('5')) })
   expect(screen.queryByTestId('build-export-preview')).toBeNull()
   expect(screen.queryByTestId('build-export-withheld')).toBeNull()
+  expect(screen.getByTestId('build-export-count-unknown')).toHaveTextContent('The count for this export is unavailable.')
   rerender(<BuildExportModal {...savedDoc} projectId="prj_2" savedRevision={1} />)
   await screen.findByTestId('build-export-preview')
+  expect(screen.queryByTestId('build-export-count-unknown')).toBeNull()
   unmount()
   expect(signals[2].aborted).toBe(true)
 })
@@ -153,10 +156,33 @@ it.each([undefined, '-4', '99999999999999999999', 'offline'])('keeps an unknown 
   expect(screen.queryByTestId('build-export-withheld')).toBeNull()
 })
 
+it.each([undefined, '-1', '2a', '99999999999999999999'])('reports an unknown export count (%s) until the next confirmed result', async (count) => {
+  const counts = [count, '0']
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method === 'HEAD') return preview('3')
+    const value = counts.shift()
+    return new Response('<p>Public</p>', { headers: { 'Content-Type': 'text/html', ...(value && { 'X-Weft-Withheld': value }) } })
+  }))
+  render(<BuildExportModal {...savedDoc} savedRevision={3} />)
+  expect(await screen.findByTestId('build-export-preview')).toHaveTextContent('3 件')
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  await screen.findByText('已下载')
+  const unknown = screen.getByTestId('build-export-count-unknown')
+  expect(unknown).toHaveAttribute('role', 'status')
+  expect(unknown).toHaveTextContent('这次无法确认略过了几件')
+  expect(unknown.textContent).not.toMatch(/\d/)
+  expect(screen.queryByTestId('build-export-preview')).toBeNull()
+  expect(screen.queryByTestId('build-export-withheld')).toBeNull()
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  await waitFor(() => expect(saved).toHaveLength(2))
+  expect(screen.queryByTestId('build-export-count-unknown')).toBeNull()
+})
+
 it('says so when the page could not be made, and saves nothing', async () => {
   opened(async () => new Response('{"error":{"code":"X","message":"no"}}', { status: 500, headers: { 'Content-Type': 'application/json' } }))
   await userEvent.click(screen.getByTestId('build-export-download-html'))
   expect(await screen.findByRole('alert')).toHaveTextContent('网页没有做出来')
+  expect(screen.queryByTestId('build-export-count-unknown')).toBeNull()
   expect(saved).toEqual([])
 })
 
