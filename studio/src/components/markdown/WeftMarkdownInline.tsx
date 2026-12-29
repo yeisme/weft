@@ -9,6 +9,7 @@ import './embeds.css'
 import { MarkdownMath } from './MarkdownMath'
 import { scanInlineFormats } from './richBlockModel'
 import { computePlacement, type HoverPreviewPlacement } from './useHoverPreview'
+import { useHandedOut } from './useNamedAsset'
 import { WikilinkChip } from './WikilinkChip'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useI18nStore } from '../../i18n'
@@ -121,6 +122,8 @@ function HighlightMark({ children }: { children: ReactNode }) {
 
 function InlineAssetImage({ assetId, alt, meta }: { assetId: string; alt: string; meta?: AssetPreviewMeta }) {
   const [failed, setFailed] = useState(false)
+  const handedOut = useHandedOut()
+  if (handedOut && (failed || !meta?.preview_url)) return <span className="text-[var(--ink-2)]">{meta?.title || alt}</span>
   if (failed) return <span className="text-[var(--ink-2)]">{alt || assetId}</span>
   return <img src={meta?.preview_url || resolveAssetMediaUrl(assetId, 'preview1024')} alt={alt} onError={() => setFailed(true)} className="weft-inline-picture" />
 }

@@ -54,6 +54,8 @@
     .weft-contents-sheet > .weft-contents-entry:hover { background: var(--bg-hover); }
   }
   @media (pointer: coarse), (max-width: 767px) {
+    .weft-reading-tools { gap: 8px; }
+    .weft-door > button { min-height: 44px; }
     .weft-contents-entry { padding-block: 12px; font-size: 15px; }
     .weft-contents-sheet > .weft-contents-entry { padding-block: 12px; }
   }

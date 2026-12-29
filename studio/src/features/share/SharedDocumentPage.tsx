@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { fetchPublicShare, type PublicShareViewResponse } from '../../api/endpoints/shares'
 import { useWindowTitle } from '../../app/windowTitle'
 import { Button } from '../../components/ui/Button'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { useI18nStore, type StudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { SharedReader } from './SharedReader'
@@ -104,8 +105,10 @@ function Shared({ token }: { token: string }) {
   useWindowTitle(locked ? data?.title || undefined : undefined, 2)
   // A code that does not open it is not kept for the next time.
   useEffect(() => {
-    if (refused) keepCode(token, null)
-  }, [refused, token])
+    if (waiting) return
+    if (refused || answer?.status === 404 || answer?.status === 410) keepCode(token, null)
+    else if (answer?.status === 200 && answer.sent && !locked) keepCode(token, answer.sent)
+  }, [answer, locked, refused, token, waiting])
   const zh = useI18nStore((s) => s.locale) === 'zh-CN'
 
   if (locked) {
@@ -113,11 +116,13 @@ function Shared({ token }: { token: string }) {
       <form
         className="weft-door"
         data-testid="share-passcode-gate"
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault()
+        }}
         onSubmit={(e) => {
           e.preventDefault()
           const next = typed.trim()
           if (!next || waiting) return
-          keepCode(token, next)
           setCode(next)
           setAttempt((n) => n + 1)
         }}
@@ -125,14 +130,14 @@ function Shared({ token }: { token: string }) {
         <h1>{data?.title || (zh ? '一篇分享的文档' : 'A shared document')}</h1>
         <p>{zh ? '这篇文档要用口令打开。' : 'This document opens with a passcode.'}</p>
         <input type="password" autoFocus autoComplete="off" className="weft-field weft-door-field" data-testid="share-unlock-input"
-          aria-label={zh ? '访问口令' : 'Passcode'} placeholder={zh ? '访问口令' : 'Passcode'} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          maxLength={32} aria-label={zh ? '访问口令' : 'Passcode'} placeholder={zh ? '访问口令' : 'Passcode'} value={typed} onChange={(e) => setTyped(e.target.value)} />
         {refused && <p role="alert">{zh ? '口令不对。看看有没有打错，或者向发给你链接的人确认。' : 'That passcode is not right. Check it for a typo, or ask whoever sent you the link.'}</p>}
         <Button type="submit" variant="primary" size="touch" loading={waiting} data-testid="share-unlock-submit">{zh ? '打开' : 'Open'}</Button>
       </form>
     )
   }
 
-  if (waiting) return <div className="weft-door" role="status"><p className="weft-door-wait">{zh ? '正在打开…' : 'Opening…'}</p></div>
+  if (waiting) return <div className="weft-door" role="status"><Skeleton lines={5} /></div>
 
   if (answer?.status !== 200 || !data) {
     const [title, help] = reason(answer?.status ?? 0, zh)

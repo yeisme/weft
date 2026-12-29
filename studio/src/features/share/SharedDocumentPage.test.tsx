@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale, useI18nStore } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { queryKeys } from '../../state/queryClient'
 import { SharedDocumentPage } from './SharedDocumentPage'
 
 const share = {
@@ -94,11 +96,43 @@ describe('a shared document', () => {
     expect(fetched.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/public/shares/tok'])
   })
 
+  it('does not borrow the private preview or tags cached in the signed-in Studio', async () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.vaultAsset('ast_cached'), {
+      id: 'ast_cached', title: 'Internal', tags: [{ ns: 'tag', value: 'only-at-home' }],
+      blob: { media_kind: 'image' }, thumb_url: '/api/v1/vault/assets/ast_cached/content',
+    })
+    answerWith(() => reply(200, view({
+      markdown_doc: '@[示例](weft://asset/ast_cached)',
+      assets: [{ asset_id: 'ast_cached', title: '示例', media_kind: 'image', content_url: '/public-image' }],
+    })))
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/s/tok']}>
+      <Routes><Route path="/s/:token" element={<SharedDocumentPage />} /></Routes>
+    </MemoryRouter></QueryClientProvider>)
+    const page = await screen.findByTestId('shared-document-page')
+    expect(page).toHaveTextContent('示例')
+    expect(page).not.toHaveTextContent('only-at-home')
+    expect(page.innerHTML).not.toContain('/api/v1/vault/')
+  })
+
   it('asks for the passcode, says when it is wrong, and sends the right one along with what it opens', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    const picture = '/api/v1/public/shares/tok/assets/ast_1/content?variant=preview1024'
+    const file = '/api/v1/public/shares/tok/download.md'
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const blob = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:private-test')
+    const release = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       const code = (init?.headers as Record<string, string> | undefined)?.['X-Weft-Share-Passcode']
       if (code !== '2468') return reply(401, view({ markdown_doc: '', summary: '', passcode_required: true }))
-      return reply(200, view({ cover_url: '/c/1?variant=preview1024' }))
+      if (url === picture) return new Response('image', { headers: { 'Content-Type': 'image/png' } })
+      if (url === file) return new Response('words', { headers: { 'Content-Type': 'text/markdown' } })
+      return reply(200, view({
+        cover_url: picture, markdown_doc: '前言 ![图片](weft://asset/ast_1) 和 ![缺图](weft://asset/ast_2)',
+        assets: [
+          { asset_id: 'ast_1', title: '图片', media_kind: 'image', content_url: picture },
+          { asset_id: 'ast_2', title: '缺图', media_kind: 'image', content_url: 'https://unrelated.example/asset' },
+        ],
+      }))
     })
     open()
     const field = await screen.findByTestId('share-unlock-input')
@@ -114,8 +148,33 @@ describe('a shared document', () => {
     fireEvent.click(screen.getByTestId('share-unlock-submit'))
     const page = await screen.findByTestId('shared-document-page')
     expect(sessionStorage.getItem('weft-share-code:tok')).toBe('2468')
-    expect(page.querySelector('img')).toHaveAttribute('src', '/c/1?variant=preview1024&passcode=2468')
-    expect(screen.getByTestId('share-download-md')).toHaveAttribute('href', '/api/v1/public/shares/tok/download.md?passcode=2468')
+    await waitFor(() => expect(page.querySelector('.weft-reading-cover')).toHaveAttribute('src', 'blob:private-test'))
+    expect(page.innerHTML).not.toContain('2468')
+    expect(page.innerHTML).not.toContain('/api/v1/vault/')
+    expect(fetched.mock.calls.filter(([url]) => url === picture)).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('share-download-md'))
+    await waitFor(() => expect(clicked).toHaveBeenCalledOnce())
+    expect(blob).toHaveBeenCalledTimes(2)
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/public/shares/tok', '/api/v1/public/shares/tok', '/api/v1/public/shares/tok', picture, file,
+    ])
+    cleanup()
+    expect(release).toHaveBeenCalledWith('blob:private-test')
+  })
+
+  it('delivers a Unicode passcode as UTF-8 header bytes and only keeps it after acceptance', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const header = new Headers(init?.headers).get('X-Weft-Share-Passcode') || ''
+      const decoded = new TextDecoder().decode(Uint8Array.from(header, ch => ch.charCodeAt(0)))
+      return decoded === '书架上的花' ? reply(200, view()) : reply(401, view({ passcode_required: true }))
+    })
+    open()
+    fireEvent.change(await screen.findByTestId('share-unlock-input'), { target: { value: '书架上的花' } })
+    fireEvent.click(screen.getByTestId('share-unlock-submit'))
+    expect(sessionStorage.getItem('weft-share-code:tok')).toBeNull()
+    await screen.findByTestId('shared-document-page')
+    expect(sessionStorage.getItem('weft-share-code:tok')).toBe('书架上的花')
+    expect(fetched.mock.calls[1][1]?.redirect).toBe('error')
   })
 
   it.each([

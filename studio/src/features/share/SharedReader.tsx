@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Download, Globe, ListTree, Palette } from 'lucide-react'
-import type { PublicShareAssetDTO, PublicShareViewResponse } from '../../api/endpoints/shares'
+import { fetchSharedMarkdown, sharedMarkdownPath, type PublicShareAssetDTO, type PublicShareViewResponse } from '../../api/endpoints/shares'
 import { useWindowTitle } from '../../app/windowTitle'
 import { WeftIconDisplay } from '../../components/icons/IconPicker'
 import type { AssetPreviewMeta } from '../../components/markdown/AssetRefChip'
@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n'
 import { STUDIO_THEMES, useUIStore } from '../../state/ui'
 import { dropRepeatedTitle } from '../vault/cardText'
 import { shortDay } from './shareWords'
+import { useSharedPictures } from './useSharedPictures'
 
 /** The text without a first heading that only repeats its title. What is written about the text above that heading stays. */
 function underTitle(markdown: string, title: string) {
@@ -24,12 +25,12 @@ function underTitle(markdown: string, title: string) {
 }
 
 /** What the text may show of an asset. A share gives out pictures and nothing else; without one an image is a file with a name. */
-function givenOut(asset: PublicShareAssetDTO, withCode: (url?: string) => string | undefined): AssetPreviewMeta {
-  const picture = withCode(asset.preview_url || asset.content_url)
+function givenOut(asset: PublicShareAssetDTO, resolve: (url?: string) => string | undefined): AssetPreviewMeta {
+  const picture = resolve(asset.preview_url || asset.content_url)
   return {
     title: asset.title, summary: asset.summary,
     media_kind: asset.media_kind === 'image' && !picture ? 'file' : asset.media_kind,
-    thumb_url: withCode(asset.thumb_url), preview_url: picture,
+    thumb_url: resolve(asset.thumb_url) ?? picture, preview_url: picture,
   }
 }
 
@@ -69,15 +70,36 @@ export function SharedReader({ token, data, code }: { token: string; data: Publi
   const looks = useMemo(() => readDocFrontmatter(data.markdown_doc), [data.markdown_doc])
   const minutes = useMemo(() => computeMarkdownStats(markdown).readingMinutes, [markdown])
 
-  // A locked share gives its pictures only to who knows the code, and a picture cannot send a header.
-  const { assets, titles, withCode } = useMemo(() => {
-    const add = (url?: string) => (url && code ? `${url}${url.includes('?') ? '&' : '?'}passcode=${encodeURIComponent(code)}` : url || undefined)
-    return {
-      withCode: add,
-      assets: Object.fromEntries(data.assets.map((asset) => [asset.asset_id, givenOut(asset, add)])),
-      titles: Object.fromEntries(data.assets.map((asset) => [asset.asset_id, asset.title])),
+  const picture = useSharedPictures(token, code, data)
+  const cover = picture(data.cover_url)
+  const assets = useMemo(() => Object.fromEntries(data.assets.map((asset) => [asset.asset_id, givenOut(asset, picture)])), [data.assets, picture])
+  const titles = useMemo(() => Object.fromEntries(data.assets.map((asset) => [asset.asset_id, asset.title])), [data.assets])
+  const [download, setDownload] = useState<'busy' | 'failed' | null>(null)
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+  const saveMarkdown = async () => {
+    if (pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
+    setDownload('busy')
+    try {
+      const blob = await fetchSharedMarkdown(token, code, controller.signal)
+      if (controller.signal.aborted) return
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = (data.slug.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) || 'document') + '.md'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setDownload(null)
+    } catch {
+      if (!controller.signal.aborted) setDownload('failed')
+    } finally {
+      pending.current = null
     }
-  }, [code, data.assets])
+  }
+  const downloadLabel = <><Download size={15} /><span>{zh ? '下载' : 'Download'}</span></>
+  const downloadTitle = zh ? '下载 Markdown 文件' : 'Download as a Markdown file'
 
   useEffect(() => setHeadings(collectHeadings(scroller.current)), [markdown])
   useEffect(() => {
@@ -124,14 +146,15 @@ export function SharedReader({ token, data, code }: { token: string; data: Publi
           )}
           <ToolMenu name="reading-look" label={zh ? '外观' : 'Appearance'} icon={<Palette size={16} />} testId="share-look"
             items={STUDIO_THEMES.map((id) => ({ id, label: t(`theme.${id}`), checked: theme === id, onSelect: () => setTheme(id) }))} />
-          {data.share.allow_download && (
-            <a className="weft-tool" data-testid="share-download-md" title={zh ? '下载 Markdown 文件' : 'Download as a Markdown file'}
-              href={withCode(`/api/v1/public/shares/${encodeURIComponent(token)}/download.md`)}>
-              <Download size={15} /><span>{zh ? '下载' : 'Download'}</span>
-            </a>
-          )}
+          {data.share.allow_download && (code ? (
+            <button type="button" className="weft-tool" data-testid="share-download-md" aria-label={downloadTitle}
+              disabled={download === 'busy'} aria-busy={download === 'busy'} onClick={() => void saveMarkdown()}>{downloadLabel}</button>
+          ) : (
+            <a className="weft-tool" data-testid="share-download-md" aria-label={downloadTitle} href={sharedMarkdownPath(token)}>{downloadLabel}</a>
+          ))}
         </div>
       </header>
+      {download === 'failed' && <p className="weft-say mx-auto max-w-[720px] px-4" role="alert" data-tone="bad">{zh ? '下载失败，请确认链接仍然有效。' : 'The download failed. Check that the link is still active.'}</p>}
       {contents && (
         <Popover open={open} anchorRef={contentsButton} onClose={() => setOpen(false)} name="reading-contents" label={contentsName} width={280} className="weft-contents-sheet p-1.5">
           {entries}
@@ -146,7 +169,7 @@ export function SharedReader({ token, data, code }: { token: string; data: Publi
           </nav>
         )}
         <main className="weft-reading-column">
-          {data.cover_url && <img className="weft-reading-cover" src={withCode(data.cover_url)} alt="" style={{ objectPosition: `center ${looks.coverY ?? 50}%` }} />}
+          {cover && <img className="weft-reading-cover" src={cover} alt="" style={{ objectPosition: `center ${looks.coverY ?? 50}%` }} />}
           {looks.icon && <span className="weft-reading-icon"><WeftIconDisplay icon={looks.icon} iconClassName="h-8 w-8" emojiClassName="text-[36px] leading-none" /></span>}
           <h1 ref={heading} className="weft-reading-title">{title}</h1>
           {summary && <p className="weft-reading-summary">{summary}</p>}

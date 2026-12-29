@@ -104,20 +104,44 @@ export function deleteProjectShare(projectId: string, shareId: string) {
   )
 }
 
+const publicSharePath = (token: string) => '/api/v1/public/shares/' + encodePathSegment(token)
+export const sharedMarkdownPath = (token: string) => publicSharePath(token) + '/download.md'
+
+function shareRequest(path: string, accept: string, passcode?: string, signal?: AbortSignal) {
+  const headers: Record<string, string> = { Accept: accept }
+  if (passcode?.trim()) {
+    // Fetch accepts ByteString headers. Send the exact UTF-8 bytes that the Go handler
+    // received at creation, also for a passcode outside Latin-1.
+    const bytes = new TextEncoder().encode(passcode.trim())
+    if (bytes.length > 32) throw new Error('Invalid passcode length')
+    headers['X-Weft-Share-Passcode'] = String.fromCharCode(...bytes)
+  }
+  return fetch(path, { method: 'GET', headers, signal, cache: 'no-store', redirect: 'error' })
+}
+
+export async function fetchSharedPicture(token: string, address: string, code: string, signal: AbortSignal): Promise<Blob> {
+  const url = new URL(address, window.location.origin)
+  const prefix = publicSharePath(token) + '/assets/'
+  if (url.origin !== window.location.origin || !url.pathname.startsWith(prefix) || !/^[\w.-]+\/content$/.test(url.pathname.slice(prefix.length))) {
+    throw new Error('Invalid shared picture address')
+  }
+  const response = await shareRequest(url.pathname + url.search, 'image/*', code, signal)
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) throw new Error('Picture unavailable')
+  return response.blob()
+}
+
+export async function fetchSharedMarkdown(token: string, code: string, signal: AbortSignal): Promise<Blob> {
+  const response = await shareRequest(sharedMarkdownPath(token), 'text/markdown', code, signal)
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('text/markdown')) throw new Error('Document unavailable')
+  return response.blob()
+}
+
 export async function fetchPublicShare(
   token: string,
   passcode?: string,
   signal?: AbortSignal,
 ): Promise<{ status: number; data?: PublicShareViewResponse; errorMessage?: string }> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (passcode?.trim()) {
-    headers['X-Weft-Share-Passcode'] = passcode.trim()
-  }
-  const res = await fetch(`/api/v1/public/shares/${encodePathSegment(token)}`, {
-    method: 'GET',
-    headers,
-    signal,
-  })
+  const res = await shareRequest(publicSharePath(token), 'application/json', passcode, signal)
   const text = await res.text()
   let parsed: PublicShareViewResponse | { message?: string; error?: { message?: string } } | undefined
   try {

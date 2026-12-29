@@ -37,7 +37,9 @@ Your own Markdown download keeps the original references and can include the doc
 
 While Weft runs, a document can also be opened by link: **Share** in a document makes one, with a passcode, an end date, the contents list and the download as you choose. The page is the document and nothing around it. Whoever opens it reads in the language of the share or of their browser, and in the dark if their computer is dark.
 
-What such a page gives out is the text and the pictures that are attached to the document. It gives out no sounds, films or other files: they stand in the text as a line with their name, and a sound or a film says that it cannot be played there. Tasks, topics, tags and links to other documents are plain words that lead nowhere, and the page asks the vault for nothing. With a passcode the pictures need it as well.
+What such a page gives out is the text and the pictures that are attached to the document. It gives out no sounds, films or other files: they stand in the text as a line with their name, and a sound or a film says that it cannot be played there. Tasks, topics, tags and links to other documents are plain words that lead nowhere, and the page asks the vault for nothing. A cover can appear without a separate attachment. In that case only the picture is included, and the library title and notes stay private.
+
+When a passcode is required, the reader sends it in a request header for the document, its pictures and the Markdown download. It stays out of the URLs and is remembered in that tab only after a successful unlock. The server asks browsers not to cache these share responses. Revoking a link stops new requests. It cannot remove a copy someone already downloaded.
 
 A link that was taken back or has run out says so. Weft has to be reachable for the reader; to hand something out without that, export it.
 

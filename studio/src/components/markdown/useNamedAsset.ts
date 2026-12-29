@@ -19,11 +19,12 @@ export const useHandedOut = () => Boolean(useContext(UiDocumentContext)?.handedO
 export function useNamedAsset(assetId: string, wanted = true) {
   const { client, live } = useAnswers()
   const handedOut = useHandedOut()
+  // A disabled query can still read the signed-in cache. Public readers get only the supplied metadata.
   return useQuery({
     queryKey: queryKeys.vaultAsset(assetId),
     queryFn: ({ signal }) => getAsset(assetId, signal),
     enabled: live && !handedOut && wanted && Boolean(assetId),
     staleTime: 60_000,
     retry: false,
-  }, client)
+  }, handedOut ? NOBODY : client)
 }
