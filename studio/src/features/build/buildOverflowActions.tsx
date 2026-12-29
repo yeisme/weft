@@ -73,7 +73,7 @@ export interface BuildOverflowContext {
 
 const item = (id: OverflowActionId, label: string, icon: ReactNode, onSelect: () => void, extra?: Partial<OverflowAction>): OverflowAction => ({ id, label, icon, onSelect, ...extra })
 
-/** What `⋯` holds, in the order a writer needs it: the page, the words, what they can become, a copy, and the way out. */
+/** Keep writing and delivery in reach before the longer list of document settings. */
 export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[][] {
   const { labels: l, actions: a } = ctx
   const close = (fn: () => void) => () => {
@@ -85,6 +85,12 @@ export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[
     [
       ...(ctx.hasFindReplace ? [item('find', l.find, <Search size={16} />, close(a.onFind))] : []),
       item('format', l.formatBar, <Type size={16} />, close(a.onToggleFormatBar), { checked: ctx.formatBarOpen, disabled: !ctx.canFormat }),
+    ],
+    [
+      ...(ctx.hasExportModal ? [item('exportModal', l.exportModal, <Download size={16} />, close(a.onExportModal))] : []),
+      item('export', l.export, <FileDown size={16} />, close(a.onExport)),
+    ],
+    [
       item('typography', l.appearance, <span data-testid="build-header-typography" className="text-[14px] font-semibold">Aa</span>, close(a.onAppearance), { triggerId: 'build-typography-trigger' }),
       item('language', l.language, <Languages size={16} />, close(a.onLanguage), { triggerId: 'build-language-trigger' }),
       item('assets', l.linkedAssets, <Layers size={16} />, close(a.onLinkedAssets), {
@@ -103,8 +109,6 @@ export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[
       ...(!ctx.readOnly && drafting ? [item('monetize', l.promoteMonetize, <ArrowRight size={16} />, close(a.onPromoteMonetize))] : []),
     ],
     [
-      item('export', l.export, <FileDown size={16} />, close(a.onExport)),
-      ...(ctx.hasExportModal ? [item('exportModal', l.exportModal, <Download size={16} />, close(a.onExportModal))] : []),
       item('jumpTop', l.jumpTop, <ArrowUpToLine size={16} />, close(a.onJumpTop)),
       ...(ctx.hasScrollToBottom ? [item('jumpBottom', l.jumpBottom, <ArrowDownToLine size={16} />, close(a.onJumpBottom))] : []),
     ],
