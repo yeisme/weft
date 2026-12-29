@@ -57,6 +57,7 @@ export interface ResponseWithMeta<T> {
   etag?: string
   status: number
   meta?: StudioResponseMeta
+  headers: Headers
 }
 
 let sessionToken: string | null = null
@@ -169,7 +170,7 @@ export async function requestWithMeta<T>(
   const contentType = res.headers.get('Content-Type') ?? ''
 
   if (res.status === 204) {
-    return { data: undefined as T, etag, status: res.status }
+    return { data: undefined as T, etag, status: res.status, headers: res.headers }
   }
 
   let parsed: unknown
@@ -189,7 +190,7 @@ export async function requestWithMeta<T>(
   }
 
   const unwrapped = unwrapStudioResponse<T>(parsed)
-  return { data: unwrapped.data, etag, status: res.status, meta: unwrapped.meta }
+  return { data: unwrapped.data, etag, status: res.status, meta: unwrapped.meta, headers: res.headers }
 }
 
 export async function request<T>(path: string, options?: RequestOptions): Promise<T> {

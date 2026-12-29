@@ -1,0 +1,23 @@
+/* Links to a document: a line each, whose code opens below it, and what a new one is made with. */
+@layer components {
+  .weft-links { border-top: 1px solid var(--ink); }
+  .weft-links > li + li { border-top: 1px solid var(--line); }
+  .weft-links .weft-line-words > b { font-variant-numeric: tabular-nums; }
+  .weft-links [data-off] .weft-line-words > b { text-decoration: line-through; text-decoration-color: var(--line-control); }
+  .weft-link-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 0 16px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  /* A code is read by its contrast, so it stays black on white in every theme. */
+  .weft-link-code > img { width: 148px; height: 148px; padding: 8px; border-radius: var(--radius-plate); background: #fff; }
+  .weft-link-code > p { flex: 1 1 180px; max-width: 30ch; text-wrap: pretty; }
+  .weft-link-new { border-top: 1px solid var(--ink); }
+  .weft-links + .weft-link-new { margin-top: 20px; }
+  .weft-links .weft-line[data-off] > .weft-line-words { color: var(--ink-3); opacity: 1; }
+  .weft-link-new .weft-set-words { flex-basis: 154px; overflow-wrap: anywhere; }
+  @media (max-width: 767px) {
+    .weft-links .weft-line-acts { gap: 8px; }
+    .weft-links .weft-line { gap: 8px; }
+    .weft-link-new .weft-set { column-gap: 12px; }
+    .weft-link-new .weft-set-words { flex-basis: 112px; }
+    .weft-link-new :is(.weft-select, .weft-button, input:not(.sr-only)) { min-height: 44px; }
+    .weft-link-new .weft-set-control input:not(.sr-only) { font-size: 16px; }
+  }
+}

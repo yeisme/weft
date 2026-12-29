@@ -22,6 +22,21 @@ export function visibilityHelp(visibility: string, zh: boolean): string {
   return zh ? '没有列出来，但链接传开了谁都能看，不是加密' : 'Not listed, but anyone the link reaches can read it. This is not encryption'
 }
 
+function nameIn(address: string) {
+  try {
+    const { protocol, hostname } = new URL(address)
+    return ['http:', 'https:'].includes(protocol) ? hostname.toLowerCase().replace(/\.$/, '') : ''
+  } catch {
+    return ''
+  }
+}
+
+/** A local-only or unusable address does not get a QR code. */
+export const onlyHere = (address: string) => /^(?:|(?:.+\.)?localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\]|\[::ffff:7f[0-9a-f]{2}:[0-9a-f]+\])$/.test(nameIn(address))
+
+/** Whether it is known only inside one house or office. */
+export const nearby = (address: string) => /^((10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\..+|.+\.local|\[(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):.+\])$/.test(nameIn(address))
+
 export function shortDay(iso: string | undefined, zh: boolean): string {
   const day = new Date(iso || '')
   if (Number.isNaN(day.getTime())) return ''

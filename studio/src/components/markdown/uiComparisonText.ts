@@ -3,7 +3,14 @@ import type { UiCompareAsset, UiSpec } from './generativeUiSpec'
 type Comparison = Extract<UiSpec, { kind: 'asset-compare' }>
 
 const zhMedia = { image: '图片', audio: '音频', video: '视频', document: '文档', interactive: '交互', '': '' }
+const enMedia = { image: 'Picture', audio: 'Audio', video: 'Video', document: 'Document', interactive: 'Web page', '': '' }
 const zhStage = { spark: '收集箱', curated: '已整理', building: '实现中', realized: '已定稿', monetized: '已交付' }
+const enStage = { spark: 'Spark', curated: 'Curated', building: 'Building', realized: 'Ready', monetized: 'Shipped' }
+
+function fileSize(bytes: number): string {
+  if (bytes >= 1 << 20) return `${(bytes / (1 << 20)).toFixed(1)} MB`
+  return bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} B`
+}
 
 /** The saved pair is always first. Other alternatives and internal IDs stay out of shared summaries. */
 export function comparisonRows(spec: Comparison, locale: string) {
@@ -15,13 +22,13 @@ export function comparisonRows(spec: Comparison, locale: string) {
     if ((!left && !right) || (spec.differencesOnly && left === right)) return
     rows.push([label, left || '—', right || '—'])
   }
-  row(zh ? '类型' : 'Type', item => zh ? zhMedia[item.media] : item.media)
+  row(zh ? '类型' : 'Type', item => (zh ? zhMedia : enMedia)[item.media])
   row(zh ? '尺寸' : 'Dimensions', item => item.width || item.height ? `${item.width || '—'} × ${item.height || '—'}` : undefined)
-  row(zh ? '文件大小' : 'Size', item => item.size == null ? undefined : `${item.size} B`)
+  row(zh ? '文件大小' : 'Size', item => item.size == null ? undefined : fileSize(item.size))
   row(zh ? '评分' : 'Rating', item => item.rating ? `${item.rating} / 5` : zh ? '未评分' : 'Unrated')
-  row(zh ? '阶段' : 'Stage', item => zh ? zhStage[item.stage] : item.stage)
+  row(zh ? '阶段' : 'Stage', item => (zh ? zhStage : enStage)[item.stage])
   row(zh ? '色板' : 'Palette', item => item.colors?.join(', '))
-  row(zh ? '标签' : 'Tags', item => item.tags.filter(tag => !spec.differencesOnly || !(item === a ? b : a).tags.includes(tag)).join(', '))
+  row(zh ? '标签' : 'Tags', item => item.tags.filter(tag => !spec.differencesOnly || !(item === a ? b : a).tags.includes(tag)).join(zh ? '、' : ', '))
   return rows
 }
 

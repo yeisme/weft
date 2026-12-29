@@ -525,6 +525,9 @@ describe('Obsidian syntax: ==highlight==, [[wikilink]] and collapsible callouts'
     expect(parseMarkdownBlocks('> 普通引用')[0].type).toBe('blockquote')
     expect(stripMarkdownToPlainText('> [!tip]- 标题\n> ==高亮== 与 [[页|别名]]')).toBe('标题\n高亮 与 别名')
     expect(computeMarkdownStats('==高亮== [[页]]').cjkChars).toBe(3)
+    expect(computeMarkdownStats('1. A word\n2. Two café-goers\n\n___\n\nweft://asset/ast_demo').words).toBe(4)
+    expect(computeMarkdownStats('---\ntags:\n- [x] hidden\n---\n~~~txt\n- [ ] code\n~~~\n- [X] task')).toMatchObject({ tasksDone: 1, tasksTotal: 1 })
+    expect(computeMarkdownStats('- [x] Don’t rush\n- [ ] **two** words\n\n| a | b |\n| --- | --- |\n\n---').words).toBe(6)
   })
 
   it('renders collapsible Obsidian callouts as <details> (open for +, closed for -) and keeps plain alerts', () => {

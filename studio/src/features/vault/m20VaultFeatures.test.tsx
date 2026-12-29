@@ -106,6 +106,19 @@ describe('M20 Lane 2 Vault Features', () => {
     expect(screen.getByTestId('qr-copy-link-btn')).toBeInTheDocument()
   })
 
+  it('never offers a previous asset code while the new one is pending or fails', async () => {
+    const sheet = (id: string) => <MemoryRouter><AssetShareQrModal open onClose={() => {}} assetId={id} title="QR Asset" origin="https://weft.example" /></MemoryRouter>
+    const { rerender } = render(sheet('ast_ok'))
+    await screen.findByTestId('asset-share-qr-svg')
+    expect(screen.getByTestId('qr-download-svg-btn')).toBeEnabled()
+    rerender(sheet('ast_' + 'x'.repeat(4000)))
+    expect(screen.queryByTestId('asset-share-qr-svg')).toBeNull()
+    expect(screen.getByTestId('qr-download-svg-btn')).toBeDisabled()
+    await screen.findByRole('alert')
+    expect(screen.getByTestId('qr-download-svg-btn')).toBeDisabled()
+    expect(screen.getByTestId('qr-copy-link-btn')).toBeEnabled()
+  })
+
   it('#19 shows the library as a timeline from the view menu, and its keys in one line when asked', async () => {
     daemon({ assets: [asset('a1'), asset('a2')] })
     renderAt('/library', <StudioRoutes />, createStudioQueryClient())

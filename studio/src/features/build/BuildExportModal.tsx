@@ -1,13 +1,15 @@
-import { useState } from 'react'
-import { Check, ClipboardCopy, Download, FileCode, FileText, ListTree, Share2, X } from 'lucide-react'
-import { computeMarkdownStats, parseMarkdownBlocks } from '../../components/markdown/markdownBlocks'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AppWindow, Check, ClipboardCopy, FileText, Link2, ListTree, Loader2 } from 'lucide-react'
+import { getDocumentPage } from '../../api/endpoints/projects'
+import { computeMarkdownStats } from '../../components/markdown/markdownBlocks'
 import { extractMarkdownSections } from '../../components/markdown/markdownTokens'
-import { sanitizeHtmlMarkup } from '../../components/markdown/svgSanitizer'
 import { findFrontmatterEnd } from '../../components/markdown/yamlFrontmatter'
+import { Say } from '../../components/page/Part'
 import { Checkbox } from '../../components/ui/Checkbox'
+import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
-import { useM20EditorT } from '../../i18n/m20EditorCopy'
-import { useUIStore } from '../../state/ui'
+import { useI18n } from '../../i18n'
+import './export.css'
 
 export function stripYamlFrontmatter(markdown: string): string {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
@@ -16,264 +18,160 @@ export function stripYamlFrontmatter(markdown: string): string {
   return lines.slice(end + 1).join('\n').replace(/^\n+/, '')
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-export function markdownToExportHtmlFragment(markdown: string): string {
-  const blocks = parseMarkdownBlocks(stripYamlFrontmatter(markdown))
-  const parts: string[] = []
-  for (const b of blocks) {
-    if (b.type === 'heading') {
-      parts.push(`<h${b.level}>${escapeHtml(b.text)}</h${b.level}>`)
-    } else if (b.type === 'code') {
-      parts.push(`<pre><code>${escapeHtml(b.code)}</code></pre>`)
-    } else if (b.type === 'blockquote') {
-      parts.push(`<blockquote>${escapeHtml(b.text)}</blockquote>`)
-    } else if (b.type === 'hr') {
-      parts.push('<hr />')
-    } else if (b.type === 'list') {
-      const tag = b.ordered ? 'ol' : 'ul'
-      const lis = b.items.map((it) => `<li>${it.checked !== undefined ? (it.checked ? '[x] ' : '[ ] ') : ''}${escapeHtml(it.text)}</li>`).join('')
-      parts.push(`<${tag}>${lis}</${tag}>`)
-    } else if (b.type === 'table') {
-      const ths = b.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')
-      const trs = b.rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')
-      parts.push(`<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`)
-    } else if (b.type === 'paragraph') {
-      parts.push(`<p>${escapeHtml(b.text)}</p>`)
-    }
-  }
-  return sanitizeHtmlMarkup(parts.join('\n'))
-}
-
-export function buildStandaloneHtmlDocument(title: string, markdown: string): string {
-  const body = markdownToExportHtmlFragment(markdown)
-  const css =
-    'body{max-width:740px;margin:40px auto;padding:0 20px;font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Noto Sans SC",sans-serif;color:#1c1917;background:#fafaf9}' +
-    'h1,h2,h3,h4{line-height:1.3;margin-top:1.5em}pre{background:#f1f0ee;padding:12px;border-radius:8px;overflow:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d6d3d1;padding:6px 10px;text-align:left}blockquote{border-left:3px solid #a8a29e;margin:1em 0;padding-left:14px;color:#57534e}'
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`
-}
-
-export function buildOutlineSummaryText(title: string, markdown: string): string {
-  const headings = extractMarkdownSections(markdown)
+/** The headings of a document one under the other, with a line about its length above them. */
+export function buildOutlineSummaryText(title: string, markdown: string, zh = false): string {
   const stats = computeMarkdownStats(markdown)
-  const lines = [
+  const count = stats.totalUnits.toLocaleString(zh ? 'zh-CN' : 'en')
+  const tasks = stats.tasksTotal > 0 && (zh ? `任务 ${stats.tasksDone}/${stats.tasksTotal}` : `${stats.tasksDone} of ${stats.tasksTotal} tasks done`)
+  return [
     title,
     '='.repeat(Math.max(4, Math.min(40, title.length))),
-    `Units: ${stats.totalUnits} | Reading: ${stats.readingMinutes} min | Tasks: ${stats.tasksDone}/${stats.tasksTotal}`,
+    [zh ? `${count} 字` : `${count} words`, zh ? `约 ${stats.readingMinutes} 分钟` : `${stats.readingMinutes} min`, tasks].filter(Boolean).join(' · '),
     '',
-    ...headings.map((h) => `${'  '.repeat(Math.max(0, h.level - 1))}- ${h.title}`),
-  ]
-  return lines.join('\n')
+    ...extractMarkdownSections(markdown).map((h) => `${'  '.repeat(Math.max(0, h.level - 1))}- ${h.title}`),
+  ].join('\n')
 }
 
-function triggerDownload(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
+// Both clipboard formats must come from the same filtered fragment, including
+// the fallback for browsers without ClipboardItem.
+function plainFragment(html: string): string {
+  const { body } = new DOMParser().parseFromString(html, 'text/html')
+  for (const node of body.querySelectorAll('br, p, h1, h2, h3, h4, h5, h6, li, pre, tr, dt, dd, figcaption')) node.after('\n')
+  for (const cell of body.querySelectorAll('td:not(:last-child), th:not(:last-child)')) cell.after('\t')
+  return body.textContent?.trim() ?? ''
+}
+
+function save(name: string, content: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: `${mime};charset=utf-8` }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 interface BuildExportModalProps {
   open: boolean
+  projectId: string
   title: string
   slug: string
   markdown: string
+  /** Writes down what has not been saved yet: the page is made from the document as it is kept. */
+  onSave?: () => Promise<void>
   onOpenShare?: () => void
   onClose: () => void
 }
 
-export function BuildExportModal({
-  open,
-  title,
-  slug,
-  markdown,
-  onOpenShare,
-  onClose,
-}: BuildExportModalProps) {
-  const mt = useM20EditorT()
-  const pushToast = useUIStore((s) => s.pushToast)
-  const [includeFrontmatter, setIncludeFrontmatter] = useState(true)
-  const [copiedRich, setCopiedRich] = useState(false)
+type Way = 'page' | 'markdown' | 'outline' | 'copy'
 
-  if (!open) return null
-  const safeName = (slug || title || 'document').replace(/[^a-zA-Z0-9_\u4e00-\u9fff-]+/g, '-').toLowerCase()
-
-  const handleCopyRich = async () => {
-    const html = markdownToExportHtmlFragment(markdown)
-    const plain = stripYamlFrontmatter(markdown)
-    try {
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([html], { type: 'text/html' }),
-            'text/plain': new Blob([plain], { type: 'text/plain' }),
-          }),
-        ])
-      } else {
-        await host.copyText(plain)
-      }
-      setCopiedRich(true)
-      setTimeout(() => setCopiedRich(false), 1500)
-      pushToast({ tone: 'success', title: mt('export.copied') })
-    } catch (richCopyError) {
-      try {
-        await host.copyText(plain)
-        pushToast({ tone: 'success', title: mt('export.copied') })
-      } catch (plainCopyError) {
-        pushToast({
-          tone: 'error',
-          title: plainCopyError instanceof Error ? plainCopyError.message : String(richCopyError),
-        })
-      }
-    }
-  }
-
+/** One way to take the document along. The line itself does it, and says when it is done. */
+function Line({ icon, name, help, testId, busy, disabled, done, onClick }: { icon: ReactNode; name: string; help: string; testId: string; busy?: boolean; disabled?: boolean; done?: string; onClick: () => void }) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={mt('export.title')}
-      data-testid="build-export-modal"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="weft-backdrop-enter fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="weft-glass-float weft-modal-enter w-full max-w-md rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)] p-4"
-      >
-        <div className="mb-3 flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">{mt('export.title')}</h2>
-            <p className="text-[11px] text-[var(--ink-3)]">{mt('export.subtitle')}</p>
-          </div>
-          <button
-            type="button"
-            data-testid="build-export-close"
-            aria-label={mt('export.close')}
-            onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mb-3 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
-          <Checkbox
-            tone="signal"
-            dataTestId="build-export-include-fm"
-            checked={includeFrontmatter}
-            onCheckedChange={setIncludeFrontmatter}
-            label={mt('export.includeFrontmatter')}
-          />
-        </div>
-
-        <div className="space-y-2">
-          {onOpenShare && (
-            <ExportRow
-              icon={<Share2 className="h-4 w-4 text-[var(--signal)]" />}
-              label="只读分享链接"
-              desc="生成免登录局域网阅读链接与二维码"
-              btnLabel="分享"
-              testId="build-export-open-share"
-              onClick={() => {
-                onClose()
-                onOpenShare()
-              }}
-            />
-          )}
-          <ExportRow
-            icon={<FileText className="h-4 w-4 text-[var(--signal)]" />}
-            label={mt('export.mdLabel')}
-            desc={mt('export.mdDesc')}
-            btnLabel={mt('export.downloadBtn')}
-            testId="build-export-download-md"
-            onClick={() => {
-              const body = includeFrontmatter ? markdown : stripYamlFrontmatter(markdown)
-              triggerDownload(`${safeName}.md`, body, 'text/markdown;charset=utf-8')
-              pushToast({ tone: 'success', title: mt('export.downloaded') })
-            }}
-          />
-          <ExportRow
-            icon={<FileCode className="h-4 w-4 text-[var(--ok)]" />}
-            label={mt('export.htmlLabel')}
-            desc={mt('export.htmlDesc')}
-            btnLabel={mt('export.downloadBtn')}
-            testId="build-export-download-html"
-            onClick={() => {
-              const html = buildStandaloneHtmlDocument(title, markdown)
-              triggerDownload(`${safeName}.html`, html, 'text/html;charset=utf-8')
-              pushToast({ tone: 'success', title: mt('export.downloaded') })
-            }}
-          />
-          <ExportRow
-            icon={<ListTree className="h-4 w-4 text-[var(--star)]" />}
-            label={mt('export.outlineLabel')}
-            desc={mt('export.outlineDesc')}
-            btnLabel={mt('export.downloadBtn')}
-            testId="build-export-download-outline"
-            onClick={() => {
-              const txt = buildOutlineSummaryText(title, markdown)
-              triggerDownload(`${safeName}-outline.txt`, txt, 'text/plain;charset=utf-8')
-              pushToast({ tone: 'success', title: mt('export.downloaded') })
-            }}
-          />
-          <ExportRow
-            icon={copiedRich ? <Check className="h-4 w-4 text-[var(--ok)]" /> : <ClipboardCopy className="h-4 w-4 text-[var(--ink-2)]" />}
-            label={mt('export.richCopyLabel')}
-            desc={mt('export.richCopyDesc')}
-            btnLabel={copiedRich ? mt('export.copied') : mt('export.copyBtn')}
-            testId="build-export-copy-rich"
-            onClick={() => void handleCopyRich()}
-          />
-        </div>
-      </div>
-    </div>
+    <button type="button" className="weft-line" data-tall="" data-testid={testId} disabled={disabled || busy} aria-busy={busy || undefined} onClick={onClick}>
+      <span className="weft-line-sign">{icon}</span>
+      <span className="weft-line-words">
+        <b>{name}</b>
+        <small data-wrap="">{help}</small>
+      </span>
+      <span className="weft-line-facts" role="status">{busy ? <Loader2 size={15} className="motion-safe:animate-spin" /> : done && <span><Check size={14} />{done}</span>}</span>
+    </button>
   )
 }
 
-function ExportRow({
-  icon,
-  label,
-  desc,
-  btnLabel,
-  testId,
-  onClick,
-}: {
-  icon: React.ReactNode
-  label: string
-  desc: string
-  btnLabel: string
-  testId: string
-  onClick: () => void
-}) {
+function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, onClose }: Omit<BuildExportModalProps, 'open'>) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const body = stripYamlFrontmatter(markdown)
+  const hasProperties = body !== markdown
+  const [withProperties, setWithProperties] = useState(true)
+  const [busy, setBusy] = useState<Way | null>(null)
+  const [done, setDone] = useState<{ way: Way; words: string } | null>(null)
+  const [error, setError] = useState('')
+  const [withheld, setWithheld] = useState<number | null>(null)
+  const name = (title || slug || 'document').replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 80) || 'document'
+  const saved = zh ? '已下载' : 'Downloaded'
+
+  useEffect(() => {
+    if (!done) return
+    const timer = setTimeout(() => setDone(null), 2400)
+    return () => clearTimeout(timer)
+  }, [done])
+
+  const run = async (way: Way, work: () => Promise<string>) => {
+    if (busy) return
+    setBusy(way)
+    setError('')
+    setDone(null)
+    setWithheld(null)
+    try {
+      setDone({ way, words: await work() })
+    } catch {
+      setError(way === 'copy' ? (zh ? '没能复制，请再试一次。' : 'It could not be copied. Try again.') : (zh ? '网页没有做出来，请再试一次。' : 'The page could not be made. Try again.'))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const page = async (part?: 'text') => {
+    await onSave?.()
+    const made = await getDocumentPage(projectId, locale, part)
+    setWithheld(made.withheld)
+    return made.html
+  }
+
+  /** With its headings and marks where the browser allows it, and always as plain text beside that. */
+  const copy = async () => {
+    const fragment = page('text')
+    const plain = fragment.then(plainFragment)
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      // Start the write in the click handler so Safari still sees the user gesture.
+      const htmlBlob = fragment.then((text) => new Blob([text], { type: 'text/html' }))
+      const textBlob = plain.then((text) => new Blob([text], { type: 'text/plain' }))
+      try {
+        const item = new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
+        await Promise.all([navigator.clipboard.write([item]), htmlBlob, textBlob])
+        return zh ? '复制好了' : 'Copied'
+      } catch {
+        // Some browsers reject the item before consuming either promise.
+        await Promise.allSettled([htmlBlob, textBlob])
+      }
+    }
+    await host.copyText(await plain)
+    return zh ? '复制了纯文本' : 'Copied as plain text'
+  }
+
+  const at = (way: Way) => ({ busy: busy === way, disabled: busy !== null, done: done?.way === way ? done.words : undefined })
   return (
-    <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="shrink-0">{icon}</span>
-        <div className="min-w-0">
-          <div className="truncate text-[12px] font-medium text-[var(--ink)]">{label}</div>
-          <div className="truncate text-[10.5px] text-[var(--ink-3)]">{desc}</div>
-        </div>
+    <Modal open onClose={onClose} title={zh ? '导出' : 'Export'} subtitle={title && <span className="line-clamp-2">{title}</span>} widthClass="max-w-md">
+      <div data-testid="build-export-modal" className="weft-export">
+        {error && <Say tone="bad" role="alert">{error}</Say>}
+        {withheld !== null && withheld > 0 && (
+          <div className="pb-2"><Say tone="warn" role="status" testId="build-export-withheld">
+            {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To take ${withheld === 1 ? 'it' : 'them'} along, change ${t('inspector.rightsLabel')} on the asset.`}
+          </Say></div>
+        )}
+        <Line icon={<AppWindow size={17} strokeWidth={1.7} />} name={zh ? '网页' : 'Web page'} help={zh ? '一个文件，双击就能看，图片在里面，也能打印成 PDF' : 'One file with its pictures. Opens in any browser and prints as a PDF'} testId="build-export-download-html" {...at('page')}
+          onClick={() => void run('page', async () => { save(`${name}.html`, await page(), 'text/html'); return saved })} />
+        <Line icon={<FileText size={17} strokeWidth={1.7} />} name="Markdown" help={zh ? '原文，别的编辑器也能打开' : 'The text as it was written, for any editor'} testId="build-export-download-md" {...at('markdown')}
+          onClick={() => void run('markdown', async () => { save(`${name}.md`, withProperties ? markdown : body, 'text/markdown'); return saved })} />
+        {hasProperties && (
+          <div className="pb-2 pl-8 max-md:pt-2">
+            <Checkbox dataTestId="build-export-include-fm" disabled={busy !== null} checked={withProperties} onCheckedChange={setWithProperties} label={zh ? '带上开头的属性' : 'With the properties at its head'} />
+          </div>
+        )}
+        <Line icon={<ListTree size={17} strokeWidth={1.7} />} name={zh ? '大纲' : 'Outline'} help={zh ? '只有标题，纯文本' : 'Only the headings, as plain text'} testId="build-export-download-outline" {...at('outline')}
+          onClick={() => void run('outline', async () => { save(`${name}-${zh ? '大纲' : 'outline'}.txt`, buildOutlineSummaryText(title, markdown, zh), 'text/plain'); return saved })} />
+        <Line icon={<ClipboardCopy size={17} strokeWidth={1.7} />} name={zh ? '复制全文' : 'Copy the text'} help={zh ? '粘贴到 Word、飞书、Notion 里，标题和加粗都还在' : 'Headings and bold words stay when it is pasted into Word, Notion or a mail'} testId="build-export-copy-rich" {...at('copy')}
+          onClick={() => void run('copy', copy)} />
+        {onOpenShare && (
+          <Line icon={<Link2 size={17} strokeWidth={1.7} />} name={zh ? '分享链接…' : 'Share a link…'} help={zh ? 'Weft 开着的时候能看，之后还能收回' : 'Readable while Weft is running, and you can take it back'} testId="build-export-open-share" disabled={busy !== null}
+            onClick={() => { onClose(); onOpenShare() }} />
+        )}
       </div>
-      <button
-        type="button"
-        data-testid={testId}
-        onClick={onClick}
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--bg-hover)] cursor-pointer"
-      >
-        <Download className="h-3 w-3" />
-        <span>{btnLabel}</span>
-      </button>
-    </div>
+    </Modal>
   )
+}
+
+/** The ways to take a document out of Weft. */
+export function BuildExportModal({ open, ...props }: BuildExportModalProps) {
+  return open ? <ExportWindow key={props.projectId} {...props} /> : null
 }

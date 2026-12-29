@@ -20,7 +20,6 @@ import {
 } from '../../components/markdown/yamlFrontmatter'
 import { formatTranslation } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
-import { BuildExportModal, buildOutlineSummaryText, buildStandaloneHtmlDocument, stripYamlFrontmatter } from './BuildExportModal'
 import { BuildFindReplaceBar, findDocumentMatches, replaceAllDocumentMatches } from './BuildFindReplaceBar'
 import { DocScrollRegion } from './DocScrollRegion'
 import { DocumentStatusBar } from './DocumentStatusBar'
@@ -113,26 +112,6 @@ describe('M20 Lane 1 Editor Features (1..15)', () => {
     fireEvent.change(screen.getByTestId('build-replace-input'), { target: { value: 'hi' } })
     fireEvent.click(screen.getByTestId('build-replace-all'))
     expect(onCommit).toHaveBeenCalledTimes(1)
-  })
-
-  it('5. BuildExportModal strips frontmatter, builds standalone HTML, outline txt, and copies rich text', () => {
-    const md = '---\ntitle: Demo\n---\n\n# Heading 1\n\nBody text'
-    expect(stripYamlFrontmatter(md)).toBe('# Heading 1\n\nBody text')
-    const html = buildStandaloneHtmlDocument('Demo', md)
-    expect(html).toContain('<!doctype html>')
-    expect(html).toContain('<h1>Demo</h1>')
-    expect(html).toContain('<h1>Heading 1</h1>')
-    const outline = buildOutlineSummaryText('Demo', md)
-    expect(outline).toContain('- Heading 1')
-
-    render(
-      <BuildExportModal open title="Demo" slug="demo" markdown={md} onClose={vi.fn()} />,
-    )
-    expect(screen.getByTestId('build-export-modal')).toBeInTheDocument()
-    expect(screen.getByTestId('build-export-download-md')).toBeInTheDocument()
-    expect(screen.getByTestId('build-export-download-html')).toBeInTheDocument()
-    expect(screen.getByTestId('build-export-download-outline')).toBeInTheDocument()
-    expect(screen.getByTestId('build-export-copy-rich')).toBeInTheDocument()
   })
 
   it('6 & 9. renders dynamic [TOC] block and [^id] footnotes with jump controls', () => {

@@ -1,0 +1,11 @@
+@layer components {
+  .weft-export .weft-line-facts > span { display: inline-flex; align-items: center; gap: 4px; }
+  .weft-export .weft-line { width: calc(100% + 24px); cursor: pointer; }
+  .weft-export .weft-line:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .weft-export .weft-line:disabled { cursor: default; }
+  @media (max-width: 767px) {
+    .weft-export .weft-line { gap: 8px; }
+    .weft-export .weft-line + .weft-line { margin-top: 8px; }
+    .weft-export .weft-line-words > b { white-space: normal; text-wrap: balance; }
+  }
+}

@@ -316,9 +316,11 @@ export function ProjectEditor(props: ProjectEditorProps) {
 
       <BuildExportModal
         open={exportOpen}
+        projectId={project.id}
         title={draft.title}
         slug={project.slug}
         markdown={draft.doc}
+        onSave={requireSavedDraft}
         onOpenShare={() => setShareOpen(true)}
         onClose={() => setExportOpen(false)}
       />
@@ -327,7 +329,10 @@ export function ProjectEditor(props: ProjectEditorProps) {
         open={shareOpen}
         projectId={project.id}
         projectTitle={draft.title}
+        translated={draft.translations.some((tr) => !tr.stale)}
+        onSave={requireSavedDraft}
         readOnly={readOnly}
+        onExport={() => setExportOpen(true)}
         onClose={() => setShareOpen(false)}
       />
 

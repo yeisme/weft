@@ -20,23 +20,7 @@ export const M20_EDITOR_EN = {
   'find.menuAction': 'Find & Replace (⌘F)',
 
   // Feature 5: Export Modal
-  'export.menuAction': 'Export / Share…',
-  'export.title': 'Export Document',
-  'export.subtitle': 'Download or copy formatted output offline',
-  'export.close': 'Close',
-  'export.includeFrontmatter': 'Include YAML frontmatter',
-  'export.mdLabel': 'Markdown (.md)',
-  'export.mdDesc': 'Clean portable Markdown source file',
-  'export.htmlLabel': 'Standalone HTML (.html)',
-  'export.htmlDesc': 'Self-contained styled reader page',
-  'export.outlineLabel': 'Outline Summary (.txt)',
-  'export.outlineDesc': 'Indented heading hierarchy & stats',
-  'export.richCopyLabel': 'Copy as Rich Text',
-  'export.richCopyDesc': 'HTML + plain text for Notion / WeChat',
-  'export.downloadBtn': 'Download',
-  'export.copyBtn': 'Copy',
-  'export.copied': 'Copied!',
-  'export.downloaded': 'Downloaded',
+  'export.menuAction': 'Export…',
 
   // Feature 6: Dynamic TOC
   'toc.title': 'Contents',
@@ -111,23 +95,7 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   'find.menuAction': '查找与替换 (⌘F)',
 
   // Feature 5: Export Modal
-  'export.menuAction': '导出 / 分享…',
-  'export.title': '导出文档',
-  'export.subtitle': '离线下载或复制格式化内容',
-  'export.close': '关闭',
-  'export.includeFrontmatter': '包含 YAML 属性头',
-  'export.mdLabel': 'Markdown (.md)',
-  'export.mdDesc': '标准可移植 Markdown 源码文件',
-  'export.htmlLabel': '独立 HTML 阅读页 (.html)',
-  'export.htmlDesc': '自带样式的单文件离线阅读页面',
-  'export.outlineLabel': '大纲摘要 (.txt)',
-  'export.outlineDesc': '缩进标题层级与文档统计摘要',
-  'export.richCopyLabel': '复制为富文本',
-  'export.richCopyDesc': '含 HTML 与纯文本，适配 Notion / 微信',
-  'export.downloadBtn': '下载',
-  'export.copyBtn': '复制',
-  'export.copied': '已复制！',
-  'export.downloaded': '已下载',
+  'export.menuAction': '导出…',
 
   // Feature 6: Dynamic TOC
   'toc.title': '目录',

@@ -1,0 +1,122 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { host } from '../../host'
+import { setStudioLocale } from '../../i18n'
+import { BuildExportModal, buildOutlineSummaryText, stripYamlFrontmatter } from './BuildExportModal'
+
+const doc = '---\ntags: [纸]\n---\n\n# 印前说明\n\n先**打样**。\n\n- [x] 纸\n- [ ] 墨\n\n## 颜色'
+let saved: { name: string; blob: Blob }[] = []
+
+beforeEach(() => {
+  setStudioLocale('zh-CN')
+  saved = []
+  let last: Blob
+  URL.createObjectURL = vi.fn((blob: Blob) => { last = blob; return 'blob:weft/1' })
+  URL.revokeObjectURL = vi.fn()
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push({ name: this.download, blob: last }) })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function opened(answer: () => Promise<Response> = async () => new Response('<!doctype html><h1>印前说明</h1>', { status: 200, headers: { 'Content-Type': 'text/html' } })) {
+  const order: string[] = []
+  const request = vi.fn((path: string) => { order.push(path); return answer() })
+  vi.stubGlobal('fetch', request)
+  const onSave = vi.fn(async () => { order.push('saved') })
+  render(<BuildExportModal open projectId="prj_1" title="印前说明" slug="prepress" markdown={doc} onSave={onSave} onOpenShare={vi.fn()} onClose={vi.fn()} />)
+  return { order }
+}
+
+it('writes the draft down first, then saves the page the service makes of it', async () => {
+  const { order } = opened()
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  await waitFor(() => expect(saved.map((one) => one.name)).toEqual(['印前说明.html']))
+  expect(order).toEqual(['saved', '/api/v1/projects/prj_1/page.html?locale=zh-CN'])
+  expect(await saved[0].blob.text()).toContain('<h1>印前说明</h1>')
+  expect(screen.getByText('已下载')).toBeInTheDocument()
+})
+
+it('says how many private assets the page goes without, and where to change that', async () => {
+  opened(async () => new Response('<h1>印前说明</h1>', { status: 200, headers: { 'Content-Type': 'text/html', 'X-Weft-Withheld': '2' } }))
+  expect(screen.queryByTestId('build-export-withheld')).toBeNull()
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  expect(await screen.findByTestId('build-export-withheld')).toHaveTextContent('2 件私密的素材没有放进去。要放进去，在素材的「授权范围」里改。')
+})
+
+it('says so when the page could not be made, and saves nothing', async () => {
+  opened(async () => new Response('{"error":{"code":"X","message":"no"}}', { status: 500, headers: { 'Content-Type': 'application/json' } }))
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('网页没有做出来')
+  expect(saved).toEqual([])
+})
+
+it('leaves the properties out of the Markdown on request, and asks only where there are some', async () => {
+  opened()
+  await userEvent.click(screen.getByTestId('build-export-download-md'))
+  await userEvent.click(screen.getByTestId('build-export-include-fm'))
+  await userEvent.click(screen.getByTestId('build-export-download-md'))
+  await waitFor(() => expect(saved).toHaveLength(2))
+  expect(await saved[0].blob.text()).toBe(doc)
+  expect(await saved[1].blob.text()).toBe(stripYamlFrontmatter(doc))
+})
+
+it('copies the plain text where the browser takes nothing else', async () => {
+  const copied = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+  vi.stubGlobal('ClipboardItem', undefined)
+  opened(async () => new Response('<p>先<b>打样</b>。</p><p>（没有放进来的素材）</p>', { headers: { 'Content-Type': 'text/html' } }))
+  await userEvent.click(screen.getByTestId('build-export-copy-rich'))
+  expect(await screen.findByText('复制了纯文本')).toBeInTheDocument()
+  expect(copied).toHaveBeenCalledWith('先打样。\n（没有放进来的素材）')
+})
+
+it('copies the marks as well where it can', async () => {
+  const items: Record<string, Blob | Promise<Blob>>[] = []
+  vi.stubGlobal('ClipboardItem', class { constructor(item: Record<string, Blob | Promise<Blob>>) { items.push(item) } })
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: vi.fn(async () => { await items[0]['text/html'] }) } })
+  const { order } = opened(async () => new Response('<p>先<b>打样</b>。</p>', { status: 200, headers: { 'Content-Type': 'text/html' } }))
+  screen.getByTestId('build-export-copy-rich').click()
+  expect(await screen.findByText('复制好了')).toBeInTheDocument()
+  expect(order[1]).toBe('/api/v1/projects/prj_1/page.html?locale=zh-CN&part=text')
+  expect(await (await items[0]['text/html']).text()).toBe('<p>先<b>打样</b>。</p>')
+  expect(await (await items[0]['text/plain']).text()).toBe('先打样。')
+})
+
+it('writes an outline in the language of the page', () => {
+  expect(buildOutlineSummaryText('印前说明', doc, true)).toBe('印前说明\n====\n11 字 · 约 1 分钟 · 任务 1/2\n\n- 印前说明\n  - 颜色')
+  expect(buildOutlineSummaryText('Demo', '# One\n\nTwo words')).toBe('Demo\n====\n3 words · 1 min\n\n- One')
+})
+
+it('keeps an unsaved draft off the clipboard and does not download the last saved copy', async () => {
+  vi.stubGlobal('ClipboardItem', undefined)
+  const copied = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  render(<BuildExportModal open projectId="prj_1" title="印前说明" slug="a" markdown={doc} onSave={async () => { throw new Error('offline') }} onClose={vi.fn()} />)
+  await userEvent.click(screen.getByTestId('build-export-copy-rich'))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('网页没有做出来')
+  expect(copied).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(saved).toHaveLength(0)
+})
+
+it('does not turn an empty or non-HTML success response into a download', async () => {
+  opened(async () => Response.json({ items: [] }))
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(saved).toHaveLength(0)
+})
+
+it('handles a rejected clipboard write and a failed fragment without leaking the unfiltered source', async () => {
+  const copied = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+  vi.stubGlobal('ClipboardItem', class { constructor() { throw new Error('unsupported') } })
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: vi.fn() } })
+  opened(async () => new Response('', { status: 500 }))
+  screen.getByTestId('build-export-copy-rich').click()
+  expect(await screen.findByRole('alert')).toHaveTextContent('没能复制')
+  expect(copied).not.toHaveBeenCalled()
+})

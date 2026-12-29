@@ -369,14 +369,14 @@ export function computeMarkdownStats(markdown: string): MarkdownStats {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
   let tasksTotal = 0
   let tasksDone = 0
-  let inFence = false
-  for (const l of lines) {
-    const tr = l.trim()
-    if (tr.startsWith('```')) {
-      inFence = !inFence
+  const first = findFrontmatterEnd(lines) + 1
+  for (let i = first; i < lines.length; i += 1) {
+    const block = sourceAt(lines, i)
+    if (block) {
+      i = block.end
       continue
     }
-    if (inFence) continue
+    const tr = lines[i].trim()
     const m = /^[-*+]\s+\[(x|X| )\]\s+/.exec(tr)
     if (m) {
       tasksTotal += 1
@@ -387,8 +387,13 @@ export function computeMarkdownStats(markdown: string): MarkdownStats {
   const plain = stripMarkdownToPlainText(markdown)
   const cjkMatches = plain.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) ?? []
   const cjkChars = cjkMatches.length
-  const nonCjk = plain.replace(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g, ' ')
-  const latinWords = nonCjk.match(/[a-zA-Z0-9_'-]+/g)?.length ?? 0
+  const nonCjk = plain
+    .replace(/^\s*(?:[-+]\s+)?\[[xX ]\]\s/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '')
+    .replace(/weft:\/\/[\w-]+\/[\w.-]+/g, ' ')
+    .replace(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g, ' ')
+  // A word begins with a letter or a figure: the dashes of a list or a table are none, nor is a tick.
+  const latinWords = nonCjk.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}_'’-]*/gu)?.length ?? 0
   const totalUnits = cjkChars + latinWords
   const readingMinutes = totalUnits === 0 ? 0 : Math.max(1, Math.ceil(cjkChars / 350 + latinWords / 220))
 

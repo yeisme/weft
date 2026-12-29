@@ -146,7 +146,7 @@ export function BuildHeader(props: BuildHeaderProps) {
       history: dt('headerHistory'),
       editSummary: dt('headerEditSummary'),
       runSkill: t('build.runBlueprintSkill'),
-      promoteMonetize: t('build.promoteMonetize'),
+      promoteMonetize: zh ? '改为已交付' : 'Mark as shipped',
       delete: t('common.delete'),
     },
     actions: {

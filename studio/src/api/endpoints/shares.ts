@@ -69,8 +69,9 @@ export interface PublicShareViewResponse {
   passcode_required?: boolean
 }
 
+/** The links to a document. `base_url` is where they lead, also while there is none yet. */
 export function listProjectShares(projectId: string, signal?: AbortSignal) {
-  return request<{ items: ProjectShareDTO[] }>(
+  return request<{ items: ProjectShareDTO[]; base_url?: string }>(
     `/api/v1/projects/${encodePathSegment(projectId)}/shares`,
     { signal },
   )
