@@ -276,6 +276,11 @@ textarea:focus-visible, .address:focus-visible, .entry:focus-visible, .tag-entry
   .icon, .x { width: 44px; }
   .line { min-height: 52px; }
   .words, .line-value, .tags, .suggestions, .muted, .about { gap: 8px; }
+  /* Keep a gutter under the fixed tabs even when the first row is scrolled away. */
+  #content, .about, .address, .title.small, .plates, #manualCfgToggle, .muted { margin-top: 8px; }
+  #manualCfgToggle { margin-bottom: 4px; }
+  #manualCfgFields > .line { padding-block: 4px; }
+  #moreToggle { margin-block: 4px; }
   .tick, .switch-line { margin-block: 8px; }
   .tags, .muted { max-width: 100%; }
   .tags > li, .muted > li { min-width: 0; max-width: 100%; }

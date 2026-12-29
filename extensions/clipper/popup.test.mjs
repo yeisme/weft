@@ -57,3 +57,12 @@ test('all popup labels and hints are translated and theme colours follow Studio'
     }
   }
 })
+
+test('keeps the mobile touch gap between controls in separate rows and below the fixed tabs', () => {
+  const mobile = read('styles.css').replace(/\/\*.*?\*\//gs, '').split('@media (max-width: 767px)')[1].split('\n}')[0]
+  const rules = [...mobile.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+  for (const target of ['#content', '.about', '.address', '.title.small', '.plates', '#manualCfgToggle']) {
+    assert.ok(rules.some(([, names, props]) => names.trim().split(/,\s*/).includes(target) && props.includes('margin-top: 8px;')), target)
+  }
+  assert.match(mobile, /#moreToggle \{[^}]*margin-block: 4px;/)
+})
