@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookmarkPlus, Copy, Download } from 'lucide-react'
+import { BookmarkPlus, Copy, Download, Loader2 } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { ingestAsset } from '../../api/endpoints/vault'
 import { Choice } from '../../components/page/PageBar'
@@ -159,8 +159,9 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
         {notice && notice !== 'copied' && <p role="alert" className="weft-say" data-tone="bad">{t(notice === 'copyFailed' ? 'posterCopyFailed' : 'savePosterFailed')}</p>}
 
         <div className="grid w-full grid-cols-2 items-center gap-2 md:flex md:justify-end">
-          <Button variant="ghost" size="md" data-testid="poster-copy-btn" loading={busy === 'copy'} disabled={waiting || busy !== null} onClick={() => void handleCopy()}>
-            {busy !== 'copy' && <Copy size={15} aria-hidden="true" />}
+          <Button variant="ghost" size="md" data-testid="poster-copy-btn" aria-busy={busy === 'copy' || undefined} aria-disabled={busy === 'copy' || undefined}
+            disabled={waiting || (busy !== null && busy !== 'copy')} onClick={busy ? undefined : () => void handleCopy()}>
+            {busy === 'copy' ? <Loader2 size={15} className="motion-safe:animate-spin" aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
             {t('posterCopy')}
           </Button>
           <Button variant="ghost" size="md" data-testid="poster-download-btn" loading={busy === 'download'} disabled={waiting || busy !== null} onClick={() => void handleDownload()}>
