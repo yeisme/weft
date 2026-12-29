@@ -311,6 +311,24 @@
    purpose: it must beat the `overflow-y-auto` / `bg-*` utilities that LiveMarkdownEditor bakes into its root. */
 /* The document lies on the page itself. Its title, its facts and its text share one left edge; the handles of the
    blocks live in the margin beside it. */
+/* Only the stage under a floating composer needs the extra room. Keep source and
+   highlight layers pixel aligned and give keyboard scrolling the same safe edge. */
+[data-agent-bar] {
+  --stage-clear: calc(var(--composer-clear, 110px) + 28px);
+  --stage-bottom: calc(var(--stage-clear) + var(--player-clear, 0px));
+}
+[data-agent-bar][data-mini-player] { --player-clear: 72px; }
+[data-agent-bar] :is(.weft-stage-scroll, .obj-wall, .weft-table, .weft-welcome, .weft-bench-page, .weft-bench-body) {
+  padding-bottom: var(--stage-bottom);
+  scroll-padding-bottom: var(--stage-bottom);
+}
+[data-agent-bar] .weft-doc :is(.weft-doc-measure, .weft-lang-source, .weft-source-metrics, .pb-40) {
+  padding-bottom: max(160px, var(--stage-bottom));
+}
+[data-agent-bar] .weft-doc :is(.scroll-pb-40, .weft-lang-source, .overflow-y-auto) {
+  scroll-padding-bottom: max(160px, var(--stage-bottom));
+}
+
 .weft-doc-page { width: 100%; }
 .weft-doc-column { width: 100%; max-width: var(--doc-measure, 820px); margin-inline: auto; padding-inline: 56px 24px; }
 .weft-doc .weft-doc-page { container: doc-page / inline-size; }

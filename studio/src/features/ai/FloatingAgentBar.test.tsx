@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, useInRouterContext } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleSSEPayload, subscribeAgentSSE } from '../../api/sse'
+import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
 import { useAgentRunStore } from '../../state/agentRunStore'
@@ -58,6 +59,33 @@ afterEach(() => {
 })
 
 describe('AgentLayer and AgentComposer behavior', () => {
+  it('yields until the last modal closes without losing the draft or the opener', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ items: [] }))
+    const client = createStudioQueryClient()
+    const app = (depth: number) => (
+      <QueryClientProvider client={client}>
+        <FloatingAgentBar />
+        <Modal bare open={depth > 0} title="Commands" onClose={vi.fn()}><input aria-label="Command" /></Modal>
+        <Modal open={depth > 1} title="Details" onClose={vi.fn()}>Details</Modal>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(app(0))
+    const layer = screen.getByTestId('agent-layer')
+    const field = screen.getByTestId('floating-agent-input')
+    act(() => field.focus())
+    fireEvent.change(field, { target: { value: 'keep this draft' } })
+    rerender(app(1))
+    expect(layer).toHaveAttribute('inert')
+    expect(screen.getByLabelText('Command')).toHaveFocus()
+    rerender(app(2))
+    rerender(app(1))
+    expect(layer).toHaveAttribute('inert')
+    rerender(app(0))
+    expect(layer).not.toHaveAttribute('inert')
+    expect(field).toHaveValue('keep this draft')
+    expect(field).toHaveFocus()
+  })
+
   it('only renders the context budget meter above the composer thresholds', () => {
     const { rerender } = render(<ContextBudgetMeter text={'x'.repeat(400)} entitiesCount={0} />)
     expect(screen.queryByTestId('context-budget-meter')).not.toBeInTheDocument()

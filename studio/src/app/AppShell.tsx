@@ -163,6 +163,8 @@ function StudioShell() {
       <div
         ref={stageRef}
         data-testid="weft-center-stage"
+        data-agent-bar={dockStack.agentBar.visible || undefined}
+        data-mini-player={dockStack.miniPlayer.visible || undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]"
       >
         {!zenMode && <TopQueryBar searchInputRef={searchInputRef} />}

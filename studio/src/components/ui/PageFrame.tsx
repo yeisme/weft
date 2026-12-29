@@ -45,7 +45,7 @@ export function PageFrame({
   const searchHost = useSlot('search')
   useWindowTitle(words ?? (typeof title === 'string' ? title : undefined), 2)
 
-  const foot = bottomClearance ? (hasMiniPlayer ? 'pb-40' : 'pb-24') : noPadding ? '' : 'pb-5'
+  const foot = bottomClearance ? `weft-stage-scroll ${hasMiniPlayer ? 'pb-40' : 'pb-24'}` : noPadding ? '' : 'pb-5'
   const line = toolbar || actions || (main && !mainHost) || (search && !searchHost)
   const id = (part: string) => (testId ? `${testId}-${part}` : `page-frame-${part}`)
 

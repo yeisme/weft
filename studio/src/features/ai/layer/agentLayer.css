@@ -9,7 +9,9 @@
   color: var(--ink);
   font-size: 13px;
   line-height: 20px;
+  transition: opacity var(--dur-popover) var(--ease-spring);
 }
+.agent-layer[inert] { opacity: 0; pointer-events: none; }
 .agent-sheet {
   container: agent-box / inline-size;
   position: relative;
@@ -38,10 +40,10 @@
 .weft-stage-foot {
   position: absolute;
   inset: auto 0 0;
-  z-index: 35;
+  z-index: var(--z-stage-foot);
   height: var(--composer-clear, 110px);
   pointer-events: none;
-  background: linear-gradient(to top, var(--bg-canvas) 12%, transparent);
+  background: linear-gradient(to top, var(--bg-canvas) 36%, transparent);
 }
 
 /* Not over a file that is open in full: it has its own ground. */

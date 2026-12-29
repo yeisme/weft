@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Menu, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
+import { useModalLayer } from '../components/ui/useModalLayer'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../state/ui'
 import { LeftRail } from './LeftRail'
@@ -33,6 +34,8 @@ function MobileNavDrawer() {
   const open = useUIStore((state) => state.leftDrawerPeeking)
   const setOpen = useUIStore((state) => state.setLeftDrawerPeeking)
   const openedAt = useRef<string | null>(null)
+  const drawerRef = useRef<HTMLElement>(null)
+  useModalLayer(drawerRef, open)
 
   // Navigating anywhere (a rail row, a deep link, back) dismisses the drawer.
   useEffect(() => {
@@ -66,6 +69,7 @@ function MobileNavDrawer() {
         className="absolute inset-0 bg-black/35 backdrop-blur-[6px] transition-opacity"
       />
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('menu')}

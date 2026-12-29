@@ -4,6 +4,8 @@ import { UNSAFE_LocationContext } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { useIsMobile } from '../../../app/useIsMobile'
 import { useComposerClearance } from '../../../components/ui/useComposerClearance'
+import { useYieldToModals } from '../../../components/ui/useModalLayer'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { useUIStore } from '../../../state/ui'
 import { AgentStarterPrompts, type StarterAction } from '../AgentStarterPrompts'
 import { DispatchConfirmBar } from '../DispatchConfirmBar'
@@ -58,6 +60,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
   const view = staged ? 'staged' : asks ? 'ask' : panel ?? (phone ? null : focused && blank && !menuOpen && !readonly ? 'begin' : null)
   const { now, elsewhere, unread } = useAgentNow(thread, view === 'thread')
   useComposerClearance(boxRef, false, !phone && !staged)
+  useYieldToModals(layerRef, !phone || Boolean(view))
 
   useEffect(() => { if (nonce > 0) inputRef.current?.focus() }, [nonce])
   const wasWanted = useRef(false)
@@ -117,7 +120,9 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
           <div className="agent-panel" data-tall>
             <header className="agent-head">
               <h4>{zh ? '在做和做过的事' : 'What is going on'}</h4>
-              <button type="button" className="weft-icon-btn" aria-label={zh ? '收起' : 'Collapse'} title={zh ? '收起 (Esc)' : 'Collapse (Esc)'} onClick={() => setPanel(null)}><ChevronDown size={18} /></button>
+              <Tooltip label={zh ? '收起' : 'Collapse'} keys={['Esc']}>
+                <button type="button" className="weft-icon-btn" aria-label={zh ? '收起' : 'Collapse'} onClick={() => setPanel(null)}><ChevronDown size={18} /></button>
+              </Tooltip>
             </header>
             <AgentActivity agents={agents} onOpen={openThread} />
           </div>

@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { useModalLayer } from './useModalLayer'
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -19,6 +20,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 /** `opener` had the focus before anything in the sheet took it by itself, and gets it back. */
 export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElement | null>, opener?: Element | null): void {
+  useModalLayer(containerRef, active)
   useEffect(() => {
     if (!active) return
     const previousFocus = (opener ?? document.activeElement) as HTMLElement | null

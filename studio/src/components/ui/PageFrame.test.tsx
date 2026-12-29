@@ -51,7 +51,7 @@ describe('PageFrame macOS page chrome', () => {
 
     const body = screen.getByTestId('demo-page-body')
     expect(body).toHaveTextContent('内容体')
-    expect(body).toHaveClass('pb-24', 'overflow-y-auto')
+    expect(body).toHaveClass('pb-24', 'overflow-y-auto', 'weft-stage-scroll')
   })
 
   it('draws its name, its search and what it makes into the window, and keeps them at home without one', () => {

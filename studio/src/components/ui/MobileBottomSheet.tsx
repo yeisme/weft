@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { useSwipeDismiss } from './useSwipeDismiss'
+import { useModalLayer } from './useModalLayer'
 
 interface MobileBottomSheetProps {
   open: boolean
@@ -29,6 +30,7 @@ export function MobileBottomSheet({
   className = '',
 }: MobileBottomSheetProps) {
   const sheetRef = useRef<HTMLElement>(null)
+  useModalLayer(sheetRef, open)
 
   const onCloseRef = useRef(onClose)
   useEffect(() => {
