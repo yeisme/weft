@@ -1,5 +1,4 @@
 import type { TaskDTO, TaskPriority, TaskStatus } from '../../api/endpoints/tasks'
-import type { BadgeTone } from '../../components/ui/Badge'
 import type { TranslationKey } from '../../i18n'
 
 export const TASK_STATUSES: readonly TaskStatus[] = ['todo', 'in_progress', 'review', 'done']
@@ -25,19 +24,6 @@ export function taskStatusLabelKey(status: TaskStatus): TranslationKey {
   }
 }
 
-export function taskStatusTone(status: TaskStatus): BadgeTone {
-  switch (status) {
-    case 'in_progress':
-      return 'signal'
-    case 'review':
-      return 'star'
-    case 'done':
-      return 'ok'
-    default:
-      return 'neutral'
-  }
-}
-
 export function taskPriorityLabelKey(priority: TaskPriority): TranslationKey {
   switch (priority) {
     case 'p0':
@@ -51,19 +37,6 @@ export function taskPriorityLabelKey(priority: TaskPriority): TranslationKey {
   }
 }
 
-export function taskPriorityTone(priority: TaskPriority): BadgeTone {
-  switch (priority) {
-    case 'p0':
-      return 'danger'
-    case 'p1':
-      return 'star'
-    case 'p2':
-      return 'signal'
-    default:
-      return 'neutral'
-  }
-}
-
 export function normalizeDateInput(iso?: string): string {
   if (!iso) return ''
   const trimmed = iso.trim()
@@ -71,29 +44,6 @@ export function normalizeDateInput(iso?: string): string {
   const d = new Date(trimmed)
   if (Number.isNaN(d.getTime())) return ''
   return d.toISOString().slice(0, 10)
-}
-
-export function classifyDueDate(dueAt?: string): 'none' | 'overdue' | 'today' | 'upcoming' {
-  const dateStr = normalizeDateInput(dueAt)
-  if (!dateStr) return 'none'
-  const now = new Date()
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  if (dateStr < todayStr) return 'overdue'
-  if (dateStr === todayStr) return 'today'
-  return 'upcoming'
-}
-
-export function formatShortDueDate(dueAt?: string): string {
-  const dateStr = normalizeDateInput(dueAt)
-  if (!dateStr) return ''
-  return dateStr.slice(5)
-}
-
-export function isTodayFocusTask(task: TaskDTO): boolean {
-  if (task.status === 'done') return false
-  if (task.priority === 'p0' || task.priority === 'p1') return true
-  const due = classifyDueDate(task.due_at)
-  return due === 'today' || due === 'overdue'
 }
 
 export function sortTasksForDisplay(tasks: readonly TaskDTO[]): TaskDTO[] {

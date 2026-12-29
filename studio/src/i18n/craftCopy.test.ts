@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildGumroadXListingMarkdown,
-  buildTierSummaryLine,
-} from '../features/monetize/monetizeCopy'
+import { buildGumroadXListingMarkdown } from '../features/monetize/monetizeCopy'
 import { CRAFT_EN, CRAFT_ZH_CN, formatCraftCopy, type CraftCopyKey } from './craftCopy'
 
 function extractPlaceholders(str: string): string[] {
@@ -65,11 +62,6 @@ describe('craftCopy zh-CN / en dictionary parity & localization', () => {
       created_at: '',
       updated_at: '',
     }
-
-    const zhTier = buildTierSummaryLine(sampleProject, 'zh-CN')
-    expect(zhTier).toBe('个人版 $25 · 商用版 $49 · 团队版 $123')
-    expect(zhTier).not.toContain('Personal')
-    expect(zhTier).not.toContain('Commercial')
 
     const zhListing = buildGumroadXListingMarkdown(sampleProject, 'zh-CN')
     expect(zhListing).toContain('## 内容清单')

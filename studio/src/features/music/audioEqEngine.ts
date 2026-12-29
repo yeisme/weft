@@ -48,7 +48,6 @@ interface FilterChain {
 }
 
 const chains = new WeakMap<HTMLAudioElement, FilterChain>()
-let activePreset: AudioEqPreset = loadSavedEqPreset()
 
 function getAudioContextCtor(): (new () => AudioContext) | null {
   if (typeof window === 'undefined') return null
@@ -76,7 +75,6 @@ function applyGains(chain: FilterChain, preset: AudioEqPreset): void {
  * the spectrum `AnalyserNode` can still attach to the same element.
  */
 export function attachAudioEq(el: HTMLAudioElement | null, preset: AudioEqPreset): boolean {
-  activePreset = preset
   if (!el) return false
 
   let chain = chains.get(el)
@@ -121,8 +119,4 @@ export function attachAudioEq(el: HTMLAudioElement | null, preset: AudioEqPreset
   } catch {
     return false
   }
-}
-
-export function getActiveEqPreset(): AudioEqPreset {
-  return activePreset
 }

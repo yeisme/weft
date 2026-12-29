@@ -1,15 +1,6 @@
 import type { AcpAgentDTO, AcpAgentHealthResponse, AgentSessionDTO } from '../../api/endpoints/acp'
 import type { AutomationRuleDTO } from '../../api/endpoints/engine'
-import type { BadgeTone } from '../../components/ui/Badge'
 import type { TranslationKey, TranslatorFn } from '../../i18n'
-
-export const FALLBACK_BUILTIN_SKILLS = [
-  { slug: 'distill-sparks', name: 'Distill Sparks', description: '', builtin: true },
-  { slug: 'auto-tagger', name: 'Auto-Tagger', description: '', builtin: true },
-  { slug: 'realize-blueprint', name: 'Realize Blueprint', description: '', builtin: true },
-  { slug: 'monetize-pack', name: 'Monetize Pack', description: '', builtin: true },
-  { slug: 'ai-session-digest', name: 'AI Session Digest', description: '', builtin: true },
-] as const
 
 /** The built-in Agent is simply Weft, unless somebody gave it a name. */
 export function agentName(agent: Pick<AcpAgentDTO, 'name' | 'kind'> | undefined): string {
@@ -44,28 +35,6 @@ export function makeDefaultByokAgent(t: TranslatorFn): AcpAgentDTO {
     builtin: true,
     status: 'idle',
   }
-}
-
-export function detectTrailingTrigger(
-  text: string,
-): { kind: '/' | '@'; query: string; start: number } | null {
-  const match = text.match(/(?:^|\s)([/@])([^\s/@]*)$/)
-  if (!match) return null
-  const symbol = match[1] as '/' | '@'
-  const query = match[2] ?? ''
-  return { kind: symbol, query, start: text.length - query.length - 1 }
-}
-
-export function resolveRouteLabel(pathname: string, t: TranslatorFn): string {
-  if (pathname === '/search') return t('nav.search')
-  if (pathname === '/tags') return t('nav.tags')
-  if (pathname === '/tasks') return t('nav.tasks')
-  if (pathname === '/topics') return t('nav.topics')
-  if (pathname.startsWith('/build')) return t('nav.build')
-  if (pathname === '/monetize' || pathname === '/share') return t('nav.monetize')
-  if (pathname === '/insights') return t('nav.insights')
-  if (pathname.startsWith('/settings')) return t('nav.settings')
-  return t('nav.all')
 }
 
 export function formatAgentKind(kind: string, t: TranslatorFn): string {
@@ -125,41 +94,6 @@ export function formatAgentStatus(status: string, t: TranslatorFn): string {
       return t('agentMgr.statusUnavailable')
     default:
       return t('agentMgr.statusIdle')
-  }
-}
-
-export function agentStatusDotClass(status: string, enabled: boolean): string {
-  if (!enabled) return 'bg-[var(--ink-3)]/40'
-  if (status === 'error' || status === 'unavailable') return 'bg-[var(--danger)]'
-  if (status === 'running') return 'bg-[var(--star)] animate-pulse'
-  return 'bg-[var(--ok)]'
-}
-
-export function formatSessionStatus(status: string, t: TranslatorFn): string {
-  switch (status) {
-    case 'running':
-      return t('ai.sessionStatusRunning')
-    case 'completed':
-      return t('ai.sessionStatusCompleted')
-    case 'failed':
-      return t('ai.sessionStatusFailed')
-    case 'cancelled':
-      return t('ai.sessionStatusCancelled')
-    default:
-      return t('ai.sessionStatusIdle')
-  }
-}
-
-export function sessionStatusTone(status: string): BadgeTone {
-  switch (status) {
-    case 'running':
-      return 'signal'
-    case 'completed':
-      return 'ok'
-    case 'failed':
-      return 'danger'
-    default:
-      return 'neutral'
   }
 }
 
@@ -296,21 +230,6 @@ export function localizeRuleMeta(
   }
 }
 
-export function formatPlannedRuleAction(
-  rule: Pick<AutomationRuleDTO, 'action_kind'>,
-  plannedAction: string | undefined,
-  target: string,
-  t: TranslatorFn,
-): string {
-  const actionLabel = formatActionKind(rule.action_kind, t)
-  const trimmedTarget = target.trim()
-  if (trimmedTarget) return `${actionLabel} (${trimmedTarget})`
-  const raw = (plannedAction ?? '').trim()
-  const match = raw.match(/^[a-z0-9_]+\((.+)\)$/i)
-  if (match && match[1]) return `${actionLabel} (${match[1]})`
-  return actionLabel
-}
-
 export function formatAgentHealthMessage(
   res: Pick<AcpAgentHealthResponse, 'ok' | 'message' | 'error'>,
   t: TranslatorFn,
@@ -327,20 +246,4 @@ export function formatAgentHealthMessage(
   }
   if (raw === 'Command not found in PATH') return t('agentMgr.healthCmdNotFound')
   return t('agentMgr.statusUnavailable')
-}
-
-export function ruleRunStatusTone(status: string): BadgeTone {
-  switch (status) {
-    case 'completed':
-    case 'ok':
-    case 'success':
-      return 'ok'
-    case 'running':
-      return 'signal'
-    case 'failed':
-    case 'error':
-      return 'danger'
-    default:
-      return 'neutral'
-  }
 }

@@ -1,6 +1,6 @@
-import type { CreatorProjectDTO, LicenseTier, PackAuditResponse } from '../../api/types.gen'
+import type { CreatorProjectDTO, PackAuditResponse } from '../../api/types.gen'
 import type { StudioLocale } from '../../i18n'
-import { formatCraftCopy, type CraftCopyKey } from '../../i18n/craftCopy'
+import type { CraftCopyKey } from '../../i18n/craftCopy'
 
 export type CommercialLicenseTab = 'personal' | 'commercial' | 'team' | 'mit'
 
@@ -9,23 +9,6 @@ export function formatMoney(cents: number, currency = 'USD'): string {
   if (currency === 'CNY') return `¥${amount}`
   if (currency === 'EUR') return `€${amount}`
   return `$${amount}`
-}
-
-export function currencySymbol(currency = 'USD'): string {
-  if (currency === 'CNY') return '¥'
-  if (currency === 'EUR') return '€'
-  return '$'
-}
-
-export function isValidHttpsUrl(raw: string): boolean {
-  const trimmed = raw.trim()
-  if (!trimmed) return true
-  try {
-    const u = new URL(trimmed)
-    return u.protocol === 'https:' && Boolean(u.hostname)
-  } catch {
-    return false
-  }
 }
 
 export function projectItemCount(prj: CreatorProjectDTO): number {
@@ -99,31 +82,6 @@ export function resolveCommercialTab(prj: CreatorProjectDTO): CommercialLicenseT
   return 'private'
 }
 
-export function licensePatchForTab(
-  tab: CommercialLicenseTab,
-  currentPriceCents: number,
-): { license_tier: LicenseTier; price_cents: number } {
-  if (tab === 'mit') {
-    return { license_tier: 'free', price_cents: 0 }
-  }
-  if (tab === 'personal') {
-    return {
-      license_tier: 'paid',
-      price_cents: currentPriceCents > 0 && currentPriceCents < 5900 ? currentPriceCents : 2900,
-    }
-  }
-  if (tab === 'commercial') {
-    return {
-      license_tier: 'commercial',
-      price_cents: currentPriceCents >= 4900 && currentPriceCents < 9900 ? currentPriceCents : 5900,
-    }
-  }
-  return {
-    license_tier: 'commercial',
-    price_cents: currentPriceCents >= 9900 ? currentPriceCents : 12900,
-  }
-}
-
 function roundWholeUnitCents(cents: number): number {
   return Math.max(100, Math.round(cents / 100) * 100)
 }
@@ -157,20 +115,6 @@ export function resolveTierPrices(prj: CreatorProjectDTO): {
     commercial: roundWholeUnitCents(base * 2),
     team: roundWholeUnitCents(base * 4),
   }
-}
-
-export function buildTierSummaryLine(prj: CreatorProjectDTO, locale: StudioLocale = 'en'): string {
-  const tab = resolveCommercialTab(prj)
-  const cur = prj.currency || 'USD'
-  if (tab === 'mit' || prj.price_cents === 0) {
-    return formatCraftCopy(locale, 'monetize.tierFree', { price: formatMoney(0, cur) })
-  }
-  const prices = resolveTierPrices(prj)
-  return formatCraftCopy(locale, 'monetize.tierPaid', {
-    personal: formatMoney(prices.personal, cur),
-    commercial: formatMoney(prices.commercial, cur),
-    team: formatMoney(prices.team, cur),
-  })
 }
 
 const ROLE_LABEL_ZH: Record<string, string> = {

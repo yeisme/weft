@@ -76,11 +76,6 @@ export function isMdxUiRootLine(trimmedLine: string): boolean {
   return MDX_UI_ROOT_TAG_RE.test(trimmedLine)
 }
 
-export function extractMdxRootTagName(trimmedLine: string): string | null {
-  const m = MDX_UI_ROOT_TAG_RE.exec(trimmedLine)
-  return m ? m[1] : null
-}
-
 const TONES = new Set<UiTone>(['signal', 'ok', 'star', 'danger', 'ink'])
 /** One series, one colour, as in `generativeUiSpec.ts`. */
 const CHART_TONE: UiTone = 'signal'

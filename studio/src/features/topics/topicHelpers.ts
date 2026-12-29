@@ -4,7 +4,6 @@ import type {
   TopicDTO,
   TopicStatus,
 } from '../../api/endpoints/topics'
-import type { BadgeTone } from '../../components/ui/Badge'
 import { PAPER_SWATCH_HEXES } from '../../design/swatches'
 import type { TranslationKey } from '../../i18n'
 
@@ -32,17 +31,6 @@ export function topicStatusLabelKey(status: TopicStatus): TranslationKey {
   }
 }
 
-export function topicStatusTone(status: TopicStatus): BadgeTone {
-  switch (status) {
-    case 'paused':
-      return 'star'
-    case 'archived':
-      return 'neutral'
-    default:
-      return 'ok'
-  }
-}
-
 export function moduleKindLabelKey(kind: ModuleKind): TranslationKey {
   switch (kind) {
     case 'code':
@@ -58,19 +46,6 @@ export function moduleKindLabelKey(kind: ModuleKind): TranslationKey {
   }
 }
 
-export function moduleKindTone(kind: ModuleKind): BadgeTone {
-  switch (kind) {
-    case 'code':
-      return 'signal'
-    case 'release':
-      return 'ok'
-    case 'research':
-      return 'star'
-    default:
-      return 'neutral'
-  }
-}
-
 export function moduleStatusLabelKey(status: ModuleStatus): TranslationKey {
   switch (status) {
     case 'active':
@@ -79,17 +54,6 @@ export function moduleStatusLabelKey(status: ModuleStatus): TranslationKey {
       return 'topics.moduleStatusDone'
     default:
       return 'topics.moduleStatusTodo'
-  }
-}
-
-export function moduleStatusTone(status: ModuleStatus): BadgeTone {
-  switch (status) {
-    case 'active':
-      return 'signal'
-    case 'done':
-      return 'ok'
-    default:
-      return 'neutral'
   }
 }
 

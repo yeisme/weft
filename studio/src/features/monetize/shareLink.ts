@@ -10,13 +10,3 @@ export function buildShareRecipientLink(siteUrl: string, code: string): string {
     return ''
   }
 }
-
-export function rebaseShareRecipientLink(siteUrl: string, existingLink: string): string {
-  try {
-    const previous = new URL(existingLink)
-    const code = new URLSearchParams(previous.hash.slice(1)).get('c')
-    return code ? buildShareRecipientLink(siteUrl, code) : ''
-  } catch {
-    return ''
-  }
-}

@@ -20,14 +20,6 @@ export function groupConnectorPresets(presets: readonly ExternalMcpPresetDTO[]) 
 
 export type LedState = 'online' | 'checking' | 'warn' | 'error' | 'idle'
 
-export const LED_TONE_CLASS: Record<LedState, string> = {
-  online: 'text-[var(--ok)]',
-  checking: 'text-[var(--signal)]',
-  warn: 'text-[var(--star)]',
-  error: 'text-[var(--danger)]',
-  idle: 'text-[var(--ink-3)]',
-}
-
 /** Maps connector (`online|offline|error|disabled`) and host (`ready|manual_setup_required|...`) statuses. */
 export function ledStateForStatus(status: string | undefined): LedState {
   switch (status) {

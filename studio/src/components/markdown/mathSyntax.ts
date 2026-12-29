@@ -89,6 +89,3 @@ export function parseInlineMath(raw: string): InlineMath | null {
   const formula = raw.slice(1, -1)
   return looksLikeProse(formula) ? null : { formula, display: false }
 }
-
-/** True for the `\$` escape token (rendered as a literal dollar sign). */
-export const isEscapedDollar = (raw: string): boolean => raw === '\\$'

@@ -3,11 +3,6 @@ import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { clamp01 } from './musicFormat'
 
-/** Bars shown on a regular / hero library card when real peaks are available. */
-export const PEAK_BARS = 48
-/** Compact (`sm`) cards stay readable with fewer, wider bars. */
-export const COMPACT_PEAK_BARS = 24
-
 /**
  * Resamples backend waveform peaks to `count` bars (max of each bucket, so transients survive) and
  * normalises them to the loudest peak. Returns null when there is nothing usable, so callers can

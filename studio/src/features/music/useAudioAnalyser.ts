@@ -14,10 +14,6 @@ export function setGlobalAudioElement(el: HTMLAudioElement | null): void {
   globalAudioEl = el
 }
 
-export function getGlobalAudioElement(): HTMLAudioElement | null {
-  return globalAudioEl
-}
-
 /**
  * Desktop-only, gesture-gated Web Audio analyser.
  * The AnalyserNode is created only after (a) a real user gesture has been observed and (b) playback

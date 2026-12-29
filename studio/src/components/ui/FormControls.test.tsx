@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../../i18n'
-import { Badge } from './Badge'
 import { Checkbox } from './Checkbox'
 import { Disclosure } from './Disclosure'
 import { Field, Input, PasswordInput, Textarea } from './Input'
@@ -71,19 +70,13 @@ describe('Atelier Form Primitives', () => {
     expect(submitted).toEqual({ enabled: true, autoTag: true })
   })
 
-  it('toggles Disclosure smoothly and renders Badge status dot', () => {
+  it('opens a Disclosure when it is pressed', () => {
     render(
-      <div>
-        <Badge tone="ok" dot>
-          Enabled
-        </Badge>
-        <Disclosure variant="line" label="Advanced Security">
-          <div>Secret config</div>
-        </Disclosure>
-      </div>,
+      <Disclosure variant="line" label="Advanced Security">
+        <div>Secret config</div>
+      </Disclosure>,
     )
 
-    expect(screen.getByText('Enabled')).toBeInTheDocument()
     const summary = screen.getByText('Advanced Security')
     const details = summary.closest('details')!
     expect(details).not.toHaveAttribute('open')

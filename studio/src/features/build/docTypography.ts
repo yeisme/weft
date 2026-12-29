@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 /**
  * Document typography preference (#26) — `weft-doc-typography:v1`.
@@ -23,10 +23,6 @@ export const DEFAULT_DOC_TYPOGRAPHY: DocTypography = {
   size: 'comfortable',
   measure: 820,
 }
-
-export const DOC_FAMILIES: readonly DocFamily[] = ['sans', 'serif', 'mono']
-export const DOC_SIZES: readonly DocSize[] = ['compact', 'comfortable', 'generous']
-export const DOC_MEASURES: readonly DocMeasure[] = [680, 820, 100]
 
 /** Design system §3.3 reading tiers: body px, line-height, paragraph gap (em). */
 export const DOC_SIZE_METRICS: Record<DocSize, { px: number; leading: number; paraGap: number }> = {
@@ -90,11 +86,6 @@ export function saveDocTypography(next: DocTypography): void {
   for (const listener of listeners) listener()
 }
 
-/** Test helper: forget the cached value so the next read hits storage again. */
-export function resetDocTypographyCache(): void {
-  cached = null
-}
-
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
@@ -131,20 +122,4 @@ export function buildDocTypographyCss(typo: DocTypography): string {
     `.weft-doc .weft-doc-measure{max-width:${measure};}`,
     `.weft-doc{--doc-measure:${measure};}`,
   ].join('\n')
-}
-
-/** Inline style + data attributes for the canvas wrapper. */
-export function docCanvasStyle(typo: DocTypography): {
-  style: CSSProperties
-  'data-doc-family': string
-  'data-doc-size': string
-  'data-doc-measure': string
-} {
-  const m = DOC_SIZE_METRICS[typo.size]
-  return {
-    style: { fontFamily: FONT_STACK[typo.family], fontSize: m.px, lineHeight: m.leading },
-    'data-doc-family': typo.family,
-    'data-doc-size': typo.size,
-    'data-doc-measure': String(typo.measure),
-  }
 }
