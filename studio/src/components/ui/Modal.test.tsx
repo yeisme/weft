@@ -27,6 +27,27 @@ describe('the focus and a dialog', () => {
     expect(screen.getByRole('dialog')).toHaveFocus()
   })
 
+  it('leaves Escape to the input method before it dismisses the sheet', () => {
+    render(<Page />)
+    const opener = press()
+    const dialog = screen.getByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape', isComposing: true })
+    expect(dialog).toBeInTheDocument()
+    fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 229 })
+    expect(dialog).toBeInTheDocument()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(dialog).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
+  it('names the close button and shows its shortcut on focus', () => {
+    render(<Page />)
+    press()
+    const close = screen.getByRole('button', { name: /关闭弹窗|Close modal/ })
+    fireEvent.focus(close)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Esc')
+  })
+
   it('goes back to what opened it, also when something in it took the focus by itself', () => {
     render(<Page asks />)
     const button = press()

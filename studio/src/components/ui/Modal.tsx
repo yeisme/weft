@@ -2,6 +2,7 @@ import { useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useI18n } from '../../i18n'
+import { Tooltip } from './Tooltip'
 import { useFocusTrap } from './useFocusTrap'
 
 interface ModalProps {
@@ -28,6 +29,7 @@ export function Modal({
   children,
 }: ModalProps) {
   const { locale } = useI18n()
+  const closeLabel = locale === 'zh-CN' ? '关闭弹窗' : 'Close modal'
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const onCloseRef = useRef(onClose)
@@ -47,7 +49,7 @@ export function Modal({
   useLayoutEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onCloseRef.current()
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229) onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -57,7 +59,7 @@ export function Modal({
 
   const modalNode = (
     <div
-      className={`weft-backdrop-enter fixed inset-0 z-[75] flex justify-center bg-[var(--scrim)] ${bare ? 'items-start p-2 pt-[max(0.5rem,11dvh)]' : 'items-center p-4'}`}
+      className={`weft-backdrop-enter fixed inset-0 z-[var(--z-modal)] flex justify-center bg-[var(--scrim)] ${bare ? 'items-start p-2 pt-[max(0.5rem,11dvh)]' : 'items-center p-4'}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -69,7 +71,7 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={(e) => {
-          if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
+          if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229) return
           // It closes this one, and nothing behind it hears of the key.
           e.preventDefault()
           e.stopPropagation()
@@ -78,21 +80,23 @@ export function Modal({
         className={`weft-glass-float weft-modal-enter flex max-h-[calc(100dvh-2rem)] w-full flex-col ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] outline-none`}
       >
         {question || bare ? <h2 id={titleId} className="sr-only">{title}</h2> : <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4 pb-1">
-          <div className="min-w-0 pt-0.5">
+          <div className="min-w-0 pt-0.5 wrap-anywhere">
             <h2 id={titleId} className="text-[15px] leading-6 font-semibold tracking-[-0.01em] text-[var(--ink)]">
               {title}
             </h2>
             {subtitle && <p className="text-[13px] leading-5 text-[var(--ink-2)]">{subtitle}</p>}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={locale === 'zh-CN' ? '关闭弹窗' : 'Close modal'}
-            className="weft-icon-btn -mr-1.5 max-md:-mr-2.5"
-            data-size="sm"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip label={closeLabel} keys={['Esc']}>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={closeLabel}
+              className="weft-icon-btn -mr-1.5 shrink-0 max-md:-mr-2.5 max-md:min-h-11 max-md:min-w-11"
+              data-size="sm"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
         </div>}
         {bare ? children : (
           <div className={`min-h-0 max-h-[88dvh] overflow-x-hidden overflow-y-auto px-5 pb-5 md:max-h-[80vh] ${question ? 'pt-6' : 'pt-3'}`}>
