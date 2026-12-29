@@ -67,7 +67,7 @@ function SettlingCursorPill({
       data-testid="marquee-cursor-pill"
       data-phase="settling"
       style={pillStyle}
-      className="pointer-events-none fixed left-0 top-0 z-[62] flex items-center gap-1.5 rounded-full border border-[var(--signal-border)] bg-[var(--bg-glass-strong)] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[var(--ink)] shadow-[var(--shadow-float)] backdrop-blur-md"
+      className="pointer-events-none fixed left-0 top-0 z-[62] flex items-center gap-1.5 rounded-full border border-[var(--signal-border)] bg-[var(--bg-glass-strong)] px-2.5 py-1 text-[12px] font-semibold tabular-nums text-[var(--ink)] shadow-[var(--shadow-float)] backdrop-blur-md"
     >
       <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)]" />
       <span>{label}</span>
@@ -105,12 +105,12 @@ export function MarqueeSelectionLayer({
         data-phase="dragging"
         data-mode={mode}
         style={{ transform: `translate3d(${px}px, ${py}px, 0)` }}
-        className="pointer-events-none fixed left-0 top-0 z-[62] flex items-center gap-1.5 rounded-full border border-[var(--signal-border)] bg-[var(--bg-glass-strong)] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[var(--ink)] shadow-[var(--shadow-float)] backdrop-blur-md"
+        className="pointer-events-none fixed left-0 top-0 z-[62] flex items-center gap-1.5 rounded-full border border-[var(--signal-border)] bg-[var(--bg-glass-strong)] px-2.5 py-1 text-[12px] font-semibold tabular-nums text-[var(--ink)] shadow-[var(--shadow-float)] backdrop-blur-md"
       >
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)]" />
         <span>{formatCount(liveCount)}</span>
         {mode !== 'replace' && (
-          <span className="rounded-full bg-[var(--signal-bg)] px-1.5 py-0.2 text-[10px] font-medium text-[var(--signal)]">
+          <span className="rounded-full bg-[var(--signal-bg)] px-1.5 py-0.2 text-[12px] font-medium text-[var(--signal)]">
             {mode === 'add' ? `+ ${gc('marquee.modeAdd')}` : `− ${gc('marquee.modeSubtract')}`}
           </span>
         )}

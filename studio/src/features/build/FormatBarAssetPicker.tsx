@@ -60,7 +60,7 @@ export function FormatBarAssetPicker({
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={labels.search}
-            className="weft-bare-input min-w-0 flex-1 bg-transparent text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
+            className="weft-bare-input min-w-0 flex-1 bg-transparent text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
           />
           {search && (
             <button type="button" onClick={() => onSearchChange('')} className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer">
@@ -84,7 +84,7 @@ export function FormatBarAssetPicker({
           <div
             data-testid="md-asset-picker-error"
             role="status"
-            className="flex flex-col items-center gap-2 rounded-[var(--radius-control)] bg-[var(--danger-bg)] px-3 py-5 text-center text-[11px] text-[var(--ink-2)]"
+            className="flex flex-col items-center gap-2 rounded-[var(--radius-control)] bg-[var(--danger-bg)] px-3 py-5 text-center text-[12px] text-[var(--ink-2)]"
           >
             <span>{labels.error}</span>
             <button
@@ -98,7 +98,7 @@ export function FormatBarAssetPicker({
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
+          <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-5 text-center text-[12px] text-[var(--ink-3)]">
             {labels.empty}
           </div>
         ) : (
@@ -123,7 +123,7 @@ export function FormatBarAssetPicker({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-medium text-[var(--ink)]">{item.title}</div>
-                  {item.summary && <div className="truncate text-[10px] text-[var(--ink-3)]">{item.summary}</div>}
+                  {item.summary && <div className="truncate text-[12px] text-[var(--ink-3)]">{item.summary}</div>}
                 </div>
               </button>
             )

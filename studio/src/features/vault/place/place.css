@@ -33,8 +33,8 @@
 .weft-similar > button, .weft-similar-cover { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: var(--radius-plate); background: var(--bg-tile); cursor: pointer; }
 .weft-similar > button[data-on] { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 :is(.weft-similar, .weft-similar-cover) img { width: 100%; height: 100%; object-fit: cover; }
-:is(.weft-similar, .weft-similar-cover) i { display: -webkit-box; overflow: hidden; height: 100%; padding: 8px; color: var(--ink-2); font-size: 11px; font-style: normal; line-height: 15px; text-align: left; border-top: 3px solid transparent; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
-.weft-similar > button > span { position: absolute; inset: auto 0 0; padding: 16px 7px 5px; color: #fff; background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / .58)); font-size: 11px; line-height: 15px; text-align: left; opacity: 0; }
+:is(.weft-similar, .weft-similar-cover) i { display: -webkit-box; overflow: hidden; height: 100%; padding: 8px; color: var(--ink-2); font-size: var(--text-ui); font-style: normal; line-height: 15px; text-align: left; border-top: 3px solid transparent; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.weft-similar > button > span { position: absolute; inset: auto 0 0; padding: 16px 7px 5px; color: #fff; background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / .58)); font-size: var(--text-ui); line-height: 15px; text-align: left; opacity: 0; }
 .weft-similar > button > span b { font-weight: 550; font-variant-numeric: tabular-nums; }
 .weft-similar > button:is(:hover, :focus-visible) > span { opacity: 1; }
 .weft-similar-pair { margin-bottom: 10px; padding-block: 12px 6px; }

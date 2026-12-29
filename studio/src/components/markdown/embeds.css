@@ -126,7 +126,7 @@ button.weft-file { cursor: pointer; }
 .weft-blank:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 /* ---- A footnote ---- Its number in the text, and the note itself over it. */
-.weft-fn { position: relative; margin-inline: 1px; font-size: .74em; line-height: 0; }
+.weft-fn { position: relative; margin-inline: 1px; font-size: max(var(--text-ui), .74em); line-height: 0; }
 .weft-fn > button { padding: 4px 2px; color: var(--signal); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; text-decoration: underline transparent 1px; text-underline-offset: 2px; }
 .weft-fn > button:hover { text-decoration-color: currentColor; }
 .weft-fn > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 4px; }

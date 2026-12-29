@@ -164,7 +164,7 @@ export function AgentMarkdownComposer({
               <button
                 type="button" data-testid="composer-mode-toggle" aria-pressed={c.surfaceMode === 'source'}
                 onMouseDown={(e) => e.preventDefault()} onClick={c.toggleSurfaceMode}
-                className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[12px] font-medium text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
               >
                 {c.surfaceMode === 'source' ? <PenLine className="h-2.5 w-2.5" /> : <FileCode2 className="h-2.5 w-2.5" />}
                 <span>{c.surfaceMode === 'source' ? (isZh ? '渲染' : 'Rich') : (isZh ? '源码' : 'Source')}</span>
@@ -244,7 +244,7 @@ export function AgentMarkdownComposer({
                     />
                     <div className="mt-1 flex justify-end">
                       <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => c.setActiveBlockIdx(null)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]">
+                        className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[12px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]">
                         <Eye className="h-2.5 w-2.5" /><span>{isZh ? '预览' : 'Preview'}</span>
                       </button>
                     </div>

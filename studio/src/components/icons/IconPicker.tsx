@@ -192,7 +192,7 @@ export function IconPickerPopover({
       className="fixed z-[var(--z-nested-popover)] weft-popover rounded-[var(--radius-card-sm)] p-2.5 text-xs"
     >
       <div className="mb-2 flex items-center justify-between gap-1 border-b border-[var(--line)] pb-1.5">
-        <div className="inline-flex rounded-[7px] bg-[var(--bg-well)] p-0.5 text-[10.5px]">
+        <div className="inline-flex rounded-[7px] bg-[var(--bg-well)] p-0.5 text-[12px]">
           {(
             [
               ['lucide', isZh ? '矢量图标' : 'Icons'],
@@ -287,7 +287,7 @@ export function IconPickerPopover({
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               placeholder={isZh ? '输入自定义 Emoji / 符号…' : 'Custom emoji or symbol…'}
-              className="weft-field h-7 min-w-0 flex-1 rounded-[var(--radius-control-sm)] px-2 text-[11px]"
+              className="weft-field h-7 min-w-0 flex-1 rounded-[var(--radius-control-sm)] px-2 text-[12px]"
             />
             <button
               type="button"
@@ -298,7 +298,7 @@ export function IconPickerPopover({
                 setCustomText('')
                 onClose()
               }}
-              className="h-7 shrink-0 rounded-[6px] bg-[var(--accent)] px-2 text-[10.5px] font-medium text-[var(--accent-fg)] cursor-pointer"
+              className="h-7 shrink-0 rounded-[6px] bg-[var(--accent)] px-2 text-[12px] font-medium text-[var(--accent-fg)] cursor-pointer"
             >
               {isZh ? '应用' : 'Apply'}
             </button>
@@ -319,7 +319,7 @@ export function IconPickerPopover({
                   onChange(key)
                   onClose()
                 }}
-                className={`flex items-center gap-2 rounded-[8px] border px-2 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
+                className={`flex items-center gap-2 rounded-[8px] border px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer ${
                   active
                     ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
                     : 'border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'

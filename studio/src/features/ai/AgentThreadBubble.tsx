@@ -141,11 +141,11 @@ export function AgentThreadBubble({
       <Disclosure
         variant="ghost"
         icon={<Wrench className="h-3 w-3" />}
-        label={<span className="font-mono text-[10px]">{msg.tool_name || t('dock.toolCall')}</span>}
+        label={<span className="font-mono text-[12px]">{msg.tool_name || t('dock.toolCall')}</span>}
         summaryClassName="!px-2.5 !py-1.5"
         contentClassName="!px-2.5 !py-1.5"
       >
-        <pre className={`overflow-auto font-mono text-[var(--ink-3)] ${isWide ? 'max-h-56 text-[11px]' : 'max-h-36 text-[10px]'}`}>
+        <pre className={`overflow-auto font-mono text-[12px] text-[var(--ink-3)] ${isWide ? 'max-h-56' : 'max-h-36'}`}>
           {content}
         </pre>
       </Disclosure>
@@ -160,7 +160,7 @@ export function AgentThreadBubble({
     const detail = receipt[2]
     const timeout = agentTimeoutLabel(detail, locale)
     return (
-      <p role="status" data-testid="agent-turn-receipt" className="break-words text-[11px] leading-relaxed text-[var(--ink-2)]">
+      <p role="status" data-testid="agent-turn-receipt" className="break-words text-[12px] leading-relaxed text-[var(--ink-2)]">
         {!hideStepTimeline && <AgentExecutionCaption execution={msg} />}
         {cancelled ? agentCopy(locale, 'cancelled') : timeout ?? agentCopy(locale, 'failed')}{!hideStepTimeline && metaDuration}
         {!cancelled && !timeout && <span className="block text-[var(--ink-3)]">{detail}</span>}
@@ -203,12 +203,12 @@ export function AgentThreadBubble({
         </div>
       )}
 
-      {!runDetails && turn?.status === 'cancelled' && <p role="status" className="text-[11px] text-[var(--ink-3)]">{agentCopy(locale, 'cancelled')}</p>}
+      {!runDetails && turn?.status === 'cancelled' && <p role="status" className="text-[12px] text-[var(--ink-3)]">{agentCopy(locale, 'cancelled')}</p>}
       {!runDetails && (turn?.status === 'error' || turn?.status === 'failed') && (() => {
         const failedLabel = agentCopy(locale, 'failed')
         const detail = turn.error ? formatActionError(turn.error, failedLabel, locale).description : undefined
         return (
-          <p role="alert" className="rounded-[var(--radius-control-sm)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]">
+          <p role="alert" className="rounded-[var(--radius-control-sm)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-[12px] text-[var(--danger)]">
             {detail ? `${failedLabel} · ${detail}` : failedLabel}
           </p>
         )
@@ -270,7 +270,7 @@ export function AgentThreadBubble({
               <Code2 size={14} />{locale === 'zh-CN' ? '复制原始回复' : 'Copy original reply'}
             </button>
             {extractedBlocks.length > 0 && (
-              <div data-testid={`reply-block-actions-${msg.id}`} className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]">
+              <div data-testid={`reply-block-actions-${msg.id}`} className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[12px]">
                 <span className="inline-flex items-center gap-1 py-0.5 font-mono text-[var(--ink-3)]">
                   <Code2 className="h-3 w-3" />
                   {extractedBlocks[0].lang} · {tM20('extractBlocksLabel', { count: extractedBlocks.length })}

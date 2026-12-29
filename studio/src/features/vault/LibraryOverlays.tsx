@@ -66,7 +66,7 @@ export function LibraryEmptyState({
                 type="button"
                 data-testid={`empty-recover-remove-${tok.field}`}
                 onClick={() => onChangeQuery(removeQueryToken(query, tok.raw))}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
               >
                 <X className="h-3 w-3 text-[var(--ink-3)]" />
                 <span>{zh ? `移除「${label}」` : `Remove "${label}"`}</span>
@@ -78,7 +78,7 @@ export function LibraryEmptyState({
               type="button"
               data-testid="empty-recover-remove-text"
               onClick={() => onChangeQuery(predicates.map((p) => p.raw).join(' ').trim())}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]"
             >
               <X className="h-3 w-3 text-[var(--ink-3)]" />
               <span>{zh ? `移除关键词「${freeText}」` : `Remove "${freeText}"`}</span>

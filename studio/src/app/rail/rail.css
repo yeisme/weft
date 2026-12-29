@@ -113,7 +113,7 @@
   .weft-who-me { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: 8px; }
   .weft-who-me:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
   .weft-who-me b { display: block; overflow: hidden; color: var(--ink); font-size: 13px; line-height: 16px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-  .weft-who-me small { display: block; overflow: hidden; color: var(--ink-3); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-who-me small { display: block; overflow: hidden; color: var(--ink-3); font-size: var(--text-ui); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
   .weft-who-face { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ink); background: var(--rail-here, var(--bg-tile)); font-size: 12px; line-height: 1; font-weight: 600; }
   .weft-who-face > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
   .weft-who-face > i { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-rail); }
@@ -141,7 +141,7 @@
 /* The picture under the pointer while folders are dragged. */
 .weft-folder-ghost { position: fixed; top: -200px; left: 0; display: inline-flex; align-items: center; gap: 7px; max-width: 220px; height: 32px; padding: 0 12px 0 9px; border-radius: 9px; color: var(--ink); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong); font: 550 13px/20px var(--font-sans); }
 .weft-folder-ghost span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.weft-folder-ghost b { min-width: 18px; padding: 0 5px; border-radius: 9px; color: var(--signal-fg); background: var(--signal); font-size: 11px; line-height: 18px; text-align: center; }
+.weft-folder-ghost b { min-width: 18px; padding: 0 5px; border-radius: 9px; color: var(--signal-fg); background: var(--signal); font-size: var(--text-ui); line-height: 18px; text-align: center; }
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   :is(.weft-rail-indicator, .weft-mobile-indicator):not([data-reduced-motion="true"] *) { transition: transform var(--dur-popover) var(--ease-spring); }

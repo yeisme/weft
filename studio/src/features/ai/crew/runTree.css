@@ -44,7 +44,7 @@
 .run-branch > button:hover { background: var(--bg-hover); }
 .run-branch > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .run-branch b { overflow: hidden; font-weight: 580; text-overflow: ellipsis; white-space: nowrap; }
-.run-branch i { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); color: var(--ink-3); background: var(--bg-well); font-size: var(--text-micro); font-style: normal; line-height: 16px; }
+.run-branch i { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); color: var(--ink-3); background: var(--bg-well); font-size: var(--text-ui); font-style: normal; line-height: 16px; }
 .run-branch time { margin-left: auto; color: var(--ink-3); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }
 .run-branch button > svg { flex: none; color: var(--ink-3); }
 .run-branch button[aria-expanded="true"] > svg { transform: rotate(180deg); }
@@ -70,7 +70,7 @@
 .run-answer p { flex: 1; padding: 20px 0 0 9px; font-size: 14.5px; line-height: 25px; text-wrap: pretty; }
 .run-quiet { color: var(--ink-3); font-size: var(--text-body); }
 
-.run-ref { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin: 0 4px 0 3px; border-radius: 5.5px; color: #fff; background: var(--thread); font-size: 10.5px; line-height: 1; font-weight: 650; vertical-align: 1.5px; cursor: pointer; }
+.run-ref { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin: 0 4px 0 3px; border-radius: 5.5px; color: #fff; background: var(--thread); font-size: var(--text-ui); line-height: 1; font-weight: 650; vertical-align: 1.5px; cursor: pointer; }
 :is([data-theme="dark"], [data-theme="midnight"]) .run-ref { color: #17140f; }
 .run-ref:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 

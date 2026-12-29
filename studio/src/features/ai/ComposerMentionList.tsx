@@ -82,7 +82,7 @@ export function ComposerMentionList({
         {expanded && mentionTabs.slice(4).map(tab)}
       </div>
       {error && (
-        <div data-testid="agent-mention-query-error" role="status" className="flex items-center gap-2 p-2 text-[11px] text-[var(--danger)]">
+        <div data-testid="agent-mention-query-error" role="status" className="flex items-center gap-2 p-2 text-[12px] text-[var(--danger)]">
           <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
           <button type="button" className="cursor-pointer underline" onClick={retry}>{t('ai.retryData')}</button>
         </div>
@@ -107,7 +107,7 @@ export function ComposerMentionList({
               <OptionAvatar item={item} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-[var(--ink)]"><Match text={item.title} query={query} /></span>
-                <span className={`block truncate text-[11px] ${active ? 'text-[var(--ink-2)]' : 'text-[var(--ink-3)]'}`}>
+                <span className={`block truncate text-[12px] ${active ? 'text-[var(--ink-2)]' : 'text-[var(--ink-3)]'}`}>
                   {type}{item.subtitle && item.subtitle !== type && <> · {item.subtitle}</>}
                 </span>
               </span>
@@ -121,7 +121,7 @@ export function ComposerMentionList({
         })}
       </div>
       {!items.length && !error && (
-        <div role="status" className="py-4 text-center text-[11px] text-[var(--ink-2)]">
+        <div role="status" className="py-4 text-center text-[12px] text-[var(--ink-2)]">
           {loading ? t('common.loading') : t('agentBar.noMatches')}
           {!loading && activeTab !== 'all' && <button type="button" onClick={() => changeTab('all')} className="ml-2 cursor-pointer text-[var(--signal)]">{zh ? '查看全部' : 'Show all'}</button>}
         </div>

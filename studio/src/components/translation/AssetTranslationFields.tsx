@@ -87,13 +87,13 @@ export function AssetTranslationFields({
   return (
     <div data-testid={`asset-translation-fields-${targetLocale}`} className="space-y-2 pt-2">
       {!translation && (
-        <p className="text-[10px] leading-relaxed text-[var(--ink-3)]">
+        <p className="text-[12px] leading-relaxed text-[var(--ink-3)]">
           {ct('bilingual.emptyHint', { locale: localeLabel })}
         </p>
       )}
 
       <div>
-        <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+        <span className="mb-1 block text-[12px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
           {ct('bilingual.titleLabel', { locale: localeLabel })}
         </span>
         <input
@@ -103,12 +103,12 @@ export function AssetTranslationFields({
           onBlur={() => {
             if (dirty) void handleSave()
           }}
-          className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2 text-[11px] font-medium"
+          className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2 text-[12px] font-medium"
         />
       </div>
 
       <div>
-        <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+        <span className="mb-1 block text-[12px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
           {ct('bilingual.summaryLabel', { locale: localeLabel })}
         </span>
         <textarea
@@ -119,12 +119,12 @@ export function AssetTranslationFields({
           onBlur={() => {
             if (dirty) void handleSave()
           }}
-          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 text-[11px] leading-relaxed"
+          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 text-[12px] leading-relaxed"
         />
       </div>
 
       <div>
-        <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+        <span className="mb-1 block text-[12px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
           {ct('bilingual.noteLabel', { locale: localeLabel })}
         </span>
         <textarea
@@ -135,7 +135,7 @@ export function AssetTranslationFields({
           onBlur={() => {
             if (dirty) void handleSave()
           }}
-          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 text-[11px] leading-relaxed"
+          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 text-[12px] leading-relaxed"
         />
       </div>
 
@@ -145,7 +145,7 @@ export function AssetTranslationFields({
             <button
               type="button"
               onClick={() => void handleDelete()}
-              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[12px] text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
             >
               <Trash2 className="h-3 w-3" />
               <span>{ct('bilingual.deleteVersion')}</span>
@@ -157,7 +157,7 @@ export function AssetTranslationFields({
             type="button"
             disabled={!dirty || saving}
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-40 cursor-pointer"
           >
             <Save className="h-3 w-3" />
             <span>{ct('bilingual.saveVersion', { locale: localeLabel })}</span>

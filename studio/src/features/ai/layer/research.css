@@ -34,8 +34,8 @@
 .research-points { display: grid; gap: 10px; counter-reset: point; }
 .research-points > li { position: relative; padding-left: 24px; font-size: 14px; line-height: 22px; color: var(--ink); counter-increment: point; overflow-wrap: anywhere; }
 .research-points > li::before { content: counter(point); position: absolute; left: 0; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
-.research-points i { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--star-bg); color: var(--star); font-size: 11px; line-height: 16px; font-style: normal; white-space: nowrap; }
-.research-points button { position: relative; min-width: 18px; height: 18px; margin-left: 4px; padding-inline: 4px; border-radius: 6px; vertical-align: 1px; background: var(--signal-bg); color: var(--signal); font-size: 11px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.research-points i { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--star-bg); color: var(--star); font-size: var(--text-ui); line-height: 16px; font-style: normal; white-space: nowrap; }
+.research-points button { position: relative; min-width: 18px; height: 18px; margin-left: 4px; padding-inline: 4px; border-radius: 6px; vertical-align: 1px; background: var(--signal-bg); color: var(--signal); font-size: var(--text-ui); line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
 .research-points button::after { content: ''; position: absolute; inset: -5px -3px; }
 .research-points button:hover { background: var(--signal); color: var(--signal-fg); }
 .research-related, .research-next { display: grid; margin-inline: -8px; }
