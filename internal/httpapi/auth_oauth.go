@@ -1,11 +1,14 @@
 package httpapi
 
 import (
-	identity "github.com/yeisme/weft/internal/auth"
-	"github.com/yeisme/weft/internal/domain"
-	api "github.com/yeisme/weft/pkg/apitypes"
+	"context"
 	"net/http"
 	"strings"
+
+	identity "github.com/yeisme/weft/internal/auth"
+	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/store"
+	api "github.com/yeisme/weft/pkg/apitypes"
 )
 
 func (s *Server) registerIdentity() {
@@ -72,32 +75,7 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	switch strings.TrimPrefix(r.URL.Path, "/api/v1/auth/") {
 	case "me":
-		u, err := st.User(ctx, p.UserID)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		ws, err := st.Workspace(ctx, p.WorkspaceID)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		users, err := st.Users(ctx)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		spaces, err := st.Workspaces(ctx)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		v, err := s.replica.Info(ctx)
-		hasUnclaimed, claimErr := st.HasUnclaimedLocal(ctx, p.UserID)
-		if err == nil {
-			err = claimErr
-		}
-		answer(w, 200, map[string]any{"user": u, "workspace": ws, "users": users, "workspaces": spaces, "device_id": v.DeviceID, "runtime_mode": v.Mode, "has_unclaimed_local": hasUnclaimed}, err)
+		s.identitySummary(w, ctx, st, p)
 	case "users":
 		if req.Handle == "" {
 			req.Handle = req.DisplayName
@@ -116,20 +94,7 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		ws, err := st.NewWorkspace(ctx, p.UserID, req.Name, req.Slug)
 		answer(w, 201, map[string]any{"workspace": ws}, err)
 	case "claim-local":
-		if p.UserID == identity.LocalOwner {
-			badRequest(w, "sign in before claiming local data")
-			return
-		}
-		claim, err := st.ClaimLocal(ctx, p.UserID)
-		u, uErr := st.User(ctx, p.UserID)
-		if err == nil {
-			err = uErr
-		}
-		ws, wErr := st.Workspace(ctx, p.WorkspaceID)
-		if err == nil {
-			err = wErr
-		}
-		answer(w, 200, map[string]any{"claimed": err == nil, "claim": claim, "user": u, "workspace": ws}, err)
+		claimLocalData(w, ctx, st, p)
 	case "users/switch":
 		if req.UserID == "" {
 			req.UserID = req.ID
@@ -161,6 +126,53 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, map[string]any{"workspace": ws}, err)
 	}
 }
+
+func (s *Server) identitySummary(w http.ResponseWriter, ctx context.Context, st *store.Store, p identity.Identity) {
+	u, err := st.User(ctx, p.UserID)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	ws, err := st.Workspace(ctx, p.WorkspaceID)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	users, err := st.Users(ctx)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	spaces, err := st.Workspaces(ctx)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	v, err := s.replica.Info(ctx)
+	hasUnclaimed, claimErr := st.HasUnclaimedLocal(ctx, p.UserID)
+	if err == nil {
+		err = claimErr
+	}
+	answer(w, 200, map[string]any{"user": u, "workspace": ws, "users": users, "workspaces": spaces, "device_id": v.DeviceID, "runtime_mode": v.Mode, "has_unclaimed_local": hasUnclaimed}, err)
+}
+
+func claimLocalData(w http.ResponseWriter, ctx context.Context, st *store.Store, p identity.Identity) {
+	if p.UserID == identity.LocalOwner {
+		badRequest(w, "sign in before claiming local data")
+		return
+	}
+	claim, err := st.ClaimLocal(ctx, p.UserID)
+	u, uErr := st.User(ctx, p.UserID)
+	if err == nil {
+		err = uErr
+	}
+	ws, wErr := st.Workspace(ctx, p.WorkspaceID)
+	if err == nil {
+		err = wErr
+	}
+	answer(w, 200, map[string]any{"claimed": err == nil, "claim": claim, "user": u, "workspace": ws}, err)
+}
+
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.storeOrErr(w)
 	if !ok {
