@@ -686,7 +686,8 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 | 项 | 规格 |
 |---|---|
-| 预留 | `--mobile-nav-h: 4rem`（56px 胶囊 + 8px 间隙），外壳仍用 `pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))]`（测试锁定的类名不变） |
+| 预留 | `--mobile-nav-h: 4.25rem`（56px 胶囊 + 8px 底距 + 4px 正文留白），外壳仍用 `pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))]` |
+| 窄屏 | 六个热区之间留 8px。小于 354px 时先收窄左右留白，320px 时外侧各 4px，仍避开安全区 |
 | 类名契约 | 保留 `md:hidden` 与 `pb-[env(safe-area-inset-bottom)]` 中的 `safe-area-inset-bottom` |
 | 选项 | 素材库 `/library`、落地 `/build`、任务 `/tasks`、创建（主色 44px 圆钮，打开采集窗口）、Agent（小形象和它此刻的状态，点开是整屏对话）、我的 `/settings`；每项 ≥ 44×44px，标签 12px |
 | 激活 | `aria-current="page"`，滑动底片 260ms；图标描边 2.4，字重 600 |

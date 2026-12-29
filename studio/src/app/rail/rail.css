@@ -179,6 +179,8 @@
 .weft-phone-place:has(> .weft-slot:empty) { display: none; }
 .weft-phone-place { display: flex; flex: none; align-items: center; min-height: 40px; padding: 0 14px 0 10px; }
 .weft-phone-place .weft-place { font-size: 17px; }
-.weft-phone-place :is(.weft-place-step > button, .weft-place-here) { min-height: 40px; font-size: 15px; }
+.weft-phone-place:has(button) { padding-bottom: 8px; }
+.weft-phone-place :is(.weft-place-step > button, .weft-place-here) { min-height: 44px; font-size: 15px; }
+.weft-phone-place .weft-place-step > button { min-width: 44px; }
 .weft-phone-place .weft-place-here { font-size: 17px; }
 .weft-phone-place .weft-place:has(> .weft-place-name:first-child) { padding-left: 6px; }

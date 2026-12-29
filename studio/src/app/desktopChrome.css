@@ -98,6 +98,13 @@ html[data-host="desktop"] body {
 
 /* Mobile touch feel: crisp tap response without unintended double-tap zoom. */
 @media (max-width: 767px) {
+  /* Six 44px targets, five 8px gaps and the rim must fit even at 320px. */
+  .weft-mobile-dock {
+    --edge: clamp(4px, 50vw - 161px, 16px);
+    padding-left: max(var(--edge), env(safe-area-inset-left));
+    padding-right: max(var(--edge), env(safe-area-inset-right));
+  }
+  .weft-mobile-dock .weft-dynamic-pill { padding-inline: clamp(3px, 50vw - 157px, 8px); }
   .weft-mobile-target {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;

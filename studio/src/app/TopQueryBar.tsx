@@ -106,7 +106,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       data-sidebar-collapsed={!isMobile && sidebarCollapsed ? 'true' : undefined}
       data-right-pinned={!isMobile ? (isRightPinned ? 'true' : 'false') : undefined}
       className={`weft-query-bar weft-header relative z-20 flex shrink-0 items-center ${
-        isMobile ? 'h-[56px] gap-1 px-1.5' : `weft-titlebar-drag h-[52px] gap-3 ${desktopPaddingClass}`
+        isMobile ? 'mb-0.5 h-[56px] gap-2 px-1.5' : `weft-titlebar-drag h-[52px] gap-3 ${desktopPaddingClass}`
       }`}
     >
       {isMobile && <MobileMenuButton />}

@@ -32,7 +32,7 @@ function NavLinkItem({
     <Link
       to={target.to}
       aria-current={active ? 'page' : undefined}
-      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[12px] font-medium text-[var(--ink)] weft-mobile-target"
+      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-0.5 text-[12px] font-medium text-[var(--ink)] weft-mobile-target"
     >
       <target.Icon size={20} />
       <span className={`max-w-full truncate ${active ? 'font-semibold' : 'text-[var(--ink-2)]'}`}>{target.label}</span>
@@ -73,12 +73,12 @@ export function MobileBottomNav() {
     <nav
       aria-label={t('mainNav')}
       data-testid="mobile-bottom-nav"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
+      className="weft-mobile-dock pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
     >
       <div className="mx-auto max-w-md">
         <DynamicPill
           state="engaged"
-          className="at-float pointer-events-auto relative h-14 w-full justify-around px-2 shadow-[var(--shadow-float)]"
+          className="at-float pointer-events-auto relative h-14 w-full justify-around gap-2 px-2 shadow-[var(--shadow-float)]"
         >
           <span ref={indicatorRef} aria-hidden="true" className="weft-mobile-indicator" />
 

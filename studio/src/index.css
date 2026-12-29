@@ -837,8 +837,8 @@
    No hard-coded hues: every tint is derived from the track's own accent (clamped in musicTint.ts)
    and diluted into the active theme surface, so contrast holds on light, dark, sage and sand. */
 :root {
-  /* Height of the phone tab bar, excluding the home-indicator inset. AppShell reserves this. */
-  --mobile-nav-h: 4rem;
+  /* Reserve the dock and leave room between the last row and its touch targets. */
+  --mobile-nav-h: 4.25rem;
 }
 
 @layer base {
