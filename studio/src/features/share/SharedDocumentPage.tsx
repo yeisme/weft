@@ -1,380 +1,149 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Download, FileText, Globe, ListTree, Lock, Music, Pause, Play } from 'lucide-react'
 import { fetchPublicShare, type PublicShareViewResponse } from '../../api/endpoints/shares'
-import { WeftIconDisplay } from '../../components/icons/IconPicker'
-import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
-import { MarkdownOutlineRail } from '../../components/markdown/MarkdownOutlineRail'
-import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import type { AssetPreviewMeta } from '../../components/markdown/AssetRefChip'
-import { CustomSelect } from '../../components/ui/CustomSelect'
-import { useUIStore, type StudioTheme } from '../../state/ui'
+import { useWindowTitle } from '../../app/windowTitle'
+import { Button } from '../../components/ui/Button'
+import { useI18nStore, type StudioLocale } from '../../i18n'
+import { useUIStore } from '../../state/ui'
+import { SharedReader } from './SharedReader'
+import './reading.css'
+
+interface Answer {
+  attempt: number
+  status: number
+  /** The code that was sent along. */
+  sent: string
+  data: PublicShareViewResponse | null
+}
+
+const chosen = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+/** The code of this link, for as long as the tab lives. */
+function keepCode(token: string, code: string | null) {
+  try {
+    if (code === null) sessionStorage.removeItem(`weft-share-code:${token}`)
+    else sessionStorage.setItem(`weft-share-code:${token}`, code)
+  } catch {
+    // Without storage the code is asked for again.
+  }
+}
+
+function keptCode(token: string) {
+  try {
+    return sessionStorage.getItem(`weft-share-code:${token}`) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Somebody who has never used Weft is spoken to in the language of the share, or else of their browser, and reads in the dark
+ * if their computer is dark. Whoever has chosen one of the two in Weft keeps what they chose.
+ */
+function useVisitorLooks(asked: string | undefined) {
+  useEffect(() => {
+    if (chosen('weft-studio-locale')) return
+    const wanted: StudioLocale = asked === 'zh-CN' || asked === 'en' ? asked : navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+    const before = useI18nStore.getState().locale
+    useI18nStore.setState({ locale: wanted })
+    return () => useI18nStore.setState({ locale: before })
+  }, [asked])
+  useEffect(() => {
+    if (chosen('weft-studio-theme') || !window.matchMedia?.('(prefers-color-scheme: dark)').matches) return
+    const before = useUIStore.getState().theme
+    useUIStore.setState({ theme: 'dark' })
+    return () => {
+      if (!chosen('weft-studio-theme')) useUIStore.setState({ theme: before })
+    }
+  }, [])
+}
+
+/** Why there is nothing to read, and what can be done about it. */
+function reason(status: number, zh: boolean): [string, string] {
+  if (status === 410) return zh ? ['这个链接已经失效', '它被收回了，或者已经到期。请向发给你链接的人要一个新的。'] : ['This link no longer works', 'It was taken back or it has run out. Ask whoever sent it for a new one.']
+  if (status === 404) return zh ? ['找不到这篇文档', '链接可能少了一截。回到收到它的地方，把整条链接再复制一次。'] : ['There is nothing at this link', 'Part of the address may be missing. Copy the whole link again from where you got it.']
+  if (status === 429) return zh ? ['试得太多了', '过一会儿再打开这个链接。'] : ['Too many tries', 'Wait a little, then open the link again.']
+  return zh ? ['暂时打不开', '网络或者服务器没有回应。过一会儿再试。'] : ['This cannot be opened just now', 'The network or the server did not answer. Try again in a moment.']
+}
 
 export function SharedDocumentPage() {
   const { token = '' } = useParams<{ token: string }>()
-  const theme = useUIStore((s) => s.theme)
-  const setTheme = useUIStore((s) => s.setTheme)
+  // Another link begins anew: what was typed or kept for one is never sent to the next.
+  return <Shared key={token} token={token} />
+}
 
-  const [passcodeInput, setPasscodeInput] = useState('')
-  const [activePasscode, setActivePasscode] = useState<string>(() => {
-    try {
-      return typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem(`weft-share-code:${token}`) ?? '') : ''
-    } catch {
-      return ''
-    }
-  })
-  const requestKey = `${token}:${activePasscode}`
-  const [resolved, setResolved] = useState<{
-    key: string
-    status: number
-    data: PublicShareViewResponse | null
-    errorMsg: string
-    passcodeError: boolean
-  } | null>(null)
-  const [localeOverride, setLocaleOverride] = useState<string | null>(null)
-  const [outlineOpen, setOutlineOpen] = useState(false)
-  const [playingAudioUrl, setPlayingAudioUrl] = useState<string | null>(null)
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
+function Shared({ token }: { token: string }) {
+  const [code, setCode] = useState(() => keptCode(token))
+  const [attempt, setAttempt] = useState(0)
+  const [typed, setTyped] = useState('')
+  const [answer, setAnswer] = useState<Answer | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    const currentKey = `${token}:${activePasscode}`
-    void fetchPublicShare(token, activePasscode || undefined, controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return
-        setResolved({
-          key: currentKey,
-          status: res.status,
-          data: res.data ?? null,
-          errorMsg: res.errorMessage || '',
-          passcodeError: res.status === 401 && Boolean(activePasscode),
-        })
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return
-        setResolved({
-          key: currentKey,
-          status: 500,
-          data: null,
-          errorMsg: 'Network error',
-          passcodeError: false,
-        })
-      })
+    const tell = (status: number, data: PublicShareViewResponse | null) => {
+      if (!controller.signal.aborted) setAnswer({ attempt, status, sent: code, data })
+    }
+    void fetchPublicShare(token, code || undefined, controller.signal)
+      .then((res) => tell(res.status, res.data ?? null))
+      .catch(() => tell(0, null))
     return () => controller.abort()
-  }, [activePasscode, token])
+  }, [attempt, code, token])
 
-  const loading = resolved?.key !== requestKey
-  const status = resolved?.status ?? 200
-  const data = resolved?.data ?? null
-  const errorMsg = resolved?.errorMsg ?? ''
-  const passcodeError = Boolean(resolved?.passcodeError)
+  const waiting = answer?.attempt !== attempt
+  const data = answer?.data ?? null
+  const locked = answer?.status === 401 || Boolean(data?.passcode_required)
+  const refused = locked && !waiting && Boolean(answer?.sent)
 
-  const activeLocale = useMemo(() => {
-    if (localeOverride !== null) return localeOverride
-    const pref = data?.share.locale
-    if (pref === 'zh-CN' || pref === 'en') {
-      if (data?.translations?.some((tr) => tr.locale === pref)) return pref
-    }
-    return 'original'
-  }, [data, localeOverride])
-
+  useVisitorLooks(data?.share.locale)
+  useWindowTitle(locked ? data?.title || undefined : undefined, 2)
+  // A code that does not open it is not kept for the next time.
   useEffect(() => {
-    return () => {
-      audioRef.current?.pause()
-    }
-  }, [])
+    if (refused) keepCode(token, null)
+  }, [refused, token])
+  const zh = useI18nStore((s) => s.locale) === 'zh-CN'
 
-  const activeTranslation = useMemo(() => {
-    if (!data?.translations || activeLocale === 'original') return undefined
-    return data.translations.find((tr) => tr.locale === activeLocale)
-  }, [activeLocale, data])
-
-  const renderedTitle = activeTranslation?.title?.trim() || data?.title || 'Weft Shared Document'
-  const renderedSummary = activeTranslation?.summary?.trim() || data?.summary || ''
-  const renderedMarkdown = activeTranslation?.markdown_doc?.trim() || data?.markdown_doc || ''
-  const fm = useMemo(() => readDocFrontmatter(data?.markdown_doc ?? ''), [data?.markdown_doc])
-
-  const assetTitleMap = useMemo(() => {
-    const map: Record<string, string> = {}
-    for (const a of data?.assets ?? []) map[a.asset_id] = a.title
-    return map
-  }, [data?.assets])
-
-  const assetMetaMap = useMemo(() => {
-    const map: Record<string, AssetPreviewMeta> = {}
-    for (const a of data?.assets ?? []) {
-      map[a.asset_id] = {
-        title: a.title,
-        summary: a.summary,
-        media_kind: a.media_kind,
-        thumb_url: a.thumb_url,
-        preview_url: a.preview_url || a.content_url,
-      }
-    }
-    return map
-  }, [data?.assets])
-
-  const toggleAudio = (url: string) => {
-    if (playingAudioUrl === url) {
-      audioRef.current?.pause()
-      setPlayingAudioUrl(null)
-      return
-    }
-    if (audioRef.current) audioRef.current.pause()
-    const el = new Audio(url)
-    audioRef.current = el
-    el.onended = () => setPlayingAudioUrl(null)
-    void el.play().then(() => setPlayingAudioUrl(url)).catch(() => setPlayingAudioUrl(null))
-  }
-
-  if (loading) {
+  if (locked) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] text-xs text-[var(--ink-3)]">
-        Loading shared document…
-      </div>
-    )
-  }
-
-  if (status === 401 || data?.passcode_required) {
-    return (
-      <div
+      <form
+        className="weft-door"
         data-testid="share-passcode-gate"
-        className="flex min-h-dvh items-center justify-center bg-[var(--bg-shell)] p-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const next = typed.trim()
+          if (!next || waiting) return
+          keepCode(token, next)
+          setCode(next)
+          setAttempt((n) => n + 1)
+        }}
       >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const code = passcodeInput.trim()
-            if (!code) return
-            try {
-              sessionStorage.setItem(`weft-share-code:${token}`, code)
-            } catch {
-              // ignore storage errors
-            }
-            setActivePasscode(code)
-          }}
-          className="at-card at-bound at-stack w-full max-w-sm p-6"
-        >
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--signal-bg)] text-[var(--signal)]">
-            <Lock className="h-5 w-5" />
-          </div>
-          <h1 className="text-[16px] font-semibold text-[var(--ink)]">{renderedTitle}</h1>
-          <p className="mt-1 text-xs text-[var(--ink-3)]">
-            该分享链接已开启口令保护，请输入访问口令继续阅读。
-          </p>
-          <input
-            type="password"
-            data-testid="share-unlock-input"
-            value={passcodeInput}
-            onChange={(e) => setPasscodeInput(e.target.value)}
-            placeholder="输入访问口令…"
-            autoFocus
-            className="mt-4 h-9 w-full weft-field rounded-[var(--radius-control)] px-3 text-xs text-[var(--ink)]"
-          />
-          {passcodeError && (
-            <p className="mt-1.5 text-[11px] text-[var(--danger)]">口令不正确，请重试。</p>
-          )}
-          <button
-            type="submit"
-            data-testid="share-unlock-submit"
-            className="mt-4 h-9 w-full rounded-[9px] bg-[var(--accent)] text-xs font-semibold text-[var(--accent-fg)] cursor-pointer"
-          >
-            解锁阅读
-          </button>
-        </form>
-      </div>
+        <h1>{data?.title || (zh ? '一篇分享的文档' : 'A shared document')}</h1>
+        <p>{zh ? '这篇文档要用口令打开。' : 'This document opens with a passcode.'}</p>
+        <input type="password" autoFocus autoComplete="off" className="weft-field weft-door-field" data-testid="share-unlock-input"
+          aria-label={zh ? '访问口令' : 'Passcode'} placeholder={zh ? '访问口令' : 'Passcode'} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        {refused && <p role="alert">{zh ? '口令不对。看看有没有打错，或者向发给你链接的人确认。' : 'That passcode is not right. Check it for a typo, or ask whoever sent you the link.'}</p>}
+        <Button type="submit" variant="primary" size="touch" loading={waiting} data-testid="share-unlock-submit">{zh ? '打开' : 'Open'}</Button>
+      </form>
     )
   }
 
-  if (status >= 400 || !data) {
+  if (waiting) return <div className="weft-door" role="status"><p className="weft-door-wait">{zh ? '正在打开…' : 'Opening…'}</p></div>
+
+  if (answer?.status !== 200 || !data) {
+    const [title, help] = reason(answer?.status ?? 0, zh)
     return (
-      <div
-        data-testid="share-unavailable-state"
-        className="flex min-h-dvh items-center justify-center bg-[var(--bg-shell)] p-4"
-      >
-        <div className="at-card max-w-sm p-6 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-3)]">
-            <FileText className="h-5 w-5" />
-          </div>
-          <h1 className="text-[15px] font-semibold text-[var(--ink)]">
-            {status === 410 ? '分享链接已失效或被撤销' : '未找到该分享文档'}
-          </h1>
-          <p className="mt-1.5 text-xs text-[var(--ink-3)]">
-            {errorMsg || '请联系文档作者获取最新链接。'}
-          </p>
-        </div>
+      <div className="weft-door" data-testid="share-unavailable-state">
+        <h1>{title}</h1>
+        <p>{help}</p>
+        {![404, 410].includes(answer?.status ?? 0) && <Button variant="primary" size="touch" onClick={() => setAttempt((n) => n + 1)}>{zh ? '再试一次' : 'Try again'}</Button>}
       </div>
     )
   }
 
-  const audioAssets = data.assets.filter((a) => a.media_kind === 'audio')
-
-  return (
-    <div
-      data-testid="shared-document-page"
-      className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink)]"
-    >
-      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 max-md:py-1.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--signal-bg)] text-[var(--signal)]">
-            <WeftIconDisplay
-              icon={fm.icon}
-              fallback={<FileText className="h-3.5 w-3.5" />}
-              iconClassName="h-3.5 w-3.5"
-              emojiClassName="text-[13px] leading-none"
-            />
-          </span>
-          <span className="truncate text-xs font-semibold text-[var(--ink)]">{renderedTitle}</span>
-        </div>
-
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-          {data.share.show_toc && (
-            <button
-              type="button"
-              onClick={() => setOutlineOpen((v) => !v)}
-              className={`hidden h-7 items-center gap-1 rounded-[8px] border px-2 text-[11px] font-medium md:inline-flex cursor-pointer ${
-                outlineOpen
-                  ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
-                  : 'border-[var(--line)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <ListTree className="h-3.5 w-3.5" />
-              <span>目录</span>
-            </button>
-          )}
-
-          {(data.translations?.length ?? 0) > 0 && (
-            <CustomSelect
-              value={activeLocale}
-              onChange={setLocaleOverride}
-              variant="compact"
-              leadingIcon={<Globe className="h-3 w-3 text-[var(--ink-3)]" />}
-              ariaLabel="Language"
-              className="w-28"
-              options={[
-                { value: 'original', label: '原文' },
-                ...(data.translations?.map((tr) => ({ value: tr.locale, label: tr.locale })) ?? []),
-              ]}
-            />
-          )}
-
-          <CustomSelect
-            value={theme}
-            onChange={(v) => setTheme(v as StudioTheme)}
-            variant="compact"
-            ariaLabel="Theme"
-            className="w-28"
-            options={[
-              { value: 'light', label: 'Gallery White' },
-              { value: 'dark', label: 'Graphite' },
-              { value: 'sage', label: 'Sage' },
-              { value: 'sand', label: 'Sand' },
-              { value: 'midnight', label: 'Midnight' },
-            ]}
-          />
-
-          {data.share.allow_download && (
-            <a
-              href={`/api/v1/public/shares/${encodeURIComponent(token)}/download.md${
-                activePasscode ? `?passcode=${encodeURIComponent(activePasscode)}` : ''
-              }`}
-              data-testid="share-download-md"
-              className="at-ink at-press inline-flex h-7 items-center gap-1 rounded-[8px] bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-[var(--accent-fg)] hover:opacity-90"
-            >
-              <Download className="h-3 w-3" />
-              <span>.md</span>
-            </a>
-          )}
-        </div>
-      </header>
-
-      <div className="relative flex min-h-0 flex-1">
-        {data.share.show_toc && (
-          <MarkdownOutlineRail
-            scrollRef={scrollRef}
-            open={outlineOpen}
-            onOpenChange={setOutlineOpen}
-            side="left"
-            className="hidden md:flex pl-2"
-          />
-        )}
-
-        <div ref={scrollRef} className="weft-paper min-h-0 flex-1 overflow-y-auto">
-          {data.cover_url && (
-            <div className="h-36 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)] md:h-52">
-              <img
-                src={
-                  activePasscode
-                    ? `${data.cover_url}${data.cover_url.includes('?') ? '&' : '?'}passcode=${encodeURIComponent(activePasscode)}`
-                    : data.cover_url
-                }
-                alt={renderedTitle}
-                style={{ objectPosition: `center ${fm.coverY ?? 50}%` }}
-                className="h-full w-full object-cover"
-              />
-            </div>
-          )}
-
-          <main className="weft-doc-page at-card at-bound at-stack mx-auto px-6 py-8 pb-24">
-            <div className="mb-6 border-b border-[var(--line)] pb-5">
-              <h1 className="at-display">
-                {renderedTitle}
-              </h1>
-              {renderedSummary && (
-                <p className="mt-2 text-[14px] leading-relaxed text-[var(--ink-2)]">{renderedSummary}</p>
-              )}
-              {data.tags.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {data.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] text-[var(--ink-2)]"
-                    >
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {audioAssets.length > 0 && (
-              <div className="mb-6 space-y-2 at-card at-card-sm p-3">
-                {audioAssets.map((track) => {
-                  const audioUrl = activePasscode
-                    ? `${track.content_url}?passcode=${encodeURIComponent(activePasscode)}`
-                    : track.content_url
-                  const playing = playingAudioUrl === audioUrl
-                  return (
-                    <div key={track.asset_id} className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Music className="h-4 w-4 shrink-0 text-[var(--signal)]" />
-                        <span className="truncate text-xs font-medium text-[var(--ink)]">{track.title}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleAudio(audioUrl)}
-                        className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--signal-bg)] px-2.5 text-[11px] font-medium text-[var(--signal)] cursor-pointer"
-                      >
-                        {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                        <span>{playing ? '暂停' : '播放'}</span>
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            <WeftMarkdown
-              content={renderedMarkdown}
-              uiMode="readonly"
-              assetTitleMap={assetTitleMap}
-              assetMetaMap={assetMetaMap}
-              showToolbar={false}
-            />
-          </main>
-        </div>
-      </div>
-    </div>
-  )
+  return <SharedReader token={token} data={data} code={answer.sent} />
 }

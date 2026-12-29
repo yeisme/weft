@@ -1,0 +1,77 @@
+/*
+ * A document that was handed to somebody: a column of text in the middle of the window, its title, one quiet line about it, and
+ * nothing around it. The reader inside shared files is dressed by the same file, so it asks nothing of Tailwind.
+ */
+@layer components {
+  .weft-reading { container: reading / inline-size; height: 100dvh; overflow-y: auto; color: var(--ink); background: var(--bg-canvas); }
+
+  .weft-reading-bar { position: sticky; z-index: 10; top: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; height: 52px; padding-inline: 12px; border-bottom: 1px solid transparent; background: var(--bg-canvas); }
+  .weft-reading-bar[data-past] { border-bottom-color: var(--line); }
+  /* The title comes up here once it has scrolled away, where the tools leave enough room for it to say something. */
+  .weft-reading-here { container-type: inline-size; flex: 1 1 auto; min-width: 0; padding-left: 4px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+  .weft-reading-here > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @container (max-width: 96px) { .weft-reading-here > span { display: none; } }
+  .weft-reading-tools { display: flex; flex: none; align-items: center; gap: 2px; }
+  .weft-reading a.weft-tool { text-decoration: none; }
+
+  .weft-reading-page { display: grid; grid-template-columns: minmax(0, 720px); justify-content: center; column-gap: 40px; padding: 12px 16px 96px; }
+  .weft-reading-column { min-width: 0; overflow-wrap: anywhere; }
+  .weft-reading-contents { display: none; }
+
+  .weft-reading-cover { display: block; width: 100%; height: clamp(150px, 30cqw, 300px); border-radius: var(--radius-plate); object-fit: cover; background: var(--bg-tile); }
+  .weft-reading-icon { display: block; margin-top: 28px; color: var(--ink-2); }
+  .weft-reading-title { margin: 28px 0 0; font-family: var(--font-serif); font-size: 36px; line-height: 46px; font-weight: 640; letter-spacing: -.01em; text-wrap: balance; }
+  .weft-reading-icon + .weft-reading-title { margin-top: 10px; }
+  .weft-reading-summary { margin: 10px 0 0; color: var(--ink-2); font-size: 17px; line-height: 27px; text-wrap: pretty; }
+  .weft-reading-when { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 14px 0 28px; padding-bottom: 16px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+
+  /* The contents: words one under the other, the one being read in ink. */
+  .weft-contents-name { padding-bottom: 6px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-contents-entry { display: block; width: 100%; overflow: hidden; padding: 5px 0 5px calc(var(--toc-depth, 0) * 12px); border: 0; background: none; color: var(--ink-3); font: 13px/19px var(--font-sans); text-align: start; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .weft-contents-entry[aria-current] { color: var(--ink); font-weight: 500; }
+  .weft-contents-entry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 4px; box-shadow: none; }
+  .weft-contents-sheet > .weft-contents-entry { padding: 7px 10px 7px calc(10px + var(--toc-depth, 0) * 12px); border-radius: 8px; }
+  .weft-contents-sheet > .weft-contents-entry[aria-current] { background: var(--bg-active); }
+
+  /* One thing in the middle of an empty page: a code to give, or why there is nothing to read. */
+  .weft-door { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100dvh; margin: 0; padding: 24px 16px 12vh; color: var(--ink); background: var(--bg-canvas); text-align: center; }
+  .weft-door > * { width: 100%; max-width: 340px; }
+  .weft-door h1 { margin: 0; font-family: var(--font-serif); font-size: 26px; line-height: 34px; font-weight: 640; text-wrap: balance; overflow-wrap: anywhere; }
+  .weft-door p { margin: 10px 0 0; color: var(--ink-2); font-size: 14px; line-height: 22px; text-wrap: balance; }
+  .weft-door p[role="alert"] { color: var(--danger); }
+  .weft-door-field { height: 44px; margin-top: 22px; padding-inline: 14px; border-radius: var(--radius-control); color: var(--ink); font-size: 16px; }
+  .weft-door > button { max-width: 340px; margin-top: 12px; }
+  .weft-door-wait { color: var(--ink-3); font-size: 13px; }
+  /* What to do instead: a line of ink, then one way under the other. */
+  .weft-door > .weft-door-ways { max-width: 420px; margin: 26px 0 0; padding: 0; border-top: 1px solid var(--ink); font-size: 14px; line-height: 22px; list-style: none; text-align: start; }
+  .weft-door-ways > li { display: grid; gap: 2px; padding-block: 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  .weft-door-ways > li:last-child { border-bottom: 0; }
+  .weft-door-ways b { color: var(--ink); font-weight: 600; }
+  .weft-door-ways code { margin-top: 6px; padding: 8px 12px; border-radius: 6px; color: var(--ink); background: var(--bg-well); font: 13px/20px var(--font-mono); user-select: all; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-contents-entry:hover { color: var(--ink); }
+    .weft-contents-sheet > .weft-contents-entry:hover { background: var(--bg-hover); }
+  }
+  @media (pointer: coarse), (max-width: 767px) {
+    .weft-contents-entry { padding-block: 12px; font-size: 15px; }
+    .weft-contents-sheet > .weft-contents-entry { padding-block: 12px; }
+  }
+  @container reading (min-width: 1180px) {
+    .weft-reading-page { grid-template-columns: 200px minmax(0, 720px) 200px; }
+    .weft-reading-contents { position: sticky; top: 76px; display: block; align-self: start; max-height: calc(100dvh - 100px); margin-top: 28px; overflow-y: auto; }
+    .weft-reading-column { grid-column: 2; }
+    .weft-reading .weft-reading-toc { display: none; }
+  }
+  @container reading (max-width: 640px) {
+    .weft-reading-title { margin-top: 18px; font-size: 28px; line-height: 36px; }
+    .weft-reading-summary { font-size: 16px; line-height: 25px; }
+  }
+}
+
+/* The rules of the prose are in no layer, so these are not either. A shared text is set as large as it was written. */
+.weft-reading .weft-prose { max-width: none; font-size: 16px; line-height: 1.72; }
+.weft-reading .weft-prose h1 { font-size: 28px; line-height: 38px; }
+.weft-reading .weft-prose h2 { font-size: 22px; line-height: 31px; }
+.weft-reading .weft-prose h3 { font-size: 18px; line-height: 27px; }
+.weft-reading .weft-prose :is(h1, h2, h3, h4) { scroll-margin-top: 68px; }

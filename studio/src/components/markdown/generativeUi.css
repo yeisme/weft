@@ -130,6 +130,8 @@
 /* Without pictures the names of two assets head their columns, and may take two lines. */
 [data-result-kind="asset-compare"] .ui-table thead th { color: var(--ink); font-size: 14px; }
 [data-result-kind="asset-compare"] .ui-table :is(th, td) { white-space: normal; }
+[data-result-kind="asset-compare"] .ui-table :is(th, td)[data-long] { min-width: 0; } /* Two things always fit side by side; a row of colours is long only as words. */
+[data-result-kind="asset-compare"] .ui-table tbody th { white-space: nowrap; }
 .ui-swatches { display: inline-flex; width: 100%; max-width: 180px; height: 14px; overflow: hidden; border-radius: var(--radius-micro); vertical-align: middle; }
 .ui-swatches > i { flex: 1; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .ui-sign { display: inline-flex; align-items: center; height: 20px; color: var(--ink-3); font-weight: 400; vertical-align: top; }
