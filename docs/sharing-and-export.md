@@ -29,7 +29,9 @@ Sealed exports require at least one active code. Create and manage codes with `w
 
 ## Export a single document
 
-In Build, open **More → Export**. A web page is a single HTML file with its own pictures and print styles. It opens directly from disk. **Copy the text** uses the same filtered document for rich text and plain text, without pictures. Both actions wait for pending edits to be saved. If saving fails, the draft stays in the editor. The outline includes headings, word count, reading time and task progress.
+In Build, open **More → Export or print**. A web page is a single HTML file with its own pictures and print styles. It opens directly from disk. **Copy the text** uses the same filtered document for rich text and plain text, without pictures. Both actions wait for pending edits to be saved. If saving fails, the draft stays in the editor. The outline includes headings, word count, reading time and task progress.
+
+For a saved draft, Weft checks how many private assets will be left out. The finished export replaces this estimate. A confirmed zero needs no notice. If the count is missing or invalid, Weft says it is unavailable. The same privacy filter applies in all three cases.
 
 Choose **Print / Save as PDF** to open the print dialog. Weft waits for the draft to save, then uses the same filtered offline page and its 18 mm print margins. Choose a printer or, if available, a PDF destination. **Print requested** means the browser started printing. Only the system dialog knows whether you confirmed or cancelled. If the dialog cannot open, download the web page and print it in a browser.
 
