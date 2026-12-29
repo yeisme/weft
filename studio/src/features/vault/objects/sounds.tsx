@@ -35,17 +35,18 @@ export function AudioObject({ asset, height }: ObjectProps) {
           <p><span>{labelFor(asset.blob?.format)}</span>{length !== '—' && <span>{length}</span>}</p>
         </>
       )}
-      <button type="button" className="obj-play" data-weft-no-drag="true" aria-pressed={playing}
-        aria-label={playing ? lct('card.pauseAudio') : lct('card.playAudio')}
-        onClick={(e) => {
-          e.stopPropagation()
-          const player = useAudioPlayerStore.getState()
-          if (player.currentTrack()?.asset_id === asset.id) player.togglePlay()
-          else player.playTrack(track)
-        }}
-        onDoubleClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        {playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 translate-x-px fill-current" />}
-      </button>
+      <span className="obj-play-zone" data-weft-no-drag="true" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        <button type="button" className="obj-play" aria-pressed={playing}
+          aria-label={playing ? lct('card.pauseAudio') : lct('card.playAudio')}
+          onClick={() => {
+            const player = useAudioPlayerStore.getState()
+            if (player.currentTrack()?.asset_id === asset.id) player.togglePlay()
+            else player.playTrack(track)
+          }}
+          onKeyDown={(e) => e.stopPropagation()}>
+          {playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 translate-x-px fill-current" />}
+        </button>
+      </span>
     </div>
   )
 }

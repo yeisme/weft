@@ -192,11 +192,13 @@
 .obj-audio[data-mine] rect[data-heard] { fill: var(--signal); }
 .obj-audio p { display: flex; justify-content: space-between; color: var(--ink-3); font-size: var(--text-ui); line-height: 16px; font-variant-numeric: tabular-nums; }
 
-.obj-play {
+.obj-play-zone {
   position: absolute;
   right: 10px;
   top: 10px;
   z-index: 2;
+}
+.obj-play {
   display: grid;
   place-items: center;
   width: 32px;
@@ -206,9 +208,12 @@
   background: var(--accent);
   cursor: pointer;
 }
-.obj-paper > .obj-play { right: 0; }
+.obj-paper > .obj-play-zone { right: 0; }
 .obj-play:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-@media (pointer: coarse) { .obj-play { width: 44px; height: 44px; } }
+@media (max-width: 767px), (pointer: coarse) {
+  .obj-play-zone { padding: 8px; margin: -8px; }
+  .obj-play { width: 44px; height: 44px; }
+}
 
 /* Printed black on white; on the ground of the theme it becomes ink. */
 .obj-font .obj-fill { object-fit: contain; filter: brightness(1.07) contrast(1.12); mix-blend-mode: multiply; }
