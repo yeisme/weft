@@ -1,4 +1,4 @@
-import { diffLines as myersDiffLines, diffWords as myersDiffWords } from 'diff'
+import { diffLines as myersDiffLines, diffWordsWithSpace as myersDiffWords } from 'diff'
 
 /**
  * #32 Visual line diff — Myers diff over lines & inline word spans powered by `diff`.
@@ -6,9 +6,6 @@ import { diffLines as myersDiffLines, diffWords as myersDiffWords } from 'diff'
  * so the UI never blocks on a huge paste.
  */
 export type DiffLineKind = 'added' | 'removed' | 'unchanged' | 'context'
-
-/** #32 drawer-level toggle: rendered markdown preview vs. visual line diff. */
-export type RevisionView = 'rendered' | 'diff'
 
 export interface WordSpan {
   kind: 'added' | 'removed' | 'unchanged'
@@ -24,6 +21,7 @@ export interface DiffLine {
   oldNo: number | null
   /** Optional inline word-level diff spans when paired with an adjacent removed/added line. */
   wordSpans?: WordSpan[]
+  paired?: boolean
 }
 
 export interface LineDiffResult {
@@ -54,7 +52,14 @@ export function diffLineWords(oldLine: string, newLine: string): {
   removedSpans: WordSpan[]
   addedSpans: WordSpan[]
 } {
-  const parts = myersDiffWords(oldLine, newLine)
+  // A single pasted or generated line can be much larger than the rest of the document.
+  const parts = oldLine.length + newLine.length <= 8192
+    ? myersDiffWords(oldLine, newLine, { maxEditLength: 256 })
+    : undefined
+  if (!parts) return {
+    removedSpans: [{ kind: 'removed', text: oldLine }],
+    addedSpans: [{ kind: 'added', text: newLine }],
+  }
   const removedSpans: WordSpan[] = []
   const addedSpans: WordSpan[] = []
   for (const part of parts) {
@@ -74,10 +79,10 @@ export function diffLineWords(oldLine: string, newLine: string): {
  * Order-sensitive Myers line diff from `from` (current) → `to` (revision) using `diff` package.
  * Pairs 1-to-1 adjacent removed/added lines with exact word-level highlight spans.
  */
-export function diffLines(from: string, to: string): LineDiffResult {
+export function diffLines(from: string, to: string, highlight = true): LineDiffResult {
   const a = splitLines(from)
   const b = splitLines(to)
-  const total = countContentLines(to)
+  const total = b.filter((line) => line.trim()).length
   if (a.length > MAX_DIFF_LINES || b.length > MAX_DIFF_LINES) {
     return { lines: [], added: 0, removed: 0, total, truncated: true }
   }
@@ -88,7 +93,8 @@ export function diffLines(from: string, to: string): LineDiffResult {
   const normFrom = a.join('\n')
   const normTo = b.join('\n')
   // Use newlineIsToken-free line diff; append trailing \n when non-empty so final-line changes split cleanly.
-  const hunks = myersDiffLines(normFrom ? `${normFrom}\n` : '', normTo ? `${normTo}\n` : '')
+  const hunks = myersDiffLines(normFrom ? `${normFrom}\n` : '', normTo ? `${normTo}\n` : '', { maxEditLength: 800 })
+  if (!hunks) return { lines: [], added: 0, removed: 0, total, truncated: true }
 
   const lines: DiffLine[] = []
   let oldNo = 1
@@ -127,6 +133,10 @@ export function diffLines(from: string, to: string): LineDiffResult {
       const addCount = addEnd - remEnd
       if (remCount > 0 && remCount === addCount) {
         for (let k = 0; k < remCount; k += 1) {
+          const was = lines[i + k]
+          const now = lines[remEnd + k]
+          if (was.text.trim() && now.text.trim()) was.paired = now.paired = true
+          if (!highlight) continue
           const { removedSpans, addedSpans } = diffLineWords(lines[i + k].text, lines[remEnd + k].text)
           lines[i + k].wordSpans = removedSpans
           lines[remEnd + k].wordSpans = addedSpans

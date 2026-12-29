@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Replace, Search, X } from 'lucide-react'
+import { splitMarkdownIntoSourceBlocks } from '../../components/markdown/liveMarkdownBlocks'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
+import './find.css'
 
 export interface MatchRange {
   start: number
@@ -14,15 +17,12 @@ export function findDocumentMatches(
   caseSensitive: boolean,
 ): MatchRange[] {
   if (!query) return []
-  const haystack = caseSensitive ? text : text.toLowerCase()
-  const needle = caseSensitive ? query : query.toLowerCase()
+  // Case conversion can change UTF-16 length. Match literal text against the original document instead.
+  const escaped = query.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
+  const pattern = new RegExp(escaped, caseSensitive ? 'gu' : 'giu')
   const out: MatchRange[] = []
-  let idx = 0
-  while (idx <= haystack.length - needle.length) {
-    const found = haystack.indexOf(needle, idx)
-    if (found === -1) break
-    out.push({ start: found, end: found + needle.length })
-    idx = found + Math.max(1, needle.length)
+  for (const match of text.matchAll(pattern)) {
+    out.push({ start: match.index, end: match.index + match[0].length })
   }
   return out
 }
@@ -50,6 +50,7 @@ interface BuildFindReplaceBarProps {
   initialReplaceOpen?: boolean
   doc: string
   readOnly: boolean
+  scrollRef?: RefObject<HTMLDivElement | null>
   textareaRef: RefObject<HTMLTextAreaElement | null>
   onCommitDoc: (updater: string | ((prev: string) => string), label: string, channel: string) => void
   onClose: () => void
@@ -61,6 +62,7 @@ export function BuildFindReplaceBar({
   doc,
   readOnly,
   textareaRef,
+  scrollRef,
   onCommitDoc,
   onClose,
 }: BuildFindReplaceBarProps) {
@@ -72,16 +74,21 @@ export function BuildFindReplaceBar({
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [replaceOverride, setReplaceOverride] = useState<boolean | null>(null)
   const [activeIdx, setActiveIdx] = useState(0)
+  const [lastMode, setLastMode] = useState(initialReplaceOpen)
+  if (lastMode !== initialReplaceOpen || (!open && replaceOverride !== null)) {
+    setLastMode(initialReplaceOpen)
+    setReplaceOverride(null)
+  }
   const showReplace = replaceOverride ?? initialReplaceOpen
 
   useEffect(() => {
-    if (open) {
-      requestAnimationFrame(() => {
-        findInputRef.current?.focus()
-        findInputRef.current?.select()
-      })
-    }
-  }, [open])
+    if (!open) return
+    const frame = requestAnimationFrame(() => {
+      findInputRef.current?.focus()
+      findInputRef.current?.select()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open, initialReplaceOpen])
 
   const matches = useMemo(
     () => findDocumentMatches(doc, query, caseSensitive),
@@ -89,19 +96,32 @@ export function BuildFindReplaceBar({
   )
   const safeIdx = matches.length > 0 ? activeIdx % matches.length : 0
 
-  const focusMatch = (index: number) => {
-    const match = matches[index]
+  const active = matches[safeIdx]
+  useEffect(() => {
+    if (!open || !active) return
     const ta = textareaRef.current
-    if (!match || !ta) return
-    ta.focus()
-    ta.setSelectionRange(match.start, match.end)
-  }
+    if (ta) {
+      const offset = (pos: number) => doc.slice(0, pos).replace(/\r\n/g, '\n').length
+      ta.setSelectionRange(offset(active.start), offset(active.end))
+      return
+    }
+    const root = scrollRef?.current
+    if (!root) return
+    const line = doc.slice(0, active.start).split('\n').length - 1
+    const block = splitMarkdownIntoSourceBlocks(doc).find((b) => b.startLine <= line && line <= b.endLine)
+    if (!block) return
+    // Frontmatter and an active editor can be absent from the rendered list. Use the source index.
+    const target = root.querySelector<HTMLElement>('[data-block-kind][data-testid="live-md-block-' + block.index + '"]')
+    if (!target) return
+    target.dataset.findActive = ''
+    target.scrollIntoView?.({ block: 'nearest' })
+    return () => { delete target.dataset.findActive }
+  }, [open, doc, active, textareaRef, scrollRef])
 
   const step = (delta: 1 | -1) => {
     if (matches.length === 0) return
     const nextIdx = (safeIdx + delta + matches.length) % matches.length
     setActiveIdx(nextIdx)
-    focusMatch(nextIdx)
   }
 
   const handleReplaceOne = () => {
@@ -137,142 +157,54 @@ export function BuildFindReplaceBar({
 
   if (!open) return null
 
+  const controls = [
+    { key: 'prev', label: mt('find.prev'), Icon: ChevronUp, click: () => step(-1), disabled: !matches.length },
+    { key: 'next', label: mt('find.next'), Icon: ChevronDown, click: () => step(1), disabled: !matches.length },
+    ...(!readOnly ? [{ key: 'toggle-replace', label: mt('find.replaceOne'), Icon: Replace, click: () => setReplaceOverride(!showReplace), pressed: showReplace }] : []),
+    { key: 'close', label: mt('find.close'), Icon: X, click: onClose },
+  ]
+
   return (
-    <div
-      role="region"
-      aria-label={mt('find.title')}
-      data-testid="build-find-replace-bar"
+    <div role="region" aria-label={mt('find.title')} data-testid="build-find-replace-bar" className="weft-find"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
           e.stopPropagation()
           onClose()
         }
-      }}
-      className="mx-auto mb-2 flex w-full max-w-[820px] flex-wrap items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[var(--shadow-card)]"
-    >
-      <div className="relative flex min-w-[180px] flex-1 items-center">
-        <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--ink-3)]" />
-        <input
-          ref={findInputRef}
-          type="text"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setActiveIdx(0)
-          }}
+      }}>
+      <div className="weft-find-query">
+        <Search size={15} aria-hidden="true" />
+        <input ref={findInputRef} type="text" value={query} data-testid="build-find-input" aria-label={mt('find.placeholder')} placeholder={mt('find.placeholder')}
+          onChange={(e) => { setQuery(e.target.value); setActiveIdx(0) }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              step(e.shiftKey ? -1 : 1)
-            }
-          }}
-          data-testid="build-find-input"
-          placeholder={mt('find.placeholder')}
-          className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] pr-2 pl-7 text-[12px] placeholder:text-[var(--ink-3)]"
-        />
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
+            e.preventDefault()
+            step(e.shiftKey ? -1 : 1)
+          }} />
+        <span data-testid="build-find-count" role="status">
+          {matches.length > 0 ? mt('find.count', { current: safeIdx + 1, total: matches.length }) : mt('find.noMatches')}
+        </span>
       </div>
-
-      <button
-        type="button"
-        data-testid="build-find-case-btn"
-        aria-pressed={caseSensitive}
-        title={mt('find.caseSensitive')}
-        onClick={() => {
-          setCaseSensitive((v) => !v)
-          setActiveIdx(0)
-        }}
-        className={`h-7 rounded-[6px] border px-2 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
-          caseSensitive
-            ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
-            : 'border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-        }`}
-      >
-        Aa
-      </button>
-
-      <span data-testid="build-find-count" className="min-w-[42px] text-center font-mono text-[11px] text-[var(--ink-3)] tabular-nums">
-        {matches.length > 0
-          ? mt('find.count', { current: safeIdx + 1, total: matches.length })
-          : mt('find.noMatches')}
-      </span>
-
-      <button
-        type="button"
-        data-testid="build-find-prev"
-        aria-label={mt('find.prev')}
-        title={mt('find.prev')}
-        disabled={matches.length === 0}
-        onClick={() => step(-1)}
-        className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] disabled:opacity-35 cursor-pointer"
-      >
-        <ChevronUp className="h-3.5 w-3.5" />
-      </button>
-      <button
-        type="button"
-        data-testid="build-find-next"
-        aria-label={mt('find.next')}
-        title={mt('find.next')}
-        disabled={matches.length === 0}
-        onClick={() => step(1)}
-        className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] disabled:opacity-35 cursor-pointer"
-      >
-        <ChevronDown className="h-3.5 w-3.5" />
-      </button>
-
-      {!readOnly && (
-        <button
-          type="button"
-          data-testid="build-find-toggle-replace"
-          aria-pressed={showReplace}
-          title={mt('find.replaceOne')}
-          onClick={() => setReplaceOverride((prev) => !(prev ?? initialReplaceOpen))}
-          className={`flex h-7 w-7 items-center justify-center rounded-[6px] transition-colors cursor-pointer ${
-            showReplace ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
-          }`}
-        >
-          <Replace className="h-3.5 w-3.5" />
-        </button>
-      )}
-
-      <button
-        type="button"
-        data-testid="build-find-close"
-        aria-label={mt('find.close')}
-        title={mt('find.close')}
-        onClick={onClose}
-        className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
-
+      <div className="weft-find-tools">
+        <Tooltip label={mt('find.caseSensitive')}>
+          <button type="button" className="weft-icon-btn" data-testid="build-find-case-btn" aria-label={mt('find.caseSensitive')} aria-pressed={caseSensitive}
+            onClick={() => { setCaseSensitive((v) => !v); setActiveIdx(0) }}>Aa</button>
+        </Tooltip>
+        {controls.map(({ key, label, Icon, click, ...options }) => (
+          <Tooltip key={key} label={label}>
+            <button type="button" className="weft-icon-btn" data-testid={'build-find-' + key} aria-label={label}
+              aria-pressed={'pressed' in options ? options.pressed : undefined} disabled={'disabled' in options && options.disabled} onClick={click}>
+              <Icon size={16} aria-hidden="true" />
+            </button>
+          </Tooltip>
+        ))}
+      </div>
       {showReplace && !readOnly && (
-        <div className="flex w-full items-center gap-1.5 pt-1">
-          <input
-            type="text"
-            value={replacement}
-            onChange={(e) => setReplacement(e.target.value)}
-            data-testid="build-replace-input"
-            placeholder={mt('replace.placeholder')}
-            className="h-7 min-w-[180px] flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-[12px] placeholder:text-[var(--ink-3)]"
-          />
-          <button
-            type="button"
-            data-testid="build-replace-one"
-            disabled={matches.length === 0}
-            onClick={handleReplaceOne}
-            className="h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-well)] px-2.5 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
-          >
-            {mt('find.replaceOne')}
-          </button>
-          <button
-            type="button"
-            data-testid="build-replace-all"
-            disabled={matches.length === 0}
-            onClick={handleReplaceAll}
-            className="h-7 rounded-[6px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2.5 text-[11px] font-medium text-[var(--signal)] hover:brightness-95 disabled:opacity-40 cursor-pointer"
-          >
-            {mt('find.replaceAll')}
-          </button>
+        <div className="weft-find-replace">
+          <input type="text" value={replacement} onChange={(e) => setReplacement(e.target.value)}
+            data-testid="build-replace-input" aria-label={mt('replace.placeholder')} placeholder={mt('replace.placeholder')} />
+          <button type="button" className="weft-tool" data-testid="build-replace-one" disabled={!matches.length} onClick={handleReplaceOne}>{mt('find.replaceOne')}</button>
+          <button type="button" className="weft-tool" data-testid="build-replace-all" disabled={!matches.length} onClick={handleReplaceAll}>{mt('find.replaceAll')}</button>
         </div>
       )}
     </div>

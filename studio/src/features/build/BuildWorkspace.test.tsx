@@ -776,7 +776,7 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     renderBuildPage('/build/prj_01')
     await waitFor(() => expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument())
 
-    // 1) browse: newest first, diff summaries, identical revision cannot be restored
+    // 1) browse: the version on screen first, then every one before it, each in one line
     clickOverflowAction('history')
     const drawer = await screen.findByTestId('revisions-drawer')
     await waitFor(() =>
@@ -786,15 +786,31 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       within(drawer)
         .getAllByTestId(/^revision-item-/)
         .map((el) => el.getAttribute('data-testid')),
-    ).toEqual(['revision-item-rev_2', 'revision-item-rev_1'])
-    expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+2 −1 行 · 共 3 行')
-    expect(screen.getByTestId('revision-diff-rev_2')).toHaveTextContent('与当前草稿相同')
-    expect(screen.getByTestId('revision-restore-rev_2')).toBeDisabled()
+    ).toEqual(['revision-item-current', 'revision-item-rev_2', 'revision-item-rev_1'])
+    expect(screen.getByTestId('revision-item-current')).toHaveTextContent('现在这一版')
+    // How a state came to be is told by the record that was taken as it was made: the one before it.
+    expect(screen.getByTestId('revision-diff-rev_2')).toHaveTextContent('你改的 · 改了摘要，加了 1 行，删了 2 行 · 和现在一样')
+    expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('最早能找回的一版')
+    // What is the same as the version on screen has nothing to go back to.
+    expect(screen.queryByTestId('revision-restore-rev_2')).toBeNull()
+    expect(screen.queryByTestId('revision-restore-current')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('revision-preview-btn-rev_1'))
+    // What changed opens below the line: against now where no earlier record is kept, or the whole page
+    fireEvent.click(screen.getByTestId('revision-open-rev_1'))
+    const rows = screen.getAllByTestId('revision-visual-rev_1-line')
+    expect(rows.filter((row) => row.dataset.kind === 'add').map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('旧版本的段落')]),
+    )
+    expect(rows.filter((row) => row.dataset.kind === 'del').map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('weft://asset/ast_hero')]),
+    )
+    fireEvent.click(screen.getByTestId('revision-view-page-rev_1'))
     expect(screen.getByTestId('revision-preview-rev_1')).toHaveTextContent('旧版本的段落')
-    fireEvent.click(screen.getByTestId('revision-preview-btn-rev_1'))
+    fireEvent.click(screen.getByTestId('revision-open-rev_1'))
     expect(screen.queryByTestId('revision-preview-rev_1')).toBeNull()
+    fireEvent.click(screen.getByTestId('revision-open-rev_2'))
+    expect(screen.getByTestId('revision-view-made-rev_2')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('revision-view-now-rev_2')).toBeNull()
     fireEvent.click(screen.getByTestId('revisions-close'))
     expect(screen.queryByTestId('revisions-drawer')).toBeNull()
 
@@ -807,18 +823,13 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     fireEvent.keyDown(rich, { key: 'Escape' })
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
-    // 3) restore rev_1 — #32 requires an explicit confirmation step before anything is sent
+    // 3) going back to rev_1 is one press: it makes one more version and can be undone
     clickOverflowAction('history')
     await screen.findByTestId('revision-item-rev_1')
-    expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+3 −2 行 · 共 3 行')
-    expect(screen.queryByTestId('revision-restore-confirm-rev_1')).toBeNull()
+    // The draft now differs from rev_2, and the lines closed again when the drawer did.
+    expect(screen.getByTestId('revision-restore-rev_2')).toBeEnabled()
+    expect(screen.queryByTestId('revision-changes-rev_2')).toBeNull()
     fireEvent.click(screen.getByTestId('revision-restore-rev_1'))
-    const confirm = screen.getByTestId('revision-restore-confirm-rev_1')
-    expect(confirm).toHaveTextContent('将新增 3 行、删除 2 行')
-    expect(
-      calls.some((c) => c.method === 'POST' && c.url.endsWith('/revisions/rev_1:restore')),
-    ).toBe(false)
-    fireEvent.click(screen.getByTestId('revision-restore-accept-rev_1'))
     await waitFor(() => expect(screen.queryByTestId('revisions-drawer')).toBeNull())
     expect(
       calls.some((c) => c.method === 'POST' && c.url.endsWith('/revisions/rev_1:restore')),
@@ -831,16 +842,19 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     expect(steps[1].label).toMatch(/^还原历史版本 · /)
     expect(steps[1].coalesceKey).toMatch(/^md:prj_01:revision:rev_1:/)
 
-    // 4) undo puts the pre-restore draft back on the server and in the editor
+    // 4) the undo offered beside the notice puts the pre-restore draft back on the server and in the editor
+    const notice = useUIStore.getState().toasts.at(-1)!
+    expect(notice.title).toContain('已回到')
+    expect(notice.action?.label).toBe('撤销')
     await act(async () => {
-      await useUndoStore.getState().undo()
+      notice.action!.run()
     })
+    await waitFor(() => expect(screen.getByTestId('live-md-rendered-0')).toHaveTextContent('暖纸设计套件 草稿'))
     const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
     expect(JSON.parse(patches[patches.length - 1].body)).toMatchObject({
       title: '暖纸设计套件',
       markdown_doc: '# 暖纸设计套件 草稿\n\nweft://asset/ast_hero',
     })
-    expect(screen.getByTestId('live-md-rendered-0')).toHaveTextContent('暖纸设计套件 草稿')
     expect(screen.queryByText('旧版本的段落')).toBeNull()
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved')
 
@@ -852,7 +866,39 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     expect(screen.getByText('旧版本的段落')).toBeInTheDocument()
   })
 
-  it('shows read-only guidance and disables restore while the daemon is read-only', async () => {
+  it('locates the live source block even when frontmatter is hidden, and removes the indicator on close', async () => {
+    mockProjectApi([], () => undefined, { ...SAMPLE_PROJECTS[0], markdown_doc: '---\na: b\n---\n\nFirst\n\nSecond' })
+    renderBuildPage('/build/prj_01')
+    const block = await screen.findByTestId('live-md-block-2')
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    fireEvent.change(screen.getByTestId('build-find-input'), { target: { value: 'second' } })
+    expect(block).toHaveAttribute('data-find-active')
+    fireEvent.click(screen.getByTestId('build-find-close'))
+    expect(block).not.toHaveAttribute('data-find-active')
+  })
+
+  it('keeps the draft and never restores over a failed save', async () => {
+    const calls: RecordedCall[] = []
+    mockProjectApi(calls, (url, method) => {
+      if (url.endsWith('/revisions')) return json({ items: REVISIONS })
+      if (method === 'PATCH') return json({ error: 'save failed' }, 500)
+    })
+    renderBuildPage('/build/prj_01')
+    fireEvent.click(await screen.findByTestId('live-md-block-0'))
+    const rich = screen.getByTestId('live-md-rich-editor')
+    rich.querySelector('h1')!.textContent = '未保存的稿子'
+    fireEvent.input(rich)
+    fireEvent.keyDown(rich, { key: 'Escape' })
+    clickOverflowAction('history')
+    fireEvent.click(await screen.findByTestId('revision-restore-rev_1'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    await waitFor(() => expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty'))
+    expect(calls.some((c) => c.url.endsWith(':restore'))).toBe(false)
+    expect(screen.getByTestId('live-md-rendered-0')).toHaveTextContent('未保存的稿子')
+    expect(within(screen.getByTestId('revisions-drawer')).getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('shows read-only guidance and offers no restore while the daemon is read-only', async () => {
     useUIStore.setState({ daemonReadonly: true })
     mockProjectApi([], (url) =>
       url === '/api/v1/projects/prj_01/revisions' ? json({ items: REVISIONS }) : undefined,
@@ -862,7 +908,7 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     clickOverflowAction('history')
     expect(await screen.findByTestId('revision-item-rev_1')).toBeInTheDocument()
     expect(screen.getByTestId('revisions-drawer')).toHaveTextContent('只读模式下无法还原')
-    expect(screen.getByTestId('revision-restore-rev_1')).toBeDisabled()
+    expect(screen.queryByTestId('revision-restore-rev_1')).toBeNull()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByTestId('revisions-drawer')).toBeNull()
   })
@@ -2159,7 +2205,6 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     clickOverflowAction('history')
     await screen.findByTestId('revision-item-rev_1')
     fireEvent.click(screen.getByTestId('revision-restore-rev_1'))
-    fireEvent.click(screen.getByTestId('revision-restore-accept-rev_1'))
     await waitFor(() => expect(screen.queryByTestId('revisions-drawer')).toBeNull())
 
     const patchIndex = calls.findIndex(

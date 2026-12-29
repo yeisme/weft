@@ -123,7 +123,8 @@ export function ProjectEditor(props: ProjectEditorProps) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      if (e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
       const key = e.key.toLowerCase()
       if (key === 'f') {
         e.preventDefault()
@@ -176,6 +177,13 @@ export function ProjectEditor(props: ProjectEditorProps) {
       onUpdated()
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
+  }
+
+  // performSave returns false both for a clean draft and a failed write. Only the first is safe to skip.
+  const requireSavedDraft = async () => {
+    if (draft.externalUpdate || draft.saving || (draft.dirty && !(await draft.performSave(true)))) {
+      throw new Error('Draft not saved')
     }
   }
 
@@ -255,6 +263,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
       <BuildFindReplaceBar
         open={findOpen}
         initialReplaceOpen={findReplaceMode}
+        scrollRef={docScrollRef}
         doc={draft.doc}
         readOnly={readOnly}
         textareaRef={textareaRef}
@@ -302,9 +311,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
         readOnly={readOnly}
         current={{ title: draft.title, summary: draft.summary, doc: draft.doc }}
         onApply={draft.applySnapshot}
-        onSaveCurrentDraft={async () => {
-          await draft.performSave(true)
-        }}
+        onSaveCurrentDraft={requireSavedDraft}
       />
 
       <BuildExportModal

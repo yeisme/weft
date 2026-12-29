@@ -1,64 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { History, Loader2, RefreshCw, X } from 'lucide-react'
-import {
-  historyQueryKeys,
-  listProjectRevisions,
-  restoreProjectRevision,
-  type ProjectRevisionDTO,
-} from '../../api/endpoints/changes'
+import { X } from 'lucide-react'
+import { historyQueryKeys, listProjectRevisions, restoreProjectRevision } from '../../api/endpoints/changes'
+import { WeftAPIError } from '../../api/client'
 import { updateProject } from '../../api/endpoints/projects'
+import { Skeleton } from '../../components/ui/Skeleton'
+import { Tooltip } from '../../components/ui/Tooltip'
+import { useFocusTrap } from '../../components/ui/useFocusTrap'
 import { useI18n } from '../../i18n'
-import { useDocsT } from '../../i18n/m18DocsCopy'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
-import { RevisionCard, formatRevisionWhen } from './RevisionCard'
-import type { RevisionView } from './revisionDiff'
-import { projectUndoKey } from './useProjectDocUndo'
+import { undoTrouble } from '../../state/undoTrouble'
+import '../../components/page/page.css'
+import { RevisionCard } from './RevisionCard'
+import { versionsOf, whenWords, type Version } from './revisionWords'
+import { projectUndoKey, type RevisionSnapshot } from './useProjectDocUndo'
+import './revisions.css'
 
-export { projectUndoKey, useProjectDocUndo, type RevisionSnapshot } from './useProjectDocUndo'
-import type { RevisionSnapshot } from './useProjectDocUndo'
-
-export interface LineDiffSummary {
-  added: number
-  removed: number
-  total: number
-}
-
-function lineCounts(doc: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const line of doc.replace(/\r\n/g, '\n').split('\n')) {
-    if (line.trim() === '') continue
-    counts.set(line, (counts.get(line) ?? 0) + 1)
-  }
-  return counts
-}
-
-/**
- * Order-insensitive, O(n) line summary of switching `from` → `to`: lines only in `to` are added,
- * lines only in `from` are removed (blank lines ignored). Cheap enough for every list row.
- */
-export function summarizeLineDiff(from: string, to: string): LineDiffSummary {
-  const before = lineCounts(from)
-  const after = lineCounts(to)
-  let added = 0
-  let removed = 0
-  let total = 0
-  for (const [line, n] of after) {
-    total += n
-    added += Math.max(0, n - (before.get(line) ?? 0))
-  }
-  for (const [line, n] of before) removed += Math.max(0, n - (after.get(line) ?? 0))
-  return { added, removed, total }
-}
+/** As many records as the service keeps of one document. */
+const KEPT = 30
 
 let restoreSeq = 0
 /** Unique per restore so two restores never coalesce into one undo step. */
-function nextRestoreId(): number {
-  restoreSeq += 1
-  return restoreSeq
-}
+const nextRestoreId = () => (restoreSeq += 1)
 
 export interface ProjectRevisionsDrawerProps {
   open: boolean
@@ -74,31 +39,42 @@ export interface ProjectRevisionsDrawerProps {
 }
 
 /**
- * #32 Revision history drawer with `Rendered preview | Visual line diff` and a two-step restore
- * confirmation. Restoring first saves the current draft (the backend also snapshots it as a
- * revision), then swaps the document; the swap stays reversible through the unified undo stack.
+ * The earlier versions of a document, one line each. Going back to one takes a single press: the draft is saved first, the
+ * service keeps what was there as one more version, and the step is on the undo stack.
  */
 export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, current, onClose, onApply, onSaveCurrentDraft }: ProjectRevisionsDrawerProps) {
   const { locale, t } = useI18n()
-  const dt = useDocsT()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const panel = useRef<HTMLDivElement>(null)
   const onApplyRef = useRef(onApply)
   const [restoringId, setRestoringId] = useState<string | null>(null)
-  const [view, setView] = useState<RevisionView>('rendered')
+  const [restoreFailed, setRestoreFailed] = useState(false)
+  const [openKey, setOpenKey] = useState('')
+  const [wasOpen, setWasOpen] = useState(open)
+  // Another look begins with every line closed: what was open may not be there any more.
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (!open) {
+      setOpenKey('')
+      setRestoreFailed(false)
+    }
+  }
 
   useEffect(() => {
     onApplyRef.current = onApply
   })
+  useFocusTrap(open, panel)
 
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !e.isComposing && !restoringId) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, open])
+  }, [onClose, open, restoringId])
 
   const query = useQuery({
     queryKey: historyQueryKeys.revisions(projectId),
@@ -108,48 +84,65 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
     retry: false,
   })
 
-  const revisions = useMemo(
+  const records = useMemo(
     () => [...(query.data?.items ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)),
     [query.data?.items],
   )
-  const diffs = useMemo(
-    () => new Map(revisions.map((rev) => [rev.id, summarizeLineDiff(current.doc, rev.markdown_doc)])),
-    [current.doc, revisions],
+  const versions = useMemo(
+    () => versionsOf(records, { title: current.title, summary: current.summary, doc: current.doc }),
+    [records, current.title, current.summary, current.doc],
   )
 
-  const refreshRevisions = () => void qc.invalidateQueries({ queryKey: historyQueryKeys.revisions(projectId) })
+  const refresh = () => void qc.invalidateQueries({ queryKey: historyQueryKeys.revisions(projectId) })
 
-  const handleRestore = async (rev: ProjectRevisionDTO) => {
-    if (readOnly || restoringId) return
-    setRestoringId(rev.id)
+  const restore = async (version: Version) => {
+    const id = version.id
+    if (!id || readOnly || restoringId) return
+    setRestoreFailed(false)
+    setRestoringId(id)
     const before: RevisionSnapshot = { ...current }
-    const after: RevisionSnapshot = { title: rev.title, summary: rev.summary, doc: rev.markdown_doc }
-    const when = formatRevisionWhen(rev.created_at, locale)
+    const after = version.state
+    const when = version.made ? whenWords(version.made.created_at, zh) : zh ? '更早' : 'earlier'
     try {
       // Save first: the restore overwrites title / summary / body, so an unsaved draft would be lost.
       if (onSaveCurrentDraft) await onSaveCurrentDraft()
-      await restoreProjectRevision(projectId, rev.id)
+      await restoreProjectRevision(projectId, id)
       onApplyRef.current(after)
-      useUndoStore.getState().push({
+      const step = useUndoStore.getState().push({
         label: t('revisions.undoLabel', { time: when }),
         scope: 'markdown',
-        coalesceKey: `${projectUndoKey(projectId)}:revision:${rev.id}:${nextRestoreId()}`,
+        coalesceKey: `${projectUndoKey(projectId)}:revision:${id}:${nextRestoreId()}`,
         undo: async () => {
           await updateProject(projectId, { title: before.title, summary: before.summary, markdown_doc: before.doc })
           onApplyRef.current(before)
-          refreshRevisions()
+          refresh()
         },
         redo: async () => {
-          await restoreProjectRevision(projectId, rev.id)
+          try {
+            await restoreProjectRevision(projectId, id)
+          } catch (err) {
+            // Restoring the oldest record can itself evict it. Only replay the snapshot on this specific failure.
+            if (!(err instanceof WeftAPIError) || err.status !== 404) throw err
+            await updateProject(projectId, { title: after.title, summary: after.summary, markdown_doc: after.doc })
+          }
           onApplyRef.current(after)
-          refreshRevisions()
+          refresh()
         },
       })
-      refreshRevisions()
-      pushToast({ tone: 'success', title: t('revisions.restoredToast', { time: when }) })
+      refresh()
+      // Nothing was asked beforehand, so the way back is offered right here.
+      pushToast({
+        tone: 'success',
+        title: zh ? (version.made ? `已回到 ${when} 的版本` : '已回到最早的版本') : (version.made ? `Back to the version of ${when}` : 'Back to the oldest version'),
+        action: {
+          label: zh ? '撤销' : 'Undo',
+          run: () => void useUndoStore.getState().undoStep(step).catch((err: unknown) => pushToast(undoTrouble(err, zh ? '没能撤销' : 'Could not undo that'))),
+        },
+      })
       onClose()
     } catch {
-      pushToast({ tone: 'error', title: t('revisions.restoreFailed') })
+      setRestoreFailed(true)
+      refresh()
     } finally {
       setRestoringId(null)
     }
@@ -160,107 +153,53 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
   const drawer = (
     <div
       data-testid="revisions-overlay"
-      className="fixed inset-0 z-[75] flex justify-end bg-black/30 backdrop-blur-[3px]"
+      className="fixed inset-0 z-[var(--z-modal)] flex justify-end bg-[var(--scrim)]"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget && !restoringId) onClose()
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('revisions.title')}
-        data-testid="revisions-drawer"
-        className="flex h-full w-full max-w-[440px] flex-col border-l border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
-      >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[var(--ink)]">
-              <History className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-              <span>{t('revisions.title')}</span>
-              {revisions.length > 0 && (
-                <span className="rounded-full bg-[var(--bg-well)] px-1.5 py-px font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                  {revisions.length}
-                </span>
-              )}
-            </h2>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
-              {readOnly ? t('revisions.readOnly') : t('revisions.subtitle')}
-            </p>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={t('revisions.title')} data-testid="revisions-drawer" tabIndex={-1} className="weft-revs">
+        <header className="weft-revs-head">
+          <div>
+            <h2>{t('revisions.title')}</h2>
+            <p>{readOnly ? t('revisions.readOnly') : zh ? '回到旧版本时，现在这一版也会留下，随时能撤销。' : 'Going back keeps the present version too, and can be undone.'}</p>
           </div>
-          <button
-            type="button"
-            data-testid="revisions-close"
-            aria-label={t('revisions.close')}
-            onClick={onClose}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip label={t('revisions.close')} keys={['Esc']}>
+            <button type="button" className="weft-icon-btn" data-testid="revisions-close" aria-label={t('revisions.close')} disabled={!!restoringId} onClick={onClose}>
+              <X size={16} />
+            </button>
+          </Tooltip>
         </header>
 
-        {revisions.length > 0 && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-1.5">
-            <div role="group" aria-label={dt('revisionViewLabel')} className="inline-flex items-center gap-0.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-0.5">
-              {(['rendered', 'diff'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  data-testid={`revision-view-${v}`}
-                  aria-pressed={view === v}
-                  onClick={() => setView(v)}
-                  className={`rounded-[var(--radius-control-sm)] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                    view === v ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  {v === 'rendered' ? dt('revisionViewRendered') : dt('revisionViewDiff')}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {restoreFailed && <p role="alert" className="weft-say mx-4" data-tone="bad">{t('revisions.restoreFailed')}</p>}
+        <div className="weft-revs-list">
           {query.isError ? (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center">
-              <p className="text-xs text-[var(--ink-3)]">{t('revisions.error')}</p>
-              <button
-                type="button"
-                data-testid="revisions-retry"
-                onClick={() => void query.refetch()}
-                className="inline-flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <RefreshCw className="h-3 w-3" />
-                {t('common.refresh')}
-              </button>
-            </div>
+            <p className="weft-part-none" role="alert">
+              <span>{t('revisions.error')}</span>
+              <button type="button" className="weft-tool" data-testid="revisions-retry" onClick={() => void query.refetch()}>{zh ? '再试一次' : 'Try again'}</button>
+            </p>
           ) : query.isLoading ? (
-            <p className="flex items-center justify-center gap-1.5 px-2 py-6 text-xs text-[var(--ink-3)]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              {t('revisions.loading')}
-            </p>
-          ) : revisions.length === 0 ? (
-            <p
-              data-testid="revisions-empty"
-              className="rounded-[var(--radius-card)] bg-[var(--bg-well)] px-4 py-6 text-center text-xs leading-relaxed text-[var(--ink-3)]"
-            >
-              {t('revisions.empty')}
-            </p>
+            <Skeleton lines={4} label={t('revisions.loading')} />
+          ) : versions.length === 0 ? (
+            <p className="weft-part-none" data-testid="revisions-empty">{zh ? '还没有历史版本。改过并保存之后就有了。' : 'No earlier versions yet. There is one after the next change is saved.'}</p>
           ) : (
-            <ul className="space-y-2.5">
-              {revisions.map((rev) => (
+            <ol>
+              {versions.map((version, i) => (
                 <RevisionCard
-                  key={rev.id}
-                  rev={rev}
-                  currentDoc={current.doc}
-                  diff={diffs.get(rev.id) ?? { added: 0, removed: 0, total: 0 }}
+                  key={version.key}
+                  version={version}
+                  before={versions[i + 1]?.state}
+                  current={versions[0].state}
+                  open={openKey === version.key}
                   readOnly={readOnly}
-                  restoring={restoringId !== null}
-                  view={view}
-                  onRestore={() => void handleRestore(rev)}
+                  restoring={restoringId === null ? null : restoringId === version.id ? 'this' : 'other'}
+                  onOpen={() => setOpenKey(openKey === version.key ? '' : version.key)}
+                  onRestore={() => void restore(version)}
                 />
               ))}
-            </ul>
+            </ol>
           )}
+          {records.length >= KEPT && <p className="weft-part-none">{zh ? `只保留最近 ${KEPT} 次改动，再早的已经清掉了。` : `The last ${KEPT} changes are kept; older ones are gone.`}</p>}
         </div>
       </div>
     </div>

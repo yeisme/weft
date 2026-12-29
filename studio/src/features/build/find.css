@@ -1,0 +1,17 @@
+@layer components {
+  .weft-find { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: min(100%, 820px); margin: 0 auto 8px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
+  .weft-find-query, .weft-find-replace, .weft-find-tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .weft-find-query { flex: 1 1 180px; gap: 8px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-find input { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 4px; border: 0; border-radius: var(--radius-control-sm); color: var(--ink); background: transparent; font-size: 14px; }
+  .weft-find input::placeholder { color: var(--ink-3); }
+  .weft-find input:focus-visible, [data-block-kind][data-find-active] { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+  .weft-find-tools { margin-left: auto; }
+  .weft-find-replace { flex-basis: 100%; padding-left: 23px; }
+  @media (max-width: 767px) {
+    .weft-find, .weft-find-tools, .weft-find-replace { gap: 8px; }
+    .weft-find input { height: 44px; font-size: 16px; }
+    .weft-find-replace { padding: 0; flex-wrap: wrap; justify-content: flex-end; }
+    .weft-find-replace input { flex-basis: 100px; }
+    .weft-find-replace .weft-tool { padding-inline: 8px; }
+  }
+}

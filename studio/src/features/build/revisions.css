@@ -1,0 +1,52 @@
+/* The earlier versions of a document: a sheet at the side, one line each, the change opening below its line. */
+@layer components {
+  .weft-revs { display: flex; flex-direction: column; width: 100%; max-width: 440px; height: 100%; border-left: 1px solid var(--line-strong); color: var(--ink); background: var(--bg-elevated); box-shadow: var(--shadow-float); outline: none; }
+  .weft-revs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+  .weft-revs-head h2 { font-size: 15px; line-height: 22px; font-weight: 600; }
+  .weft-revs-head p { margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+  .weft-revs-head > .weft-icon-btn { flex: none; margin: -5px -8px 0 0; }
+  .weft-revs-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; }
+  .weft-revs-list > :first-child { margin-top: 6px; }
+  .weft-revs-list > p.weft-part-none { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+  .weft-revs li + li > .weft-line::before { content: ""; position: absolute; inset: 0 12px auto; height: 1px; background: var(--line); }
+  .weft-revs li + li > .weft-line:is(:hover, :focus-within, [data-current])::before { opacity: 0; }
+
+  /* The line itself is what opens the change. */
+  .weft-rev-open { display: flex; flex: 1; align-items: center; align-self: stretch; gap: 8px; min-width: 0; margin-left: -4px; border-radius: 6px; text-align: left; cursor: pointer; }
+  /* The line that is open stays in sight while its change is read, and its way back with it. */
+  .weft-revs li > .weft-line[data-current] { position: sticky; z-index: 2; top: 0; background: linear-gradient(var(--bg-hover), var(--bg-hover)) var(--bg-elevated); }
+  .weft-rev-open svg { transition: transform var(--dur-micro) var(--ease-spring); }
+  .weft-rev-open svg[data-turn] { transform: rotate(90deg); }
+  .weft-rev-clause { display: inline-block; }
+  .weft-rev-changes { padding: 6px 0 16px 24px; }
+  .weft-rev-changes > .weft-seg { margin-bottom: 10px; }
+  .weft-rev-note { margin-bottom: 6px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+  .weft-rev-page { overflow-wrap: anywhere; }
+  .weft-rev-only { margin-top: 6px; margin-left: -12px; }
+
+  @media (prefers-reduced-motion: reduce) { .weft-rev-open svg { transition: none; } }
+}
+
+/* The rules of the prose are in no layer, so these are not either. A whole version is read in a narrow sheet. */
+.weft-revs .weft-prose { max-width: none; font-size: 13px; line-height: 1.7; }
+.weft-revs .weft-prose h1 { font-size: 17px; line-height: 25px; }
+.weft-revs .weft-prose h2 { font-size: 15px; line-height: 23px; }
+.weft-revs .weft-prose :is(h3, h4) { font-size: 13px; line-height: 21px; }
+
+@layer components {
+  .weft-rev-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+  .weft-rev-clause { max-width: 100%; overflow-wrap: anywhere; }
+  .weft-rev-changes > .weft-seg { max-width: 100%; }
+  .weft-rev-changes > .weft-seg > button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 26px; white-space: normal; text-wrap: balance; }
+  [data-reduced-motion="true"] .weft-rev-open svg { transition: none; }
+  @media (max-width: 767px) {
+    .weft-revs .weft-line { gap: 8px; }
+    .weft-revs .weft-line-acts { opacity: 1; }
+    .weft-rev-changes { padding-left: 0; }
+    .weft-rev-changes > .weft-seg { display: flex; gap: 8px; }
+    .weft-rev-changes > .weft-seg > button { min-height: 44px; min-width: 44px; padding-inline: 6px; }
+    .weft-rev-open { min-height: 44px; }
+    .weft-rev-open b { white-space: normal; }
+  }
+}

@@ -1,137 +1,106 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { DiffRows, type DiffRow } from '../../components/page/DiffRows'
+import { Choice } from '../../components/page/PageBar'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { revisionReasonLabel, useDocsT } from '../../i18n/m18DocsCopy'
-import { useM20EditorT } from '../../i18n/m20EditorCopy'
-import { compressDiff, diffLines, type DiffLine, type RevisionView } from './revisionDiff'
+import { useI18n } from '../../i18n'
+import { compressDiff, diffLines, type DiffLine } from './revisionDiff'
+import { sameState } from './revisionWords'
+import type { RevisionSnapshot } from './useProjectDocUndo'
 
-export type { RevisionView }
+/** A line with the words that differ marked inside it. */
+const marked = (line: DiffLine): ReactNode => line.wordSpans?.length
+  ? line.wordSpans.map((span, i) => (span.kind === 'unchanged' ? <span key={i}>{span.text}</span> : <mark key={i}>{span.text}</mark>))
+  : line.text
 
-function renderLineBody(line: DiffLine) {
-  if (!line.wordSpans || line.wordSpans.length === 0) {
-    return line.text || '\u00a0'
+function rowOf(line: DiffLine, zh: boolean): DiffRow {
+  if (line.kind === 'context') {
+    const left = /\d+/.exec(line.text)?.[0] ?? ''
+    return { kind: 'gap', text: zh ? `… ${left} 行没变 …` : `… ${left} lines the same …` }
   }
-  return line.wordSpans.map((span, idx) => {
-    if (span.kind === 'added') {
-      return (
-        <mark
-          key={idx}
-          className="rounded-[2px] bg-[var(--ok-border)]/40 px-0.5 text-[var(--ink)] font-semibold"
-        >
-          {span.text}
-        </mark>
-      )
-    }
-    if (span.kind === 'removed') {
-      return (
-        <mark
-          key={idx}
-          className="rounded-[2px] bg-[var(--danger)]/20 px-0.5 text-[var(--danger)] line-through"
-        >
-          {span.text}
-        </mark>
-      )
-    }
-    return <span key={idx}>{span.text}</span>
-  })
+  return { kind: line.kind === 'added' ? 'add' : line.kind === 'removed' ? 'del' : 'same', text: marked(line) }
 }
 
-/**
- * #32 Visual line diff — green additions on `--ok-bg`, red strikethrough deletions on
- * `--danger-bg`, Myers word-level highlight spans, monospace line numbers, and a "Changes only" toggle.
- */
-export function RevisionDiffView({ from, to, testId }: { from: string; to: string; testId: string }) {
-  const dt = useDocsT()
-  const mt = useM20EditorT()
-  const [changesOnly, setChangesOnly] = useState(false)
+/** What was taken away and what was put in between two texts. A few lines stand around each change; on request only the changes. */
+export function RevisionDiffView({ from, to, testId, label, head = [] }: {
+  from: string
+  to: string
+  testId: string
+  label?: string
+  /** Changes to what is not in the text: the title, the summary. */
+  head?: readonly DiffRow[]
+}) {
+  const zh = useI18n().locale === 'zh-CN'
+  const [onlyChanges, setOnlyChanges] = useState(false)
   const result = useMemo(() => diffLines(from, to), [from, to])
-  const lines = useMemo(() => {
-    const compressed = compressDiff(result.lines, 2)
-    return changesOnly
-      ? compressed.filter((l) => l.kind === 'added' || l.kind === 'removed')
-      : compressed
-  }, [result, changesOnly])
 
   if (result.truncated) {
-    return (
-      <p data-testid={`${testId}-truncated`} className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-3 text-[11px] text-[var(--ink-3)]">
-        {dt('diffTooLarge')}
-      </p>
-    )
+    return <>
+      {head.length > 0 && <DiffRows prose rows={head} label={label ?? (zh ? '改了什么' : 'What changed')} />}
+      <p className="weft-part-none" data-testid={`${testId}-truncated`}>{zh ? '这一版太长，没法逐行比较。看全文吧。' : 'Too long to compare line by line. Read the full text.'}</p>
+    </>
   }
 
+  const lines = onlyChanges ? result.lines.filter((line) => line.kind === 'added' || line.kind === 'removed') : compressDiff(result.lines, 2)
+  // Blank lines say nothing when words are compared.
+  const rows = [...head, ...lines.filter((line) => line.kind === 'context' || line.text.trim() !== '').map((line) => rowOf(line, zh))]
   return (
-    <div data-testid={`${testId}-visual`} className="overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] font-mono text-[10.5px] leading-relaxed">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium">
-        <div className="flex items-center gap-1.5">
-          <span className="rounded-[var(--radius-micro)] bg-[var(--ok-bg)] px-1.5 py-px text-[var(--ok)] tabular-nums">
-            {dt('diffAddedLines', { count: result.added })}
-          </span>
-          <span className="rounded-[var(--radius-micro)] bg-[var(--danger-bg)] px-1.5 py-px text-[var(--danger)] tabular-nums">
-            {dt('diffRemovedLines', { count: result.removed })}
-          </span>
-        </div>
-        <button
-          type="button"
-          data-testid={`${testId}-changes-only`}
-          aria-pressed={changesOnly}
-          onClick={() => setChangesOnly((v) => !v)}
-          className={`rounded-[var(--radius-micro)] border px-1.5 py-0.5 text-[10px] font-sans transition-colors ${
-            changesOnly
-              ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
-              : 'border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-          }`}
-        >
-          {changesOnly ? mt('diff.showAll') : mt('diff.changesOnly')}
+    <div data-testid={`${testId}-visual`}>
+      {rows.some((row) => row.kind === 'add' || row.kind === 'del')
+        ? <DiffRows prose rows={rows} label={label ?? (zh ? '改了什么' : 'What changed')} rowTestId={`${testId}-line`} />
+        : <p className="weft-part-none">{zh ? '文字没有看得出的变化。' : 'No change you could see in the words.'}</p>}
+      {result.lines.some((line) => line.kind === 'unchanged') && (
+        <button type="button" className="weft-tool weft-rev-only" data-testid={`${testId}-changes-only`} aria-pressed={onlyChanges} onClick={() => setOnlyChanges((v) => !v)}>
+          {zh ? '只看改动' : 'Changes only'}
         </button>
-      </div>
-      <ol className="divide-y divide-[var(--line)]">
-        {lines.map((line, idx) => {
-          const added = line.kind === 'added'
-          const removed = line.kind === 'removed'
-          const context = line.kind === 'context'
-          const spoken = added ? dt('diffAddedPrefix') : removed ? dt('diffRemovedPrefix') : dt('diffUnchangedPrefix')
-          return (
-            <li
-              key={`${line.oldNo}-${line.newNo}-${idx}`}
-              data-testid={`${testId}-line`}
-              data-kind={line.kind}
-              className={`grid grid-cols-[2.25rem_1fr] items-start gap-1 px-1 py-px ${
-                added ? 'bg-[var(--ok-bg)]' : removed ? 'bg-[var(--danger-bg)]' : context ? 'text-[var(--ink-3)]' : ''
-              }`}
-            >
-              <span className="select-none pr-1 text-right text-[var(--ink-3)] tabular-nums">
-                {context ? '' : (line.newNo ?? line.oldNo ?? '')}
-              </span>
-              <span className={`whitespace-pre-wrap break-words ${removed && !line.wordSpans ? 'text-[var(--danger)] line-through' : removed ? 'text-[var(--danger)]' : added ? 'text-[var(--ink)]' : context ? 'text-center italic' : 'text-[var(--ink-2)]'}`}>
-                {!context && <span className="sr-only">{spoken} </span>}
-                {!context && <span aria-hidden="true" className="mr-1 inline-block w-2 text-center">{added ? '+' : removed ? '−' : ' '}</span>}
-                {renderLineBody(line)}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+      )}
     </div>
   )
 }
 
-/** Localised `reason` pill for a revision (never leaks raw enum codes like `autosave`). */
-export function RevisionReasonPill({ reason, locale }: { reason: string; locale: 'zh-CN' | 'en' }) {
-  if (!reason) return null
-  return (
-    <span
-      data-testid="revision-reason"
-      className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-px text-[9px] font-medium text-[var(--ink-2)]"
-    >
-      {revisionReasonLabel(locale, reason)}
-    </span>
-  )
-}
+const titleRows = (from: RevisionSnapshot, to: RevisionSnapshot, zh: boolean): DiffRow[] => ([
+  [zh ? '标题' : 'Title', from.title, to.title],
+  [zh ? '摘要' : 'Summary', from.summary, to.summary],
+] as const).flatMap(([name, was, is]) => (was === is ? [] : [
+  ...(was ? [{ kind: 'del' as const, text: `${name}${zh ? '：' : ': '}${was}` }] : []),
+  ...(is ? [{ kind: 'add' as const, text: `${name}${zh ? '：' : ': '}${is}` }] : []),
+]))
 
-export function RenderedRevisionPreview({ content, testId }: { content: string; testId: string }) {
+type View = 'made' | 'now' | 'page'
+
+/** What opens below a version: what it changed, how it differs from what is on screen, or the whole of it as a page. */
+export function RevisionChanges({ id, state, before, current }: {
+  id: string
+  state: RevisionSnapshot
+  /** What was there before this version, if a record of it is kept. */
+  before?: RevisionSnapshot
+  current: RevisionSnapshot
+}) {
+  const zh = useI18n().locale === 'zh-CN'
+  const views = [
+    before && { value: 'made' as const, label: zh ? '这一版改了什么' : 'What it changed', testId: `revision-view-made-${id}` },
+    !sameState(state, current) && { value: 'now' as const, label: zh ? '和现在比' : 'Against now', testId: `revision-view-now-${id}` },
+    { value: 'page' as const, label: zh ? '全文' : 'Full text', testId: `revision-view-page-${id}` },
+  ].filter((view) => !!view)
+  const [chosen, setChosen] = useState<View | null>(null)
+  const view = views.some((v) => v.value === chosen) ? chosen : views[0].value
+
   return (
-    <div className="mt-2.5 max-h-64 overflow-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5">
-      <WeftMarkdown content={content} compact showToolbar={false} hideMeta testId={testId} />
+    <div className="weft-rev-changes" data-testid={`revision-changes-${id}`}>
+      {views.length > 1 && <Choice label={zh ? '看什么' : 'What to see'} value={view!} onChange={setChosen} options={views} />}
+      {view === 'made' && before && (
+        <RevisionDiffView from={before.doc} to={state.doc} head={titleRows(before, state, zh)} testId={`revision-visual-${id}`} label={zh ? '这一版改了什么' : 'What it changed'} />
+      )}
+      {view === 'now' && (
+        <>
+          <p className="weft-rev-note">{zh ? '回到这一版会这样改现在的文档：' : 'Going back to it would change the document like this:'}</p>
+          <RevisionDiffView from={current.doc} to={state.doc} head={titleRows(current, state, zh)} testId={`revision-visual-${id}`} label={zh ? '回到这一版会改什么' : 'What going back would change'} />
+        </>
+      )}
+      {view === 'page' && (
+        <div className="weft-rev-page">
+          <WeftMarkdown content={state.doc} compact uiMode="readonly" showToolbar={false} hideMeta testId={`revision-preview-${id}`} />
+        </div>
+      )}
     </div>
   )
 }
