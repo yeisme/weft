@@ -2,7 +2,7 @@
 @layer components {
   .weft-revs { display: flex; flex-direction: column; width: 100%; max-width: 440px; height: 100%; border-left: 1px solid var(--line-strong); color: var(--ink); background: var(--bg-elevated); box-shadow: var(--shadow-float); outline: none; }
   .weft-revs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
-  .weft-revs-head h2 { font-size: 15px; line-height: 22px; font-weight: 600; }
+  .weft-revs-head h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
   .weft-revs-head p { margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 18px; text-wrap: pretty; }
   .weft-revs-head > .weft-icon-btn { flex: none; margin: -5px -8px 0 0; }
   .weft-revs-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; }
@@ -25,14 +25,20 @@
   .weft-rev-page { overflow-wrap: anywhere; }
   .weft-rev-only { margin-top: 6px; margin-left: -12px; }
 
+  @keyframes weft-revisions-in { from { opacity: 0; transform: translateX(28px); } }
+  @keyframes weft-revisions-fade { from { opacity: 0; } }
+  .weft-revs { animation: weft-revisions-fade var(--dur-micro) ease-out; }
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-reduced-motion="true"]) .weft-revs { animation: weft-revisions-in var(--dur-drawer) var(--ease-spring); }
+  }
   @media (prefers-reduced-motion: reduce) { .weft-rev-open svg { transition: none; } }
 }
 
 /* The rules of the prose are in no layer, so these are not either. A whole version is read in a narrow sheet. */
 .weft-revs .weft-prose { max-width: none; font-size: 13px; line-height: 1.7; }
-.weft-revs .weft-prose h1 { font-size: 17px; line-height: 25px; }
-.weft-revs .weft-prose h2 { font-size: 15px; line-height: 23px; }
-.weft-revs .weft-prose :is(h3, h4) { font-size: 13px; line-height: 21px; }
+.weft-revs .weft-prose h1 { font-size: var(--text-title); line-height: var(--leading-title); }
+.weft-revs .weft-prose h2 { font-size: var(--text-emph); line-height: var(--leading-emph); }
+.weft-revs .weft-prose :is(h3, h4) { font-size: var(--text-body); line-height: var(--leading-body); }
 
 @layer components {
   .weft-rev-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }

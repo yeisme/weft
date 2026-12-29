@@ -38,6 +38,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('reserves link rows while loading and clears busy when real data arrives', async () => {
+  service([link({})])
+  show()
+  const busy = screen.getByRole('status', { busy: true })
+  expect(busy).toHaveTextContent('正在读取分享链接')
+  expect(busy.querySelectorAll('.weft-line[data-tall]')).toHaveLength(3)
+  await screen.findByTestId('share-row-tok_one')
+  expect(busy).not.toBeInTheDocument()
+})
+
 it('goes straight to making the first link, and has it ready to copy', async () => {
   const sent = service([])
   const copied = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)

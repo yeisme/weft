@@ -10,7 +10,7 @@ import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../compone
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
-import { Skeleton } from '../../components/ui/Skeleton'
+import { LoadingRows } from '../../components/page/LoadingRows'
 import { Switch } from '../../components/ui/Switch'
 import { useI18n } from '../../i18n'
 import { addressOf, expired, ShareLinkRow } from './ShareLinkRow'
@@ -166,7 +166,7 @@ function ShareWindow({ projectId, projectTitle, translated = false, readOnly = f
         ))}
         {error && <Say tone="bad" role="alert">{error}</Say>}
 
-        {query.isLoading ? <Skeleton lines={4} />
+        {query.isLoading ? <LoadingRows label={zh ? '正在读取分享链接' : 'Loading shared links'} />
           : query.isError && !query.data ? <p className="weft-part-none" role="alert">{zh ? '没读出来。' : 'Could not load links.'} <button type="button" className="weft-tool" onClick={() => void query.refetch()}>{zh ? '再试一次' : 'Try again'}</button></p>
             : shares.length > 0 ? (
               <ul className="weft-links">

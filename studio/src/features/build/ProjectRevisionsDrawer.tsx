@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 import { historyQueryKeys, listProjectRevisions, restoreProjectRevision } from '../../api/endpoints/changes'
 import { WeftAPIError } from '../../api/client'
 import { updateProject } from '../../api/endpoints/projects'
-import { Skeleton } from '../../components/ui/Skeleton'
+import { LoadingRows } from '../../components/page/LoadingRows'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useFocusTrap } from '../../components/ui/useFocusTrap'
 import { useI18n } from '../../i18n'
@@ -179,7 +179,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
               <button type="button" className="weft-tool" data-testid="revisions-retry" onClick={() => void query.refetch()}>{zh ? '再试一次' : 'Try again'}</button>
             </p>
           ) : query.isLoading ? (
-            <Skeleton lines={4} label={t('revisions.loading')} />
+            <LoadingRows label={t('revisions.loading')} />
           ) : versions.length === 0 ? (
             <p className="weft-part-none" data-testid="revisions-empty">{zh ? '还没有历史版本。改过并保存之后就有了。' : 'Your first edit will appear here when you save.'}</p>
           ) : (
