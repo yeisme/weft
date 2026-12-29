@@ -593,6 +593,9 @@ func (p *Packer) collectEntities(ctx context.Context, opts ExportOptions) ([]dom
 		for j := range proj.Assets {
 			proj.Assets[j].Asset = nil
 		}
+		if !opts.IncludePrivate { // what a work has earned is between its maker and Weft
+			proj.SalesCount, proj.RevenueCents, proj.ExportCount = 0, 0, 0
+		}
 	}
 	for i := range collections {
 		col := &collections[i]

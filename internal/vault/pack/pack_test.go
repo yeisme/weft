@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/pack"
+	"github.com/yeisme/weft/internal/vault/store"
 )
 
 func TestCreatorPackExportPrivacyAndRoundTrip(t *testing.T) {
@@ -304,6 +306,11 @@ func TestCreatorPackReadableAssetRefRewriteAndPrivateRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	sold, earned := int64(14), int64(68600)
+	if _, err := src.Store().UpdateProject(ctx, proj.ID, store.ProjectPatch{SalesCount: &sold, RevenueCents: &earned}); err != nil {
+		t.Fatal(err)
+	}
+
 	exporter, _ := pack.NewPackerFromService(src)
 	importer, _ := pack.NewPackerFromService(dst)
 	var archive bytes.Buffer
@@ -312,6 +319,15 @@ func TestCreatorPackReadableAssetRefRewriteAndPrivateRedaction(t *testing.T) {
 	}
 	if bytes.Contains(archive.Bytes(), []byte("Private Client Brief")) {
 		t.Fatal("private readable mention label leaked into exported pack archive!")
+	}
+	for _, own := range []bool{false, true} {
+		var out bytes.Buffer
+		if _, err := exporter.ExportToWriter(ctx, &out, pack.ExportOptions{ProjectID: proj.ID, IncludePrivate: own}); err != nil {
+			t.Fatal(err)
+		}
+		if told := strings.Contains(manifestIn(t, out.Bytes()), "68600"); told != own {
+			t.Fatalf("what the work earned is in the pack: %v, with private things: %v", told, own)
+		}
 	}
 
 	imp, err := importer.ImportFromReaderAt(ctx, bytes.NewReader(archive.Bytes()), int64(archive.Len()), false)
@@ -339,6 +355,19 @@ func TestCreatorPackReadableAssetRefRewriteAndPrivateRedaction(t *testing.T) {
 	if len(trs) != 1 || !strings.Contains(trs[0].MarkdownDoc, "@[Swiss Editorial Paper Grid](weft://asset/"+mappedPub+")") || strings.Contains(trs[0].MarkdownDoc, "Private Client Brief") {
 		t.Fatalf("unexpected imported EN translation markdown_doc: %+v", trs)
 	}
+}
+
+func manifestIn(t *testing.T, archive []byte) string {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := fs.ReadFile(z, "manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
 
 func TestPackIncludesAssetRegionsAndExcludesCompanionClients(t *testing.T) {
