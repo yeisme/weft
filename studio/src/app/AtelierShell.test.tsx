@@ -68,6 +68,14 @@ describe('Atelier shell layout contract', () => {
     expect(bar.queryByTestId('theme-switcher-btn')).toBeNull()
   })
 
+  it.each(['/settings', '/settings/appearance', '/insights'])('keeps search and history but omits capture on %s', (route) => {
+    renderTopBar(route)
+    const bar = within(screen.getByTestId('top-query-bar'))
+    expect(bar.queryByTestId('top-capture-btn')).toBeNull()
+    expect(bar.getByTestId('sooty-query-input')).toBeInTheDocument()
+    expect(bar.getByTestId('undo-history-trigger')).toBeInTheDocument()
+  })
+
   it('keeps TopSearchCapsule free of clipped predicate chips and shows only free-text keywords', () => {
     renderTopBar('/library?q=type:video+rating:%3E%3D4+swiss')
     const bar = screen.getByTestId('top-query-bar')
@@ -130,6 +138,13 @@ describe('Atelier shell layout contract', () => {
       expect(bar).toHaveClass('h-[56px]')
       expect(within(bar).queryByTestId('theme-switcher-btn')).not.toBeInTheDocument()
       expect(within(bar).getByTestId('mobile-menu-btn')).toBeInTheDocument()
+      const search = within(bar).getByTestId('sooty-query-input')
+      expect(search).toHaveClass('h-11', 'text-[16px]')
+      fireEvent.change(search, { target: { value: 'winter' } })
+      const clear = within(bar).getByTestId('search-clear-keywords')
+      expect(clear).toHaveClass('max-md:size-11')
+      fireEvent.click(clear)
+      expect(search).toHaveValue('')
     } finally {
       restore()
     }

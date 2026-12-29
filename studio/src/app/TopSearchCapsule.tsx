@@ -148,7 +148,7 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
         }}
         className={`weft-search flex w-full max-w-[460px] items-center ${
           isMobile
-            ? 'h-10 gap-2 px-3.5'
+            ? 'h-11 gap-2 px-3.5'
             : compactCollapsed
               ? 'h-9 cursor-pointer justify-center gap-0 px-0'
               : 'h-9 gap-2 px-3.5'
@@ -256,7 +256,7 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
               ? t('nav.search')
               : t('search.spotlightPlaceholder')
           }
-          className={`weft-bare-input bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
+          className={`weft-bare-input bg-transparent ${isMobile ? 'h-11 text-[16px]' : 'text-[13px]'} text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
             compactCollapsed
               ? 'w-0 min-w-0 flex-none opacity-0'
               : 'min-w-0 flex-1'
@@ -264,15 +264,17 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
         />
 
         {!compactCollapsed && inputValue ? (
-          <button
-            type="button"
-            data-testid="search-clear-keywords"
-            aria-label={t('query.clearAll')}
-            onClick={clearKeywordsOnly}
-            className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3 w-3" />
-          </button>
+          <Tooltip label={t('query.clearAll')} side="bottom">
+            <button
+              type="button"
+              data-testid="search-clear-keywords"
+              aria-label={t('query.clearAll')}
+              onClick={clearKeywordsOnly}
+              className="grid shrink-0 cursor-pointer place-items-center rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] max-md:-mr-3 max-md:size-11"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </Tooltip>
         ) : !compactCollapsed ? (
           <kbd className="weft-kbd hidden 2xl:inline-block">⌘K</kbd>
         ) : null}

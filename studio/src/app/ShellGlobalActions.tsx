@@ -28,6 +28,7 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
 
   const canOpenDetails = canOpenRightDetails(pathname, Boolean(useInspectorHost()?.selection))
   const isRightPinned = rightDrawerMode === 'pinned' && inspectorOpen
+  const showCapture = pathname !== '/insights' && pathname !== '/settings' && !pathname.startsWith('/settings/')
 
   const openPanel = () => {
     if (canOpenDetails) setRightDrawerMode('pinned')
@@ -43,9 +44,11 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
       {!isMobile && !daemonReadonly && (
         <>
           <SlotHost name="main" />
-          <div className="weft-slot-rest">
-            <NewButton label={t('query.capture')} keys={['mod', 'N']} testId="top-capture-btn" onClick={() => openCaptureModal('local')} />
-          </div>
+          {showCapture && (
+            <div className="weft-slot-rest">
+              <NewButton label={t('query.capture')} keys={['mod', 'N']} testId="top-capture-btn" onClick={() => openCaptureModal('local')} />
+            </div>
+          )}
         </>
       )}
 

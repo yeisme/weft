@@ -160,7 +160,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         )}
       </div>
 
-      <div className="weft-global-actions flex shrink-0 items-center gap-1">
+      <div className="weft-global-actions flex shrink-0 items-center gap-1 max-md:gap-2">
         <ShellGlobalActions isMobile={isMobile} />
       </div>
     </header>
