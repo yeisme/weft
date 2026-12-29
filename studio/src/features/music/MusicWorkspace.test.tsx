@@ -471,7 +471,9 @@ describe('FloatingMiniPlayer', () => {
 
     const nav = zIndexOf(screen.getByTestId('mobile-bottom-nav'))
     const mini = zIndexOf(screen.getByTestId('floating-mini-player'))
-    const modal = zIndexOf(screen.getByText('Probe modal').closest('[class*="z-["]') as Element)
+    const backdrop = screen.getByText('Probe modal').closest('[role="dialog"]')?.parentElement
+    expect(backdrop).toHaveClass('z-[var(--z-modal)]')
+    const modal = Number(/--z-modal:\s*(\d+);/.exec(readFileSync('src/styles/paperTokens.css', 'utf8'))?.[1])
     const toasts = zIndexOf(document.querySelector('[aria-live="polite"]') as Element)
 
     act(() => player().openSheet('player'))
