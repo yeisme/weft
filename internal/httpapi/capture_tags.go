@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -400,12 +401,48 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 		actor = "user"
 	}
 	ctx := r.Context()
-	resp := ApplyTagClassifyResponse{ChangeIDs: []string{}, Warnings: []string{}}
-	changedAssets := map[string]bool{}
-	remap := map[string]string{} // merged source → canonical target
+	batch := tagClassification{
+		req:           req,
+		resp:          ApplyTagClassifyResponse{ChangeIDs: []string{}, Warnings: []string{}},
+		changedAssets: map[string]bool{}, remap: map[string]string{},
+	}
+	batch.merge(ctx, st, actor)
+	batch.assignGroups(ctx, st)
+	batch.tagAssets(ctx, st)
+	resp := batch.resp
+	ids := make([]string, 0, len(batch.changedAssets))
+	for id := range batch.changedAssets {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	s.syncIndexAssets(ctx, st, ids)
+	if len(ids) > 0 || len(resp.Groups) > 0 {
+		s.publishEvent(ctx, domain.EventCreatorTags, map[string]any{
+			"op": "auto_classify", "groups": resp.Applied.Groups, "merges": resp.Applied.Merges, "tagged_assets": resp.Applied.TaggedAssets,
+		})
+	}
+	if n := len(resp.ChangeIDs); n > 0 {
+		resp.ChangeID = resp.ChangeIDs[n-1]
+	}
+	if resp.ChangeID != "" {
+		s.recordTelemetry(ctx, "tags", "apply_classify", "ok", 0)
+	}
+	s.invalidateCacheDomains(tagMutationDomains...)
+	WriteJSON(w, http.StatusOK, resp)
+}
 
-	// 1) Merges -----------------------------------------------------------------
-	for _, m := range req.Merges {
+// One batch is confined to a request. Only applied merges affect later group
+// membership. Preserve change order so the UI can undo the last change first.
+type tagClassification struct {
+	req           ApplyTagClassifyRequest
+	resp          ApplyTagClassifyResponse
+	changedAssets map[string]bool
+	remap         map[string]string
+}
+
+func (batch *tagClassification) merge(ctx context.Context, st *store.Store, actor string) {
+	resp := &batch.resp
+	for _, m := range batch.req.Merges {
 		if len(m.Sources) == 0 || strings.TrimSpace(m.Target) == "" {
 			resp.Warnings = append(resp.Warnings, "skipped a merge with missing sources or target")
 			continue
@@ -417,11 +454,11 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 		}
 		for _, src := range m.Sources {
 			if t, perr := domain.ParseTag(src); perr == nil && t.Key() != strings.TrimSpace(m.Target) {
-				remap[t.Key()] = strings.TrimSpace(m.Target)
+				batch.remap[t.Key()] = strings.TrimSpace(m.Target)
 			}
 		}
 		for _, id := range ids {
-			changedAssets[id] = true
+			batch.changedAssets[id] = true
 		}
 		if chgID != "" {
 			resp.ChangeIDs = append(resp.ChangeIDs, chgID)
@@ -429,10 +466,12 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 		resp.Applied.Merges++
 		resp.Merges = append(resp.Merges, ApplyTagClassifyMergeResult{Target: m.Target, Sources: m.Sources, Affected: aff, ChangeID: chgID})
 	}
+}
 
-	// 2) Groups + tag meta --------------------------------------------------------
+func (batch *tagClassification) assignGroups(ctx context.Context, st *store.Store) {
+	resp := &batch.resp
 	existingGroups, _ := st.ListTagGroups(ctx)
-	for _, g := range req.Groups {
+	for _, g := range batch.req.Groups {
 		name := strings.TrimSpace(g.Name)
 		if name == "" {
 			resp.Warnings = append(resp.Warnings, "skipped a group without a name")
@@ -449,7 +488,7 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 				continue
 			}
 			k := t.Key()
-			if tgt, ok := remap[k]; ok {
+			if tgt, ok := batch.remap[k]; ok {
 				k = tgt
 			}
 			keys = append(keys, k)
@@ -489,14 +528,17 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 		resp.Applied.GroupTags += applied
 		resp.Groups = append(resp.Groups, ApplyTagClassifyGroupResult{GroupID: groupID, Name: name, Color: color, Created: created, Tags: applied})
 	}
+}
 
-	// 3) Asset tag additions (grouped by identical tag set to minimise change log rows)
+// Identical tag sets share a single change log entry in first-seen order.
+func (batch *tagClassification) tagAssets(ctx context.Context, st *store.Store) {
+	resp := &batch.resp
 	buckets := map[string]struct {
 		tags  []domain.AssetTag
 		added []string
 	}{}
 	bucketOrder := []string{}
-	for _, at := range req.AssetTags {
+	for _, at := range batch.req.AssetTags {
 		assetID := strings.TrimSpace(at.AssetID)
 		if assetID == "" {
 			continue
@@ -547,31 +589,11 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 			resp.ChangeIDs = append(resp.ChangeIDs, res.ChangeID)
 		}
 		for _, id := range res.UpdatedIDs {
-			changedAssets[id] = true
+			batch.changedAssets[id] = true
 			resp.Applied.TaggedAssets++
 			resp.Applied.AssetTags += len(b.tags)
 		}
 	}
-
-	ids := make([]string, 0, len(changedAssets))
-	for id := range changedAssets {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	s.syncIndexAssets(ctx, st, ids)
-	if len(ids) > 0 || len(resp.Groups) > 0 {
-		s.publishEvent(ctx, domain.EventCreatorTags, map[string]any{
-			"op": "auto_classify", "groups": resp.Applied.Groups, "merges": resp.Applied.Merges, "tagged_assets": resp.Applied.TaggedAssets,
-		})
-	}
-	if n := len(resp.ChangeIDs); n > 0 {
-		resp.ChangeID = resp.ChangeIDs[n-1]
-	}
-	if resp.ChangeID != "" {
-		s.recordTelemetry(ctx, "tags", "apply_classify", "ok", 0)
-	}
-	s.invalidateCacheDomains(tagMutationDomains...)
-	WriteJSON(w, http.StatusOK, resp)
 }
 
 func dedupeSorted(keys []string) []string {
