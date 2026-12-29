@@ -10,7 +10,7 @@ Weft shares are portable archives. Extract an archive to a static host or send t
 
 ## Export
 
-Everything that goes out of Weft is on one page, **Deliver** (`/share`):
+Open **Deliver** (`/share`) to manage portable archives and publishing.
 
 - **Works** lists what is ready, with what is still missing. **Export** asks who may see it, checks what goes along and writes the file. If an access code was made, it is shown then.
 - **Sent** keeps every share: its versions and, for sealed ones, who has a code. Add somebody, copy their link or show it as a QR code, revoke a code, or save the list of names as CSV. A code can be read again until Weft is closed; the ledger never returns it.
@@ -26,6 +26,12 @@ weft share export --project PROJECT_ID --visibility sealed --series SERIES_ID --
 ```
 
 Sealed exports require at least one active code. Create and manage codes with `weft share codes SERIES_ID`. Plaintext is returned only when a code is created. Use `weft share link --site-url URL --code CODE` to format a recipient fragment link, `--site-url URL` when creating a code to print one immediately, or `--csv` to export non-secret recipient metadata.
+
+## Export a single document
+
+In Build, open **More → Export**. A web page is a single HTML file with its own pictures and print styles. It opens directly from disk. **Copy the text** uses the same filtered document for rich text and plain text, without pictures. Both actions wait for pending edits to be saved. If saving fails, the draft stays in the editor. The outline includes headings, word count, reading time and task progress.
+
+Your own Markdown download keeps the original references and can include the document properties. Check it before sending. A live link and its Markdown download omit private assets, private properties and comments. An asset comparison shows only its saved pair when both assets can be shared.
 
 ## A link from the running Studio
 

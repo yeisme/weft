@@ -126,6 +126,10 @@ func (s *Server) handleProjectPageHTML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Weft-Withheld", strconv.Itoa(doc.Withheld))
+	// A Studio on an allowed development origin needs the count as well.
+	if w.Header().Get("Access-Control-Allow-Origin") != "" {
+		w.Header().Add("Access-Control-Expose-Headers", "X-Weft-Withheld")
+	}
 	var page []byte
 	if fragment {
 		page = []byte(doc.Fragment(speaks))

@@ -6,15 +6,43 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/workpage"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
+
+func TestDocumentPageInHeadlessStudio(t *testing.T) {
+	_, svc := newTestServer(t)
+	const studio = "http://127.0.0.1:5178"
+	srv := httpapi.NewServer(kernel.NewCoreService(kernel.CoreServiceConfig{Vault: svc}), httpapi.Options{
+		DataDir: t.TempDir(), VaultService: svc, APIToken: builtinToken, AllowedOrigins: []string{studio},
+	}, httpapi.RuntimeOptions{Mode: "headless"})
+	var project apitypes.CreatorProjectDTO
+	made := doJSONReq(t, srv, http.MethodPost, "/api/v1/projects", builtinToken, map[string]any{"title": "Draft", "markdown_doc": "First page"})
+	if err := json.Unmarshal(made.Body.Bytes(), &project); err != nil || project.ID == "" {
+		t.Fatalf("project: %d %v", made.Code, err)
+	}
+	path := "/api/v1/projects/" + project.ID + "/page.html"
+	if rec := doJSONReq(t, srv, http.MethodGet, path, "", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("headless read without a session: %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+path+"?part=text", nil)
+	req.Header.Set(httpapi.TokenHeaderName, builtinToken)
+	req.Header.Set("Origin", studio)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	exposed := strings.Join(rec.Header().Values("Access-Control-Expose-Headers"), ",")
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Weft-Withheld") != "0" || !strings.Contains(exposed, "X-Weft-Withheld") || !strings.Contains(exposed, "X-Request-ID") {
+		t.Errorf("Studio cannot read the count: status %d, exposed %q", rec.Code, exposed)
+	}
+}
 
 func TestADocumentIsSavedAsOnePage(t *testing.T) {
 	srv, svc := newTestServer(t)
