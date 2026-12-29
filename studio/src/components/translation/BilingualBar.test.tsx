@@ -200,7 +200,7 @@ describe('BilingualBar & GlossaryModal', () => {
 
     fireEvent.change(screen.getByLabelText('原文术语'), { target: { value: 'Weft' } })
     fireEvent.change(screen.getByLabelText('固定译法'), { target: { value: 'Weft' } })
-    fireEvent.click(screen.getByRole('button', { name: /添加锁定/ }))
+    fireEvent.click(screen.getByRole('button', { name: '加入' }))
 
     await waitFor(() => {
       expect(screen.getByTestId('glossary-term-gls_2')).toHaveTextContent('Weft')

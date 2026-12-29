@@ -43,16 +43,16 @@ export function HistoryShareStrip({ picker, className = '' }: HistoryShareStripP
         event.stopPropagation()
         picker.decide('cancel')
       }}
-      className={`mb-1.5 space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2 text-xs break-words ${className}`}
+      className={`mb-1.5 space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2.5 text-[13px] leading-5 break-words ${className}`}
     >
       <p className="font-medium text-[var(--ink)]">{before}<strong>{info.target}</strong>{after}</p>
       <p className="text-[var(--ink-2)]">{t('historySummary', { count: info.history_count, previous: info.previous_target })}</p>
       {scopes.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 text-[11px] text-[var(--ink-3)]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[12px] text-[var(--ink-3)]">
           <span>{t('historyScopesLabel')}</span>
           <ul className="contents">
             {scopes.map((scope) => (
-              <li key={scope} className="rounded-full bg-[var(--bg-surface)] px-2 py-px text-[var(--ink-2)]">{scope}</li>
+              <li key={scope} className="text-[var(--ink-2)]">{scope}</li>
             ))}
           </ul>
         </div>

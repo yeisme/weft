@@ -23,7 +23,7 @@ interface ModelMenuAgentSelectProps {
 
 function KindTag({ kind }: { kind: string }) {
   return (
-    <span className="shrink-0 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] leading-3 text-[var(--ink-2)]">
+    <span className="shrink-0 text-[12px] leading-4 text-[var(--ink-3)]">
       {agentKindTag(kind)}
     </span>
   )
@@ -125,7 +125,7 @@ export function ModelMenuAgentSelect({
   if (agents.length < 2) {
     return (
       <div data-testid="model-menu-agent" title={formatAgentKind(agent.kind, tr)}
-        className="flex min-h-8 items-center gap-2.5 px-2.5 text-xs font-medium text-[var(--ink)]">
+        className="flex min-h-8 items-center gap-2.5 px-2.5 text-[13px] font-medium text-[var(--ink)]">
         {label}
       </div>
     )
@@ -140,7 +140,7 @@ export function ModelMenuAgentSelect({
         aria-label={`${t('agentSelect')}: ${agent.name}${inThread ? ` (${t('agentInThread')})` : ''}`}
         title={formatAgentKind(agent.kind, tr)}
         onClick={() => toggle(!open)} onKeyDown={onKeyDown}
-        className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-2 text-left text-xs font-medium leading-4 text-[var(--ink)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] focus-visible:border-[var(--focus-ring)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-halo)] aria-expanded:border-[var(--line-control)]"
+        className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-2.5 py-2 text-left text-[13px] font-medium leading-5 text-[var(--ink)] hover:bg-[var(--bg-hover)] aria-expanded:bg-[var(--bg-active)]"
       >
         {label}
         <ChevronDown aria-hidden="true"
@@ -163,12 +163,12 @@ export function ModelMenuAgentSelect({
                 data-active={index === active ? 'true' : undefined} data-testid={`model-menu-agent-${item.id}`}
                 title={formatAgentKind(item.kind, tr)}
                 onMouseMove={() => active !== index && setHighlighted(index)} onClick={() => choose(item)}
-                className="flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm)] px-2 py-1.5 text-left text-xs leading-4 text-[var(--ink)] data-[active=true]:bg-[var(--bg-hover)]"
+                className="flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm)] px-2 py-1.5 text-left text-[13px] leading-5 text-[var(--ink)] data-[active=true]:bg-[var(--bg-hover)]"
               >
                 <Check aria-hidden="true" className={`size-3.5 shrink-0 text-[var(--signal)] ${browsed ? '' : 'invisible'}`} />
                 <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${browsed ? 'font-medium' : ''}`}>{item.name}</span>
                 {item.id === threadAgentId && (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[10.5px] text-[var(--ink-3)]">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--ink-3)]">
                     <ThreadDot active />
                     {t('agentInThread')}
                   </span>

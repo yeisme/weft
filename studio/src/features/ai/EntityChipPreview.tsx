@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MapPin } from 'lucide-react'
+import '../../components/markdown/peek.css'
 import type { StudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import type { AttachedEntity } from './agentEntities'
-import { renderEntityFallbackIcon } from './AgentMentionResults'
 
 const JUMP_FLASH_CLASS = 'weft-jump-flash'
 const JUMP_FLASH_DURATION_MS = 1300
@@ -115,19 +114,19 @@ export function jumpToEntity(
 export function formatEntityKindBadge(entity: AttachedEntity, locale: StudioLocale): string {
   const isZh = locale === 'zh-CN'
   if (entity.kind === 'asset') {
-    if (entity.mediaKind === 'image') return isZh ? '图像素材' : 'Image'
-    if (entity.mediaKind === 'audio') return isZh ? '音频素材' : 'Audio'
-    if (entity.mediaKind === 'video') return isZh ? '视频素材' : 'Video'
-    if (entity.mediaKind === 'document') return isZh ? '文档素材' : 'Document'
+    if (entity.mediaKind === 'image') return isZh ? '图片' : 'Image'
+    if (entity.mediaKind === 'audio') return isZh ? '音频' : 'Audio'
+    if (entity.mediaKind === 'video') return isZh ? '视频' : 'Video'
+    if (entity.mediaKind === 'document') return isZh ? '文档' : 'Document'
     return isZh ? '素材' : 'Asset'
   }
   switch (entity.kind) {
     case 'task':
       return isZh ? '任务' : 'Task'
     case 'topic':
-      return isZh ? '主题' : 'Topic'
+      return isZh ? '话题' : 'Topic'
     case 'project':
-      return isZh ? '项目' : 'Project'
+      return isZh ? '文档' : 'Document'
     case 'tag':
       return isZh ? '标签' : 'Tag'
     case 'module':
@@ -171,42 +170,11 @@ export function EntityChipPreviewCard({
   const showThumb = Boolean(entity.thumbUrl) && !thumbFailed && !broken
 
   const card = (
-    <div
-      role="tooltip"
-      data-testid="entity-chip-preview"
-      data-side="top"
-      style={{ left: pos.left, bottom: pos.bottom }}
-      className="weft-popover-enter pointer-events-none fixed z-[var(--z-popover)] w-[236px] rounded-[var(--radius-card)] border p-2.5 text-left"
-    >
-      <div className="flex items-start gap-2.5">
-        {showThumb ? (
-          <img
-            src={entity.thumbUrl}
-            alt=""
-            onError={() => setBroken(true)}
-            className="h-10 w-10 shrink-0 rounded-[8px] bg-[var(--bg-well)] object-cover"
-          />
-        ) : (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-well)] text-[var(--ink-2)]">
-            {renderEntityFallbackIcon(entity)}
-          </div>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="text-[10px] leading-[14px] text-[var(--ink-3)]">{formatEntityKindBadge(entity, locale)}</div>
-          <div className="line-clamp-2 text-xs font-semibold leading-snug text-[var(--ink)]">
-            {entity.title}
-          </div>
-          {entity.subtitle && (
-            <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--ink-2)]">
-              {entity.subtitle}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="mt-2 flex items-center gap-1 border-t border-[var(--line)] pt-1.5 text-[10px] text-[var(--ink-3)]">
-        <MapPin className="h-2.5 w-2.5 shrink-0" />
-        <span>{isZh ? '点击定位闪烁' : 'Click to jump & highlight'}</span>
-      </div>
+    <div role="tooltip" data-testid="entity-chip-preview" data-side="top" style={{ left: pos.left, bottom: pos.bottom, width: PREVIEW_WIDTH }} className="weft-peek weft-popover-enter pointer-events-none">
+      {showThumb && <img src={entity.thumbUrl} alt="" onError={() => setBroken(true)} className="mb-2.5 max-h-36 w-full rounded-[var(--radius-plate)] object-cover" />}
+      <strong>{entity.title}</strong>
+      {entity.subtitle && <p>{entity.subtitle}</p>}
+      <footer><span>{formatEntityKindBadge(entity, locale)} · {isZh ? '点一下去看它' : 'Click to go there'}</span></footer>
     </div>
   )
 

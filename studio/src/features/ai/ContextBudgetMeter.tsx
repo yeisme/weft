@@ -27,14 +27,14 @@ export function ContextBudgetMeter({
     <div
       data-testid="context-budget-meter"
       style={{ '--budget-ratio': Math.min(1, tokens / TOKEN_BUDGET_WARN) } as CSSProperties}
-      className={`mt-1 flex items-center gap-2 font-mono text-[10px] tabular-nums ${
+      className={`mt-1 flex items-center gap-2 text-[12px] leading-[18px] tabular-nums ${
         nearLimit ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'
       } ${className}`}
     >
       <span>{t('budgetChars', { count: text.length })}</span>
       <span>{t('budgetTokens', { tokens })}</span>
       {entitiesCount > 0 && <span>{t('budgetEntities', { count: entitiesCount })}</span>}
-      {nearLimit && <span className="font-sans font-medium">{t('budgetNearLimit')}</span>}
+      {nearLimit && <span className="font-medium">{t('budgetNearLimit')}</span>}
     </div>
   )
 }

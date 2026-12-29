@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Lock, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Trash2 } from 'lucide-react'
 import {
   createGlossaryTerm,
   deleteGlossaryTerm,
@@ -8,6 +8,7 @@ import {
   translationQueryKeys,
   type TranslationLocale,
 } from '../../api/endpoints/translate'
+import { Say } from '../page/Part'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { Modal } from '../ui/Modal'
@@ -84,19 +85,10 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
       subtitle={ct('glossary.subtitle')}
       widthClass="max-w-lg"
     >
-      <div data-testid="glossary-modal" className="space-y-3 text-xs">
+      <div data-testid="glossary-modal" className="text-[13px] leading-5">
         {!readOnly && (
-          <form
-            onSubmit={(e) => void handleAdd(e)}
-            className="grid grid-cols-1 gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2.5 sm:grid-cols-[1fr_92px_1fr_auto]"
-          >
-            <input
-              value={sourceTerm}
-              onChange={(e) => setSourceTerm(e.target.value)}
-              placeholder={ct('glossary.sourcePlaceholder')}
-              aria-label={ct('glossary.sourceTerm')}
-              className="h-7 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs placeholder:text-[var(--ink-3)]"
-            />
+          <form onSubmit={(e) => void handleAdd(e)} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_104px_1fr_auto]">
+            <input value={sourceTerm} onChange={(e) => setSourceTerm(e.target.value)} placeholder={ct('glossary.sourcePlaceholder')} aria-label={ct('glossary.sourceTerm')} className="weft-field h-8 min-w-0 rounded-[var(--radius-control)] px-2.5" />
             <CustomSelect
               value={targetLocale}
               onChange={(v) => setTargetLocale(v as TranslationLocale)}
@@ -107,78 +99,32 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
                 { value: 'zh-CN', label: '中文' },
               ]}
             />
-            <input
-              value={targetTerm}
-              onChange={(e) => setTargetTerm(e.target.value)}
-              placeholder={ct('glossary.targetPlaceholder')}
-              aria-label={ct('glossary.targetTerm')}
-              className="h-7 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs placeholder:text-[var(--ink-3)]"
-            />
-            <Button
-              size="xs"
-              type="submit"
-              variant="primary"
-              disabled={saving || !sourceTerm.trim() || !targetTerm.trim()}
-            >
-              <Plus className="h-3 w-3" />
-              <span>{ct('glossary.addTerm')}</span>
-            </Button>
+            <input value={targetTerm} onChange={(e) => setTargetTerm(e.target.value)} placeholder={ct('glossary.targetPlaceholder')} aria-label={ct('glossary.targetTerm')} className="weft-field h-8 min-w-0 rounded-[var(--radius-control)] px-2.5" />
+            <Button type="submit" variant="primary" disabled={saving || !sourceTerm.trim() || !targetTerm.trim()}>{ct('glossary.addTerm')}</Button>
           </form>
         )}
 
-        <div className="max-h-64 divide-y divide-[var(--line)] overflow-y-auto rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
-          {glossaryQuery.isError ? (
-            <div
-              data-testid="glossary-query-error"
-              role="alert"
-              className="flex items-center gap-2 p-4 text-xs text-[var(--danger)]"
-            >
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 flex-1">{m18t('errorBody')}</span>
-              <Button size="xs" variant="secondary" onClick={() => void glossaryQuery.refetch()}>
-                {m18t('retry')}
-              </Button>
-            </div>
-          ) : terms.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--ink-3)]">
-              {ct('glossary.empty')}
-            </div>
-          ) : (
-            terms.map((term) => (
-              <div
-                key={term.id}
-                data-testid={`glossary-term-${term.id}`}
-                className="flex items-center justify-between gap-2 px-3 py-2"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Lock className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-                  <span className="truncate font-mono text-[11px] font-medium text-[var(--ink)]">
-                    {term.source_term}
-                  </span>
-                  <span className="text-[var(--ink-3)]">→</span>
-                  <span className="truncate font-medium text-[var(--signal)]">
-                    {term.target_term}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="font-mono text-[10px] text-[var(--ink-3)]">
-                    {term.target_locale === 'zh-CN' ? '中文' : 'EN'}
-                  </span>
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      aria-label={`Delete term ${term.source_term}`}
-                      onClick={() => void handleDelete(term.id)}
-                      className="rounded-[4px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
+        {glossaryQuery.isError ? (
+          <div data-testid="glossary-query-error" role="alert">
+            <Say tone="bad" icon={<AlertTriangle size={15} />}>
+              {m18t('errorBody')}
+              <Button size="xs" variant="secondary" onClick={() => void glossaryQuery.refetch()}>{m18t('retry')}</Button>
+            </Say>
+          </div>
+        ) : terms.length === 0 ? <p className="py-4 text-[var(--ink-3)]">{ct('glossary.empty')}</p> : (
+          <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto border-y border-[var(--line)]">
+            {terms.map((term) => (
+              <div key={term.id} data-testid={`glossary-term-${term.id}`} className="group flex min-h-10 items-center gap-3">
+                <span className="min-w-0 flex-1 truncate font-medium text-[var(--ink)]">{term.source_term}</span>
+                <span className="min-w-0 flex-1 truncate text-[var(--ink)]">{term.target_term}</span>
+                <span className="shrink-0 text-[12px] text-[var(--ink-3)]">{term.target_locale === 'zh-CN' ? '中文' : 'English'}</span>
+                {!readOnly && (
+                  <button type="button" data-size="sm" aria-label={ct('glossary.deleteTerm', { term: term.source_term })} title={ct('glossary.deleteTerm', { term: term.source_term })} onClick={() => void handleDelete(term.id)} className="weft-icon-btn hover:!text-[var(--danger)]"><Trash2 size={13} /></button>
+                )}
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </Modal>
   )

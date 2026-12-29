@@ -147,7 +147,7 @@ export function CustomSelectMenu({
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {opt.badge && (
-                      <span className="rounded-[var(--radius-micro,4px)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
+                      <span className="text-[12px] text-[var(--ink-3)]">
                         {opt.badge}
                       </span>
                     )}

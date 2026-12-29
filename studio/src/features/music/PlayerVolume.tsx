@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { Volume1, Volume2, VolumeX } from 'lucide-react'
 import { useIsMobile } from '../../app/useIsMobile'
 import { Tooltip } from '../../components/ui/Tooltip'
@@ -52,11 +53,12 @@ export function PlayerVolume({ target }: { target: 'desktop' | 'mobile' }) {
         aria-label={t('volume')}
         aria-valuetext={t('volumePercent', { percent })}
         onChange={(event) => setVolume(Number(event.target.value) / 100)}
-        className={`min-w-0 flex-1 cursor-pointer accent-[var(--accent)] ${
+        style={{ '--share': `${percent}%` } as CSSProperties}
+        className={`weft-range min-w-0 flex-1 ${
           isMobile ? 'h-11' : 'h-9'
         }`}
       />
-      <span className="w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-[var(--ink-2)]">
+      <span className="w-9 shrink-0 text-right text-[12px] tabular-nums text-[var(--ink-2)]">
         {percent}%
       </span>
     </div>

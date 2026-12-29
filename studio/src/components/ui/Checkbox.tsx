@@ -82,10 +82,10 @@ export function Checkbox({
       {(label || description) && (
         <span className="min-w-0">
           {label && (
-            <span className="block text-xs leading-snug text-[var(--ink-2)]">{label}</span>
+            <span className="block text-[13px] leading-5 text-[var(--ink)]">{label}</span>
           )}
           {description && (
-            <span className="block text-[11px] leading-snug text-[var(--ink-3)]">
+            <span className="block text-[12px] leading-[18px] text-[var(--ink-3)]">
               {description}
             </span>
           )}

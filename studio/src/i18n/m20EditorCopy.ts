@@ -103,9 +103,10 @@ export const M20_EDITOR_EN = {
   'diff.showAll': 'Show context',
 
   // Feature 14: Outline Filter & Task Progress
-  'outline.filterPlaceholder': 'Filter headings…',
-  'outline.filterClear': 'Clear filter',
+  'outline.filterPlaceholder': 'Find a heading',
+  'outline.filterClear': 'Clear',
   'outline.noMatches': 'No matching headings',
+  'outline.onlyLarge': 'Large ones only',
   'outline.tasksProgress': '{done}/{total} tasks',
 
   // Feature 15: Quick Jump Top / Bottom
@@ -214,9 +215,10 @@ export const M20_EDITOR_ZH_CN: Record<keyof typeof M20_EDITOR_EN, string> = {
   'diff.showAll': '显示上下文',
 
   // Feature 14: Outline Filter & Task Progress
-  'outline.filterPlaceholder': '筛选标题…',
-  'outline.filterClear': '清空筛选',
-  'outline.noMatches': '无匹配标题',
+  'outline.filterPlaceholder': '找标题',
+  'outline.filterClear': '清空',
+  'outline.noMatches': '没有这样的标题',
+  'outline.onlyLarge': '只看大标题',
   'outline.tasksProgress': '{done}/{total} 任务',
 
   // Feature 15: Quick Jump Top / Bottom

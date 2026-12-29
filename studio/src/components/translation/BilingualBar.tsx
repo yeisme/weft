@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, BookOpen, Loader2, Sparkles } from 'lucide-react'
 import {
   runTranslation,
   translationQueryKeys,
@@ -12,6 +12,8 @@ import {
 import { useCraftT } from '../../i18n/craftCopy'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { Say } from '../page/Part'
+import { Button } from '../ui/Button'
 import { GlossaryModal } from './GlossaryModal'
 
 export type BilingualViewMode = 'original' | 'zh-CN' | 'en' | 'bilingual'
@@ -120,9 +122,11 @@ export function BilingualBar({
   return (
     <div data-testid="bilingual-bar" className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
       {dataUnavailable && (
-        <div data-testid="bilingual-data-error" role="status" className="flex w-full items-center justify-between gap-2 rounded-[8px] bg-[var(--danger-bg)] px-3 py-1.5 text-[13px] leading-5 text-[var(--ink)]">
-          <span>{ct('bilingual.dataUnavailable')}</span>
-          {onRetryData && <button type="button" data-testid="bilingual-data-retry" onClick={onRetryData} className="cursor-pointer font-medium text-[var(--signal)] hover:underline">{ct('bilingual.retryData')}</button>}
+        <div className="w-full">
+          <Say tone="bad" role="status" testId="bilingual-data-error" icon={<AlertTriangle size={15} />}>
+            <span>{ct('bilingual.dataUnavailable')}</span>
+            {onRetryData && <Button size="xs" variant="secondary" data-testid="bilingual-data-retry" onClick={onRetryData}>{ct('bilingual.retryData')}</Button>}
+          </Say>
         </div>
       )}
       <div role="group" aria-label={zh ? '语言版本' : 'Language versions'} className="weft-seg mr-auto">
@@ -143,7 +147,9 @@ export function BilingualBar({
           {translating ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} strokeWidth={1.8} />}<span>{translating ? ct('bilingual.translating') : ct('bilingual.aiTranslate')}</span>
         </button>
       )}
-      <button type="button" className="weft-icon-btn" data-testid="bilingual-glossary-btn" title={ct('bilingual.glossary')} aria-label={ct('bilingual.glossary')} onClick={() => setGlossaryOpen(true)}><BookOpen size={15} strokeWidth={1.8} /></button>
+      {compact
+        ? <button type="button" className="weft-icon-btn" data-testid="bilingual-glossary-btn" title={ct('bilingual.glossary')} aria-label={ct('bilingual.glossary')} onClick={() => setGlossaryOpen(true)}><BookOpen size={15} strokeWidth={1.8} /></button>
+        : <button type="button" className="weft-tool" data-testid="bilingual-glossary-btn" onClick={() => setGlossaryOpen(true)}><BookOpen size={14} strokeWidth={1.8} /><span>{ct('bilingual.glossary')}</span></button>}
       <GlossaryModal open={glossaryOpen} readOnly={readOnly} onClose={() => setGlossaryOpen(false)} />
     </div>
   )

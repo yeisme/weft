@@ -76,7 +76,7 @@ export function MusicSleepTimer({
       {showCountdownPill && mode === 'minutes' && (
         <span
           data-testid="sleep-countdown-pill"
-          className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--signal)]/15 px-2 font-mono text-[11px] font-semibold tabular-nums text-[var(--signal)]"
+          className="inline-flex h-6 items-center gap-0.5 text-[12px] font-medium tabular-nums text-[var(--signal)]"
         >
           <span>{remainingClock}</span>
           <button
@@ -136,7 +136,7 @@ export function MusicSleepTimer({
           aria-label={tM20('sleepTimerLabel')}
           className={`absolute ${popoverPosClass} z-[80] w-44 weft-popover rounded-[var(--radius-card)] p-1.5`}
         >
-          <div className="px-2 py-1 text-[11px] font-semibold text-[var(--ink-2)]">
+          <div className="px-2 py-1 text-[12px] text-[var(--ink-3)]">
             {statusLabel}
           </div>
           {PRESETS.map((minutes) => (
@@ -149,7 +149,7 @@ export function MusicSleepTimer({
                 setSleepTimer(minutes)
                 setOpen(false)
               }}
-              className="flex w-full items-center justify-between rounded-[var(--radius-chip)] px-2.5 py-1.5 text-left text-xs text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+              className="weft-menu-row"
             >
               <span>{tM20('sleepTimerMinutes', { min: minutes })}</span>
             </button>
@@ -161,9 +161,8 @@ export function MusicSleepTimer({
               setSleepTimer('end_of_track')
               setOpen(false)
             }}
-            className={`flex w-full items-center justify-between rounded-[var(--radius-chip)] px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)] ${
-              mode === 'end_of_track' ? 'font-semibold text-[var(--signal)]' : 'text-[var(--ink)]'
-            }`}
+            aria-pressed={mode === 'end_of_track'}
+            className="weft-menu-row aria-[pressed=true]:font-semibold"
           >
             <span>{t('sleepEndOfTrack')}</span>
           </button>
@@ -175,7 +174,7 @@ export function MusicSleepTimer({
                 setSleepTimer('off')
                 setOpen(false)
               }}
-              className="mt-1 flex w-full items-center justify-between rounded-[var(--radius-chip)] border-t border-[var(--line)] px-2.5 py-1.5 text-left text-xs text-[var(--danger)] hover:bg-[var(--bg-hover)]"
+              className="weft-menu-row"
             >
               <span>{t('sleepOff')}</span>
             </button>

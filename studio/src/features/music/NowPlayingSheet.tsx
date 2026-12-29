@@ -172,7 +172,7 @@ export function NowPlayingSheet() {
             type="button"
             data-testid="now-playing-close-pill"
             onClick={() => setSheetTab('player')}
-            className="mx-auto flex h-12 w-full max-w-md items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.98]"
+            className="mx-auto flex h-11 w-full max-w-md items-center justify-center rounded-full bg-[var(--bg-hover)] text-sm font-medium text-[var(--ink)] transition-transform active:scale-[0.98]"
           >
             {tab === 'lyrics' ? t('closeLyrics') : t('closeQueue')}
           </button>

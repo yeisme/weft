@@ -35,7 +35,7 @@ describe('computeChipPreviewPos', () => {
 })
 
 describe('EntityChipPreviewCard', () => {
-  it('falls back to the kind icon when a document has no thumbnail to show', () => {
+  it('leaves the picture out when a document has none to show, and still says what it is', () => {
     render(
       <EntityChipPreviewCard
         entity={{ kind: 'asset', id: 'a1', title: 'Field notes', mediaKind: 'document', thumbUrl: '/missing.webp' }}
@@ -48,7 +48,7 @@ describe('EntityChipPreviewCard', () => {
     const img = preview.querySelector('img')!
     fireEvent.error(img)
     expect(preview.querySelector('img')).toBeNull()
-    expect(preview.querySelector('svg')).toBeInTheDocument()
     expect(preview).toHaveTextContent('Field notes')
+    expect(preview).toHaveTextContent('Document')
   })
 })

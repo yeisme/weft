@@ -156,7 +156,7 @@ export function SegmentedPill<T extends string>({
             {opt.icon && <span className="flex shrink-0 items-center">{opt.icon}</span>}
             <span>{opt.label}</span>
             {opt.count !== undefined && (
-              <span className="text-[11px] leading-tight tabular-nums text-[var(--ink-3)]">{opt.count}</span>
+              <span className="text-[12px] leading-tight tabular-nums text-[var(--ink-3)]">{opt.count}</span>
             )}
           </button>
         )

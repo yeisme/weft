@@ -41,7 +41,7 @@ export function MiniPlayerVolume() {
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
     >
-      <Tooltip label={t('volumePercent', { percent })}>
+      <Tooltip label={t('volumePercent', { percent })} disabled={open}>
         <button
           type="button"
           data-testid="mini-player-volume-btn"
@@ -59,7 +59,7 @@ export function MiniPlayerVolume() {
           data-testid="mini-player-volume-popover"
           role="dialog"
           aria-label={t('volume')}
-          className="absolute bottom-full left-1/2 z-[80] mb-2 flex -translate-x-1/2 flex-col items-center gap-2 weft-popover rounded-[var(--radius-card)] p-2.5 shadow-[var(--shadow-popover)]"
+          className="absolute bottom-full left-1/2 z-[80] mb-2 flex -translate-x-1/2 flex-col items-center gap-2 weft-popover rounded-[var(--radius-card)] p-2"
         >
           <div className="flex h-[120px] items-center justify-center">
             <input
@@ -70,7 +70,7 @@ export function MiniPlayerVolume() {
               aria-label={t('volume')}
               aria-valuetext={t('volumePercent', { percent })}
               onChange={(e) => setVolume(Number(e.target.value) / 100)}
-              className="h-24 w-1.5 cursor-pointer accent-[var(--accent)]"
+              className="h-24 w-1.5 cursor-pointer accent-[var(--ink)]"
               style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
             />
           </div>
@@ -78,9 +78,10 @@ export function MiniPlayerVolume() {
             type="button"
             aria-label={muted ? t('unmute') : t('mute')}
             onClick={toggleMuted}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+            className="weft-icon-btn"
+            data-size="sm"
           >
-            <Icon className="h-3.5 w-3.5" />
+            <Icon size={16} />
           </button>
         </div>
       )}

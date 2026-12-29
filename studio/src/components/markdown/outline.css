@@ -1,0 +1,25 @@
+/* The outline that opens beside a document: a field to look for a heading, the headings, and how far one has read. */
+@layer components {
+  .weft-outline { position: absolute; z-index: 65; top: 8px; display: flex; flex-direction: column; width: 246px; max-height: min(64vh, calc(100dvh - 10rem)); overflow: hidden; border-radius: 12px; }
+  .weft-outline[data-side="left"] { left: 4px; }
+  .weft-outline[data-side="right"] { right: 4px; }
+  .weft-outline-find { display: flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 7px 0 14px; border-bottom: 1px solid var(--line); color: var(--ink-3); }
+  .weft-outline-find > input { flex: 1; min-width: 0; height: 100%; color: var(--ink); background: transparent; font-size: 13px; }
+  .weft-outline-find > input:focus { outline: none; box-shadow: none; }
+  .weft-outline-find > input::placeholder { color: var(--ink-3); }
+  .weft-outline-list { flex: 1; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .weft-outline-none { padding: 14px 8px; color: var(--ink-3); }
+  .weft-outline-row { position: relative; }
+  .weft-outline-row > .weft-menu-row { min-height: 30px; padding: 0 30px 0 calc(8px + (var(--level) - 1) * 14px); color: var(--ink-2); }
+  .weft-outline-row > .weft-menu-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-outline-row[data-top] > .weft-menu-row { color: var(--ink); }
+  .weft-outline-row > .weft-menu-row[aria-current] { color: var(--signal); font-weight: 550; }
+  .weft-outline-row > .weft-icon-btn { position: absolute; top: 2px; right: 2px; opacity: 0; }
+  .weft-outline-row:is(:hover, :focus-within) > .weft-icon-btn { opacity: 1; }
+  .weft-outline-read { flex: none; height: 1px; background: var(--line); }
+  .weft-outline-read > div { height: 100%; background: var(--signal); }
+  .weft-outline-foot { display: flex; flex: none; align-items: center; gap: 2px; height: 36px; padding: 0 7px 0 14px; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-outline-foot > span { margin-right: 8px; white-space: nowrap; }
+  .weft-outline-foot > .weft-tool { height: 26px; margin-left: auto; padding-inline: 8px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+  @media (hover: none) { .weft-outline-row > .weft-icon-btn { opacity: 1; } }
+}

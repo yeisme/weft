@@ -177,7 +177,7 @@ export function Field({
           </span>
         )}
       </span>
-      {labelMeta && <span className="truncate text-[11px] text-[var(--ink-3)]">{labelMeta}</span>}
+      {labelMeta && <span className="truncate text-[12px] text-[var(--ink-3)]">{labelMeta}</span>}
     </span>
   )
 
@@ -210,7 +210,7 @@ export function Field({
               )}
             </label>
             {labelMeta && (
-              <span className="truncate text-[11px] text-[var(--ink-3)]">{labelMeta}</span>
+              <span className="truncate text-[12px] text-[var(--ink-3)]">{labelMeta}</span>
             )}
           </div>
         ) : (

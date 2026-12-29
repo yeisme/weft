@@ -1739,7 +1739,7 @@ describe('MarkdownOutlineRail · side, reading progress and copy-heading', () =>
     await waitFor(() => expect(screen.getByTestId('md-outline-rail')).toBeInTheDocument())
     expect(screen.getByTestId('md-outline-rail')).toHaveAttribute('data-side', 'left')
     expect(screen.getByTestId('md-outline-rail').className.split(/\s+/)).toContain('order-first')
-    expect(screen.getByTestId('md-outline-nav').className.split(/\s+/)).toContain('left-1')
+    expect(screen.getByTestId('md-outline-nav')).toHaveAttribute('data-side', 'left')
     expect(screen.getAllByTestId(/^md-outline-item-/)).toHaveLength(4)
     left.unmount()
 
@@ -1749,7 +1749,7 @@ describe('MarkdownOutlineRail · side, reading progress and copy-heading', () =>
     expect(screen.getByTestId('md-outline-rail').className.split(/\s+/)).not.toContain(
       'order-first',
     )
-    expect(screen.getByTestId('md-outline-nav').className.split(/\s+/)).toContain('right-1')
+    expect(screen.getByTestId('md-outline-nav')).toHaveAttribute('data-side', 'right')
   })
 
   it('shows a reading-progress bar that follows the scroll position', async () => {
@@ -1781,7 +1781,7 @@ describe('MarkdownOutlineRail · side, reading progress and copy-heading', () =>
     render(<RailHarness />)
     const copyBtn = await screen.findByTestId('md-outline-copy-1')
     expect(copyBtn).toHaveAccessibleName('复制章节标题: 细节 · 一')
-    expect(copyBtn.querySelector('.lucide-copy')).not.toBeNull()
+    expect(copyBtn.querySelector('.lucide-link2')).not.toBeNull()
 
     fireEvent.click(copyBtn)
     await waitFor(() =>

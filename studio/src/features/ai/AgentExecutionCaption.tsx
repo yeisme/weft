@@ -31,7 +31,7 @@ export function AgentExecutionCaption({ execution, agentName, timeline = false }
       : execution.model || (zh ? '模型未记录' : 'Model not recorded'),
   ].filter(Boolean).join(' · ')
   return <span data-testid={timeline ? 'agent-run-executor' : 'agent-message-executor'} title={label}
-    className="block max-w-full break-words text-[11px] text-[var(--ink-2)]">{label}</span>
+    className="block max-w-full break-words text-[12px] leading-[18px] text-[var(--ink-3)]">{label}</span>
 }
 
 // Observe the existing queries without installing a second query function.

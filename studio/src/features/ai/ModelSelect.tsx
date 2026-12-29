@@ -56,7 +56,7 @@ export function ModelSelect({
   }, [emptyLabel, models, t, value])
 
   const showInput = custom || !hasList
-  const labelClass = 'block text-[11px] font-medium text-[var(--ink-2)]'
+  const labelClass = 'block text-[12px] leading-[18px] font-medium text-[var(--ink-2)]'
   return (
     <div className="space-y-1.5">
       {showInput
@@ -85,7 +85,7 @@ export function ModelSelect({
         <Input mono id={inputId} value={value} disabled={disabled} placeholder={t('customModelPlaceholder')}
           onChange={(event) => onChange(event.target.value)} />
       )}
-      {hint && <p role="status" className="text-[11px] text-[var(--ink-3)]">{hint}</p>}
+      {hint && <p role="status" className="text-[12px] leading-[18px] text-[var(--ink-3)]">{hint}</p>}
     </div>
   )
 }
@@ -103,7 +103,7 @@ export function ProviderFields({ providerId, model, onChange }: {
   const defaultLabel = selected?.default_model ? `${t('providerDefaultModel')} · ${selected.default_model}` : t('providerDefaultModel')
   return <div className="space-y-3">
     <div className="space-y-1.5">
-      <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('providerLabel')}</span>
+      <span className="block text-[12px] leading-[18px] font-medium text-[var(--ink-2)]">{t('providerLabel')}</span>
       <CustomSelect value={providerId} className="w-full" menuClassName="!z-[var(--z-popover)]"
         ariaLabel={t('providerLabel')} onChange={(value) => onChange(value, '')}
         options={[

@@ -54,6 +54,11 @@
     .weft-track:hover > .weft-track-no > svg { opacity: 1; }
   }
 
+  /* What plays next, while a song is open. The place in the order is what this list is about, so it stays on a phone. */
+  .weft-queue { max-width: 640px; margin-inline: auto; padding-block: 20px 24px; }
+  .weft-queue > h2 { display: flex; align-items: baseline; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ink); color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
+  .weft-queue > h2 > small { color: var(--ink-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+
   /* ---- One record ---- */
   .weft-sleeve { display: grid; align-items: start; gap: 0 32px; max-width: 1180px; padding-block: 24px 32px; }
   .weft-sleeve > header { display: flex; align-items: center; gap: 16px; min-width: 0; color: var(--ink-2); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
