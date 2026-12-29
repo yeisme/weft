@@ -75,6 +75,7 @@
   .weft-paint > small { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
 
   @media (max-width: 767px) {
+    .weft-more + .weft-opens { margin-top: 8px; }
     .weft-guide-bar > .weft-search { flex: 1 1 100%; margin-block: 6px; }
     .weft-subtabs, .weft-guide-bar > .weft-tabs { height: 45px; }
     .weft-snippet[data-indent], .weft-opened[data-indent] { padding-left: 0; }
