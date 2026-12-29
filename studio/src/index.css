@@ -269,6 +269,7 @@
 .weft-doc-props > header { display: flex; align-items: center; gap: 4px; height: 30px; }
 .weft-doc-props > header > button { display: inline-flex; align-items: center; gap: 5px; height: 26px; margin-left: -6px; padding-inline: 6px; border-radius: 8px; color: var(--ink-3); cursor: pointer; }
 .weft-doc-props > header > button:hover { color: var(--ink); background: var(--bg-hover); }
+.weft-doc-props :is(button, a):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .weft-doc-props-tools { display: flex; }
 .weft-doc-prop { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 26px; column-gap: 6px; align-items: start; margin-left: -6px; }
 .weft-doc-prop > :first-child { height: 30px; }
@@ -369,8 +370,13 @@
   .weft-doc-head { padding-top: 16px; }
   .weft-doc-name { font-size: 27px; line-height: 36px; }
   .weft-doc-summary { font-size: 16px; line-height: 25px; }
-  .weft-doc-prop { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 40px; align-items: center; }
-  .weft-doc-prop > :first-child, .weft-doc-prop-field { height: 44px; }
+  .weft-doc-props > header, .weft-doc-props-tools { height: auto; flex-wrap: wrap; gap: 8px; }
+  .weft-doc-props > header > button, .weft-doc-prop > :first-child, .weft-doc-prop-field { height: 44px; }
+  .weft-doc-prop { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 44px; align-items: center; gap: 8px; margin-top: 8px; }
+  .weft-doc-prop > :first-child { gap: 8px; }
+  .weft-doc-prop :is(.weft-icon-btn, .weft-chip) { min-width: 44px; min-height: 44px; }
+  .weft-doc-prop-x { margin-top: 0; }
+  .weft-doc-prop input:not([type=checkbox]) { font-size: 16px; }
 }
 .weft-doc-page .ui-result.at-card {
   margin-block: 1em;

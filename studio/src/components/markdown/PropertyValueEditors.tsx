@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { Calendar, CheckSquare, ExternalLink, Hash, Link2, Tags, Type, X, type LucideIcon } from 'lucide-react'
+import { Tooltip } from '../ui/Tooltip'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { DATE_ONLY_RE, type PropertyType, type PropertyValue } from './yamlFrontmatter'
 
@@ -34,6 +35,7 @@ function TagsEditor({ propKey, value, readOnly, onChange }: Omit<EditorProps, 't
     setDraft('')
   }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
       e.preventDefault()
       add(draft)
@@ -43,23 +45,25 @@ function TagsEditor({ propKey, value, readOnly, onChange }: Omit<EditorProps, 't
   }
 
   return (
-    <div className="flex min-h-[30px] flex-wrap items-center gap-1 px-1 py-0.5">
+    <div className="flex min-h-[30px] flex-wrap items-center gap-1 px-1 py-0.5 max-md:gap-2">
       {tags.map((tag) => (
         <span
           key={tag}
           data-testid={`doc-property-tag-${propKey}-${tag}`}
-          className="inline-flex h-[24px] items-center gap-0.5 rounded-full bg-[var(--bg-well)] pr-1 pl-2.5 text-[12px] text-[var(--ink)]"
+          className="inline-flex h-[24px] max-w-full items-center max-md:h-auto max-md:min-h-11 gap-0.5 rounded-full bg-[var(--bg-well)] pr-1 pl-2.5 text-[12px] text-[var(--ink)]"
         >
-          {tag}
+          <span className="min-w-0 wrap-anywhere">{tag}</span>
           {!readOnly && (
-            <button
-              type="button"
-              aria-label={dt('propsTagRemove', { tag })}
-              onClick={() => onChange(tags.filter((t) => t !== tag))}
-              className="flex h-[18px] w-[18px] items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <X className="h-2.5 w-2.5" />
-            </button>
+            <Tooltip label={dt('propsTagRemove', { tag })}>
+              <button
+                type="button"
+                aria-label={dt('propsTagRemove', { tag })}
+                onClick={() => onChange(tags.filter((t) => t !== tag))}
+                className="flex h-[18px] w-[18px] shrink-0 items-center max-md:size-11 justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </Tooltip>
           )}
         </span>
       ))}
@@ -72,7 +76,7 @@ function TagsEditor({ propKey, value, readOnly, onChange }: Omit<EditorProps, 't
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           onBlur={() => add(draft)}
-          className="weft-bare-input h-6 min-w-[5rem] flex-1 max-md:!min-h-[30px] max-md:min-w-[2rem] bg-transparent px-1 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+          className="weft-bare-input h-6 min-w-[5rem] flex-1 max-md:!min-h-11 max-md:min-w-11 bg-transparent px-1 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
         />
       )}
     </div>
@@ -94,7 +98,7 @@ export function PropertyValueEditor({ propKey, type, value, readOnly, onChange }
 
   if (type === 'checkbox') {
     return (
-      <div data-testid={testId} data-type="checkbox" className="flex h-7 items-center px-1.5">
+      <label data-testid={testId} data-type="checkbox" className="flex h-7 items-center px-1.5 max-md:h-11">
         <input
           type="checkbox"
           data-testid={`doc-property-checkbox-${propKey}`}
@@ -104,7 +108,7 @@ export function PropertyValueEditor({ propKey, type, value, readOnly, onChange }
           onChange={(e) => onChange(e.target.checked)}
           className="h-3.5 w-3.5 rounded-[3px] accent-[var(--signal)] cursor-pointer disabled:cursor-default"
         />
-      </div>
+      </label>
     )
   }
 
@@ -128,7 +132,7 @@ export function PropertyValueEditor({ propKey, type, value, readOnly, onChange }
   }
 
   return (
-    <div data-testid={testId} data-type={type} className="flex items-center gap-1">
+    <div data-testid={testId} data-type={type} className="flex items-center gap-1 max-md:gap-2">
       <input
         type={type === 'number' ? 'number' : 'text'}
         step={type === 'number' ? 'any' : undefined}
@@ -142,17 +146,18 @@ export function PropertyValueEditor({ propKey, type, value, readOnly, onChange }
         className={FIELD}
       />
       {type === 'url' && /^https?:\/\/\S+$/i.test(text) && (
-        <a
-          href={text}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid={`doc-property-open-${propKey}`}
-          aria-label={dt('propsOpenLink')}
-          title={dt('propsOpenLink')}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--signal)]"
-        >
-          <ExternalLink className="h-3 w-3" />
-        </a>
+        <Tooltip label={dt('propsOpenLink')}>
+          <a
+            href={text}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid={`doc-property-open-${propKey}`}
+            aria-label={dt('propsOpenLink')}
+            className="flex h-6 w-6 shrink-0 max-md:size-11 items-center justify-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--signal)]"
+          >
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </Tooltip>
       )}
     </div>
   )

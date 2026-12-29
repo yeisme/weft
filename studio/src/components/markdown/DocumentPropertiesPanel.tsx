@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronRight, Plus, X } from 'lucide-react'
+import { Tooltip } from '../ui/Tooltip'
 import { useDocsT, type M18DocsKey } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import {
@@ -142,7 +143,7 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
         data-state="empty"
         className={`weft-doc-column shrink-0 ${className}`}
       >
-        <div className="-ml-2.5 flex items-center gap-0.5">
+        <div className="-ml-2.5 flex flex-wrap items-center gap-0.5 max-md:gap-2">
           <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
             <Plus size={14} />
             <span>{dt('propsAdd')}</span>
@@ -179,15 +180,19 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
           {properties.map((prop) => {
             const type = typeOf(prop)
             const Icon = PROPERTY_TYPE_ICON[type]
+            const typeLabel = dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })
+            const removeLabel = dt('propsRemove', { key: prop.key })
             const typeOpen = typeOpenKey === prop.key
             const error = keyError?.key === prop.key ? keyError.message : null
             return (
               <div key={prop.key} data-testid={`doc-property-${prop.key}`} data-type={type} className="weft-doc-prop">
                 <div className="flex min-w-0 items-center">
-                  <button type="button" data-testid={`doc-property-type-${prop.key}`} aria-label={dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })} title={dt(TYPE_LABEL[type])} aria-expanded={typeOpen}
-                    disabled={readOnly || prop.opaque} onClick={() => setTypeOpenKey(typeOpen ? null : prop.key)} className="weft-icon-btn disabled:!opacity-100" data-size="sm">
-                    <Icon size={14} />
-                  </button>
+                  <Tooltip label={typeLabel}>
+                    <button type="button" data-testid={`doc-property-type-${prop.key}`} aria-label={typeLabel} aria-expanded={typeOpen}
+                      disabled={readOnly || prop.opaque} onClick={() => setTypeOpenKey(typeOpen ? null : prop.key)} className="weft-icon-btn disabled:!opacity-100" data-size="sm">
+                      <Icon size={14} />
+                    </button>
+                  </Tooltip>
                   <input
                     key={prop.key}
                     ref={(el) => {
@@ -207,6 +212,7 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
                     spellCheck={false}
                     onBlur={(e) => handleRename(prop.key, e.currentTarget)}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return
                       if (e.key === 'Escape') e.currentTarget.value = prop.key
                       if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
                     }}
@@ -222,11 +228,13 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
                 )}
 
                 {readOnly ? <span /> : (
-                  <button type="button" data-testid={`doc-property-remove-${prop.key}`} aria-label={dt('propsRemove', { key: prop.key })} title={dt('propsRemove', { key: prop.key })} onClick={() => handleRemove(prop.key)} className="weft-icon-btn weft-doc-prop-x" data-size="sm"><X size={14} /></button>
+                  <Tooltip label={removeLabel}>
+                    <button type="button" data-testid={`doc-property-remove-${prop.key}`} aria-label={removeLabel} onClick={() => handleRemove(prop.key)} className="weft-icon-btn weft-doc-prop-x" data-size="sm"><X size={14} /></button>
+                  </Tooltip>
                 )}
                 {error && <p role="alert" data-testid={`doc-property-error-${prop.key}`} className="col-span-3 pb-1 pl-[26px] text-[12px] leading-[18px] text-[var(--danger)]">{error}</p>}
                 {typeOpen && (
-                  <div role="menu" aria-label={dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })} className="col-span-3 flex flex-wrap gap-1 pb-2 pl-[26px]">
+                  <div role="menu" aria-label={typeLabel} className="col-span-3 flex flex-wrap gap-1 pb-2 pl-[26px] max-md:gap-2 max-md:pl-0">
                     {PROPERTY_TYPES.map((candidate) => {
                       const CandidateIcon = PROPERTY_TYPE_ICON[candidate]
                       return (

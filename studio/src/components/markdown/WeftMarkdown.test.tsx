@@ -1942,6 +1942,22 @@ describe('DocumentPropertiesPanel: a Notion-style table that is the document’s
     expect(panelDoc()).toContain('tags: [ui]')
   })
 
+  it('keeps a composing tag and property name intact and labels the type control on focus', () => {
+    const calls = renderPanel(DOC)
+    const tag = screen.getByTestId('doc-property-tag-input-tags')
+    fireEvent.change(tag, { target: { value: '校样' } })
+    fireEvent.keyDown(tag, { key: 'Enter', isComposing: true })
+    expect(tag).toHaveValue('校样')
+    const key = screen.getByTestId('doc-property-key-title')
+    fireEvent.change(key, { target: { value: '新标题' } })
+    fireEvent.keyDown(key, { key: 'Escape', keyCode: 229 })
+    expect(key).toHaveValue('新标题')
+    expect(calls).toHaveLength(0)
+    const button = screen.getByTestId('doc-property-type-title')
+    fireEvent.focus(button)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(button.getAttribute('aria-label')!)
+  })
+
   it('adds a property from the quiet "+ Add property" button, creating the YAML head and focusing its name', async () => {
     const calls = renderPanel('# Body\n\ntext')
     expect(screen.getByTestId('doc-properties')).toHaveAttribute('data-state', 'empty')
