@@ -9,6 +9,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/internal/workpage"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -308,12 +309,8 @@ func (s *Server) handlePublicShareDownloadMD(w http.ResponseWriter, r *http.Requ
 		WriteError(w, err)
 		return
 	}
-	slug := strings.Trim(unsafeFilename.ReplaceAllString(p.Slug, "-"), ".")
-	if slug == "" {
-		slug = "shared-document"
-	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, slug))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, workpage.FileName(p.Slug, "shared-document")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(p.MarkdownDoc))

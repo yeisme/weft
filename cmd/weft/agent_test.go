@@ -42,7 +42,7 @@ func TestAgentCLICommands(t *testing.T) {
 	out.Reset()
 	errBuf.Reset()
 	code = run(ctx, []string{"agent", "run", "weft-byok", "--prompt", "总结素材", "--locale", "zh-CN", "--no-daemon"}, &out, &errBuf)
-	if code != 0 || !strings.Contains(out.String(), "weft-byok") || !strings.Contains(out.String(), "本地离线模式") {
+	if code != 0 || !strings.Contains(out.String(), "weft-byok") || !strings.Contains(out.String(), "还没有接模型") {
 		t.Fatalf("weft agent run -> code=%d stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 }

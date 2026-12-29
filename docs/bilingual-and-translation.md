@@ -76,7 +76,7 @@ When `persist` is `true`, the server writes the result into `content_translation
 
 - `locale=zh-CN` — Chinese UI labels and Chinese project copy (falling back cleanly to primary content if no `zh-CN` translation exists).
 - `locale=en` — English UI labels and English project copy.
-- `locale=bilingual` — Embeds both Chinese and English content inside one self-contained HTML file with a header `中 / EN` toggle that switches titles, summaries, blueprints and UI labels with zero network requests.
+- `locale=bilingual` — Embeds both Chinese and English content inside one self-contained HTML file with a header `中 / EN` toggle that switches titles, summaries, documents and labels with zero network requests. What is the same in both languages stands in the page once.
 
 All modes enforce `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and a strict `sandbox` Content Security Policy with **zero `allow-same-origin`**. Add `&download=1` to save `<slug>-storefront.html` for static hosting on Cloudflare Pages, Netlify or Vercel.
 

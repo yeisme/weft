@@ -90,7 +90,7 @@ func TestM10ACPEngineTranslationsBilingualShowcaseAndCraft(t *testing.T) {
 		t.Fatalf("showcase bilingual -> %d", biRec.Code)
 	}
 	biHTML := biRec.Body.String()
-	for _, want := range []string{"weft-lang-zh", "weft-lang-en", "瑞士编辑设计工具包", "Editorial Design Kit Pack", "包含素材", "Included Assets", "中", "EN"} {
+	for _, want := range []string{"weft-lang-zh", "weft-lang-en", "瑞士编辑设计工具包", "Editorial Design Kit Pack", "里面有什么", "What is inside", "中", "EN"} {
 		if !strings.Contains(biHTML, want) {
 			t.Errorf("bilingual showcase missing %q", want)
 		}

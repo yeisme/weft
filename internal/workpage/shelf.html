@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Window}}</title>
+<style>{{.Look}}</style></head><body>
+{{template "tongues" .}}
+<main class="page">
+<header class="head"><h1>{{words "作品" "Work"}}</h1></header>
+{{if .Shelf.Works}}<div class="shelf">{{range .Shelf.Works}}<article>
+<div class="face">{{if .Cover}}<img src="{{.Cover}}" alt="">{{else}}<span>{{say .Title}}</span>{{end}}</div>
+<h2>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{say .Title}}</a>{{else}}{{say .Title}}{{end}}</h2>
+{{if or .Price.ZH .Price.EN}}<b>{{say .Price}}</b>{{end}}
+{{if or .Summary.ZH .Summary.EN}}<p>{{say .Summary}}</p>{{end}}
+</article>{{end}}</div>{{else}}<p class="none">{{words "这里还没有作品。" "There is no work here yet."}}</p>{{end}}
+{{template "foot" .Foot}}
+</main></body></html>

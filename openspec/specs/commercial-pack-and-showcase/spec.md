@@ -29,7 +29,7 @@ Export SHALL produce a Store-mode ZIP with a `weft.pack.v2` manifest, SHA-256-ad
 
 ### Requirement: Standalone single-language and bilingual product page
 
-`GET /api/v1/projects/{id}/showcase.html` SHALL accept `?locale=zh-CN|en|bilingual` (defaulting to the project's primary locale or `en`) and render a standalone sandboxed page. It SHALL use eligible media for embedded data-URI thumbnails, cover and palette bar (160 KiB per image, max 8 thumbnails, 768 KiB total budget), render escaped blueprint highlights and license details, and allow a checkout CTA only for a valid HTTPS URL with a host. When `locale=bilingual`, the standalone HTML SHALL embed both Chinese and English content with a self-contained header `中 / EN` toggle requiring zero network requests. Its CSP MUST start with `sandbox` and grant zero `allow-same-origin` privileges.
+`GET /api/v1/projects/{id}/showcase.html` SHALL accept `?locale=zh-CN|en|bilingual` (defaulting to the project's primary locale or `en`) and render a standalone sandboxed page. It SHALL use eligible media for embedded data-URI pictures, cover and colours (160 KiB per image, max 8 pictures beside the cover, 768 KiB total budget), set the project document as text with every mark escaped before it becomes markup, show the prices or the licence, and allow a checkout CTA only for a valid HTTPS URL with a host. The page a project deploys and the hub SHALL come from the same renderer. When `locale=bilingual`, the standalone HTML SHALL embed both Chinese and English content with a self-contained header `中 / EN` toggle requiring zero network requests. Its CSP MUST start with `sandbox` and grant zero `allow-same-origin` privileges.
 
 #### Scenario: Download a bilingual public product page
 

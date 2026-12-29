@@ -28,8 +28,8 @@ Every deployment compiles a self-contained static site honoring Weft's public pr
 
 | Target (`target_kind`) | Output compiled into `index.html` |
 | --- | --- |
-| `project` | Single-pack storefront (reusing `showcase.html` media caps, palette swatch bar, HTTPS checkout CTA and `locale=zh-CN\|en\|bilingual` support). |
-| `hub` | Unified bilingual **Creator Portfolio Hub** indexing all `realized` and `monetized` projects with pure-CSS zero-script `中 / EN` switching, pricing and checkout links. |
+| `project` | The page of one work, the same one as `showcase.html` ([`internal/workpage`](../internal/workpage/workpage.go)), in `locale=zh-CN\|en\|bilingual`. |
+| `hub` | A shelf of all `realized` and `monetized` projects: cover, name, one sentence, the lowest price and the address of each, with `中 / EN` switching and no script. The stages are for the maker and are not shown to visitors. |
 
 ### Zero-account offline bundle (`.zip`)
 

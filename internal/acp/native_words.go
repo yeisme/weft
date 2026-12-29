@@ -209,8 +209,8 @@ func (w nativeWords) overview(assets, untagged, docs, prototypes, tasks int) str
 // noModel is all the built-in Agent can say when it has neither a model nor its tools.
 func (w nativeWords) noModel() string {
 	return w.say(
-		"还没有接模型，所以这句话我答不了。到「设置 → 模型」接一个，或者在输入框下面换成这台电脑上已经装好的 Agent，就能聊了。\n",
-		"No model is connected, so I cannot answer this. Connect one under Settings → Models, or switch below the text field to an agent that is installed on this computer.\n")
+		"还没有接模型，所以这句话我答不了。到「设置 → 模型」接一个，或者换成这台电脑上已经装好的 Agent，就能聊了。\n",
+		"No model is connected, so I cannot answer this. Connect one under Settings → Models, or choose an agent that is installed on this computer.\n")
 }
 
 func (w nativeWords) stage(stage domain.ProjectStage) string {

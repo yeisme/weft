@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Window}}</title>
+{{if .About}}<meta name="description" content="{{.About}}">
+{{end}}<style>{{.Look}}</style></head><body>
+{{template "tongues" .}}
+<main class="page">
+{{with .Work}}
+<header class="head"{{if .Tall}} data-tall{{end}}>
+{{if .Cover}}<img class="banner" src="{{.Cover}}" alt="">{{end}}
+<div class="says">
+<h1>{{say .Title}}</h1>
+{{if or .Summary.ZH .Summary.EN}}<p class="summary">{{say .Summary}}</p>{{end}}
+{{if .Tags}}<p class="tags">{{range .Tags}}<span>#{{.}}</span> {{end}}</p>{{end}}
+</div>
+<div class="terms">
+{{if .Prices}}<dl>{{range .Prices}}<div><dt>{{say .Name}}</dt><dd>{{.Amount}}</dd></div>{{end}}</dl>{{else if or .Licence.ZH .Licence.EN}}<p>{{say .Licence}}</p>{{end}}
+{{if .Get}}<a class="buy" href="{{.Get}}" target="_blank" rel="noopener noreferrer">{{words "获取" "Get it"}}</a>{{end}}
+</div>
+</header>
+{{if .Pictures}}<div class="shots">{{range .Pictures}}<figure{{if .Ratio}} style="--r:{{.Ratio}}"{{end}}><img class="thumb" src="{{.Src}}" alt=""><figcaption>{{say .Name}}</figcaption></figure>{{end}}</div>{{end}}
+{{if .Colours}}<ul class="hues">{{range .Colours}}<li><span class="swatch" style="background-color:{{.}}"></span>{{.}}</li>{{end}}</ul>{{end}}
+{{if or .Doc.ZH .Doc.EN}}<article class="doc">{{doc .Doc .Title}}</article>{{end}}
+<section class="part">
+<header><h2>{{words "里面有什么" "What is inside"}}</h2>{{if .Files}}<p>{{say .Inside}}</p>{{end}}</header>
+{{if .Files}}<ul class="files">{{range .Files}}<li><div><b>{{say .Name}}</b>{{if or .About.ZH .About.EN}}<p>{{say .About}}</p>{{end}}</div><span>{{say .Kind}}</span><span>{{.Size}}</span></li>{{end}}</ul>{{else}}<p class="none">{{words "还没有放进素材。" "Nothing has been put in yet."}}</p>{{end}}
+</section>
+<section class="part">
+<header><h2>{{words "怎么打开" "How to open it"}}</h2></header>
+<div><p>{{words "拿到的是一个文件：" "You get one file: "}}<b>{{$.File}}</b>{{words "。用 Weft 打开，里面的东西就进到你自己的库里。" ". Open it in Weft, and what is inside is in your own library."}}</p>
+<p class="none">{{words "在命令行里：" "On the command line: "}}<code>weft pack import {{$.File}}</code></p></div>
+</section>
+{{end}}
+{{template "foot" .Foot}}
+</main></body></html>
+{{define "tongues"}}{{if .Both}}<input class="tongue" type="radio" name="weft-lang" id="weft-lang-zh" aria-label="中文"{{if .ZH}} checked{{end}}>
+<input class="tongue" type="radio" name="weft-lang" id="weft-lang-en" aria-label="English"{{if not .ZH}} checked{{end}}>
+<p class="tongues"><label for="weft-lang-zh">中</label><label for="weft-lang-en">EN</label></p>{{end}}{{end}}
+{{define "foot"}}{{if or .Own (not .Hide)}}<footer>{{if .Own}}{{.Own}}{{else}}{{words "用 Weft 做成" "Made with Weft"}}{{end}}</footer>{{end}}{{end}}

@@ -358,7 +358,7 @@ func TestOfflineBundleZipHubAndProjectInvariants(t *testing.T) {
 	}
 
 	checkZip("hub", deploy.BundleOptions{TargetKind: domain.DeployTargetHub, Locale: "bilingual"}, []string{
-		"weft-lang-zh", "weft-lang-en", "hub-filter-monetized", "瑞士设计工具包", "Swiss Design Kit",
+		"weft-lang-zh", "weft-lang-en", "作品", "Work", "瑞士设计工具包", "Swiss Design Kit",
 	})
 	checkZip("project", deploy.BundleOptions{TargetKind: domain.DeployTargetProject, ProjectID: proj.ID, Locale: "bilingual"}, []string{
 		"weft-lang-zh", "weft-lang-en", "瑞士设计工具包", "Swiss Design Kit", "Check spacing",
