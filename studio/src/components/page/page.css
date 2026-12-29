@@ -380,14 +380,29 @@
     .weft-pick-bar .weft-tool { justify-content: center; width: 44px; padding: 0; }
     .weft-pick-bar .weft-tool > span { display: none; }
     .weft-part { padding-block: 14px 20px; }
+    .weft-part-head:has(> .weft-icon-btn) { min-height: 48px; padding-right: 52px; align-items: center; }
+    .weft-part-head > .weft-icon-btn { top: 0; }
     .weft-line { min-height: 48px; }
-    .weft-line-name { font-size: 15px; line-height: 48px; }
+    .weft-line:where(:has(.weft-line-reach, .weft-line-name, .weft-line-acts)) { min-height: 52px; }
+    .weft-line-name { font-size: 15px; line-height: 44px; }
+    .weft-line .weft-line-reach::after, .weft-record .weft-line-reach::after { inset-block: 4px; }
+    .weft-line-acts { gap: 8px; }
+    .weft-line-acts:not(:last-child) { margin-right: 0; }
+    /* A missed secondary action should land on the row, outside the stretched link. */
+    .weft-line:has(.weft-line-reach) > .weft-line-acts::before,
+    .weft-record .weft-words:has(> button)::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -8px;
+    }
     .weft-write { min-height: 48px; }
     .weft-write > input { height: 47px; font-size: 16px; }
     .weft-block-name { font-size: 15px; line-height: 22px; }
     .weft-record { padding-block: 14px 16px; }
-    .weft-record-name { padding-right: 36px; font-size: 15px; line-height: 22px; }
-    .weft-words { gap: 0 14px; font-size: 13px; line-height: 32px; }
+    .weft-record-name { padding-right: 52px; font-size: 15px; line-height: 22px; }
+    .weft-record .weft-words { position: relative; z-index: 1; }
+    .weft-words { gap: 8px 14px; font-size: 13px; line-height: 32px; }
     .weft-lead { padding-block: 16px 18px; }
     .weft-lead > p:not(.weft-words) { font-size: 17px; line-height: 27px; }
     .weft-running, .weft-steps { font-size: 15px; line-height: 24px; }
@@ -396,9 +411,14 @@
     .weft-column-write { height: 46px; }
     .weft-column-write > input { font-size: 16px; }
     .weft-tick { width: 22px; height: 22px; }
-    .weft-tick::after { inset: -11px; }
+    .weft-tick::after { inset: calc(50% - 22px); }
     .weft-wall { --cols: 2; gap: 22px 14px; padding-block: 14px 24px; }
     .weft-plate-name { font-size: 15px; line-height: 22px; }
+    /* Reserve the corner occupied by the 44px menu, including its 8px clearance. */
+    .weft-plate:has(> .weft-plate-more) .weft-plate-name::after,
+    .weft-record:has(> .weft-record-more) .weft-line-reach::after {
+      clip-path: polygon(0 0, calc(100% - 60px) 0, calc(100% - 60px) 60px, 100% 60px, 100% 100%, 0 100%);
+    }
     .weft-figures { grid-template-columns: 1fr 1fr; gap: 20px; }
     .weft-figure > b { font-size: 26px; line-height: 32px; }
     .weft-set-words > b { font-size: 15px; }

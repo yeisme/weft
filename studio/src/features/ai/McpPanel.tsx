@@ -121,10 +121,12 @@ export function McpPanel() {
                   <small data-wrap="" className="break-all">{client.configPath}</small>
                 </div>
                 <div className="weft-line-facts"><span>{client.format}</span></div>
-                <button type="button" className="weft-tool relative z-[1]" data-testid={`mcp-copy-${client.id}`} onClick={() => void copy(client)}>
-                  {copied ? <Check size={14} className="text-[var(--ok)]" /> : <Copy size={14} />}
-                  <span>{copied ? t('ai.mcpCopiedConfig') : t('ai.mcpCopyConfig')}</span>
-                </button>
+                <div className="weft-line-acts !mr-0" data-on="">
+                  <button type="button" className="weft-tool" data-testid={`mcp-copy-${client.id}`} onClick={() => void copy(client)}>
+                    {copied ? <Check size={14} className="text-[var(--ok)]" /> : <Copy size={14} />}
+                    <span>{copied ? t('ai.mcpCopiedConfig') : t('ai.mcpCopyConfig')}</span>
+                  </button>
+                </div>
               </div>
               {open && <pre className="weft-snippet" data-indent="">{configOf(client)}</pre>}
             </Fragment>
