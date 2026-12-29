@@ -111,6 +111,34 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	} else if strings.TrimSpace(opts.APIToken) != "" {
 		authMgr, requireAuth = NewAuthManager(opts.APIToken), true
 	}
+	s := &Server{
+		svc: svc, agentHTTPClient: opts.AgentHTTPClient, mux: http.NewServeMux(),
+		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
+		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
+		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
+		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry,
+	}
+	if len(runtimeOptions) > 0 {
+		s.runtime = runtimeOptions[0]
+	}
+	s.initVault(&opts)
+	s.initAgentServices(&opts)
+	s.initAutomation(&opts)
+	s.initWorkspace(&opts)
+	s.companionPairing = newCompanionPairingManager()
+	s.startedAt = time.Now().UTC()
+	if s.vaultSvc != nil {
+		s.initReplica()
+	}
+	s.wireAgentSynergy()
+	s.registerRoutes()
+	s.handler = s.runtimeSecurity(s.securityMiddleware(s.v3ActionMiddleware(s.mux)))
+	return s
+}
+
+// Keep the mutation hook bound to this vault and index for the server lifetime.
+func (s *Server) initVault(opts *Options) {
+	svc := s.svc
 	hub := opts.EventHub
 	if hub == nil && svc != nil {
 		hub = svc.Events()
@@ -133,6 +161,11 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 			}
 		})
 	}
+	s.hub, s.vaultSvc, s.index = hub, vaultSvc, idx
+}
+
+func (s *Server) initAgentServices(opts *Options) {
+	vaultSvc, idx, hub := s.vaultSvc, s.index, s.hub
 	creds := opts.Credentials
 	if creds == nil && strings.TrimSpace(opts.DataDir) != "" {
 		creds = agent.NewCredentials(opts.DataDir)
@@ -144,7 +177,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	if skillEng == nil && vaultSvc != nil {
 		skillEng = skills.NewEngine(vaultSvc.Store(), idx, creds, opts.AgentHTTPClient)
 	}
-	acpMgr, transSvc, autoEng := opts.ACP, opts.Translate, opts.Engine
+	acpMgr, transSvc := opts.ACP, opts.Translate
 	if acpMgr == nil && vaultSvc != nil {
 		acpMgr = acp.NewManager(vaultSvc.Store(), idx, creds, hub, opts.DataDir, opts.AgentHTTPClient)
 	}
@@ -159,16 +192,24 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	if pluginMgr == nil && strings.TrimSpace(opts.DataDir) != "" {
 		pluginMgr = plugins.NewManager(opts.DataDir)
 	}
+	s.creds, s.capture, s.skills = creds, capSvc, skillEng
+	s.acpMgr, s.translateSvc = acpMgr, transSvc
+	s.mcpClients, s.pluginMgr = mcpClients, pluginMgr
+}
+
+func (s *Server) initAutomation(opts *Options) {
+	vaultSvc, idx, hub, acpMgr := s.vaultSvc, s.index, s.hub, s.acpMgr
+	autoEng := opts.Engine
 	if autoEng == nil && vaultSvc != nil {
 		autoEng = engine.New(engine.Config{
-			Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng,
-			ACP: acpMgr, Translate: transSvc, MCPCaller: mcpClients, DataDir: opts.DataDir,
+			Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: s.skills,
+			ACP: acpMgr, Translate: s.translateSvc, MCPCaller: s.mcpClients, DataDir: opts.DataDir,
 		})
 	}
 	deployEng := opts.Deploy
 	if deployEng == nil && vaultSvc != nil {
 		deployEng = deploy.NewEngine(deploy.Config{
-			Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, Hub: hub,
+			Store: vaultSvc.Store(), Vault: vaultSvc, Creds: s.creds, Hub: hub,
 			DataDir: opts.DataDir, HTTPClient: opts.AgentHTTPClient,
 		})
 	}
@@ -177,7 +218,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 		remoteHub = acpMgr.RemoteHub()
 	}
 	if remoteHub == nil && vaultSvc != nil {
-		remoteHub = remote.NewHub(vaultSvc.Store(), creds, remote.NewClient(opts.AgentHTTPClient), remote.NewRegistry(""), hub)
+		remoteHub = remote.NewHub(vaultSvc.Store(), s.creds, remote.NewClient(opts.AgentHTTPClient), remote.NewRegistry(""), hub)
 	}
 	researchRunner := opts.Research
 	if researchRunner == nil && vaultSvc != nil {
@@ -187,213 +228,70 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	}
 	linkRunner := opts.LinkResearch
 	if linkRunner == nil && vaultSvc != nil {
-		linkRunner = research.NewLinkRunner(research.LinkRunnerConfig{Vault: vaultSvc, Capture: capSvc, Index: idx, ACP: acpMgr, MCP: mcpClients, Hub: hub})
+		linkRunner = research.NewLinkRunner(research.LinkRunnerConfig{Vault: vaultSvc, Capture: s.capture, Index: idx, ACP: acpMgr, MCP: s.mcpClients, Hub: hub})
 	}
+	s.autoEng, s.deployEng, s.remoteHub = autoEng, deployEng, remoteHub
+	s.researchRunner, s.linkRunner = researchRunner, linkRunner
+}
+
+func (s *Server) initWorkspace(opts *Options) {
+	vaultSvc, idx, hub := s.vaultSvc, s.index, s.hub
 	previewSecret := make([]byte, 32)
 	_, _ = rand.Read(previewSecret)
-	var protoSvc *prototype.Service
-	var playbookSvc *playbook.Service
 	if vaultSvc != nil {
-		protoSvc = prototype.NewService(prototype.Config{
-			Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx, ACP: acpMgr,
-			Creds: creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
+		s.protoSvc = prototype.NewService(prototype.Config{
+			Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx, ACP: s.acpMgr,
+			Creds: s.creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
 		})
-		playbookSvc = playbook.NewService(playbook.Config{
+		s.playbookSvc = playbook.NewService(playbook.Config{
 			Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx,
-			Creds: creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
+			Creds: s.creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
 		})
 	}
 	watcher := opts.Watcher
 	if watcher == nil && strings.TrimSpace(opts.DataDir) != "" && vaultSvc != nil {
 		watcher = watch.NewService(opts.DataDir, vaultSvc, idx, hub, watch.Options{})
 	}
-	s := &Server{
-		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
-		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner, linkRunner: linkRunner,
-		translateSvc: transSvc, autoEng: autoEng, deployEng: deployEng,
-		creds: creds, agentHTTPClient: opts.AgentHTTPClient, hub: hub, mux: http.NewServeMux(),
-		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
-		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
-		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
-		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry, protoSvc: protoSvc, playbookSvc: playbookSvc, pluginMgr: pluginMgr, mcpClients: mcpClients, companionPairing: newCompanionPairingManager(), watcher: watcher, previewSecret: previewSecret, startedAt: time.Now().UTC(),
+	s.previewSecret, s.watcher = previewSecret, watcher
+}
+
+// The CAS-root credential fallback belongs to the local identity/replica path.
+// Earlier service constructors receive only injected or DataDir credentials.
+func (s *Server) initReplica() {
+	vaultSvc, idx := s.vaultSvc, s.index
+	if s.auth == nil {
+		s.auth = NewAuthManager("")
 	}
-	if len(runtimeOptions) > 0 {
-		s.runtime = runtimeOptions[0]
+	s.auth.SetCompanionAuthenticator(vaultSvc.Store().AuthenticateCompanionToken)
+	if s.creds == nil {
+		s.creds = agent.NewCredentials(vaultSvc.CAS().Root())
 	}
-	if vaultSvc != nil {
-		if s.auth == nil {
-			s.auth = NewAuthManager("")
+	s.oauth = identity.NewOAuth(s.agentHTTPClient, s.creds)
+	s.replica = replica.New(vaultSvc.Store(), vaultSvc.CAS(), s.creds, s.hub, s.agentHTTPClient)
+	if s.runtime.Mode != "" {
+		s.replica.Mode = s.runtime.Mode
+	}
+	if s.runtime.Version != "" {
+		s.replica.Version = s.runtime.Version
+	}
+	s.replica.ListenAddr, s.replica.PublicURL = s.runtime.ListenAddr, s.runtime.PublicURL
+	s.replica.LANHandler = http.HandlerFunc(s.serveLAN)
+	s.replica.Changed = func(ctx context.Context, kind, id string) {
+		if idx == nil {
+			return
 		}
-		s.auth.SetCompanionAuthenticator(vaultSvc.Store().AuthenticateCompanionToken)
-		if creds == nil {
-			creds = agent.NewCredentials(vaultSvc.CAS().Root())
-			s.creds = creds
-		}
-		s.oauth = identity.NewOAuth(opts.AgentHTTPClient, creds)
-		s.replica = replica.New(vaultSvc.Store(), vaultSvc.CAS(), creds, hub, opts.AgentHTTPClient)
-		if s.runtime.Mode != "" {
-			s.replica.Mode = s.runtime.Mode
-		}
-		if s.runtime.Version != "" {
-			s.replica.Version = s.runtime.Version
-		}
-		s.replica.ListenAddr, s.replica.PublicURL = s.runtime.ListenAddr, s.runtime.PublicURL
-		s.replica.LANHandler = http.HandlerFunc(s.serveLAN)
-		s.replica.Changed = func(ctx context.Context, kind, id string) {
-			if idx == nil {
-				return
-			}
-			switch kind {
-			case "asset":
-				idx.SyncAssetFromStore(ctx, vaultSvc.Store(), id)
-			case "project":
-				idx.SyncProjects(ctx, vaultSvc.Store())
-			}
+		switch kind {
+		case "asset":
+			idx.SyncAssetFromStore(ctx, vaultSvc.Store(), id)
+		case "project":
+			idx.SyncProjects(ctx, vaultSvc.Store())
 		}
 	}
-	s.wireAgentSynergy()
-	s.registerRoutes()
-	s.handler = s.runtimeSecurity(s.securityMiddleware(s.v3ActionMiddleware(s.mux)))
-	return s
 }
 
 func (s *Server) Auth() *AuthManager                               { return s.auth }
 func (s *Server) Index() *index.Engine                             { return s.index }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
-
-func (s *Server) registerRoutes() {
-	m := s.mux
-	s.registerResearchRunRoutes(m)
-	s.registerAgentActivityRoutes(m)
-	m.HandleFunc("GET /auth/login", s.handleAuthLogin)
-	m.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
-	m.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
-	m.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
-	m.HandleFunc("GET /api/v1/health", s.handleHealth)
-	m.HandleFunc("GET /api/v1/events", s.handleEventsSSE)
-	m.HandleFunc("POST /api/v1/admin/drain", s.handleAdminDrain)
-	m.HandleFunc("POST /api/v1/admin/vault/gc", s.handleAdminVaultGC)
-	m.HandleFunc("GET /api/v1/vault/assets", s.handleListAssets)
-	m.HandleFunc("POST /api/v1/vault/assets:ingest", s.handleIngestAsset)
-	m.HandleFunc("POST /api/v1/vault/assets:batch", s.handleBatchAssets)
-	m.HandleFunc("GET /api/v1/vault/assets/{id}", s.handleGetAsset)
-	m.HandleFunc("PATCH /api/v1/vault/assets/{id}", s.handlePatchAsset)
-	m.HandleFunc("DELETE /api/v1/vault/assets/{id}", s.handleDeleteAsset)
-	m.HandleFunc("POST /api/v1/vault/assets/{id}", s.handleAssetAction)
-	m.HandleFunc("GET /api/v1/vault/previews:pending", s.pendingPreviews)
-	m.HandleFunc("PUT /api/v1/vault/assets/{id}/preview", s.putPreview)
-	m.HandleFunc("GET /api/v1/vault/assets/{id}/content", s.handleAssetContent)
-	m.HandleFunc("GET /api/v1/vault/assets/{id}/similar", s.handleSimilarAssets)
-	m.HandleFunc("GET /api/v1/vault/assets/{id}/regions", s.handleListAssetRegions)
-	m.HandleFunc("POST /api/v1/vault/assets/{id}/regions", s.handleCreateAssetRegion)
-	m.HandleFunc("PATCH /api/v1/vault/assets/{id}/regions/{rid}", s.handlePatchAssetRegion)
-	m.HandleFunc("DELETE /api/v1/vault/assets/{id}/regions/{rid}", s.handleDeleteAssetRegion)
-	m.HandleFunc("POST /api/v1/companion/pair:start", s.handleCompanionPairStart)
-	m.HandleFunc("GET /api/v1/companion/pair/{challenge_id}", s.handleCompanionPairPoll)
-	m.HandleFunc("POST /api/v1/companion/pair/{challenge_id}", s.handleCompanionPairAction)
-	m.HandleFunc("GET /api/v1/companion/clients", s.handleListCompanionClients)
-	m.HandleFunc("DELETE /api/v1/companion/clients/{id}", s.handleRevokeCompanionClient)
-	m.HandleFunc("GET /api/v1/watch/folders", s.handleListWatchFolders)
-	m.HandleFunc("POST /api/v1/watch/folders", s.handleAddWatchFolder)
-	m.HandleFunc("PATCH /api/v1/watch/folders/{id}", s.handlePatchWatchFolder)
-	m.HandleFunc("DELETE /api/v1/watch/folders/{id}", s.handleDeleteWatchFolder)
-	m.HandleFunc("POST /api/v1/watch/folders/{id}", s.handleWatchFolderAction)
-	m.HandleFunc("POST /api/v1/vault/media-cap", s.handleMediaCap)
-	m.HandleFunc("GET /api/v1/vault/facets", s.handleVaultFacets)
-	m.HandleFunc("POST /api/v1/vault/starter:seed", s.handleStarterSeed)
-	m.HandleFunc("POST /api/v1/vault/import", s.handleVaultImport)
-	m.HandleFunc("GET /api/v1/vault/trash", s.handleListTrash)
-	m.HandleFunc("POST /api/v1/vault/trash", s.handleTrash)
-	m.HandleFunc("POST /api/v1/vault/trash:restore", s.handleRestoreTrash)
-	m.HandleFunc("POST /api/v1/vault/trash:empty", s.handleEmptyTrash)
-	m.HandleFunc("DELETE /api/v1/vault/trash/{id}", s.handlePurgeTrashItem)
-	m.HandleFunc("GET /api/v1/vault/trash/settings", s.handleGetTrashSettings)
-	m.HandleFunc("PUT /api/v1/vault/trash/settings", s.handlePutTrashSettings)
-	m.HandleFunc("GET /api/v1/vault/summary", s.handleVaultSummary)
-
-	m.HandleFunc("GET /api/v1/audio/library", s.handleAudioLibrary)
-	m.HandleFunc("PATCH /api/v1/audio/tracks/{asset_id}", s.handlePatchAudioTrack)
-	m.HandleFunc("POST /api/v1/audio/tracks/{asset_id}", s.handleAudioTrackAction)
-	m.HandleFunc("GET /api/v1/audio/playlists", s.handleListAudioPlaylists)
-	m.HandleFunc("POST /api/v1/audio/playlists", s.handleCreateAudioPlaylist)
-	m.HandleFunc("PATCH /api/v1/audio/playlists/{id}", s.handlePatchAudioPlaylist)
-	m.HandleFunc("DELETE /api/v1/audio/playlists/{id}", s.handleDeleteAudioPlaylist)
-	m.HandleFunc("PUT /api/v1/audio/playlists/{id}/items", s.handleReplacePlaylistItems)
-	m.HandleFunc("POST /api/v1/capture/snippet", s.handleCaptureSnippet)
-	m.HandleFunc("POST /api/v1/capture/url", s.handleCaptureURL)
-	m.HandleFunc("POST /api/v1/capture/thought", s.handleCaptureThought)
-	m.HandleFunc("GET /api/v1/vault/collections", s.handleListCollections)
-	m.HandleFunc("POST /api/v1/vault/collections", s.handleCreateCollection)
-	m.HandleFunc("POST /api/v1/vault/collections:move", s.handleMoveCollections)
-	m.HandleFunc("POST /api/v1/vault/collections:pin", s.handlePinCollections)
-	m.HandleFunc("GET /api/v1/vault/collections/{id}", s.handleGetCollection)
-	m.HandleFunc("PATCH /api/v1/vault/collections/{id}", s.handlePatchCollection)
-	m.HandleFunc("DELETE /api/v1/vault/collections/{id}", s.handleDeleteCollection)
-	m.HandleFunc("POST /api/v1/vault/collections/{id}/items", s.handleUpsertCollectionItem)
-	m.HandleFunc("PUT /api/v1/vault/collections/{id}/items", s.handleUpsertCollectionItem)
-	m.HandleFunc("DELETE /api/v1/vault/collections/{id}/items/{asset_id}", s.handleRemoveCollectionItem)
-	m.HandleFunc("GET /api/v1/tags", s.handleListTags)
-	m.HandleFunc("POST /api/v1/tags:rename", s.handleRenameTag)
-	m.HandleFunc("POST /api/v1/tags:merge", s.handleMergeTags)
-	m.HandleFunc("POST /api/v1/tags:auto-classify", s.handleAutoClassifyTags)
-	m.HandleFunc("POST /api/v1/tags:apply-classify", s.handleApplyTagClassify)
-	m.HandleFunc("PATCH /api/v1/tags/{key}", s.handlePatchTagMeta)
-	m.HandleFunc("DELETE /api/v1/tags/{key}", s.handleDeleteTag)
-	m.HandleFunc("POST /api/v1/tag-groups", s.handleCreateTagGroup)
-	m.HandleFunc("DELETE /api/v1/tag-groups/{id}", s.handleDeleteTagGroup)
-	m.HandleFunc("GET /api/v1/projects", s.handleListProjects)
-	m.HandleFunc("POST /api/v1/projects", s.handleCreateProject)
-	m.HandleFunc("GET /api/v1/projects/{id}", s.handleGetProject)
-	m.HandleFunc("PATCH /api/v1/projects/{id}", s.handlePatchProject)
-	m.HandleFunc("DELETE /api/v1/projects/{id}", s.handleDeleteProject)
-	m.HandleFunc("POST /api/v1/projects/{id}/assets", s.handleLinkProjectAsset)
-	m.HandleFunc("DELETE /api/v1/projects/{id}/assets/{asset_id}", s.handleUnlinkProjectAsset)
-	m.HandleFunc("POST /api/v1/projects/{id}", s.handleProjectAction)
-	m.HandleFunc("GET /api/v1/projects/{id}/pack-audit", s.handlePackAudit)
-	m.HandleFunc("GET /api/v1/projects/{id}/showcase.html", s.handleProjectShowcaseHTML)
-	m.HandleFunc("GET /api/v1/projects/{id}/page.html", s.handleProjectPageHTML)
-	m.HandleFunc("GET /api/v1/projects/{id}/revisions", s.handleListProjectRevisions)
-	m.HandleFunc("POST /api/v1/projects/{id}/revisions/{rev_id}", s.handleRestoreProjectRevision)
-	m.HandleFunc("GET /api/v1/projects/{id}/backlinks", s.handleProjectBacklinks)
-	m.HandleFunc("GET /api/v1/projects/{id}/shares", s.handleListProjectShares)
-	m.HandleFunc("POST /api/v1/projects/{id}/shares", s.handleCreateProjectShare)
-	m.HandleFunc("PATCH /api/v1/projects/{id}/shares/{share_id}", s.handlePatchProjectShare)
-	m.HandleFunc("DELETE /api/v1/projects/{id}/shares/{share_id}", s.handleDeleteProjectShare)
-	m.HandleFunc("GET /api/v1/public/shares/{token}", s.handlePublicShareGet)
-	m.HandleFunc("GET /api/v1/public/shares/{token}/assets/{asset_id}/content", s.handlePublicShareAssetContent)
-	m.HandleFunc("GET /api/v1/public/shares/{token}/download.md", s.handlePublicShareDownloadMD)
-	m.HandleFunc("POST /api/v1/packs:import", s.handleImportPack)
-	m.HandleFunc("GET /api/v1/changes", s.handleListChanges)
-	m.HandleFunc("POST /api/v1/changes:preview", s.handlePreviewChanges)
-	m.HandleFunc("POST /api/v1/changes:apply", s.handleApplyChanges)
-	m.HandleFunc("POST /api/v1/changes:undo", s.handleUndoChanges)
-	m.HandleFunc("POST /api/v1/changes:redo", s.handleRedoChanges)
-	m.HandleFunc("GET /api/v1/insights", s.handleInsights)
-	s.registerAgentAndSkillRoutes()
-	s.registerM10Routes()
-	s.registerACPSessions()
-	m.HandleFunc("POST /api/v1/agent/sessions/{id}/cancel", s.handleCancelAgentSessionRun)
-	m.HandleFunc("GET /api/v1/agent/sessions/{id}/status", s.handleGetAgentSessionStatus)
-	m.HandleFunc("POST /api/v1/agent/sessions/{id}/messages", s.handleAgentSessionMessages)
-	m.HandleFunc("POST /api/v1/acp/sessions/{id}/cancel", s.handleCancelAgentSessionRun)
-	m.HandleFunc("GET /api/v1/acp/sessions/{id}/status", s.handleGetAgentSessionStatus)
-	s.registerM12Routes()
-	s.registerM13Routes()
-	s.registerIdentity()
-	s.registerSync()
-	s.registerPrototypeRoutes()
-	s.registerPlaybookRoutes()
-	s.registerShareRoutes()
-	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
-	m.HandleFunc("GET /api/v1/mcp/clients", s.handleListMCPClients)
-	m.HandleFunc("POST /api/v1/mcp/clients", s.handleUpsertMCPClient)
-	m.HandleFunc("DELETE /api/v1/mcp/clients/{id}", s.handleDeleteMCPClient)
-	m.HandleFunc("POST /api/v1/mcp/clients/{id}", s.handleTestMCPClient)
-	m.HandleFunc("GET /api/v1/mcp/client-presets", s.handleListMCPClientPresets)
-	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
-	s.registerV3InteropRoutes()
-	m.HandleFunc("/", s.handleFallback)
-}
 
 func (s *Server) bodyLimitForRequest(r *http.Request) int64 {
 	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/vault/assets/") && strings.HasSuffix(r.URL.Path, "/preview") {
