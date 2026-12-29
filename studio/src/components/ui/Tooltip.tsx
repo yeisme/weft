@@ -30,6 +30,34 @@ export function resetTooltipWarmState(): void {
   lastTooltipClosedAt = 0
 }
 
+function placeTooltip(trigger: HTMLElement, tip: HTMLElement, side: TooltipSide) {
+  const anchor = trigger.getBoundingClientRect()
+  const { width, height } = tip.getBoundingClientRect()
+  const pad = 12
+  const gap = 8
+  const space = {
+    left: anchor.left,
+    right: window.innerWidth - anchor.right,
+    top: anchor.top,
+    bottom: window.innerHeight - anchor.bottom,
+  }
+  const horizontal = side === 'left' || side === 'right'
+  const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
+  const needed = (horizontal ? width : height) + gap + pad
+  const flip = space[side] < needed && space[opposite[side]] > space[side]
+  const placement = flip ? opposite[side] : side
+  let left = anchor.left + (anchor.width - width) / 2
+  let top = anchor.top + (anchor.height - height) / 2
+  if (placement === 'left') left = anchor.left - width - gap
+  if (placement === 'right') left = anchor.right + gap
+  if (placement === 'top') top = anchor.top - height - gap
+  if (placement === 'bottom') top = anchor.bottom + gap
+
+  // Reduced motion can remove transforms. Keep both coordinates in viewport pixels.
+  tip.style.left = `${Math.max(pad, Math.min(left, window.innerWidth - width - pad))}px`
+  tip.style.top = `${Math.max(pad, Math.min(top, window.innerHeight - height - pad))}px`
+}
+
 export function Tooltip({
   label,
   keys,
@@ -40,34 +68,30 @@ export function Tooltip({
   const tooltipId = useId()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const [coords, setCoords] = useState<{ top: number; left: number; actualSide: TooltipSide }>({
-    top: 0,
-    left: 0,
-    actualSide: side,
-  })
-  const [clampedLeft, setClampedLeft] = useState<number | null>(null)
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const open = Boolean(anchor && !disabled)
 
   useLayoutEffect(() => {
-    if (!open || !tooltipRef.current || typeof window === 'undefined') {
-      setClampedLeft(null)
-      return
+    const tip = tooltipRef.current
+    if (!open || !anchor || !tip) return
+    const place = () => placeTooltip(anchor, tip, side)
+    place()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null
+    observer?.observe(tip)
+    observer?.observe(anchor)
+    // An adjacent label or rail can move a fixed-size button after the resize event.
+    const row = anchor.parentElement
+    if (row) observer?.observe(row)
+    row?.addEventListener('transitionend', place)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      observer?.disconnect()
+      row?.removeEventListener('transitionend', place)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
     }
-    const width = tooltipRef.current.getBoundingClientRect().width
-    if (width <= 0) return
-    const pad = 12
-    const vw = window.innerWidth
-    let nextLeft: number
-    if (coords.actualSide === 'top' || coords.actualSide === 'bottom') {
-      const half = width / 2
-      nextLeft = Math.max(pad + half, Math.min(coords.left, vw - pad - half))
-    } else if (coords.actualSide === 'left') {
-      nextLeft = Math.max(pad + width, Math.min(coords.left, vw - pad))
-    } else {
-      nextLeft = Math.max(pad, Math.min(coords.left, vw - pad - width))
-    }
-    setClampedLeft(nextLeft)
-  }, [coords.actualSide, coords.left, open, label])
+  }, [anchor, open, side, label, keys])
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -76,57 +100,23 @@ export function Tooltip({
     }
   }, [])
 
-  const updatePosition = useCallback(
-    (el: HTMLElement | null) => {
-      if (!el || typeof el.getBoundingClientRect !== 'function') return
-      const rect = el.getBoundingClientRect()
-      const gap = 8
-      let actualSide = side
-      if (side === 'top' && rect.top < 44) actualSide = 'bottom'
-      if (
-        side === 'bottom' &&
-        typeof window !== 'undefined' &&
-        window.innerHeight - rect.bottom < 44
-      ) {
-        actualSide = 'top'
-      }
-
-      let top = rect.top - gap
-      let left = rect.left + rect.width / 2
-      if (actualSide === 'bottom') top = rect.bottom + gap
-      if (actualSide === 'left') {
-        top = rect.top + rect.height / 2
-        left = rect.left - gap
-      }
-      if (actualSide === 'right') {
-        top = rect.top + rect.height / 2
-        left = rect.right + gap
-      }
-      setCoords({ top, left, actualSide })
-    },
-    [side],
-  )
-
   const showNow = useCallback(
-    (el: HTMLElement | null) => {
-      if (disabled) return
+    (el: HTMLElement) => {
+      if (disabled || !el.isConnected || el.closest('[inert]')) return
       clearTimer()
-      updatePosition(el)
-      setOpen(true)
+      setAnchor(el)
     },
-    [clearTimer, disabled, updatePosition],
+    [clearTimer, disabled],
   )
 
   const hideNow = useCallback(() => {
     clearTimer()
-    setOpen((prev) => {
-      if (prev) lastTooltipClosedAt = Date.now()
-      return false
-    })
-  }, [clearTimer])
+    if (open) lastTooltipClosedAt = Date.now()
+    setAnchor(null)
+  }, [clearTimer, open])
 
   const handlePointerEnter = useCallback(
-    (el: HTMLElement | null) => {
+    (el: HTMLElement) => {
       if (disabled) return
       clearTimer()
       const isWarm = Date.now() - lastTooltipClosedAt <= WARM_WINDOW_MS
@@ -148,7 +138,7 @@ export function Tooltip({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [hideNow, open])
 
-  useEffect(() => () => clearTimer(), [clearTimer])
+  useEffect(() => clearTimer, [clearTimer, disabled])
 
   const childProps = isValidElement(children) ? children.props : {}
   const trigger = isValidElement(children)
@@ -156,7 +146,7 @@ export function Tooltip({
       cloneElement(children, {
         'aria-describedby': open ? tooltipId : childProps['aria-describedby'],
         onPointerEnter: (e: React.PointerEvent<HTMLElement>) => {
-          handlePointerEnter(e.currentTarget)
+          if (e.pointerType !== 'touch') handlePointerEnter(e.currentTarget)
           childProps.onPointerEnter?.(e)
         },
         onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
@@ -169,7 +159,8 @@ export function Tooltip({
           childProps.onPointerDown?.(e)
         },
         onFocus: (e: React.FocusEvent<HTMLElement>) => {
-          showNow(e.currentTarget)
+          // A tap can fire focus after pointerdown has already dismissed the label.
+          if (!e.currentTarget.matches(':focus:not(:focus-visible)')) showNow(e.currentTarget)
           childProps.onFocus?.(e)
         },
         onBlur: (e: React.FocusEvent<HTMLElement>) => {
@@ -179,30 +170,17 @@ export function Tooltip({
       })
     : children
 
-  const transformBySide: Record<TooltipSide, string> = {
-    top: 'translate(-50%, -100%)',
-    bottom: 'translate(-50%, 0)',
-    left: 'translate(-100%, -50%)',
-    right: 'translate(0, -50%)',
-  }
-
   return (
     <>
       {trigger}
-      {open && !disabled && typeof document !== 'undefined'
+      {open && typeof document !== 'undefined'
         ? createPortal(
             <div
               ref={tooltipRef}
               id={tooltipId}
               role="tooltip"
-              style={{
-                position: 'fixed',
-                top: coords.top,
-                left: clampedLeft ?? coords.left,
-                transform: transformBySide[coords.actualSide],
-                zIndex: 'var(--z-tooltip)',
-              }}
-              className="weft-backdrop-enter pointer-events-none flex max-w-[calc(100vw-24px)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2.5 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
+              style={{ position: 'fixed', zIndex: 'var(--z-tooltip)' }}
+              className="weft-backdrop-enter pointer-events-none flex w-max max-w-[min(240px,calc(100vw-24px))] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2.5 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
             >
               <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{label}</span>
               {keys && keys.length > 0 && (

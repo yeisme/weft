@@ -55,6 +55,55 @@ describe('Skeleton', () => {
 })
 
 describe('Tooltip', () => {
+  it('cancels delayed hover while the trigger owns a menu', () => {
+    vi.useFakeTimers()
+    const trigger = (disabled: boolean) => (
+      <Tooltip label="More actions" disabled={disabled}><button>Menu</button></Tooltip>
+    )
+    const { rerender } = render(trigger(false))
+    fireEvent.pointerEnter(screen.getByRole('button'))
+    rerender(trigger(true))
+    act(() => { vi.advanceTimersByTime(500) })
+    rerender(trigger(false))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('keeps a wrapped label clear of the trigger and the viewport after resizing, without transforms', () => {
+    let button = new DOMRect(window.innerWidth - 44, 58, 44, 44)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tooltip' ? new DOMRect(0, 0, 96, 72) : button
+    })
+    render(<Tooltip label="More actions"><button>Menu</button></Tooltip>)
+    fireEvent.focus(screen.getByRole('button'))
+    const tip = screen.getByRole('tooltip')
+    expect(tip.style.left).toBe(`${window.innerWidth - 12 - 96}px`)
+    expect(tip.style.top).toBe('110px')
+    expect(tip.style.transform).toBe('')
+
+    button = new DOMRect(0, 300, 44, 44)
+    fireEvent(window, new Event('resize'))
+    expect(tip.style.left).toBe('12px')
+    expect(tip.style.top).toBe('220px')
+
+    button = new DOMRect(200, 300, 44, 44)
+    fireEvent.transitionEnd(screen.getByRole('button'))
+    expect(tip.style.left).toBe('174px')
+    button = new DOMRect(200, 260, 44, 44)
+    fireEvent.scroll(document)
+    expect(tip.style.top).toBe('180px')
+  })
+
+  it('flips side labels away from a rail edge and keeps their baseline inside the viewport', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tooltip' ? new DOMRect(0, 0, 80, 28) : new DOMRect(8, 0, 44, 44)
+    })
+    render(<Tooltip side="left" label="Inspect"><button>Details</button></Tooltip>)
+    fireEvent.focus(screen.getByRole('button'))
+    const tip = screen.getByRole('tooltip')
+    expect(tip.style.left).toBe('60px')
+    expect(tip.style.top).toBe('12px')
+  })
+
   it('waits 500ms on cold hover, opens immediately on warm hover or focus, and closes on Escape', () => {
     vi.useFakeTimers()
     render(

@@ -202,6 +202,7 @@ html[data-host="desktop"] body {
 
 @media (max-width: 767px) {
   [data-testid="build-header-row-1"] :is(button, a) { min-width: 44px; min-height: 44px; }
+  [data-testid="build-header-row-1"] :is(button, a):focus-visible { outline-offset: -2px; }
   [data-testid="build-header-lead"] { min-width: 54px; }
   [data-testid="build-header-row-1"] { gap: 8px; }
   :is([data-testid="build-stage-popover"], [data-testid="build-more-popover"]) .weft-menu-row {
