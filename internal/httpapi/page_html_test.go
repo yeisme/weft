@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/workpage"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -32,6 +34,18 @@ func TestDocumentPageInHeadlessStudio(t *testing.T) {
 	path := "/api/v1/projects/" + project.ID + "/page.html"
 	if rec := doJSONReq(t, srv, http.MethodGet, path, "", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("headless read without a session: %d", rec.Code)
+	}
+	if rec := doJSONReq(t, srv, http.MethodHead, path, "", nil); rec.Code != http.StatusForbidden || rec.Header().Get("X-Weft-Withheld") != "" {
+		t.Fatalf("headless count without a session: %d", rec.Code)
+	}
+	head := httptest.NewRequest(http.MethodHead, "http://127.0.0.1"+path, nil)
+	head.Header.Set(httpapi.TokenHeaderName, builtinToken)
+	head.Header.Set("Origin", studio)
+	preview := httptest.NewRecorder()
+	srv.ServeHTTP(preview, head)
+	if preview.Code != http.StatusOK || preview.Body.Len() != 0 || preview.Header().Get("X-Weft-Withheld") != "0" ||
+		!strings.Contains(strings.Join(preview.Header().Values("Access-Control-Expose-Headers"), ","), "X-Weft-Withheld") {
+		t.Errorf("expected an empty HEAD with exposed count, got %d, %d bytes", preview.Code, preview.Body.Len())
 	}
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+path+"?part=text", nil)
 	req.Header.Set(httpapi.TokenHeaderName, builtinToken)
@@ -190,6 +204,14 @@ func TestDocumentAndPublicShareHidePrivateMetadata(t *testing.T) {
 		if strings.HasPrefix(part, "/page") && rec.Header().Get("X-Weft-Withheld") != "1" {
 			t.Errorf("each private asset counted once, got %q", rec.Header().Get("X-Weft-Withheld"))
 		}
+		if strings.HasPrefix(part, "/page") {
+			preview := doJSONReq(t, srv, http.MethodHead, base+part, builtinToken, nil)
+			if preview.Code != http.StatusOK || preview.Body.Len() != 0 || preview.Header().Get("X-Weft-Withheld") != "1" ||
+				preview.Header().Get("Cache-Control") != "no-store" || preview.Header().Get("Content-Type") != rec.Header().Get("Content-Type") ||
+				preview.Header().Get("Content-Security-Policy") != rec.Header().Get("Content-Security-Policy") {
+				t.Errorf("%s preview got %d, %d bytes, %v", part, preview.Code, preview.Body.Len(), preview.Header())
+			}
+		}
 	}
 	var share apitypes.ProjectShareDTO
 	rec = doJSONReq(t, srv, http.MethodPost, base+"/shares", builtinToken, map[string]any{"locale": "en", "allow_download": true})
@@ -261,6 +283,65 @@ func TestDocumentExportsStayIndependent(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+type countedDocumentPictures struct{ reads int }
+
+func (c *countedDocumentPictures) OpenContent(context.Context, string, string) (io.ReadSeekCloser, ingest.ContentMeta, error) {
+	c.reads++
+	return nil, ingest.ContentMeta{}, errors.New("unexpected picture read")
+}
+
+func TestDocumentWithheldUsesSavedLanguageWithoutReadingImages(t *testing.T) {
+	srv, svc := newTestServer(t)
+	ctx := t.Context()
+	paper, _, err := svc.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "paper.svg", Title: "Proof", Rights: domain.RightsInternal,
+		Reader: strings.NewReader(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, _, err := svc.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "draft.txt", Title: "Notes", Rights: domain.RightsUserPrivate, Reader: strings.NewReader("A note"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := domain.AssetRefPrefix + private.ID
+	st := svc.Store()
+	p, err := st.CreateProject(ctx, domain.CreatorProject{Title: "Paper", CoverAssetID: paper.ID, MarkdownDoc: domain.AssetRefPrefix + paper.ID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range []domain.ContentTranslation{
+		{EntityType: "project", EntityID: p.ID, Locale: "en", SourceHash: "outdated", MarkdownDoc: ref},
+		{EntityType: "project", EntityID: p.ID, Locale: "zh-CN", MarkdownDoc: p.MarkdownDoc + "\n\n" + ref + "\n\n" + ref},
+	} {
+		if _, err := st.UpsertTranslation(ctx, tr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pictures := &countedDocumentPictures{}
+	g := workpage.Gatherer{Store: st, Pictures: pictures}
+	for locale, want := range map[string]int{"en": 0, "zh-CN": 1} {
+		n, err := g.DocumentWithheld(ctx, p, workpage.Tongue{ZH: locale == "zh-CN"})
+		if err != nil || n != want || pictures.reads != 0 {
+			t.Fatalf("%s count %d, reads %d, err %v", locale, n, pictures.reads, err)
+		}
+		path := "/api/v1/projects/" + p.ID + "/page.html?locale=" + locale
+		for _, method := range []string{http.MethodHead, http.MethodGet} {
+			rec := doJSONReq(t, srv, method, path, builtinToken, nil)
+			if rec.Code != http.StatusOK || rec.Header().Get("X-Weft-Withheld") != fmt.Sprint(want) || (rec.Body.Len() == 0) != (method == http.MethodHead) {
+				t.Errorf("%s %s: %d, count %q, bytes %d", method, locale, rec.Code, rec.Header().Get("X-Weft-Withheld"), rec.Body.Len())
+			}
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := g.DocumentWithheld(cancelled, p, workpage.Tongue{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled count returned %v", err)
+	}
 }
 
 func TestDocumentRepeatedPicturesAndSharedCover(t *testing.T) {

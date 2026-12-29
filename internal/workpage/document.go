@@ -43,13 +43,12 @@ const mark = "\x03"
 // image budgets independent across requests, including concurrent exports.
 func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongue) (Document, error) {
 	g.each, g.room = pictureInDocument, allInDocument
-	d, err := g.documentText(ctx, p, t)
+	d, refs, err := g.documentPlan(ctx, p, t)
 	if err != nil {
 		return Document{}, err
 	}
-	refs, err := g.collectDocumentAssets(ctx, &d, p.CoverAssetID)
-	if err != nil {
-		return Document{}, err
+	if cover := refs.byID[p.CoverAssetID]; cover != nil {
+		d.Cover = g.sharp(ctx, cover, 4)
 	}
 	if err := g.labelDocumentAssets(ctx, &d, refs, t); err != nil {
 		return Document{}, err
@@ -65,6 +64,28 @@ func (g Gatherer) Document(ctx context.Context, p domain.CreatorProject, t Tongu
 		return missingAsset(t.ZH)
 	})
 	return d, ctx.Err()
+}
+
+// DocumentWithheld counts the same saved references as Document without opening
+// the cover, reading image bytes or rendering the page.
+func (g Gatherer) DocumentWithheld(ctx context.Context, p domain.CreatorProject, t Tongue) (int, error) {
+	d, _, err := g.documentPlan(ctx, p, t)
+	if err != nil {
+		return 0, err
+	}
+	return d.Withheld, nil
+}
+
+func (g *Gatherer) documentPlan(ctx context.Context, p domain.CreatorProject, t Tongue) (Document, documentAssets, error) {
+	d, err := g.documentText(ctx, p, t)
+	if err != nil {
+		return Document{}, documentAssets{}, err
+	}
+	refs, err := g.collectDocumentAssets(ctx, &d, p.CoverAssetID)
+	if err != nil {
+		return Document{}, documentAssets{}, err
+	}
+	return d, refs, ctx.Err()
 }
 
 func (g *Gatherer) documentText(ctx context.Context, p domain.CreatorProject, t Tongue) (Document, error) {
@@ -121,8 +142,8 @@ func (g *Gatherer) collectDocumentAssets(ctx context.Context, d *Document, cover
 		ids = append(ids, id)
 		return true
 	}
-	if cover != "" && resolve(cover) {
-		d.Cover = g.sharp(ctx, assets[cover], 4)
+	if cover != "" {
+		resolve(cover)
 	}
 	d.Doc = publicFigures(d.Doc, resolve)
 	rewriteRefs(d.Doc, func(id string) string { resolve(id); return "" })

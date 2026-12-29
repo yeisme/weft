@@ -116,6 +116,17 @@ func (s *Server) handleProjectPageHTML(w http.ResponseWriter, r *http.Request) {
 	}
 	speaks := workpage.Tongue{ZH: strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.URL.Query().Get("locale"))), "zh")}
 	gatherer := s.pageGatherer(st)
+	name := workpage.FileName(p.Slug, "document") + ".html"
+	if r.Method == http.MethodHead {
+		count, err := gatherer.DocumentWithheld(r.Context(), p, speaks)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		setWithheldHeader(w, count)
+		setPageHeaders(w, r, name)
+		return
+	}
 	fragment := r.URL.Query().Get("part") == "text"
 	if fragment {
 		gatherer.Pictures = nil
@@ -125,11 +136,7 @@ func (s *Server) handleProjectPageHTML(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	w.Header().Set("X-Weft-Withheld", strconv.Itoa(doc.Withheld))
-	// A Studio on an allowed development origin needs the count as well.
-	if w.Header().Get("Access-Control-Allow-Origin") != "" {
-		w.Header().Add("Access-Control-Expose-Headers", "X-Weft-Withheld")
-	}
+	setWithheldHeader(w, doc.Withheld)
 	var page []byte
 	if fragment {
 		page = []byte(doc.Fragment(speaks))
@@ -137,11 +144,24 @@ func (s *Server) handleProjectPageHTML(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	writePage(w, r, page, workpage.FileName(p.Slug, "document")+".html")
+	writePage(w, r, page, name)
+}
+
+func setWithheldHeader(w http.ResponseWriter, count int) {
+	w.Header().Set("X-Weft-Withheld", strconv.Itoa(count))
+	// A Studio on an allowed development origin needs the count as well.
+	if w.Header().Get("Access-Control-Allow-Origin") != "" {
+		w.Header().Add("Access-Control-Expose-Headers", "X-Weft-Withheld")
+	}
 }
 
 // writePage sends a page that holds everything it needs, so it may ask for nothing and run nothing.
 func writePage(w http.ResponseWriter, r *http.Request, page []byte, name string) {
+	setPageHeaders(w, r, name)
+	_, _ = w.Write(page)
+}
+
+func setPageHeaders(w http.ResponseWriter, r *http.Request, name string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", showcaseCSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -149,5 +169,4 @@ func writePage(w http.ResponseWriter, r *http.Request, page []byte, name string)
 	if download := r.URL.Query().Get("download"); download == "1" || download == "true" {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	}
-	_, _ = w.Write(page)
 }
