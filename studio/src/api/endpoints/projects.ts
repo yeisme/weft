@@ -132,15 +132,32 @@ export function getProjectShowcaseUrl(
   return `${BASE}/${encodePathSegment(projectId)}/showcase.html${qs ? `?${qs}` : ''}`
 }
 
+function documentPagePath(projectId: string, locale: string, part?: 'text'): string {
+  const query = new URLSearchParams({ locale, ...(part && { part }) })
+  return `${BASE}/${encodePathSegment(projectId)}/page.html?${query}`
+}
+
+function omittedCount(headers: Headers): number | null {
+  const raw = headers.get('X-Weft-Withheld')
+  if (!raw || !/^\d+$/.test(raw)) return null
+  const value = Number(raw)
+  return Number.isSafeInteger(value) ? value : null
+}
+
+export async function previewDocumentOmissions(projectId: string, locale: string, signal: AbortSignal): Promise<number | null> {
+  const { headers } = await requestWithMeta<void>(documentPagePath(projectId, locale), {
+    method: 'HEAD', signal, headers: { Accept: 'text/html' },
+  })
+  return /^text\/html(?:;|$)/i.test(headers.get('Content-Type') || '') ? omittedCount(headers) : null
+}
+
 /** A document as one file that opens in any browser, or its text alone to be put into another document. `withheld` private assets are not in it. */
 export async function getDocumentPage(projectId: string, locale: string, part?: 'text'): Promise<{ html: string; withheld: number | null }> {
-  const query = new URLSearchParams({ locale, ...(part && { part }) })
-  const { data, headers } = await requestWithMeta<string | undefined>(`${BASE}/${encodePathSegment(projectId)}/page.html?${query}`, { headers: { Accept: 'text/html' } })
+  const { data, headers } = await requestWithMeta<string | undefined>(documentPagePath(projectId, locale, part), { headers: { Accept: 'text/html' } })
   if (!/^text\/html(?:;|$)/i.test(headers.get('Content-Type') || '') || typeof data !== 'string' || !data.trim()) {
     throw new Error('Invalid document page')
   }
-  const withheld = headers.get('X-Weft-Withheld')
-  return { html: data, withheld: withheld && /^\d+$/.test(withheld) ? Number(withheld) : null }
+  return { html: data, withheld: omittedCount(headers) }
 }
 
 export async function fetchProjectShowcaseHtml(

@@ -320,6 +320,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
         title={draft.title}
         slug={project.slug}
         markdown={draft.doc}
+        savedRevision={draft.dirty || draft.saving || draft.externalUpdate ? undefined : project.revision}
         onSave={requireSavedDraft}
         onOpenShare={() => setShareOpen(true)}
         onClose={() => setExportOpen(false)}

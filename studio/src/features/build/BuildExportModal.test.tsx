@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { host } from '../../host'
@@ -65,6 +65,92 @@ it('says how many private assets the page goes without, and where to change that
   expect(screen.queryByTestId('build-export-withheld')).toBeNull()
   await userEvent.click(screen.getByTestId('build-export-download-html'))
   expect(await screen.findByTestId('build-export-withheld')).toHaveTextContent('2 件私密的素材没有放进去。要放进去，在素材的「授权范围」里改。')
+})
+
+const savedDoc = { open: true, projectId: 'prj_1', title: 'Proof', slug: 'proof', markdown: doc, onClose: () => {} }
+const preview = (count?: string) => new Response(null, {
+  headers: { 'Content-Type': 'text/html', ...(count && { 'X-Weft-Withheld': count }) },
+})
+
+it('stays quiet for zero omissions and does not repeat the preview between filtered exports', async () => {
+  const methods: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    methods.push(init.method ?? 'GET')
+    return init.method === 'HEAD' ? preview('0') : new Response('<p>OK</p>', {
+      headers: { 'Content-Type': 'text/html', 'X-Weft-Withheld': '0' },
+    })
+  }))
+  await act(async () => { render(<BuildExportModal {...savedDoc} savedRevision={2} />) })
+  expect(screen.queryByTestId('build-export-preview')).toBeNull()
+  expect(methods).toEqual(['HEAD'])
+  for (let i = 0; i < 2; i++) {
+    await userEvent.click(screen.getByTestId('build-export-download-html'))
+    await waitFor(() => expect(saved).toHaveLength(i + 1))
+  }
+  expect(methods).toEqual(['HEAD', 'GET', 'GET'])
+})
+
+it('checks the saved document without saving or downloading and defers to the actual response', async () => {
+  const onSave = vi.fn(async () => {})
+  const request = vi.fn(async (_url: string, init: RequestInit) => init.method === 'HEAD'
+    ? preview('2')
+    : new Response('<p>Public</p>', { headers: { 'Content-Type': 'text/html', 'X-Weft-Withheld': '1' } }))
+  vi.stubGlobal('fetch', request)
+  render(<BuildExportModal {...savedDoc} onSave={onSave} savedRevision={7} />)
+  expect(await screen.findByTestId('build-export-preview')).toHaveTextContent('2 件私密素材')
+  expect(request).toHaveBeenCalledExactlyOnceWith('/api/v1/projects/prj_1/page.html?locale=zh-CN', expect.objectContaining({ method: 'HEAD' }))
+  expect(onSave).not.toHaveBeenCalled()
+  expect(saved).toHaveLength(0)
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  expect(await screen.findByTestId('build-export-withheld')).toHaveTextContent('1 件')
+  expect(screen.queryByTestId('build-export-preview')).toBeNull()
+  expect(onSave).toHaveBeenCalledOnce()
+  expect(saved).toHaveLength(1)
+})
+
+it('discards stale counts when the draft changes, closes or finishes exporting', async () => {
+  setStudioLocale('en')
+  let release!: (r: Response) => void
+  const pending = new Promise<Response>((resolve) => { release = resolve })
+  const signals: AbortSignal[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method !== 'HEAD') return new Response('<p>Public</p>', { headers: { 'Content-Type': 'text/html' } })
+    signals.push(init.signal!)
+    return signals.length === 1 ? preview('1') : pending
+  }))
+  const { rerender, unmount } = render(<BuildExportModal {...savedDoc} savedRevision={3} />)
+  expect(await screen.findByTestId('build-export-preview')).toHaveTextContent('1 private asset')
+  rerender(<BuildExportModal {...savedDoc} />)
+  expect(screen.queryByTestId('build-export-preview')).toBeNull()
+  expect(signals[0].aborted).toBe(true)
+  rerender(<BuildExportModal {...savedDoc} savedRevision={4} />)
+  expect(signals).toHaveLength(2)
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  await screen.findByText('Downloaded')
+  expect(signals[1].aborted).toBe(true)
+  await act(async () => { release(preview('5')) })
+  expect(screen.queryByTestId('build-export-preview')).toBeNull()
+  expect(screen.queryByTestId('build-export-withheld')).toBeNull()
+  rerender(<BuildExportModal {...savedDoc} projectId="prj_2" savedRevision={1} />)
+  await screen.findByTestId('build-export-preview')
+  unmount()
+  expect(signals[2].aborted).toBe(true)
+})
+
+it.each([undefined, '-4', '99999999999999999999', 'offline'])('keeps an unknown estimate (%s) distinct from zero and allows export', async (value) => {
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.method !== 'HEAD') return new Response('<p>OK</p>', { headers: { 'Content-Type': 'text/html', 'X-Weft-Withheld': '0' } })
+    if (value === 'offline') throw new Error('offline')
+    return preview(value)
+  }))
+  render(<BuildExportModal {...savedDoc} savedRevision={0} />)
+  const notice = await screen.findByTestId('build-export-preview')
+  expect(notice).toHaveTextContent('私密素材')
+  expect(notice.textContent).not.toMatch(/\d/)
+  await userEvent.click(screen.getByTestId('build-export-download-html'))
+  await screen.findByText('已下载')
+  expect(screen.queryByTestId('build-export-preview')).toBeNull()
+  expect(screen.queryByTestId('build-export-withheld')).toBeNull()
 })
 
 it('says so when the page could not be made, and saves nothing', async () => {

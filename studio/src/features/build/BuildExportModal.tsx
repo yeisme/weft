@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppWindow, Check, ClipboardCopy, FileText, Link2, ListTree, Loader2, Printer } from 'lucide-react'
-import { getDocumentPage } from '../../api/endpoints/projects'
+import { getDocumentPage, previewDocumentOmissions } from '../../api/endpoints/projects'
 import { computeMarkdownStats, countsWords } from '../../components/markdown/markdownBlocks'
 import { extractMarkdownSections } from '../../components/markdown/markdownTokens'
 import { findFrontmatterEnd } from '../../components/markdown/yamlFrontmatter'
@@ -58,6 +58,8 @@ interface BuildExportModalProps {
   title: string
   slug: string
   markdown: string
+  /** Only a clean draft can use the count for the saved revision. */
+  savedRevision?: number
   /** Writes down what has not been saved yet: the page is made from the document as it is kept. */
   onSave?: () => Promise<void>
   onOpenShare?: () => void
@@ -82,7 +84,26 @@ function Line({ icon, name, help, testId, busy, disabled, done, onClick }: { ico
   )
 }
 
-function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, onClose }: Omit<BuildExportModalProps, 'open'>) {
+function OmissionPreview({ projectId }: { projectId: string }) {
+  const { t, locale } = useI18n()
+  const dt = useDocsT()
+  const [count, setCount] = useState<number | null>()
+  useEffect(() => {
+    const job = new AbortController()
+    void previewDocumentOmissions(projectId, locale, job.signal).catch(() => null).then((value) => {
+      if (!job.signal.aborted) setCount(value)
+    })
+    return () => job.abort()
+  }, [locale, projectId])
+  if (count === undefined || count === 0) return null
+  return (
+    <div className="pb-2"><Say tone="warn" role="status" testId="build-export-preview">
+      {count === null ? dt('skipUnknown') : dt(count === 1 ? 'skipOne' : 'skipMany', { count, rights: t('inspector.rightsLabel') })}
+    </Say></div>
+  )
+}
+
+function ExportWindow({ projectId, title, slug, markdown, savedRevision, onSave, onOpenShare, onClose }: Omit<BuildExportModalProps, 'open'>) {
   const { t, locale } = useI18n()
   const dt = useDocsT()
   const printJob = useRef<AbortController | null>(null)
@@ -94,7 +115,8 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
   const [busy, setBusy] = useState<Way | null>(null)
   const [done, setDone] = useState<{ way: Way; words: string } | null>(null)
   const [error, setError] = useState('')
-  const [withheld, setWithheld] = useState<number | null>(null)
+  // An actual response (even with no count) supersedes the saved-draft preview.
+  const [withheld, setWithheld] = useState<number | null>()
   const name = (title || slug || 'document').replace(/[\\/:*?"<>|\n]+/g, ' ').trim().slice(0, 80) || 'document'
   const saved = zh ? '已下载' : 'Downloaded'
 
@@ -109,7 +131,8 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
     setBusy(way)
     setError('')
     setDone(null)
-    setWithheld(null)
+    if (way === 'markdown' || way === 'outline') setWithheld(undefined)
+    else if (withheld !== undefined) setWithheld(null)
     try {
       setDone({ way, words: await work() })
     } catch {
@@ -161,7 +184,10 @@ function ExportWindow({ projectId, title, slug, markdown, onSave, onOpenShare, o
     <Modal open onClose={onClose} title={zh ? '导出' : 'Export'} subtitle={title && <span className="line-clamp-2">{title}</span>} widthClass="max-w-md">
       <div data-testid="build-export-modal" className="weft-export">
         {error && <Say tone="bad" role="alert">{error}</Say>}
-        {withheld !== null && withheld > 0 && (
+        {withheld === undefined && savedRevision !== undefined && (
+          <OmissionPreview key={`${locale}-${savedRevision}`} projectId={projectId} />
+        )}
+        {withheld != null && withheld > 0 && (
           <div className="pb-2"><Say tone="warn" role="status" testId="build-export-withheld">
             {zh ? `${withheld} 件私密的素材没有放进去。要放进去，在素材的「${t('inspector.rightsLabel')}」里改。` : `${withheld} private ${withheld === 1 ? 'asset was' : 'assets were'} left out. To include ${withheld === 1 ? 'it' : 'them'}, change ${t('inspector.rightsLabel')} on ${withheld === 1 ? 'the asset' : 'each asset'}.`}
           </Say></div>
