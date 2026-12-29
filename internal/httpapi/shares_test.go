@@ -410,6 +410,11 @@ func TestSealedShareExportEncryptsPackPayload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for i := 1; i < len(zr.File); i++ {
+		if zr.File[i-1].Name >= zr.File[i].Name {
+			t.Fatalf("sealed archive paths repeated or not sorted: %q, %q", zr.File[i-1].Name, zr.File[i].Name)
+		}
+	}
 	seen := map[string]bool{}
 	for _, f := range zr.File {
 		seen[f.Name] = true
