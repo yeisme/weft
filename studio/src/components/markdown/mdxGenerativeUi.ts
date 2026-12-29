@@ -385,6 +385,7 @@ function nodeToMetric(node: MdxNode): UiMetric | null {
     delta: delta || undefined,
     trend: asTrend(node.props.trend, delta),
     hint: asStr(node.props.hint ?? node.props.note ?? node.props.description, 80) || undefined,
+    tone: node.props.tone === undefined ? undefined : asTone(node.props.tone, 'ink'),
   }
 }
 

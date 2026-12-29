@@ -14,7 +14,6 @@ import { choiceKey } from './uiDocument'
 import { isUiLanguage, type UiLanguage } from './uiSource'
 import { UiChoiceKey, UiDocumentContext } from './uiChoiceContext'
 import { ReadOnlyUi } from './ReadOnlyUi'
-import './generativeUi.css'
 
 export type GenerativeFenceKind = UiLanguage | 'html-preview'
 
@@ -44,7 +43,7 @@ function ResultBlock({ kind, code, unclosed, line }: {
         : !parsed.ok ? et('ui.invalid') : et('ui.empty')
 
   if (scope?.mode === 'readonly') {
-    return drawable ? <ReadOnlyUi specs={specs} locale={locale} /> : <div role="note">{et('ui.unavailable')}</div>
+    return drawable ? <ReadOnlyUi specs={specs} locale={locale} /> : <div role="note" className="ui-result-note">{et('ui.unavailable')}</div>
   }
 
   const copySource = async () => {
@@ -57,10 +56,10 @@ function ResultBlock({ kind, code, unclosed, line }: {
   }
   return (
     <div role="group" aria-label={name} data-testid={`${id}-block`}
-      className={`ui-result ${reply ? 'ui-result-inline' : 'at-card'}`}
+      className="ui-result" data-tools="" data-reply={reply || undefined} data-source={sourceVisible || undefined}
       onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
     >
-      <div className="ui-result-actions" data-titled={!sourceVisible && Boolean(specs[0]?.title) || undefined}>
+      <div className="ui-result-actions" data-on={sourceVisible || undefined}>
         {sourceVisible && <EmbedAction testId={`${id}-copy-source`} label={et('ui.copySource')}
           icon={<Copy size={14} />} onClick={() => void copySource()} />}
         <EmbedAction testId={`${id}-toggle-source`}

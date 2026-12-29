@@ -1,85 +1,210 @@
-/* Results are printed on the current sheet. Only standalone embeds own a paper edge. */
+/*
+ * Generated blocks are figures set into a text: a line of ink begins one, then its title, then what it shows. Nothing is a box
+ * and nothing lies on a ground. The same file dresses them in a document, in an Agent's answer, on a shared page and in the
+ * offline reader, so it asks nothing of Tailwind. It is not in a layer, because the rules of the prose around it are not either.
+ */
 .ui-result {
+  --result-key: 28px;
+  position: relative;
   display: flow-root;
-  margin-block: 0.85em;
-  padding: 14px 16px;
-  font: var(--text-body)/1.6 var(--font-sans);
-  color: var(--ink);
   min-width: 0;
+  margin-block: 24px;
+  color: var(--ink);
+  font: var(--text-body)/1.6 var(--font-sans);
   overflow-wrap: anywhere;
 }
-.ui-result-inline {
-  border-block: 1px solid var(--line);
-  margin-block: 0.65em;
-  padding: 12px 0;
-}
-.ui-result-inline + .ui-result-inline { margin-top: 0; padding-top: 6px; border-top: 0; }
-.ui-result-actions {
-  display: flex;
-  position: relative;
-  z-index: 1;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 3px;
-  min-height: var(--result-key);
-  pointer-events: none;
-}
-.ui-result { --result-key: 28px; }
-.ui-result-actions[data-titled] { margin-bottom: calc(-1 * var(--result-key)); }
-.ui-result-actions button {
-  color: var(--ink-2);
-  min-width: var(--result-key);
-  min-height: var(--result-key);
-  justify-content: center;
-  pointer-events: auto;
-}
+/* The Agent's log decides about the first and the last block of an answer, so this one does not outweigh it. */
+.ui-result:where([data-reply]) { margin-block: 14px; }
 .ui-result-body, [data-testid="canvas-json-card"] { min-width: 0; container: result / inline-size; }
-.ui-result-body > * + * { margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--line); }
-.ui-result-body > :first-child { min-height: 24px; }
-.ui-result-actions[data-titled] + .ui-result-body > :first-child:not([data-testid="weft-ui-callout"]) > :first-child,
-.ui-result-actions[data-titled] + .ui-result-body > [data-testid="weft-ui-callout"]:first-child .ui-result-title {
-  padding-inline-end: calc(var(--result-key) + 6px);
-  min-height: var(--result-key);
-  display: flex;
-  align-items: center;
-}
-.ui-result-title {
-  font: 600 var(--text-emph)/1.45 var(--font-sans);
-  margin-bottom: 7px;
-  color: var(--ink);
-  text-wrap: pretty;
-}
-.ui-result-detail { color: var(--ink-2); font-size: var(--text-ui); line-height: 1.65; margin-block: 5px; }
-.ui-result-list > * + * { border-top: 1px solid var(--line); }
-.ui-result-list .ui-entry { padding-block: 9px; }
-.ui-result-list .ui-entry:first-child { padding-top: 0; }
-.ui-result-list .ui-entry:last-child { padding-bottom: 0; }
-.ui-metric-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
-  gap: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.ui-metric { padding: 4px 0 2px; }
-.ui-table table { width: 100%; border-collapse: collapse; font-size: var(--text-ui); }
-.ui-table :is(td, th) { padding: 7px 8px; text-align: left; min-width: 5em; border-bottom: 1px solid var(--line); }
-.ui-result-progress { color: var(--ink-2); font-size: var(--text-ui); min-height: 12px; }
-.ui-result-progress span:empty { display: inline-block; width: 4em; height: 3px; border-radius: 4px; background: var(--line-strong); }
-.ui-result-inline .ui-result-progress:not(:only-child) { display: none; }
+.ui-result-body > * + * { margin-top: 24px; }
+.ui-result .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; white-space: nowrap; }
+.ui-result input[type="checkbox"].sr-only { width: 1px; height: 1px; margin: 0; } /* The prose gives its own checkboxes a size. */
+.ui-result :is(button, input, a, [tabindex]):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* ---- The figure ---- */
+.ui-figure { border-top: 1px solid var(--ink); padding-top: 8px; }
+.ui-figure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: var(--result-key, 28px); margin-bottom: 4px; }
+.ui-result-title { min-width: 0; color: var(--ink); font: 600 14px/21px var(--font-sans); text-wrap: pretty; }
+.ui-figure-aside { color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+/* What steers a figure stands beside its title. The far end of that line is left to the tools of the block. */
+.ui-figure-tools { display: flex; align-items: center; gap: 10px; margin-left: 8px; }
+.ui-result-detail { margin-block: 0 4px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+
+/* The source button comes with the pointer. While the source shows, it stands in a row of its own. */
+.ui-result-actions { position: absolute; z-index: 1; top: 8px; right: 0; display: flex; align-items: center; gap: 2px; opacity: 0; }
+.ui-result:is(:hover, :focus-within) > .ui-result-actions { opacity: 1; }
+[data-block-kind="code"]:is(:hover, :focus-within) .ui-result-actions { opacity: 1; }
+.ui-result-actions[data-on] { position: static; justify-content: flex-end; opacity: 1; }
+.ui-result-actions button { justify-content: center; min-width: var(--result-key); min-height: var(--result-key); border-radius: 8px; color: var(--ink-2); }
+.ui-result[data-tools] .ui-result-body > .ui-figure:first-child > .ui-figure-head,
+.ui-result[data-tools] .ui-result-body > .ui-figure:first-child:not(:has(> .ui-figure-head)) { padding-inline-end: calc(var(--result-key) + 4px); }
+/* In the editor its own tools (copy, duplicate, delete) float at the top right of the block's row, which may be wider than
+   the text. The button for the source is placed by that row too, so that it stands just before them. */
+[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result { position: static; }
+[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result > .ui-result-actions:not([data-on]) { right: 80px; }
+[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result > .ui-result-actions[data-on] { margin-right: 72px; }
+[data-block-kind="code"] [data-testid^="live-block-card-actions"] ~ * .ui-result > .ui-result-body > .ui-figure:first-child > .ui-figure-head { padding-inline-end: calc(var(--result-key) + 76px); }
+.ui-result[data-source] { border-top: 1px solid var(--line); }
+.ui-result pre { margin: 0; border-radius: var(--radius-control); }
 .ui-result :is(pre, [role="status"]) { clear: both; }
-.ui-result pre { border-radius: var(--radius-control); margin: 0; }
-.ui-result :is(button, input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.ui-result [role="combobox"] { border: 1px solid var(--line-control); }
-.ui-result input[type="checkbox"].sr-only { margin: 0; height: 1px; width: 1px; }
-@container result (max-width: 300px) {
-  .ui-metric-grid { gap: 6px 8px; }
-  .ui-metric .at-numeral { font-size: var(--text-title); }
+.ui-result-note { margin-block: 24px; padding-block: 10px; border-block: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
+.ui-result-progress { min-height: 18px; margin-top: 8px; color: var(--ink-3); font-size: 12px; }
+.ui-result-progress span:empty { display: inline-block; width: 4em; height: 2px; background: var(--line-strong); }
+.ui-result[data-reply] .ui-result-progress:not(:only-child) { display: none; }
+
+/* ---- Numbers ---- */
+.ui-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5rem, calc(var(--widest, 0) * 28px))), 1fr)); gap: 14px 24px; padding-top: 2px; }
+.ui-number { display: flex; flex-direction: column; min-width: 0; font-variant-numeric: lining-nums tabular-nums; }
+.ui-number-name { color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.ui-number-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.ui-number-value { color: var(--ink); font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -.022em; }
+.ui-number-change { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.ui-number-change[data-tone="ok"] { color: var(--ok); }
+.ui-number-change[data-tone="star"] { color: var(--star); }
+.ui-number-change[data-tone="danger"] { color: var(--danger); }
+.ui-number-hint { color: var(--ink-3); font-size: 12px; line-height: 18px; }
+@container result (max-width: 340px) {
+  .ui-number-value { font-size: 22px; line-height: 30px; }
+}
+
+/* ---- Bars ---- One colour, thin, the value where the bar ends, a hairline where it begins. */
+.ui-bars { --foot: 0px; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.ui-bar { min-width: 0; }
+.ui-bar-name { color: var(--ink-2); }
+.ui-bar-plot { position: relative; display: block; }
+.ui-bar-plot > i { position: absolute; }
+.ui-bar-plot > i[data-none] { display: none; }
+.ui-bar-plot > span { position: absolute; color: var(--ink); white-space: nowrap; }
+
+.ui-bars[data-direction="up"] { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); max-width: calc(var(--count) * 160px); padding-top: 4px; }
+.ui-bars[data-direction="up"] .ui-bar { display: flex; flex-direction: column-reverse; justify-content: flex-end; text-align: center; }
+.ui-bars[data-direction="up"] .ui-bar-name { padding: 4px 2px 0; }
+.ui-bars[data-direction="up"] .ui-bar-plot { height: 148px; border-bottom: 1px solid var(--line-strong); }
+.ui-bars[data-direction="up"] .ui-bar-plot > i {
+  bottom: calc(var(--foot) + var(--from) * (100% - 20px - var(--foot)));
+  left: 50%;
+  width: min(24px, 100% - 8px);
+  height: calc(var(--size) * (100% - 20px - var(--foot)));
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  translate: -50% 0;
+}
+.ui-bars[data-direction="up"] .ui-bar-plot > span { inset-inline: 0; bottom: calc(var(--foot) + (var(--from) + var(--size)) * (100% - 20px - var(--foot)) + 2px); }
+.ui-bars[data-direction="up"][data-negative] { --foot: 20px; }
+.ui-bars[data-direction="up"][data-negative] .ui-bar-plot { height: 168px; border-bottom: 0; }
+.ui-bars[data-direction="up"][data-negative] .ui-bar-plot::after { content: ""; position: absolute; inset-inline: 0; bottom: calc(var(--foot) + var(--zero) * (100% - 20px - var(--foot))); height: 1px; background: var(--line-strong); }
+.ui-bars[data-direction="up"] .ui-bar[data-below] .ui-bar-plot > i { border-radius: 0 0 4px 4px; }
+.ui-bars[data-direction="up"] .ui-bar[data-below] .ui-bar-plot > span { bottom: calc(var(--foot) + var(--from) * (100% - 20px - var(--foot)) - 19px); }
+
+.ui-bars[data-direction="across"] { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); column-gap: 12px; }
+.ui-bars[data-direction="across"] .ui-bar { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.ui-bars[data-direction="across"] .ui-bar-name { align-self: center; padding-block: 4px; }
+/* `--room` is what a value needs beside its bar. A value below zero stands on the other side, so there is room there too. */
+.ui-bars[data-direction="across"] .ui-bar-plot { --room: calc(var(--up) * 1em + 10px); --low: 0px; min-height: 28px; }
+.ui-bars[data-direction="across"][data-negative] .ui-bar-plot { --low: calc(var(--down) * 1em + 10px); }
+.ui-bars[data-direction="across"] .ui-bar-plot::before { content: ""; position: absolute; inset-block: 0; left: calc(var(--low) + var(--zero) * (100% - var(--room) - var(--low))); width: 1px; background: var(--line-strong); }
+.ui-bars[data-direction="across"] .ui-bar-plot > i {
+  top: 50%;
+  left: calc(var(--low) + var(--from) * (100% - var(--room) - var(--low)));
+  width: calc(var(--size) * (100% - var(--room) - var(--low)));
+  min-width: 2px;
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  translate: 0 -50%;
+}
+.ui-bars[data-direction="across"] .ui-bar-plot > span { top: 50%; left: calc(var(--low) + (var(--from) + var(--size)) * (100% - var(--room) - var(--low)) + 6px); translate: 0 -50%; }
+.ui-bars[data-direction="across"] .ui-bar[data-below] .ui-bar-plot > i { border-radius: 4px 0 0 4px; }
+.ui-bars[data-direction="across"] .ui-bar[data-below] .ui-bar-plot > span { right: calc(100% - var(--low) - var(--from) * (100% - var(--room) - var(--low)) + 6px); left: auto; }
+/* Where there is little room, long names stand above their bars instead of taking the bars' width. */
+@container result (max-width: 460px) {
+  .ui-bars[data-direction="across"][data-long] { grid-template-columns: minmax(0, 1fr); }
+  .ui-bars[data-direction="across"][data-long] .ui-bar-name { padding-bottom: 0; }
+  .ui-bars[data-direction="across"][data-long] .ui-bar-plot { min-height: 22px; }
+}
+
+/* ---- A comparison ---- A real table. The first column is quiet, the recommended one stands out by its weight and its line. */
+.ui-table { overflow-x: auto; overscroll-behavior-x: contain; }
+.ui-figure > .ui-table:first-child { padding-top: 6px; }
+.ui-figure .ui-table table { width: 100%; margin: 0; border: 0; border-collapse: collapse; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.ui-figure .ui-table :is(th, td) { min-width: 5em; padding: 7px 14px 7px 0; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-family: var(--font-sans); font-size: 13px; font-weight: 400; text-align: left; vertical-align: top; white-space: nowrap; }
+.ui-figure .ui-table :is(th, td)[data-long] { min-width: 12em; white-space: normal; overflow-wrap: break-word; text-wrap: pretty; }
+.ui-figure .ui-table :is(th, td):last-child { padding-right: 0; }
+.ui-figure .ui-table thead th { color: var(--ink-3); font-size: 12px; vertical-align: bottom; }
+.ui-figure .ui-table tbody th { min-width: 6em; color: var(--ink-3); }
+.ui-figure .ui-table :is(th, td)[data-best] { font-weight: 600; }
+.ui-figure .ui-table thead th[data-best] { border-top: 2px solid var(--ink); color: var(--ink); }
+.ui-figure .ui-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+/* Without pictures the names of two assets head their columns, and may take two lines. */
+[data-result-kind="asset-compare"] .ui-table thead th { color: var(--ink); font-size: 14px; }
+[data-result-kind="asset-compare"] .ui-table :is(th, td) { white-space: normal; }
+.ui-swatches { display: inline-flex; width: 100%; max-width: 180px; height: 14px; overflow: hidden; border-radius: var(--radius-micro); vertical-align: middle; }
+.ui-swatches > i { flex: 1; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.ui-sign { display: inline-flex; align-items: center; height: 20px; color: var(--ink-3); font-weight: 400; vertical-align: top; }
+.ui-sign[data-sign="yes"] { color: var(--ink); }
+
+/* ---- A timeline ---- Dates in a column of their own. */
+.ui-steps { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 10px; }
+.ui-steps[data-dated] { grid-template-columns: fit-content(9em) 16px minmax(0, 1fr); }
+.ui-step { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding-block: 7px; }
+.ui-step + .ui-step { border-top: 1px solid var(--line); }
+.ui-step:last-child { padding-bottom: 0; }
+.ui-step-when { color: var(--ink-3); font-size: 12px; line-height: 21px; font-variant-numeric: tabular-nums; }
+.ui-step-state { display: inline-flex; align-items: center; justify-content: center; height: 21px; color: var(--ok); }
+.ui-step:not([data-status="done"]) > .ui-step-state::before { content: ""; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; }
+.ui-step[data-status="active"] > .ui-step-state::before { background: var(--signal); }
+.ui-step[data-status="todo"] > .ui-step-state::before { border: 1.5px solid var(--line-control); }
+.ui-step-words { min-width: 0; }
+.ui-step-name { display: block; font-size: 14px; line-height: 21px; font-weight: 500; }
+.ui-step-more { display: block; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+
+/* ---- Entries ---- */
+.ui-entry { padding-block: 8px; }
+.ui-entry + .ui-entry { border-top: 1px solid var(--line); }
+.ui-entry:first-child { padding-top: 2px; }
+.ui-entry:last-child { padding-bottom: 0; }
+.ui-entry-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 14px; line-height: 21px; font-weight: 500; }
+.ui-entry-tag { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.ui-entry-dot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ui-entry-tag[data-tone="ok"], .ui-entry-dot[data-tone="ok"] { color: var(--ok); }
+.ui-entry-tag[data-tone="star"], .ui-entry-dot[data-tone="star"] { color: var(--star); }
+.ui-entry-tag[data-tone="danger"], .ui-entry-dot[data-tone="danger"] { color: var(--danger); }
+.ui-entry-body { color: var(--ink-2); font-size: 13px; line-height: 20px; }
+
+/* ---- Things to tick, and one of several to take ---- */
+.ui-check, .ui-choice { display: flex; align-items: flex-start; gap: 10px; width: 100%; margin: 0; padding: 8px 0; border: 0; background: none; color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 21px; text-align: left; }
+.ui-checks > * + *, .ui-choices > * + * { border-top: 1px solid var(--line); }
+button.ui-check, label.ui-choice { cursor: pointer; }
+.ui-check-words, .ui-choice-words { min-width: 0; }
+.ui-check-words > span, .ui-choice-words > span { display: block; }
+.ui-check-words > small, .ui-choice-words > small { display: block; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+.ui-choice-words em { margin-left: 8px; color: var(--ink-3); font-size: 12px; font-style: normal; }
+/* In Studio the tick is the one of the tasks (`.weft-tick`); the reader of shared pages has only this file. */
+.ui-tick { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1.5px solid var(--line-control); border-radius: 50%; color: transparent; }
+.ui-check > :is(.weft-tick, .ui-tick) { margin-top: 1px; }
+button.ui-check:hover > .weft-tick { border-color: var(--ok); color: var(--ok); }
+.ui-check:is([aria-checked="true"], [data-done]) > :is(.weft-tick, .ui-tick) { border-color: var(--ok); background: var(--ok); color: var(--bg-canvas); }
+.ui-check:is([aria-checked="true"], [data-done]) .ui-check-words > span { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-control); }
+.ui-choice > input, .ui-ring { box-sizing: border-box; flex: none; width: 16px; height: 16px; margin: 2px 1px 0; border: 1.5px solid var(--line-control); border-radius: 50%; background: transparent; }
+.ui-choice > input { -webkit-appearance: none; appearance: none; cursor: pointer; }
+.ui-choice > input:checked, .ui-ring { border: 5px solid var(--accent); }
+.ui-choice-list { display: block; max-width: 360px; margin-top: 2px; }
+.ui-choice-list + .ui-result-detail { margin-top: 6px; }
+
+/* ---- A remark ---- A sign and words between two hairlines. */
+.ui-callout { display: flex; align-items: flex-start; gap: 9px; padding-block: 10px; border-block: 1px solid var(--line); }
+.ui-callout > svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+.ui-callout[data-tone="ok"] > svg { color: var(--ok); }
+.ui-callout[data-tone="star"] > svg { color: var(--star); }
+.ui-callout[data-tone="danger"] > svg { color: var(--danger); }
+.ui-callout > div { min-width: 0; }
+.ui-callout-body { color: var(--ink-2); font-size: 13px; line-height: 20px; }
+
+@media (hover: none) {
+  .ui-result-actions { opacity: 1; }
 }
 @media (pointer: coarse), (max-width: 767px) {
   .ui-result { --result-key: 44px; }
-  [data-testid="weft-ui-select-menu"] [role="option"], .ui-result-actions button, .ui-result [role="combobox"], .ui-result-list label,
-  .ui-result .asset-compare-export, .ui-result .asset-compare a, .ui-result .asset-compare label {
-    min-height: 44px;
-    min-width: 44px;
-  }
+  [data-testid="weft-ui-select-menu"] [role="option"], .ui-result-actions button, .ui-result [role="combobox"] { min-width: 44px; min-height: 44px; }
+  .ui-check, .ui-choice { padding-block: 11px; }
+  .ui-tick { width: 22px; height: 22px; }
 }

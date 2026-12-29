@@ -31,6 +31,8 @@ export interface UiMetric {
   delta?: string
   trend: 'up' | 'down' | 'flat'
   hint?: string
+  /** Set only when the author says whether the change is for the better. */
+  tone?: UiTone
 }
 
 export interface UiBar {
@@ -165,7 +167,8 @@ function metrics(o: Rec): UiSpec {
     const value = text(pick(raw, 'value', 'amount', 'number'), 40)
     if (!label && !value) return []
     const delta = text(pick(raw, 'delta', 'change'), 24)
-    return [{ label, value, delta: delta || undefined, trend: trendOf(raw.trend, delta), hint: text(pick(raw, 'hint', 'note', 'description'), 80) || undefined }]
+    const tone = raw.tone === undefined ? undefined : toneOf(raw.tone, 'ink')
+    return [{ label, value, delta: delta || undefined, trend: trendOf(raw.trend, delta), hint: text(pick(raw, 'hint', 'note', 'description'), 80) || undefined, tone }]
   })
   return { kind: 'metrics', title: text(o.title, 100) || undefined, items }
 }

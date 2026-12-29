@@ -70,15 +70,27 @@ describe('repairPartialJson & parseWeftUiStreaming', () => {
     render(<WeftMarkdown content={doc} showToolbar={false} hideMeta />)
 
     const checklist = screen.getByTestId('weft-ui-checklist')
-    expect(checklist).toHaveTextContent('1/2')
+    expect(checklist).toHaveTextContent('1 / 2')
     fireEvent.click(within(checklist).getAllByRole('checkbox')[1])
-    expect(checklist).toHaveTextContent('2/2')
+    expect(checklist).toHaveTextContent('2 / 2')
 
+    // A few choices are all in sight, each with what it means.
     const select = screen.getByTestId('weft-ui-select-list')
+    expect(within(select).getByRole('radio', { name: /Unified Swiss Card/ })).toBeChecked()
     expect(within(select).getByTestId('weft-ui-select-detail')).toHaveTextContent('Crisp single-surface card rhythm')
-    fireEvent.click(within(select).getByTestId('weft-ui-select-trigger'))
-    fireEvent.click(within(screen.getByTestId('weft-ui-select-menu')).getByRole('option', { name: /Tactile Paper/ }))
+    fireEvent.click(within(select).getByRole('radio', { name: /Tactile Paper/ }))
+    expect(within(select).getByRole('radio', { name: /Tactile Paper/ })).toBeChecked()
     expect(within(select).getByTestId('weft-ui-select-detail')).toHaveTextContent('Warm paper elevation')
+  })
+
+  it('picks from a list when there are more choices than fit in sight', () => {
+    const options = Array.from({ length: 7 }, (_, i) => ({ value: `v${i}`, label: `Choice ${i}`, description: `About ${i}` }))
+    render(<WeftMarkdown content={['```weft-ui', JSON.stringify({ type: 'select-list', title: 'Pick', options }), '```'].join('\n')} showToolbar={false} hideMeta />)
+    const select = screen.getByTestId('weft-ui-select-list')
+    expect(within(select).queryByRole('radio')).toBeNull()
+    fireEvent.click(within(select).getByTestId('weft-ui-select-trigger'))
+    fireEvent.click(within(screen.getByTestId('weft-ui-select-menu')).getByRole('option', { name: /Choice 4/ }))
+    expect(within(select).getByTestId('weft-ui-select-detail')).toHaveTextContent('About 4')
   })
 })
 

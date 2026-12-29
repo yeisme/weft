@@ -508,12 +508,24 @@ describe('weft-ui · declarative cards', () => {
     expect(card).toHaveTextContent('Revenue')
     expect(card).toHaveTextContent('$1.2M')
     expect(card).toHaveTextContent('+12%')
-    expect(card.querySelector('.text-\\[var\\(--ok\\)\\]')).not.toBeNull()
-    expect(card.querySelector('.text-\\[var\\(--danger\\)\\]')).not.toBeNull()
+    // Whether more is better is the author's to say: without a tone the change is a plain word.
+    expect(card.querySelector('[data-tone]')).toBeNull()
     expect(screen.queryByTestId('weft-code-block')).toBeNull()
   })
 
-  it('draws a responsive SVG bar chart with labels, values and an accessible name — vertical and horizontal', () => {
+  it('colours a change only when the author says it is good or bad, and marks nothing at all with ±', () => {
+    renderMd(fence('weft-ui', JSON.stringify({ type: 'metrics', items: [
+      { label: 'Revenue', value: '12', delta: '+2', tone: 'ok' },
+      { label: 'Churn', value: '3', delta: '+1', tone: 'danger' },
+      { label: 'Shipped', value: '9', delta: '0' },
+      { label: 'Speed', value: '40', delta: '5', trend: 'up' },
+    ] })))
+    const changes = Array.from(screen.getByTestId('weft-ui-metrics').querySelectorAll('.ui-number-change'))
+    expect(changes.map((change) => change.textContent)).toEqual(['+2', '+1', '±0', '↑ 5'])
+    expect(changes.map((change) => change.getAttribute('data-tone'))).toEqual(['ok', 'danger', null, null])
+  })
+
+  it('draws bars with labels, values and an accessible name, standing up or lying down', () => {
     renderMd(
       `${fence('weft-ui', '{"type":"bar-chart","title":"Downloads","unit":"k","data":[{"label":"Mon","value":12},{"label":"Tue","value":18},{"label":"Wed","value":7}]}')}\n\n` +
         fence('weft-ui', `{"type":"chart","title":"Long","data":[${Array.from({ length: 9 }, (_, i) => `{"label":"item ${i}","value":${i + 1}}`).join(',')}]}`),
@@ -522,17 +534,26 @@ describe('weft-ui · declarative cards', () => {
     expect(vertical).toHaveAttribute('role', 'img')
     expect(vertical.getAttribute('aria-label')).toContain('Bar chart: Downloads')
     expect(vertical.getAttribute('aria-label')).toContain('Mon 12')
-    const svg = vertical.querySelector('svg') as SVGElement
-    expect(svg.getAttribute('viewBox')).toMatch(/^0 0 \d+ \d+$/)
-    expect(svg.style.maxWidth).not.toBe('') // capped at 1:1 so text never inflates on wide screens
-    expect(vertical.querySelectorAll('rect')).toHaveLength(3)
-    expect(Array.from(vertical.querySelectorAll('text')).map((t) => t.textContent)).toEqual(['12', 'Mon', '18', 'Tue', '7', 'Wed'])
-    expect(vertical).toHaveTextContent('k')
+    const bars = Array.from(vertical.querySelectorAll<HTMLElement>('.ui-bar'))
+    expect(bars.map((bar) => bar.textContent)).toEqual(['Mon12', 'Tue18', 'Wed7'])
+    expect(vertical.querySelector('.ui-bars')).toHaveAttribute('data-direction', 'up')
+    // The unit is said once, beside the title.
+    expect(vertical).toHaveTextContent('Unit: k')
     // taller bar for the larger value
-    const heights = Array.from(vertical.querySelectorAll('rect')).map((r) => Number(r.getAttribute('height')))
-    expect(heights[1]).toBeGreaterThan(heights[0])
-    expect(heights[0]).toBeGreaterThan(heights[2])
-    expect(horizontal.querySelectorAll('rect')).toHaveLength(9)
+    const sizes = bars.map((bar) => Number(bar.style.getPropertyValue('--size')))
+    expect(sizes).toEqual([12 / 18, 1, 7 / 18])
+    expect(horizontal.querySelector('.ui-bars')).toHaveAttribute('data-direction', 'across')
+    expect(horizontal.querySelectorAll('.ui-bar')).toHaveLength(9)
+  })
+
+  it('lays bars down when their values are too long to stand above them, and keeps values below zero apart', () => {
+    renderMd(fence('weft-ui', JSON.stringify({ type: 'bar-chart', bars: [{ label: 'a', value: 1200000, display: '1,200,000 元' }, { label: 'b', value: -300000 }] })))
+    const chart = screen.getByTestId('weft-ui-chart')
+    const [, below] = Array.from(chart.querySelectorAll<HTMLElement>('.ui-bar'))
+    expect(chart.querySelector('.ui-bars')).toHaveAttribute('data-direction', 'across')
+    expect(chart.querySelector('.ui-bars')).toHaveAttribute('data-negative', 'true')
+    expect(below).toHaveAttribute('data-below', 'true')
+    expect(below.style.getPropertyValue('--from')).toBe('0')
   })
 
   it('draws a comparison table with a highlighted column and ✓ marks', () => {
@@ -540,16 +561,20 @@ describe('weft-ui · declarative cards', () => {
       fence('weft-ui', JSON.stringify({ type: 'comparison', title: 'Plans', columns: ['Free', { label: 'Pro', highlight: true }], rows: [{ label: 'Price', values: ['$0', '$9'] }, ['Export', false, true]] })),
     )
     const card = screen.getByTestId('weft-ui-comparison')
-    expect(within(card).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['', 'Free', 'Pro'])
-    expect(within(card).getByRole('cell', { name: '$9' })).toBeInTheDocument()
+    // The recommended column is told in words too, not only by its weight and line.
+    expect(within(card).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['', 'Free', 'Pro (recommended)'])
+    expect(within(card).getByRole('cell', { name: '$9' })).toHaveAttribute('data-best', 'true')
     expect(card.querySelectorAll('svg[aria-label="Yes"]')).toHaveLength(1)
-    expect(within(card).getByRole('columnheader', { name: 'Pro' })).toHaveClass('text-[var(--signal)]')
-    // The last row's label cell must not keep a hairline under it (prose rules are unlayered ⇒ inline reset).
-    const [first, last] = Array.from(card.querySelectorAll<HTMLElement>('tbody th[scope="row"]'))
-    expect(first.style.borderBottomWidth).toBe('')
-    expect(last.style.borderBottomWidth).toBe('0px')
-    // The tick is centred on the text line through a line-height box, not left on the baseline.
-    expect(card.querySelector('svg[aria-label="Yes"]')?.parentElement).toHaveClass('inline-flex', 'items-center')
+    expect(within(card).getByRole('cell', { name: 'No' })).toBeInTheDocument()
+    expect(card.querySelectorAll('tbody th[scope="row"]')).toHaveLength(2)
+  })
+
+  it('puts the head of the column of row names into the corner, so that values stand under their own names', () => {
+    renderMd(fence('weft-ui', JSON.stringify({ type: 'comparison', columns: ['', 'Web', 'File'], rows: [['Offline', false, true]] })))
+    const card = screen.getByTestId('weft-ui-comparison')
+    expect(Array.from(card.querySelectorAll('thead th')).map((th) => th.textContent)).toEqual(['', 'Web', 'File'])
+    expect(card.querySelectorAll('tbody td')).toHaveLength(2)
+    expect(within(card).getAllByRole('cell')[1].querySelector('svg[aria-label="Yes"]')).not.toBeNull()
   })
 
   it('names the ✓ for screen readers in the reader\'s language', () => {
@@ -591,12 +616,8 @@ describe('weft-ui · declarative cards', () => {
     const card = screen.getByTestId('weft-ui-block')
     expect(card.querySelector('img, script')).toBeNull()
     expect(card).toHaveTextContent('<img src=x onerror=alert(1)>')
-    const styles = Array.from(card.querySelectorAll('[style]')).map((el) => el.getAttribute('style') ?? '')
-    expect(styles.length).toBeGreaterThan(0)
-    for (const style of styles) {
-      expect(style).not.toMatch(/url\(|evil|http/i)
-      expect(style).toMatch(/var\(--[a-z0-9-]+\)|max-width/)
-    }
+    // A tone that is not one of the theme's falls back, and nothing of it reaches a style.
+    for (const el of card.querySelectorAll('[style]')) expect(el.getAttribute('style')).not.toMatch(/url\(|evil|http/i)
   })
 
   it('stays quiet while a card is still streaming, and explains a card that is wrong', () => {

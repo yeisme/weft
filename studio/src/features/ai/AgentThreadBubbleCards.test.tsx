@@ -79,7 +79,8 @@ it('uses the native clipboard for a local CSV without triggering a WebKit naviga
   try {
     Object.assign(host, { kind: 'mygo' })
     renderReply(comparison)
-    fireEvent.click(screen.getByRole('button', { name: '复制 CSV' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制 CSV' }))
     expect(copy).toHaveBeenCalledWith(expect.stringContaining('"ID","a","b"'))
   } finally {
     Object.assign(host, { kind: previous })

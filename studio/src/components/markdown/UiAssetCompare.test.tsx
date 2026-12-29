@@ -114,12 +114,16 @@ describe('weft-ui asset comparison', () => {
       render(block({ ...a, title: '=1+2', tags: ['blue', '@sum(A1)'] }, b, {
         ...c, title: '+A,"B"\n雪', tags: ['blue', '-1+2'], rating: 2,
       }))
-      const download = screen.getByRole('button', { name: 'Export CSV' })
+      // The export stands in the menu of the figure.
+      const download = async () => {
+        await user.click(screen.getByRole('button', { name: 'More' }))
+        await user.click(screen.getByRole('menuitem', { name: 'Export CSV' }))
+      }
       const picker = screen.getByRole('combobox', { name: 'Asset B' })
       picker.focus()
       await user.keyboard('{Enter}{ArrowDown}{Enter}')
       expect(blobs).toHaveLength(0)
-      await user.click(download)
+      await download()
       expect(names).toEqual(['weft-asset-compare.csv'])
       expect(blobs[0].type).toBe('text/csv;charset=utf-8')
       const bytes = new Uint8Array(await blobs[0].arrayBuffer())
@@ -129,7 +133,7 @@ describe('weft-ui asset comparison', () => {
       expect(full).toContain('"Dimensions","640 × 480","640 × 480"\r\n')
       expect(full).toContain('"Palette","#AAAAFF","#AAAAFF"\r\n')
       await user.click(screen.getByRole('checkbox'))
-      await user.click(download)
+      await download()
       expect(await blobs[1].text()).toEqual([
         '"Field","A","B"',
         `"Title","'=1+2","'+A,""B""\r\n雪"`,

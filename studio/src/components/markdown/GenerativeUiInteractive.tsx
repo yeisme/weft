@@ -1,10 +1,12 @@
-import { Info } from 'lucide-react'
+import { useId } from 'react'
+import { Check } from 'lucide-react'
 import { useI18n } from '../../i18n'
-import { Checkbox } from '../ui/Checkbox'
 import { CustomSelect } from '../ui/CustomSelect'
-import { UI_TONE_VAR, type UiSpec } from './generativeUiSpec'
+import '../page/page.css'
+import type { UiSpec } from './generativeUiSpec'
 import { checkedKey, optionKeys } from './uiDocument'
 import { useUiChoice } from './uiChoiceContext'
+import { UiFigure } from './UiFigures'
 
 type Spec<K extends UiSpec['kind']> = Extract<UiSpec, { kind: K }>
 
@@ -16,62 +18,60 @@ export function UiChecklist({ spec }: { spec: Spec<'checklist'> }) {
     return { ...item, key, done: checked[key] ?? item.checked }
   })
   return (
-    <div data-testid="weft-ui-checklist">
-      <div className="flex items-baseline justify-between gap-2">
-        <div className="ui-result-title">{spec.title}</div>
-        <span className="at-folio">{items.filter(item => item.done).length}/{items.length}</span>
-      </div>
-      <div role="list" className="ui-result-list">
-        {items.map(item => (
+    <UiFigure data-testid="weft-ui-checklist" title={spec.title} aside={`${items.filter((item) => item.done).length} / ${items.length}`}>
+      <div role="list" className="ui-checks">
+        {items.map((item) => (
           <div key={item.key} role="listitem">
-            <Checkbox
-              className="w-full py-2"
-              checked={item.done}
-              label={<span className={item.done ? 'line-through' : 'text-[var(--ink)]'}>{item.label}</span>}
-              description={item.note}
-              onCheckedChange={done => change({ kind: 'checklist', checked: { ...checked, [item.key]: done } })}
-            />
+            <button type="button" role="checkbox" aria-checked={item.done} className="ui-check"
+              onClick={() => change({ kind: 'checklist', checked: { ...checked, [item.key]: !item.done } })}>
+              <span className="weft-tick" aria-hidden="true"><Check size={11} strokeWidth={3} /></span>
+              <span className="ui-check-words">
+                <span>{item.label}</span>
+                {item.note && <small>{item.note}</small>}
+              </span>
+            </button>
           </div>
         ))}
       </div>
-    </div>
+    </UiFigure>
   )
 }
+
+/** A few choices stand one under the other; more than that are picked from a list. */
+const IN_SIGHT = 6
 
 export function UiSelectList({ spec }: { spec: Spec<'select-list'> }) {
   const { locale } = useI18n()
+  const group = useId()
   const [choice, change] = useUiChoice()
   const keys = optionKeys(spec.options)
   const chosen = choice?.kind === 'select-list' ? keys.indexOf(choice.optionKey) : -1
-  const index = chosen >= 0 ? chosen : Math.max(0, spec.options.findIndex(o => o.selected))
+  const index = chosen >= 0 ? chosen : Math.max(0, spec.options.findIndex((o) => o.selected))
   const active = spec.options[index]
+  const label = spec.title || spec.placeholder || (locale === 'zh-CN' ? '选择一项' : 'Choose an option')
+  const pick = (optionKey: string) => change({ kind: 'select-list', optionKey })
   return (
-    <div data-testid="weft-ui-select-list">
-      {spec.title && <div className="ui-result-title">{spec.title}</div>}
+    <UiFigure data-testid="weft-ui-select-list" title={spec.title}>
       {spec.description && <div className="ui-result-detail">{spec.description}</div>}
-      <CustomSelect
-        dataTestId="weft-ui-select-trigger"
-        menuTestId="weft-ui-select-menu"
-        ariaLabel={spec.title || spec.placeholder || (locale === 'zh-CN' ? '选择一项' : 'Choose an option')}
-        className="w-full"
-        options={spec.options.map((o, i) => ({ ...o, value: keys[i] }))}
-        value={keys[index] ?? ''}
-        placeholder={spec.placeholder}
-        onChange={optionKey => change({ kind: 'select-list', optionKey })}
-      />
-      {active?.description && <div data-testid="weft-ui-select-detail" className="ui-result-detail">{active.description}</div>}
-    </div>
-  )
-}
-
-export function UiCallout({ spec }: { spec: Spec<'callout'> }) {
-  return (
-    <div data-testid="weft-ui-callout" className="flex items-start gap-2.5">
-      <Info aria-hidden="true" style={{ color: UI_TONE_VAR[spec.tone] }} className="mt-0.5 h-4 w-4 shrink-0" />
-      <div className="min-w-0">
-        {spec.title && <div className="ui-result-title">{spec.title}</div>}
-        {spec.body && <div className="ui-result-detail">{spec.body}</div>}
-      </div>
-    </div>
+      {spec.options.length <= IN_SIGHT ? (
+        <div role="radiogroup" aria-label={label} className="ui-choices">
+          {spec.options.map((o, i) => (
+            <label key={keys[i]} className="ui-choice">
+              <input type="radio" name={group} checked={i === index} onChange={() => pick(keys[i])} />
+              <span className="ui-choice-words">
+                <span>{o.label}{o.badge && <em>{o.badge}</em>}</span>
+                {o.description && <small data-testid={i === index ? 'weft-ui-select-detail' : undefined}>{o.description}</small>}
+              </span>
+            </label>
+          ))}
+        </div>
+      ) : (
+        <>
+          <CustomSelect dataTestId="weft-ui-select-trigger" menuTestId="weft-ui-select-menu" ariaLabel={label} className="ui-choice-list"
+            options={spec.options.map((o, i) => ({ ...o, value: keys[i] }))} value={keys[index] ?? ''} placeholder={spec.placeholder} onChange={pick} />
+          {active?.description && <div data-testid="weft-ui-select-detail" className="ui-result-detail">{active.description}</div>}
+        </>
+      )}
+    </UiFigure>
   )
 }

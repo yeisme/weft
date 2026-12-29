@@ -1,102 +1,59 @@
-.asset-compare {
-  container-type: inline-size;
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
+/* Two assets side by side: the things themselves first, their names to choose by, then what there is to say about each. */
+.asset-compare { container-type: inline-size; font-variant-numeric: tabular-nums; }
 
-.asset-compare-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px 12px;
-  align-items: center;
-  padding: 7px 0;
-  border-top: 1px solid var(--line);
-}
+.asset-compare-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; align-items: baseline; padding: 7px 0; font-size: 13px; line-height: 20px; }
+.asset-compare-row + .asset-compare-row { border-top: 1px solid var(--line); }
+.asset-compare-row > div { min-width: 0; }
+.asset-compare-row[data-same] > div { color: var(--ink-3); }
+.asset-compare-label { grid-column: 1 / -1; color: var(--ink-3); font-size: 12px; }
+.asset-compare-both { grid-column: 1 / -1; }
+.asset-compare-equal { padding: 10px 0; color: var(--ink-3); font-size: 13px; }
 
-.asset-compare-label {
-  grid-column: 1 / -1;
-  font-size: 11px;
-  color: var(--ink-2);
-}
+/* The two pictures stand on one line and their names begin on one line, however long either of them is. */
+.asset-compare-things { grid-template-rows: auto auto; row-gap: 6px; align-items: stretch; padding: 4px 0 10px; border-bottom: 1px solid var(--line); }
+.asset-compare-side { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.asset-compare-picture { display: flex; align-self: end; align-items: flex-end; justify-content: center; min-width: 0; }
+.asset-compare-picture > img { display: block; width: min(100%, calc(380px * var(--ratio))); max-width: 100%; margin: 0; aspect-ratio: var(--ratio); object-fit: contain; border-radius: var(--radius-plate); }
+.asset-compare-picture > div { position: relative; width: 100%; } /* The library's drawing of a thing fills the box it is put in. */
+.asset-compare-none { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--radius-plate); background: var(--bg-tile); color: var(--ink-3); font-size: 12px; }
 
-.asset-compare-pickers {
-  border: none;
-  padding: 3px 0 10px;
-}
+/* The name below is where another one is chosen: words and an arrow, as wide as the column so that the list has room. */
+.asset-compare-name { display: flex; align-self: start; align-items: center; gap: 4px; min-width: 0; }
+.asset-compare-choose { flex: 1 1 auto; min-width: 0; margin-left: -6px; }
+.ui-figure .asset-compare-choose > .weft-select { justify-content: flex-start; gap: 6px; height: auto; min-height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-size: 14px; line-height: 21px; }
+.ui-figure .asset-compare-choose > .weft-select > span { flex: 0 1 auto; }
+.ui-figure .asset-compare-choose > .weft-select > span > span { white-space: normal; text-align: left; }
+.asset-compare-menu { width: 0; } /* The list hangs from the right edge with its least width, see customSelectPosition. */
+.asset-compare a.asset-compare-open { flex: none; color: var(--ink-3); text-decoration: none; opacity: 0; } /* Heavier than the links of the prose around it. */
+.asset-compare a.asset-compare-open:hover { color: var(--ink); background: var(--bg-hover); }
+.asset-compare .asset-compare-side:is(:hover, :focus-within) a.asset-compare-open { opacity: 1; }
 
-.asset-compare .asset-compare-pickers a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
-  font-size: 11px;
-  color: var(--ink-2);
-  text-decoration: none;
-}
+/* A text or a table is drawn as the library draws it: the prose around the block does not reach into it. */
+.asset-compare-picture .obj-face :is(h3, h4, p, li, blockquote) { margin: 0; padding-inline-start: 0; border: 0; font-family: var(--font-sans); letter-spacing: normal; }
+.asset-compare-picture .obj-face .obj-note-text > * + * { margin-top: .36em; }
+.asset-compare-picture .obj-face .obj-note-text :is(h4, blockquote) { font-size: inherit; line-height: inherit; }
+.asset-compare-picture .obj-face table { margin: 0; border: 0; }
+.asset-compare-picture .obj-face :is(th, td) { border-bottom: 0; font-family: inherit; font-size: inherit; }
 
-.asset-compare-pickers > div { min-width: 0; }
-.asset-compare-pickers [role="combobox"] { min-width: 0; gap: 4px; }
-/* The portal aligns its right edge using the menu's minimum width. */
-.asset-compare-menu { width: 0; }
+.asset-compare-rating { display: inline-flex; align-items: center; gap: 4px; }
+.asset-compare-rating > svg { color: var(--star); }
+.asset-compare-tags { display: flex; flex-wrap: wrap; gap: 0 10px; }
 
-.asset-compare-export {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  font-size: 11px;
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
-.asset-compare :is(button, a) {
-  transition: color var(--dur-micro), border-color var(--dur-micro);
-}
-
-.asset-compare-export:hover,
-.asset-compare .asset-compare-pickers a:hover { color: var(--signal); }
-.asset-compare :is(button, a, input):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.asset-compare-palette {
-  display: flex;
-  height: 18px;
-  border-radius: var(--radius-chip);
-  overflow: hidden;
-}
-
-.asset-compare-palette > span {
-  flex: 1;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.asset-compare-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.asset-compare-tags > span {
-  padding: 2px 6px;
-  border-radius: var(--radius-chip);
-  background: var(--bg-well);
-  color: var(--ink-2);
-  font-size: 11px;
-}
-
-@container (min-width: 400px) {
-  .asset-compare-row {
-    grid-template-columns: 88px repeat(2, minmax(0, 1fr));
-    column-gap: 18px;
-  }
+@container (min-width: 480px) {
+  .asset-compare-row { grid-template-columns: 96px repeat(2, minmax(0, 1fr)); column-gap: 16px; }
   .asset-compare-label { grid-column: 1; }
-  .asset-compare-pickers > :first-child { grid-column: 2; }
+  .asset-compare-things > :first-child { grid-column: 2; }
+  .asset-compare-things > :nth-child(2) { grid-column: 3; }
+  .asset-compare-both { grid-column: 2 / -1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .asset-compare :is(button, a) { transition: none; }
+@media (hover: hover) and (pointer: fine) {
+  .ui-figure .asset-compare-choose > .weft-select:hover, .ui-figure .asset-compare-choose > .weft-select[data-open="true"] { background: var(--bg-hover); }
+}
+@media (hover: none) {
+  .asset-compare a.asset-compare-open { opacity: 1; }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .ui-figure .asset-compare-choose > .weft-select { min-height: 44px; }
+  .asset-compare .asset-compare-open, .ui-figure.asset-compare .weft-icon-btn { min-width: 44px; min-height: 44px; }
 }
