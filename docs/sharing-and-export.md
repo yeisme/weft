@@ -39,9 +39,13 @@ A link that was taken back or has run out says so. Weft has to be reachable for 
 
 Insert the current Agent result into a project before exporting. Both the in-app reader and the standalone viewer render metrics, bar charts, comparisons, timelines, card lists, callouts, checklists, the selected option and the saved A/B pair. Shared results have no edit, model, source or callback controls. Unfinished or unsupported result blocks show a short notice. Ordinary fenced code remains literal.
 
-A viewer can read the results from the archive on a local static server without contacting a Weft daemon. Language switching also works once loaded. A local theme preference takes precedence over the operating system’s light or dark setting.
-
 The file still contains the project document. A choice of display values or a differences-only filter does not remove alternative values from that file. Remove sensitive content from the document before export.
+
+## What a recipient sees
+
+The page in an export reads like a document shared from a running Weft: the title, one line with the date and the reading time, the contents at the left where the window is wide enough, and the text set as it is in Studio, with its tables, remarks, checklists, code, formulas, drawings and read-only results. Files that came along stand where the text puts them; the others follow under **Files that came with it**. Pictures, sounds and films open in the page, other files are downloaded one by one. Links between notes, tasks, topics and tags are plain words; only web and mail addresses lead anywhere. Nothing is asked of a Weft daemon.
+
+It speaks the language of the browser and is dark if the computer is dark. Language and look can be changed in the bar and are remembered in that browser. **Download** saves the text as Markdown, or everything as a Weft pack to import. A sealed share asks for the access code first; when it opens, the unlocked pack is also saved to the recipient's device.
 
 ## Hosting
 
@@ -49,6 +53,8 @@ The file still contains the project document. A choice of display values or a di
 2. Upload the directory without renaming files under `weft/`.
 3. Publish the directory over HTTPS. Sealed viewers need a secure browser context.
 4. Share the folder URL. A sealed recipient link may include `#c=CODE`.
+
+The page has to come from a web server, also one on your own computer: `python3 -m http.server 8000` in the folder, then `http://localhost:8000`. Opened straight from the folder, a browser reads none of the files beside `index.html`; the page then says so and names the ways to read it.
 
 The fragment is removed from browser history after loading and is never sent in an HTTP request. A recipient can also enter the code in the viewer.
 

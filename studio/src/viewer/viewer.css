@@ -1,34 +1,165 @@
+/*
+ * The reader inside a shared file. It looks like the shared page (features/share/reading.css) and sets a text the way a
+ * document in the Studio is set. The rules of that prose are written here once more, because the Studio's own come with a
+ * style tool that does not go along.
+ */
+@import "./reset.css";
 @import "../styles/atelier.css";
 @import "../styles/paperTokens.css";
+
 @layer components {
-  :root { font-family: var(--font-sans); color: var(--ink); background: var(--bg-shell); }
-  *, *::before, *::after { box-sizing: border-box; }
-  body { margin: 0; padding: clamp(12px, 5vw, 64px) clamp(12px, 4vw, 36px); min-height: 100dvh; background-image: var(--grain-url); }
-  .viewer-card { --binding-space: clamp(24px, 5vw, 48px); width: min(100%, 680px); margin: 0 auto; padding: clamp(22px, 5vw, 48px); overflow-wrap: anywhere; }
-  .viewer-card h1 { margin-top: 0; font: 600 clamp(24px, 4vw, 36px)/1.32 var(--font-serif); text-wrap: balance; }
-  .viewer-card button, .viewer-card input { min-width: 44px; min-height: 44px; font: 500 14px/1.4 var(--font-sans); border-radius: var(--radius-control); }
-  .viewer-card button { cursor: pointer; padding-inline: 14px; border: 1px solid var(--line-strong); background: var(--bg-surface); box-shadow: var(--keycap); color: var(--ink); }
-  .viewer-unlock button { color: var(--accent-fg); background: var(--accent); box-shadow: var(--keycap-ink); }
-  .viewer-card button:enabled:active { box-shadow: var(--press); }
-  .viewer-card button:disabled { opacity: .65; cursor: default; }
-  .viewer-card input { width: 100%; padding: 8px 12px; background: var(--bg-well); box-shadow: var(--deboss); border: 1px solid var(--line-control); color: var(--ink); }
-  .viewer-card :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-  .viewer-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-  .viewer-kicker { letter-spacing: .16em; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
-  .viewer-summary { color: var(--ink-2); line-height: 1.6; }
-  .viewer-unlock { display: grid; gap: 12px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
-  .viewer-unlock p { margin: 0; color: var(--ink-2); line-height: 1.5; }
-  .viewer-warning { color: var(--signal) !important; }
-  .viewer-document { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
-  .viewer-document pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); font: inherit; line-height: 1.7; }
-  .share-markdown { color: var(--ink); line-height: 1.7; }
-  .share-markdown p { margin: 0 0 14px; }
-  .share-markdown h1, .share-markdown h2, .share-markdown h3 { margin: 20px 0 8px; letter-spacing: -.02em; font-family: var(--font-serif); }
-  .share-markdown h1 { font-size: 25px; } .share-markdown h2 { font-size: 20px; } .share-markdown h3 { font-size: 16px; }
-  .share-markdown ul { margin: 0 0 14px; padding-left: 22px; } .share-markdown li { margin: 3px 0; }
-  .share-markdown a { color: var(--signal); text-decoration: underline; }
-  .share-markdown pre { overflow-x: auto; margin: 14px 0; padding: 14px; border-radius: var(--radius-control); background: var(--bg-well); font: 13px/1.55 var(--font-mono); }
-  .viewer-media { display: grid; gap: 14px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
-  .viewer-media figure { margin: 0; } .viewer-media img { display: block; width: 100%; max-height: 420px; object-fit: contain; border-radius: var(--radius-control); background: var(--bg-well); }
-  .viewer-media audio { width: 100%; } .viewer-media figcaption { margin-top: 5px; color: var(--ink-3); font-size: 12px; }
+  :root { color: var(--ink); font-family: var(--font-sans); background: var(--bg-canvas); }
+  body { min-height: 100dvh; background: var(--bg-canvas); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  /* A word in the bar and what lies under it. */
+  .weft-share-menu { position: relative; display: flex; }
+  .weft-share-sheet { position: absolute; z-index: 80; top: calc(100% + 6px); right: 0; min-width: 188px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 72px); overflow-y: auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-elevated); box-shadow: var(--shadow-float); }
+  .weft-share-sheet.weft-contents-sheet { width: 280px; }
+  .weft-share-sheet .weft-menu-row { white-space: nowrap; }
+  .weft-share-row-words { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-block: 3px; }
+  .weft-share-row-hint { color: var(--ink-3); font-size: 12px; line-height: 17px; }
+
+  /* A code to give. */
+  .weft-share-field { width: 100%; border: 1px solid transparent; color: var(--ink); background: var(--bg-well); }
+  .weft-share-field::placeholder { color: var(--ink-3); }
+  .weft-share-field:focus { border-color: var(--focus-ring); outline: none; background: var(--bg-elevated); box-shadow: 0 0 0 3px var(--focus-halo); }
+  .weft-share-go { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 16px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 600; }
+  .weft-share-go:disabled { opacity: .55; }
+
+  .weft-share-icon { font-size: 36px; line-height: 1; }
+  .weft-share-icon-drawn { width: 32px; height: 32px; }
+  .weft-share-saved { margin: -16px 0 28px; color: var(--ink-3); font-size: 12px; line-height: 18px; }
+
+  /* What came with the text: a line of ink begins it. */
+  .weft-share-files { margin-top: 48px; border-top: 1px solid var(--ink); }
+  .weft-share-files > h2 { margin: 10px 0 0; color: var(--ink); font-size: 14px; line-height: 22px; font-weight: 600; scroll-margin-top: 68px; }
+  .weft-share-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 20px; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-reading-tools .weft-tool:hover, .weft-reading-tools .weft-icon-btn:hover { color: var(--ink); background: var(--bg-hover); }
+    .weft-embed-acts > .weft-tool:hover { color: var(--ink); background: var(--bg-hover); }
+  }
+  @media (max-width: 640px) {
+    /* On a narrow screen a sheet hangs from the bar, so that it never runs off the side. */
+    .weft-share-menu { position: static; }
+    .weft-share-sheet { top: 50px; right: 12px; }
+  }
+}
+
+/* ---- The prose ---- In no layer, like the Studio's. */
+.weft-prose { max-width: 68ch; color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.78; word-break: break-word; text-wrap: pretty; }
+.weft-prose :is(h1, h2, h3, h4) { color: var(--ink); font-family: var(--font-serif); font-weight: 600; letter-spacing: -.018em; text-wrap: balance; }
+.weft-prose h1 { margin: 1.25em 0 .55em; }
+.weft-prose h2 { margin: 1.5em 0 .45em; }
+.weft-prose h3 { margin: 1.25em 0 .35em; }
+.weft-prose h4 { margin: 1em 0 .3em; font-size: 1rem; line-height: 1.4; }
+.weft-prose > :first-child { margin-top: 0; }
+.weft-prose h1 + p { color: var(--ink-2); font-size: 1.08em; line-height: 1.65; }
+.weft-prose p { margin: .82em 0; }
+.weft-prose ul, .weft-prose ol { margin: .72em 0; padding-left: 1.55em; }
+.weft-prose ul { list-style: disc; }
+.weft-prose ol { list-style: decimal; }
+.weft-prose li { margin: .3em 0; padding-left: .12em; }
+.weft-prose li::marker { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.weft-prose .weft-task-list { padding-left: 0; list-style: none; }
+.weft-prose .weft-task-list li { display: flex; align-items: flex-start; gap: 10px; margin-left: 0; padding-left: 0; }
+.weft-prose .weft-task-list li > input { flex: none; width: 1rem; height: 1rem; margin-top: .4em; accent-color: var(--signal); }
+.weft-prose .weft-task-list li > div { min-width: 0; flex: 1; }
+.weft-prose .weft-share-done { color: var(--ink-3); text-decoration: line-through; }
+.weft-prose mark { padding: 0 .16em; color: var(--ink); background: color-mix(in oklab, var(--signal) 26%, transparent); box-decoration-break: clone; }
+.weft-prose a { color: var(--signal); text-decoration: underline 1px; text-decoration-color: color-mix(in srgb, var(--signal) 52%, transparent); text-underline-offset: .2em; border-radius: var(--radius-micro); }
+.weft-prose a:hover { color: var(--ink); background-color: var(--signal-bg); text-decoration-color: currentColor; }
+.weft-prose code:not(pre code) { padding: .12em .38em; border: 1px solid var(--line); border-radius: var(--radius-micro); color: var(--ink); background: var(--bg-well); font-family: var(--font-mono); font-size: .86em; }
+.weft-prose blockquote { margin: 1.5em 0; padding: .08em 0 .08em 1.1em; border-left: 2px solid var(--ink); font-family: var(--font-serif); font-size: 1.14em; line-height: 1.62; }
+.weft-prose blockquote > p { margin: 0; }
+.weft-prose blockquote > p + p { margin-top: .6em; }
+.weft-prose hr { margin: 2.4em 0; border-top: 1px solid var(--line-strong); }
+.weft-prose table { width: 100%; margin: 1.2em 0; border-bottom: 1px solid var(--line-strong); font-size: .92em; }
+.weft-prose div > table { margin: 0; border: 0; }
+.weft-prose :is(th, td) { min-width: 5.5em; padding: .55em .72em; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.weft-prose th { border-bottom-color: var(--line-strong); color: var(--ink-2); font-size: .92em; font-weight: 600; }
+.weft-prose tbody tr:last-child td { border-bottom: 0; }
+.weft-prose del { color: var(--ink-3); }
+.weft-share-table { margin: 1.2em 0; overflow-x: auto; }
+
+/* A window of code. */
+.weft-share-code { margin: 1.2em 0; overflow: hidden; border-radius: 12px; color: var(--code-ink); background: var(--code-stage); }
+.weft-share-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; padding: 0 8px 0 18px; color: color-mix(in srgb, var(--code-ink) 66%, var(--code-stage)); font: 12px/18px var(--font-sans); }
+.weft-share-code-bar > button { display: inline-flex; align-items: center; gap: 5px; height: 28px; margin-left: auto; padding-inline: 10px; border-radius: 8px; }
+.weft-share-code-bar > button:hover { color: var(--code-ink); background: color-mix(in srgb, var(--code-ink) 13%, transparent); }
+.weft-share-code pre { overflow-x: auto; padding: 2px 18px 18px; font: 13px/21px var(--font-mono); white-space: pre; }
+.weft-share-code-more { display: block; width: calc(100% - 16px); margin: -6px 8px 8px; padding-block: 6px; border-radius: 8px; color: color-mix(in srgb, var(--code-ink) 80%, var(--code-stage)); font-size: 13px; }
+.weft-share-code [data-syn="keyword"], .weft-share-code [data-syn="key"] { color: var(--code-syn-keyword); }
+.weft-share-code [data-syn="string"] { color: var(--code-syn-string); }
+.weft-share-code [data-syn="number"], .weft-share-code [data-syn="var"] { color: var(--code-syn-number); }
+.weft-share-code [data-syn="comment"] { color: var(--code-syn-comment); font-style: italic; }
+.weft-share-code [data-syn="fn"] { color: var(--code-syn-fn); }
+@media (max-width: 767px) { .weft-share-code-bar { min-height: 44px; } .weft-share-code-bar > button { height: 44px; } .weft-share-code-more { min-height: 44px; } }
+
+/* A remark, tinted by its tone. */
+.weft-share-remark { margin: 1.2em 0; padding: 14px 18px; border-radius: 12px; background: color-mix(in oklab, var(--tone-bg) 80%, var(--bg-surface)); }
+.weft-share-remark[data-tone="note"] { --tone: var(--signal); --tone-bg: var(--signal-bg); }
+.weft-share-remark[data-tone="tip"] { --tone: var(--ok); --tone-bg: var(--ok-bg); }
+.weft-share-remark[data-tone="warn"] { --tone: var(--star); --tone-bg: var(--star-bg); }
+.weft-share-remark:is([data-tone="important"], [data-tone="caution"]) { --tone: var(--danger); --tone-bg: var(--danger-bg); }
+.weft-prose .weft-share-remark-name { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--tone); font-size: 13px; line-height: 20px; font-weight: 600; }
+.weft-share-remark > .weft-share-remark-name + * { margin-top: 6px; }
+.weft-share-remark > :last-child { margin-bottom: 0; }
+summary.weft-share-remark-name { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+.weft-share-turn { flex: none; margin-left: auto; transition: transform var(--dur-popover) var(--ease-spring); }
+details[open] > summary > .weft-share-turn { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .weft-share-turn { transition: none; } }
+
+@media (max-width: 767px) { .weft-md-details > summary { min-height: 44px; } .weft-prose summary.weft-share-remark-name { min-height: 44px; margin-block: -12px; } }
+
+.weft-md-details { margin: 1em 0; }
+.weft-md-details > summary { display: flex; align-items: center; gap: 6px; min-height: 28px; font-weight: 500; list-style: none; cursor: pointer; }
+.weft-md-details > summary > .weft-share-turn { margin-left: 0; color: var(--ink-3); }
+.weft-share-indent { padding-left: 20px; }
+
+.weft-share-notes { margin-top: 2em; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; line-height: 24px; }
+.weft-prose .weft-share-notes ol { margin: 0; padding: 0; list-style: none; }
+.weft-prose .weft-share-notes li { display: flex; gap: 10px; margin: 0; padding: 0; scroll-margin-top: 68px; }
+.weft-share-note-id { flex: none; min-width: 1.2em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.weft-share-back { display: inline-flex; margin-left: 6px; color: var(--ink-3); vertical-align: -2px; }
+.weft-share-back:hover { color: var(--ink); }
+@media (max-width: 767px) { .weft-share-back { margin: -15px -9px -15px -3px; padding: 15px; } }
+
+/* A drawing is a picture here. On a dark page its dark lines need paper under them. */
+.weft-share-drawing { display: block; width: var(--svg-width, auto); max-width: 100%; max-height: 440px; margin: 22px 0; border-radius: var(--radius-plate); object-fit: contain; object-position: left top; }
+[data-theme="dark"] .weft-share-drawing[data-paper], [data-theme="midnight"] .weft-share-drawing[data-paper] { width: calc(var(--svg-width) + 32px); padding: 16px; background: #faf9f6; }
+
+.weft-formula { overflow: auto hidden; padding-block: 4px; text-align: center; }
+.weft-share-tex-line { display: block; margin-block: .5em; overflow-x: auto; text-align: center; }
+.weft-share-tex { color: var(--ink-3); }
+
+.weft-share-missing { color: var(--ink-3); font-size: 13px; line-height: 20px; }
+.weft-share-props { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 14px; font-size: 13px; line-height: 20px; }
+.weft-share-props > div { display: inline-flex; gap: 6px; }
+.weft-share-props dt { color: var(--ink-3); }
+.weft-share-tag { color: var(--ink-2); }
+.weft-prose .weft-share-blank { cursor: default; }
+.weft-prose .weft-share-blank:hover { text-decoration: none; }
+.weft-share-inline-sign { display: inline-block; width: 1em; height: 1em; margin-right: 4px; vertical-align: -.14em; }
+
+/* A name is read before what is said about it: the description gives way first. */
+.weft-embed-line > .weft-embed-aside { flex-shrink: 100; }
+
+/* In the gallery under the text, pictures stand in equal frames, and what is said about one stands under its name. */
+.weft-share-gallery > .weft-embed { margin-block: 14px 0; }
+.weft-share-gallery .weft-embed-line { flex-wrap: wrap; row-gap: 0; }
+.weft-share-gallery .weft-embed-aside { display: -webkit-box; order: 1; flex-basis: 100%; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.weft-share-gallery .weft-picture, .weft-share-gallery .weft-picture-face { width: 100%; }
+.weft-share-gallery .weft-picture-face > img { width: 100%; max-height: none; aspect-ratio: 4 / 3; object-fit: contain; background: var(--bg-tile); }
+.weft-film-none.weft-share-film { width: 100%; }
+/* There is nothing else to do with such a file than to take it, so the way to do it does not wait for the pointer. */
+.weft-embed.weft-file > .weft-embed-acts { opacity: 1; }
+.weft-film-none.weft-share-film:not(:disabled):hover { color: var(--ink); }
+
+/* On paper the whole text is printed, not what fits the window. */
+@media print {
+  .weft-reading { height: auto; overflow: visible; }
+  .weft-reading-bar, .weft-reading-contents { display: none; }
 }

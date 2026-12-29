@@ -1,0 +1,24 @@
+/*
+ * The Studio starts from a cleared ground, and the blocks and figures it shares are drawn on that. The reader inside shared
+ * files has no style tool to clear it, so this does. It lies in the lowest layer: whatever dresses something wins over it.
+ */
+@layer reset {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+  html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; -webkit-tap-highlight-color: transparent; }
+  h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+  a { color: inherit; text-decoration: inherit; }
+  b, strong { font-weight: bolder; }
+  small { font-size: 80%; }
+  code, kbd, samp, pre { font-family: var(--font-mono); font-size: 1em; }
+  table { border-collapse: collapse; border-color: inherit; text-indent: 0; }
+  ol, ul, menu { list-style: none; }
+  summary { display: list-item; }
+  img, svg, video, canvas, audio, iframe { display: block; vertical-align: middle; }
+  img, video { max-width: 100%; height: auto; }
+  button, input, select, textarea { color: inherit; font: inherit; letter-spacing: inherit; border-radius: 0; background-color: transparent; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  sup, sub { position: relative; font-size: 75%; line-height: 0; vertical-align: baseline; }
+  sup { top: -.5em; }
+  [hidden] { display: none; }
+}

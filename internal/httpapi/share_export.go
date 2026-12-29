@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"sort"
 	"strings"
@@ -186,27 +185,9 @@ func (s *Server) handleExportShare(w http.ResponseWriter, r *http.Request) {
 			"_headers":                []byte("/weft/objects/*\n  Content-Security-Policy: sandbox\n"),
 			"UPLOAD.md":               []byte(shareUploadInstructions("sealed")),
 		}
-		viewerScript, viewerStyle := "", ""
-		if viewer, viewerErr := sharecrypto.ViewerFiles(); viewerErr == nil {
-			_ = fs.WalkDir(viewer, ".", func(name string, entry fs.DirEntry, walkErr error) error {
-				if walkErr != nil || entry.IsDir() {
-					return walkErr
-				}
-				data, readErr := fs.ReadFile(viewer, name)
-				if readErr == nil {
-					files["weft/viewer/"+name] = data
-					if strings.HasSuffix(name, ".js") {
-						viewerScript = name
-					}
-					if strings.HasSuffix(name, ".css") {
-						viewerStyle = name
-					}
-				}
-				return readErr
-			})
-		}
-		if viewerScript != "" {
-			files["index.html"] = shareIndexHTML("Weft Share", "noindex", viewerScript, viewerStyle, true)
+		if err := addShareViewer(files, "Weft Share", "noindex", true); err != nil {
+			WriteError(w, err)
+			return
 		}
 		for name, data := range files {
 			entry, err := zw.Create(name)
@@ -273,42 +254,15 @@ func buildPublicShareArchive(content []byte, visibility, title, summary string) 
 		return nil, err
 	}
 	files := map[string][]byte{
-		"index.html":            nil,
 		"robots.txt":            []byte("User-agent: *\n" + map[bool]string{true: "Disallow: /\n", false: "Allow: /\n"}[visibility == "unlisted"]),
 		"_headers":              []byte("/weft/objects/*\n  Content-Security-Policy: sandbox\n"),
 		"UPLOAD.md":             []byte(shareUploadInstructions(visibility)),
 		"weft/site.json":        site,
 		"weft/content.weftpack": content,
 	}
-	viewer, err := sharecrypto.ViewerFiles()
-	if err != nil {
+	if err := addShareViewer(files, title, map[bool]string{true: "noindex", false: "index"}[visibility == "unlisted"], false); err != nil {
 		return nil, err
 	}
-	var script, style string
-	err = fs.WalkDir(viewer, ".", func(name string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() {
-			return walkErr
-		}
-		data, readErr := fs.ReadFile(viewer, name)
-		if readErr != nil {
-			return readErr
-		}
-		if strings.HasSuffix(name, ".js") {
-			script = name
-		}
-		if strings.HasSuffix(name, ".css") {
-			style = name
-		}
-		files["weft/viewer/"+name] = data
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if script == "" || style == "" {
-		return nil, fmt.Errorf("static share viewer bundle is missing")
-	}
-	files["index.html"] = shareIndexHTML(title, map[bool]string{true: "noindex", false: "index"}[visibility == "unlisted"], script, style, false)
 	var out bytes.Buffer
 	zw := zip.NewWriter(&out)
 	names := make([]string, 0, len(files))
@@ -331,6 +285,19 @@ func buildPublicShareArchive(content []byte, visibility, title, summary string) 
 	return out.Bytes(), nil
 }
 
+// addShareViewer puts the reader and the page that begins with it among the files of an export.
+func addShareViewer(files map[string][]byte, title, robots string, sealed bool) error {
+	viewer, err := sharecrypto.ReadViewer()
+	if err != nil {
+		return err
+	}
+	for name, data := range viewer.Files {
+		files["weft/viewer/"+name] = data
+	}
+	files["index.html"] = shareIndexHTML(title, robots, viewer.Script, viewer.Style, sealed)
+	return nil
+}
+
 func shareIndexHTML(title, robots, script, style string, sealed bool) []byte {
 	connect := "'self'"
 	img := "'self' blob: data:"
@@ -338,14 +305,16 @@ func shareIndexHTML(title, robots, script, style string, sealed bool) []byte {
 		img += " https:"
 	}
 	csp := fmt.Sprintf("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src %s; media-src 'self' blob:; font-src 'self'; connect-src %s; base-uri 'none'; form-action 'none'", img, connect)
-	return []byte(fmt.Sprintf(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="%s"><meta http-equiv="Content-Security-Policy" content="%s"><title>%s</title><script type="module" src="./weft/viewer/%s"></script><link rel="stylesheet" href="./weft/viewer/%s"></head><body><div id="root"></div></body></html>`, robots, htmlEscape(csp), htmlEscape(title), script, style))
+	return []byte(fmt.Sprintf(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="%s"><meta http-equiv="Content-Security-Policy" content="%s"><title>%s</title><script type="module" src="./weft/viewer/%s"></script><link rel="stylesheet" href="./weft/viewer/%s"></head><body><div id="root"></div><script src="./weft/viewer/%s"></script></body></html>`, robots, htmlEscape(csp), htmlEscape(title), script, style, sharecrypto.LocalScript))
 }
 
 func shareUploadInstructions(visibility string) string {
+	const look = "To look at it on this computer first, run `python3 -m http.server 8000` in this folder and open http://localhost:8000. A browser that opens `index.html` straight from the folder does not read the files beside it."
+	const lookZH = "想先在这台电脑上看看，就在这个文件夹里运行 `python3 -m http.server 8000`，再打开 http://localhost:8000。直接双击 `index.html` 是不行的，浏览器不会去读旁边的文件。"
 	if visibility == "sealed" {
-		return "# Publish this sealed Weft share\n\nUpload this directory to an HTTPS static host without renaming files under `weft/`. Recipients open `index.html` and enter their code.\n\n# 发布加密 Weft 分享\n\n请将整个目录上传到 HTTPS 静态托管，不要重命名 `weft/` 下的文件。接收者打开 `index.html` 后输入访问码。\n"
+		return "# Publish this sealed Weft share\n\nUpload everything in this folder to a website with https, and keep the names under `weft/` as they are. Whoever has the address and a code can read it.\n\n" + look + "\n\n# 发布加密 Weft 分享\n\n把这个文件夹里的东西全部传到一个 https 网站上，`weft/` 下面的文件名不要改。对方打开网址，输入访问码就能看。\n\n" + lookZH + "\n"
 	}
-	return "# Publish this Weft share\n\nUpload this directory to a static host without renaming files under `weft/`. Open `index.html` to read the share.\n\n# 发布 Weft 分享\n\n请将整个目录上传到静态托管，不要重命名 `weft/` 下的文件。打开 `index.html` 即可阅读分享。\n"
+	return "# Publish this Weft share\n\nUpload everything in this folder to any website, and keep the names under `weft/` as they are. Then open its address.\n\n" + look + "\n\n# 发布 Weft 分享\n\n把这个文件夹里的东西全部传到任意一个网站上，`weft/` 下面的文件名不要改，然后打开网址。\n\n" + lookZH + "\n"
 }
 
 func htmlEscape(value string) string {

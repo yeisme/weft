@@ -10,7 +10,8 @@ at `weft/site.json`, with its detached base64url Ed25519 signature at
 ```text
 index.html  robots.txt  _headers  UPLOAD.md
 weft/site.json  weft/site.json.sig  weft/content.json
-weft/viewer/<hash>.js  weft/viewer/<hash>.css
+weft/viewer/viewer-<hash>.js  weft/viewer/viewer-<hash>.css
+weft/viewer/chunk-<hash>.js  weft/viewer/local.js
 weft/preview/<id>.<ext>  weft/objects/<aa>/<sha256>.<ext>
 weft/sealed/content.enc  weft/sealed/keys.json
 weft/sealed/o/<object-id>/<chunk>.bin

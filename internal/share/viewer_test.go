@@ -36,3 +36,23 @@ func TestViewerDistIsStaticAndSelfContained(t *testing.T) {
 		t.Fatal("viewer distribution is empty")
 	}
 }
+
+func TestReadViewerIsWhatAnExportNeeds(t *testing.T) {
+	v, err := ReadViewer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(v.Script, "viewer-") || !strings.HasSuffix(v.Script, ".js") || !strings.HasPrefix(v.Style, "viewer-") || !strings.HasSuffix(v.Style, ".css") {
+		t.Fatalf("the page would begin with %q and %q", v.Script, v.Style)
+	}
+	for name, data := range v.Files {
+		if len(data) == 0 || !(strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css")) {
+			t.Errorf("%s (%d bytes) goes along with every export", name, len(data))
+		}
+	}
+	// Opened from a folder only a plain script runs, so nothing in it may be a module.
+	local := string(v.Files[LocalScript])
+	if !strings.Contains(local, "location.protocol === 'file:'") || strings.Contains(local, "\nimport ") || strings.Contains(local, "\nexport ") {
+		t.Errorf("%s does not say what to do when the page is opened from a folder", LocalScript)
+	}
+}

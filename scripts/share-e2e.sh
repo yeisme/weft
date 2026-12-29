@@ -13,6 +13,8 @@ IMPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/weft-share-import.XXXXXX")"
 DAEMON_PID=""
 STATIC_PID=""
 SEALED_PID=""
+# The reader of an export speaks the language of the browser; the checks below read English.
+READER_ARGS=$'--lang=en-US\n--accept-lang=en-US'
 
 cleanup() {
   if [[ -n "${STATIC_PID}" ]]; then kill "${STATIC_PID}" 2>/dev/null || true; fi
@@ -73,10 +75,13 @@ PY
 python3 -m http.server "${STATIC_PORT}" --bind 127.0.0.1 --directory "${STATIC_DIR}" >"${VAULT_DIR}/static.log" 2>&1 &
 STATIC_PID=$!
 SESSION="$(agent-browser session id --scope worktree --prefix weft-share-e2e)"
-agent-browser --session "${SESSION}" open "http://127.0.0.1:${STATIC_PORT}/"
+agent-browser --session "${SESSION}" --args "${READER_ARGS}" open "http://127.0.0.1:${STATIC_PORT}/"
 agent-browser --session "${SESSION}" wait --text "${PROJECT_TITLE}" --timeout 15000
 SNAPSHOT="$(agent-browser --session "${SESSION}" snapshot -i)"
 grep -F "${PROJECT_TITLE}" <<<"${SNAPSHOT}" >/dev/null
+# Opened from the folder nothing of it is read, and the page says what to do instead of staying empty.
+agent-browser --session "${SESSION}" open "file://${STATIC_DIR}/index.html"
+agent-browser --session "${SESSION}" wait --text "This share opens from an address" --timeout 15000
 agent-browser --session "${SESSION}" close >/dev/null
 
 printf 'PASS: daemon export and Chromium static-share rendering (%s)\n' "${PROJECT_TITLE}"
@@ -143,14 +148,20 @@ for _ in $(seq 1 20); do
 done
 curl --silent --fail "http://127.0.0.1:${SEALED_PORT}/weft/site.json" >/dev/null || { cat "${VAULT_DIR}/sealed.log" >&2; exit 1; }
 SEALED_SESSION="$(agent-browser session id --scope worktree --prefix weft-share-sealed)"
-agent-browser --session "${SEALED_SESSION}" open "http://127.0.0.1:${SEALED_PORT}/#c=${CODE_B}"
-agent-browser --session "${SEALED_SESSION}" wait --text "解锁" --timeout 15000
+agent-browser --session "${SEALED_SESSION}" --args "${READER_ARGS}" open "http://127.0.0.1:${SEALED_PORT}/"
+agent-browser --session "${SEALED_SESSION}" wait --text "A sealed share" --timeout 15000
 SEALED_SNAPSHOT="$(agent-browser --session "${SEALED_SESSION}" snapshot -i)"
-grep -F "Share code" <<<"${SEALED_SNAPSHOT}" >/dev/null
-agent-browser --session "${SEALED_SESSION}" find role button click --name "解锁"
+grep -F "Access code" <<<"${SEALED_SNAPSHOT}" >/dev/null
+# The recipient link: the share opens by itself and the code leaves the address.
+agent-browser --session "${SEALED_SESSION}" open "http://127.0.0.1:${SEALED_PORT}/#c=${CODE_B}"
 agent-browser --session "${SEALED_SESSION}" wait --text "Editorial Design Kit Pack" --timeout 15000
+SEALED_URL="$(agent-browser --session "${SEALED_SESSION}" get url)"
+if [[ "${SEALED_URL}" == *"#c="* ]]; then
+  echo "ERROR: the recipient code stayed in the address" >&2
+  exit 1
+fi
 UNLOCKED_SNAPSHOT="$(agent-browser --session "${SEALED_SESSION}" snapshot -i)"
-grep -F "Included Highlights" <<<"${UNLOCKED_SNAPSHOT}" >/dev/null
+grep -F "What is in it" <<<"${UNLOCKED_SNAPSHOT}" >/dev/null
 agent-browser --session "${SEALED_SESSION}" close >/dev/null
 
 printf 'PASS: sealed recipient revocation and alternate-code import\n'
