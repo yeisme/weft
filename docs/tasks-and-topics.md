@@ -27,7 +27,7 @@ Choose priority and date ordering or switch to manual ordering for drag insertio
 
 Studio remembers the view, filters other than search text, grouping, density, sort mode, expanded columns, collapsed lanes and limits locally per workspace or device. Manual positions are stored in the vault. A view specified in the URL takes precedence when opening Tasks.
 
-Select a task to edit its description, references, dates or assignment in **Details** on the right. Switching to **Agent** retains the form while that task remains selected. Lock **Agent** to keep chatting while selecting a task or tag, then use the reference action to attach it to the draft.
+Select a task to see it in **Details** on the right. What you change there is kept at once, and `⌘Z` takes it back; there is nothing to save. The text is shown as it reads, with its links and its boxes to tick, and a click beside a link writes on. If something could not be kept, the words stay and the panel offers to try again. Lock **Agent** to keep chatting while selecting a task or tag, then use the reference action to attach it to the draft.
 
 ### Two-way Build checklist sync
 
@@ -42,7 +42,7 @@ Every Build blueprint checklist (`- [ ]` / `- [x]`) can synchronize bidirectiona
 1. Choose **Dispatch Agent**, review the instruction and attached objects, then confirm the Agent and model.
 2. Weft records the task, session and run together before execution. Follow its steps in the conversation above the box. The asynchronous receipt confirms admission only.
 3. A successful latest run moves an unchanged task from `todo` or `in_progress` to `review`. Edits made during the run take precedence. A failed or cancelled run leaves the status alone.
-4. Open **Agent runs** in task details to inspect the linked conversation or prepare a new dispatch after failure or cancellation. Review proposed changes separately and mark the task done when satisfied.
+4. What Agents did for a task stands at the foot of its details. A press opens the conversation, and a run that failed or was stopped can be asked for again. Review proposed changes separately and mark the task done when satisfied.
 
 ## 3. Topics and Modules (`/topics`)
 

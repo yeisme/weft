@@ -1,13 +1,14 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { AlertTriangle, RotateCcw } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { Button } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
 import { translate } from '../i18n'
 
 interface ErrorBoundaryProps {
   children: ReactNode
   /** Another value means another place: what broke there does not concern it. */
   resetKey?: string
-  /** What stands there instead, when a whole card would be too much. */
+  /** What stands there instead, when this would be too much. */
   fallback?: (again: () => void) => ReactNode
 }
 
@@ -39,25 +40,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!this.state.error) return this.props.children
     if (this.props.fallback) return this.props.fallback(this.handleReset)
     return (
-      <div className="flex h-full min-h-[320px] items-center justify-center bg-[var(--bg-canvas)] p-6">
-        <div className="at-card w-full max-w-md border-[var(--danger-border)] p-5">
-          <div className="flex items-center gap-2 text-[var(--danger)]">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <h1 className="at-title text-sm font-semibold">{translate('errorBoundary.title')}</h1>
-          </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
-            {translate('errorBoundary.body')}
-          </p>
-          <div className="mt-4 flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={this.handleReset}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              {translate('errorBoundary.retry')}
-            </Button>
-            <Button variant="primary" onClick={() => window.location.reload()}>
-              {translate('errorBoundary.reload')}
-            </Button>
-          </div>
-        </div>
+      <div role="alert" className="flex h-full min-h-[320px] items-center justify-center p-6">
+        <EmptyState variant="error" icon={<TriangleAlert size={26} strokeWidth={1.6} />} title={translate('errorBoundary.title')} body={translate('errorBoundary.body')}
+          action={<Button variant="primary" onClick={() => window.location.reload()}>{translate('errorBoundary.reload')}</Button>}
+          secondaryAction={<Button onClick={this.handleReset}>{translate('errorBoundary.retry')}</Button>} />
       </div>
     )
   }

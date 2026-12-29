@@ -25,7 +25,7 @@ In the library (`LibraryFilterPopover`) and in `/search` (`SearchFilterSheet`), 
 A right click opens the same kind of menu everywhere. It stays inside the window and works from the keyboard:
 
 - **Library:** Quick Look, open in its application or show in the Finder (desktop app), open the page, put in a folder, tag, rate, set the stage, copy, download, ask the Agent, put on the canvas, look at it regularly, take out of this folder, move to the trash. With several things ticked the menu acts on all of them.
-- **Spatial Canvas (`/tasks`):** Blank canvas ("New Task Card / Sticky Note / Group Frame / Attach Asset / Fit Canvas") and Nodes ("Dispatch Agent / Duplicate / Toggle Collapse / Change Color / Delete").
+- **The canvas:** on the board itself new notes, tasks, assets and groups where you clicked; on a card what can be done with it, among it handing a task to an Agent, connecting it with another card, folding a group, a colour and a mark.
 - **Topics (`/topics`) & Tags (`/tags`):** Quick actions directly on topic and tag cards.
 
 ### `Alt+N` Quick-Create Center & direct shortcuts
@@ -104,19 +104,20 @@ The canvas is one of the five views of [Tasks](tasks-and-topics.md) (`/tasks?vie
 
 ### Several boards
 
-Built on SQLite tables `canvas_nodes` and `canvas_edges` (Migration `008`), `SpatialCanvas` provides an Apple Freeform × Heptabase × Obsidian Canvas environment with full multi-board navigation (`?board=<boardId>`):
+Each board has an address of its own (`?board=<boardId>`). Its cards and lines are kept in `canvas_nodes` and `canvas_edges` (migration `008`).
 
-- **Multi-board selector & Topic auto-hydration (`v1.4.0`):** `CanvasBoardSelector` switches between `default`, every Topic (`topic:<id>` with color dot and module count), custom boards and inline new-board creation. Opening an empty Topic board—either from `CanvasBoardSelector` or from the menu of a topic (`/tasks?board=topic:<id>`)—automatically calls idempotent `POST /api/v1/canvas/boards/topic:<id>:hydrate-topic` to lay out the Topic frame, modules, tasks, linked assets, research digests and edges.
-- **Navigation & instant capture:** Fine theme-adaptive dot-grid (`light`/`dark`/`sage`/`sand`); pan with Space+drag, middle-mouse drag or blank-canvas drag; zoom `35%–200%` with `Ctrl/⌘+Wheel` or floating `CanvasToolbar`; 1-click **Fit**; optional `16px` snap-to-grid; interactive bottom-left `CanvasMinimap`; **double-click blank canvas** to drop a ready-to-edit sticky `note` at snapped world coordinates (undoable); and **`⌘F` / `Ctrl+F`** (`CanvasSearchOverlay`) to filter nodes in real time and cycle (`↑`/`↓`/`Enter`) with smooth viewport pan and highlight.
-- **6 node kinds:**
-  - `frame`: Resizable Topic/Module grouping container rendered behind cards.
-  - `task`: Durable `creator_tasks` card with completion checkbox, priority, status and 1-click Agent dispatch.
-  - `asset`: Linked Vault media thumbnail + star badge.
-  - `note`: Inline-editable warm paper sticky card.
-  - `digest`: Structured Agent research digest preview card.
-  - `topic`: Linked Topic overview card.
-- **Edges, Tidy Layout & Canvas -> Build export (`v1.4.0`):** Drag from node edge ports to draw smooth SVG cubic-bezier connectors (`solid` or `dashed`); click an edge to delete it; multi-select via marquee box or Shift-click to batch-drag nodes with debounced `POST /api/v1/canvas/nodes:batch-layout` persistence. Click **Tidy Layout** (`:auto-layout`) in `CanvasToolbar` for deterministic non-overlapping arrangement (`48px` frame spacing, `108px` horizontal card gaps) with full `⌘Z` restore via `:batch-layout`. Open `CanvasExportMenu` in `CanvasToolbar` to **Copy Structured Markdown** (`:export-markdown`) or **Export to Build Project** (`:export-project`, creating a `build` blueprint linking every canvas asset `ref_id` into `project_assets` and opening `/build?project=<id>`).
-- **Starter seed:** `POST /api/v1/vault/starter:seed?locale=zh-CN|en` populates the `default` board with 2 topic frames, linked tasks, asset cards, 1 research digest card and 4 smooth edges.
+- **Boards.** The name at the head of the page opens the list: the main board (`default`), one for every topic (`topic:<id>`) and your own. The empty board of a topic fills itself: Studio calls the idempotent `POST /api/v1/canvas/boards/topic:<id>:hydrate-topic`, which lays out a group for the topic, its tasks, its assets, what was researched, and the lines between them.
+- **What lies on it is the thing itself.** A picture lies there as a picture with its name under it, whole and in its proportions. A film, a song, a link or a file looks as it does in the library, and a screen of a prototype is that screen. A note is a piece of coloured paper. A task, a topic and a report are words under one line. A group is a ground under what belongs together.
+- **Write where it stands.** Double-click the board for a note. A click on a note, or on the name of a task or a group, writes there. A `json` block in a note is drawn as the table, the figures or the pairs it holds.
+- **Move and look.** Drag the board, use two fingers on a trackpad, or hold `Space`. `⌘` with the wheel, or two fingers apart on a trackpad or a touch screen, zooms from 20% to 200% around the pointer. In the corner are the zoom, a button for the whole board and a small map. From afar only the names are left to read. `⌘F` finds a card.
+- **Choose.** A press on a card shows what it is in **Details**: a file has the panel of the library, a group lists what is in it. `Shift`-click, or a frame drawn with `Shift` held, chooses several. A bar then gives them a colour, lines them up, duplicates them or takes them off.
+- **Keys.** `Tab` goes from card to card and stops at each once. The arrows move a card, with `Shift` four times as far. `Enter` opens a task, or writes on a note or a group. `M` opens the menu of the card.
+- **Lines.** Draw from the dot at the edge of a card to another one, or choose **Connect to…** in its menu and press the other card. A press on a line chooses it; its cross or `Delete` removes it. What is said about a line stands over it and keeps off the cards.
+- **Tidy up** lays everything out so that nothing overlaps (`:auto-layout`, 48 px between groups, 108 px between cards), or puts it to the grid, in rows, or in columns by kind and colour. `⌘Z` brings the old places back.
+- **Fold a group** and its cards go into it. Lines to them end at the group until it is opened again.
+- **Take it along.** Saved as a picture (SVG) a board looks like the board, carries its photos in itself and says plain words; the same picture can go into the library. **Copy as Markdown** (`:export-markdown`) and **Make a document** (`:export-project`) write the notes in full, the tasks with their boxes, the assets as links and what the lines say.
+- **Prototypes.** `POST /api/v1/prototypes/{id}:sync-canvas` puts the screens in a row below everything that is there, in their proportions, with the ways between them as lines. Doing it again adds only the screens that are missing.
+- **Starter seed:** `POST /api/v1/vault/starter:seed?locale=zh-CN|en` fills the `default` board with two groups, tasks, assets, one report and four lines.
 
 ### The same tasks as a list
 

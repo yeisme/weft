@@ -40,12 +40,18 @@ Every screen HTML snapshot is stored in Weft's SHA-256 CAS (`prototype_revisions
    - `weft:host:inspect` / `weft:proto:pin` — element-pinned review annotations queued for batch AI/edit resolution (`apply_queued_pins: true`).
    - `weft:proto:navigate` — click-through multi-screen navigation in **Play Flow** mode.
 
-### Variants, 5-axis critique, Spatial Canvas sync & engineering handoff
+### The bench: the picture and one panel
 
-- **Variants (`:variants` & `:promote`)**: branch any screen into `refine`, `explore`, or `reimagine` explorations in the left screen tree and promote the winner back to the parent screen in one click.
-- **Deterministic 5-axis Critique (`:critique`)**: audits `a11y`, `brand`, `contrast`, `copy`, and `links` on a `0–10` scale with structured issue suggestions.
-- **Spatial Canvas sync (`:sync-canvas`)**: projects prototype screens onto `/tasks` as `prototype` nodes linked by `flow` edges, each with a direct jump link back to `/prototypes/:id`.
-- **Engineering Handoff (`:handoff`)**: generates a copy/export-ready bundle containing `PROTOTYPE.md`, `DESIGN.md`, `tokens.css`, `flow.json`, and `screens/*.html` for Claude Code, Codex, Cursor, or AGY.
+Open a prototype and its screens are in the side bar; the address says which one is open (`?screen=`). The picture has the middle to itself, and one panel at its side changes it. From 720 px on the panel stands beside the picture, which keeps at least 380 px; below that it covers it. A desktop is never drawn narrower than 1024 px. It is made small instead, so its lines break where they really do.
+
+- **Picture, source, versions** are three ways to look at the same screen. The source has the whole width and saves with `⌘S`; what is written stays while you look at something else. Every version says what it changed and can be brought back.
+- **Change:** say what should be different, or make versions of the screen that stay close, go further or begin anew (`:variants`), and keep the best one (`:promote`).
+- **Check:** one number, one sentence and a list in plain words. A finding names the place, shows the change that mends it, and makes exactly that change when you agree. A script that fails keeps a screen from being called ready.
+- **Tweaks:** the controls that the page itself offers (`weft-tweaks`), applied while you drag.
+- **Notes** are written where you press the picture. Pressing a note shows what it is about. Open notes go along with the next change.
+- **Play** takes the whole window and follows the links from screen to screen.
+- **On the canvas (`:sync-canvas`):** the screens lie in a row below everything that is on the board, in their proportions, with the ways between them as lines. Doing it again adds only what is missing.
+- **Hand over (`:handoff`)** names what each file is for and packs them together: `PROTOTYPE.md`, `DESIGN.md`, `tokens.css`, `flow.json` and `screens/*.html`, for Claude Code, Codex, Cursor or a person.
 
 ---
 
