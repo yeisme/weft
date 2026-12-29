@@ -80,23 +80,23 @@ afterEach(() => {
 describe('AgentRunTimeline', () => {
   it('renders localized phase labels for every real phase', () => {
     const zhExpected: Record<AgentRunPhase, string> = {
-      idle: '等待中',
-      context: '整理上下文',
-      thinking: '思考规划',
-      tools: '执行工具',
-      synthesizing: '生成结果',
-      done: '已完成',
-      cancelled: '已取消',
-      error: '执行失败',
+      idle: '还没开始',
+      context: '在看内容',
+      thinking: '在想',
+      tools: '在做',
+      synthesizing: '在写回答',
+      done: '做完了',
+      cancelled: '停下了',
+      error: '没做成',
     }
     for (const [phase, label] of Object.entries(zhExpected)) {
       expect(formatRunPhaseLabel(phase as AgentRunPhase, 'zh-CN')).toBe(label)
     }
-    expect(formatRunPhaseLabel('tools', 'en')).toBe('Running tools')
-    expect(formatRunPhaseLabel('done', 'en')).toBe('Completed')
+    expect(formatRunPhaseLabel('tools', 'en')).toBe('Working')
+    expect(formatRunPhaseLabel('done', 'en')).toBe('Done')
   })
 
-  it('displays real goal, live phase pill, ticking elapsed timer, and expandable tool step details', () => {
+  it('displays real goal, live phase, ticking elapsed timer, and expandable tool step details', () => {
     vi.useFakeTimers()
     const base = new Date('2026-12-18T10:00:00.000Z').getTime()
     vi.setSystemTime(base + 1_500)
@@ -105,7 +105,7 @@ describe('AgentRunTimeline', () => {
     render(<AgentRunTimeline run={makeRun({ startedAt: base, updatedAt: base + 1_500 })} onCancel={onCancel} />)
 
     expect(screen.getByTestId('agent-run-goal')).toHaveTextContent('整理 LaunchPad Studio PRD 并创建任务清单')
-    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('执行工具')
+    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('在做')
     expect(screen.getByTestId('agent-run-elapsed')).toHaveTextContent('1.5s')
 
     act(() => { vi.advanceTimersByTime(1_000) })
@@ -114,18 +114,21 @@ describe('AgentRunTimeline', () => {
     // Steps are expanded while running; tool duration + expandable args/result work cleanly
     const toolStep = screen.getByTestId('agent-run-step-step_tool_1')
     expect(toolStep).toHaveAttribute('data-status', 'ok')
-    expect(toolStep).toHaveTextContent('vault_search')
+    // The line says it in words; the tool's own name waits in the details.
+    expect(toolStep).toHaveTextContent('检索参考素材')
+    expect(toolStep).not.toHaveTextContent('vault_search')
     expect(toolStep).toHaveTextContent('128ms')
     expect(screen.queryByTestId('agent-run-step-details-step_tool_1')).toBeNull()
 
     fireEvent.click(toolStep.querySelector('button')!)
     const details = screen.getByTestId('agent-run-step-details-step_tool_1')
-    expect(details).toHaveTextContent('query="LaunchPad", limit=5')
+    expect(details).toHaveTextContent('vault_search query="LaunchPad", limit=5')
     expect(details).toHaveTextContent('Hero Grid')
 
-    // Tool label starting with tool name does NOT duplicate the tool prefix
+    // A label that is only the tool's name is said in words
     const prefixedToolStep = screen.getByTestId('agent-run-step-step_tool_2')
-    expect(prefixedToolStep.textContent?.trim()).toBe('weft_project_manage:get')
+    expect(prefixedToolStep).toHaveTextContent('看文档')
+    expect(prefixedToolStep).not.toHaveTextContent('weft_project_manage')
 
     // Collapsing steps hides list
     const toggle = screen.getByTestId('agent-run-steps-toggle')
@@ -158,7 +161,7 @@ describe('AgentRunTimeline', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('已完成')
+    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('做完了')
     expect(screen.getByTestId('agent-run-elapsed')).toHaveTextContent('3.2s')
     expect(screen.getByTestId('agent-run-steps-toggle')).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('agent-run-stop-btn')).toBeNull()
@@ -184,7 +187,7 @@ describe('AgentRunTimeline', () => {
     expect(resolveArtifactHref({ id: 'x', kind: 'custom', title: 'Custom', href: '/topics?topic=t1' })).toBe('/topics?topic=t1')
   })
 
-  it('shows error banner, approval_required badge, and 1-click Retry button on error or cancellation', () => {
+  it('says what failed and what waits, and offers to try again after an error or a stop', () => {
     const onRetry = vi.fn()
     const { rerender } = render(
       <AgentRunTimeline
@@ -201,9 +204,9 @@ describe('AgentRunTimeline', () => {
       />,
     )
 
-    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('执行失败')
+    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('没做成')
     expect(screen.getByTestId('agent-run-error')).toBeVisible()
-    expect(screen.getByTestId('agent-run-step-s_appr')).toHaveTextContent('待审批')
+    expect(screen.getByTestId('agent-run-step-s_appr')).toHaveTextContent('等你确认')
     expect(screen.getByTestId('agent-run-step-s_err')).toHaveAttribute('data-status', 'error')
 
     fireEvent.click(screen.getByTestId('agent-run-retry-btn'))
@@ -215,7 +218,7 @@ describe('AgentRunTimeline', () => {
         onRetry={onRetry}
       />,
     )
-    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('已取消')
+    expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('停下了')
     fireEvent.click(screen.getByTestId('agent-run-retry-btn'))
     expect(onRetry).toHaveBeenCalledTimes(2)
   })
@@ -385,6 +388,9 @@ describe('Refused and unrecognised tool steps', () => {
     }
 
     function expectLocalized(row: HTMLElement) {
+      // The line says it was refused; why is what opens below it.
+      expect(row).toHaveTextContent('已拒绝')
+      fireEvent.click(within(row).getByRole('button'))
       expect(row).toHaveTextContent('Edit notes.md')
       expect(row).toHaveTextContent(ZH)
       expect(row).not.toHaveTextContent('rejected')
@@ -416,9 +422,7 @@ describe('Refused and unrecognised tool steps', () => {
 
     it('in the expanded row of the run timeline', () => {
       applyAgentStreamEventToStore({ session_id: SID, run_id: 'run_r', kind: 'tool', ...refused })
-      const row = stepRow()
-      fireEvent.click(within(row).getByRole('button'))
-      expectLocalized(row)
+      expectLocalized(stepRow())
     })
   })
 })

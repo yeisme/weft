@@ -116,7 +116,7 @@ export function TaskPanel({ task, topics, agents, projects, assets, readOnly, ru
       </p>
       <div className="weft-panel-acts">
         {!readOnly && onHand ? (
-          <button type="button" className="weft-tool -ml-2.5" data-testid="task-modal-run-agent-btn" disabled={runningAgent} aria-busy={runningAgent} onClick={() => hand()}>{runningAgent ? <Loader2 className={`${icon} animate-spin`} /> : <Play className={icon} strokeWidth={1.8} />}<span>{runningAgent ? (zh ? '交过去了…' : 'Handing over…') : zh ? '交给 Agent 做' : 'Hand to an agent'}</span></button>
+          <button type="button" className="weft-tool -ml-2.5" data-testid="task-modal-run-agent-btn" disabled={runningAgent} aria-busy={runningAgent} onClick={() => hand()}>{runningAgent ? <Loader2 className={`${icon} animate-spin`} /> : <Play className={icon} strokeWidth={1.8} />}<span>{runningAgent ? (zh ? '交过去了…' : 'Handing over…') : zh ? '交给 Agent 做' : 'Hand to an Agent'}</span></button>
         ) : <i />}
         <span><ToolMenu name="task-more" label={zh ? '更多' : 'More'} icon={<Ellipsis size={17} strokeWidth={1.9} />} items={more} testId="task-more-btn" menuTestId="task-more-menu" /></span>
       </div>

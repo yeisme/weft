@@ -77,7 +77,7 @@ export const canvasCopy = {
     rename: 'Rename',
     done: 'Mark as done',
     notDone: 'Not done',
-    handOver: 'Hand to an agent',
+    handOver: 'Hand to an Agent',
     ask: 'Ask the agent',
     connectTo: 'Connect to…',
     connectHint: 'Press the card it should lead to, Esc to leave it',

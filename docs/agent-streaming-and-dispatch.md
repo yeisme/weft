@@ -69,15 +69,15 @@ With the Agent docked, the side bar has two tabs, **Details** and **Agent**. The
 
 ## Review a task before dispatch
 
-1. Open a task from Kanban, swimlanes, the canvas or the checklist and choose **Dispatch Agent**. A confirmation bar shows the task title, priority, linked context, selected Agent and an editable instruction. It stands above the box, in the sheet or in the docked panel.
-2. Adjust the instruction, choose the Agent and model, or add and remove references. For example, ask *Check margins on the attached cover and propose two changes*. Press **Esc** or **Cancel** to discard the draft. The task stays in its previous state.
-3. Press **Enter** or **Confirm dispatch** to start the turn. Studio sends one `POST /api/v1/tasks/{id}:run-agent` with the edited prompt, Agent, target overrides, asset IDs, workspace references, locale and `async: true`. The conversation opens above the box.
+1. Open a task from Kanban, swimlanes, the canvas or the checklist and choose **Hand to an Agent**. In the place of the box stands one sentence with the title of the task, its priority and topic, what goes along, and an instruction you can change.
+2. Adjust the instruction, choose the Agent and model, or add and remove references. For example, ask *Check margins on the attached cover and propose two changes*. Press **Esc** or **Cancel** to leave it. The task stays as it was.
+3. Press **Enter** or **Hand over** to start the turn. Studio sends one `POST /api/v1/tasks/{id}:run-agent` with the edited prompt, Agent, target overrides, asset IDs, workspace references, locale and `async: true`. The conversation opens above the box.
 
 Task dispatch starts a conversation. **Agent runs** in the task details reopens the recorded session and offers a new dispatch after failure or cancellation. Changes proposed by the Agent still require your approval before they are applied to the vault.
 
 ## Follow, stop or queue a turn
 
-Expand the steps within the turn to see the timeline. As the Agent loads context, mounts assets and invokes a model or tool, the active step appears, then changes to done. Text arrives incrementally. Compatible BYOK providers stream model tokens, and the offline fallback can deliver a saved answer in smaller chunks. Proposal cards appear as they become available. For an HTML reference, the reply uses its title, link and a short description. You can open the reference itself for its source.
+Open the steps under an answer to see what was done: a line each, in words and in your language, with how long it took. What a tool was asked and what it answered opens under its line. While the Agent works the step it is at turns, and then has a tick. Text arrives incrementally. Compatible BYOK providers stream model tokens, and the offline fallback can deliver a saved answer in smaller chunks. What the Agent wants to change stands under the answer: a sentence, the lines that go and the lines that come, and two answers. A change of tags or stage that was made can be taken back from its own line. For an HTML reference, the reply uses its title, link and a short description. You can open the reference itself for its source.
 
 - **Scroll up** to read an earlier passage without following incoming text. Return to the bottom or use the jump button to resume following the reply.
 - In a live turn, complete rows can appear before a generated block closes. Once the turn ends, an invalid or unfinished block shows a source fallback in Studio. It no longer looks like ongoing work.

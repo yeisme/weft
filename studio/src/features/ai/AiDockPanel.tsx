@@ -8,7 +8,6 @@ import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { getAsset } from '../../api/endpoints/vault'
 import type { SkillRunDTO } from '../../api/types.gen'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -19,7 +18,9 @@ import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { AgentThreadView } from './AgentThreadView'
 import { AgentActivity } from './layer/AgentActivity'
+import { stepTime } from './AgentStepLine'
 import { ProposalBatchGroup } from './ProposalDiffCard'
+import './agentWork.css'
 
 interface AiDockPanelProps {
   activeQuery?: string
@@ -99,24 +100,20 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     setApplyingId(proposalIds[0])
     try {
       const changeIds: string[] = []
-      let lastMessage = ''
       let latestRun: SkillRunDTO | null = null
 
       for (const proposalId of proposalIds) {
         const res = await applySkillProposal(runId, proposalId)
         latestRun = res.run
         if (res.change_id) changeIds.push(res.change_id)
-        if (res.message) lastMessage = res.message
       }
       if (latestRun) setLastRun(latestRun)
 
       for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
 
-      const summary =
-        proposalIds.length > 1
-          ? agentT('batchAppliedSummary', { count: proposalIds.length })
-          : lastMessage || t('common.applied')
-      pushToast({ tone: 'success', title: summary })
+      // Each change says on its own line that it was made. This is what the way back is called, in our words:
+      // the service writes its message in English.
+      const summary = proposalIds.length > 1 ? agentT('batchAppliedSummary', { count: proposalIds.length }) : t('common.applied')
 
       if (changeIds.length > 0) {
         setUndoBanner({ changeId: changeIds[changeIds.length - 1], summary })
@@ -167,7 +164,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
             <div
               data-testid="ai-dock-skills-query-error"
               role="status"
-              className="flex items-center gap-2 border-b border-[var(--line)] px-3 py-2 text-[10px] text-[var(--danger)]"
+              className="flex items-center gap-2 border-b border-[var(--line)] px-3 py-2 text-[12px] text-[var(--danger)]"
             >
               <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
               <button
@@ -184,7 +181,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
             className="space-y-2.5 border-b border-[var(--line)] p-3"
           >
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-3)]">
+              <label className="mb-1.5 block text-[12px] font-medium text-[var(--ink-2)]">
                 {t('ai.selectSkill')}
               </label>
               <CustomSelect
@@ -204,7 +201,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               />
             </div>
 
-            <div className="truncate text-[11px] text-[var(--ink-3)]">
+            <div className="truncate text-[12px] text-[var(--ink-3)]">
               {t('ai.contextLabel')}:{' '}
               {assetDisplayTitle
                 ? t('ai.contextSelectedAsset', { title: assetDisplayTitle })
@@ -219,12 +216,13 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t('ai.promptPlaceholder')}
-              className="weft-field w-full resize-none rounded-[var(--radius-control)] p-2.5 text-xs outline-none placeholder:text-[var(--ink-3)]"
+              className="weft-field w-full resize-none rounded-[var(--radius-control)] p-2.5 text-[13px] leading-5 outline-none placeholder:text-[var(--ink-3)]"
             />
 
             <Button
               type="submit"
-              variant="primary"
+              // While changes wait for an answer, answering them is the one thing to do here.
+              variant={lastRun?.proposals?.some((p) => !p.applied) ? 'secondary' : 'primary'}
               size="sm"
               disabled={daemonReadonly || skillsQuery.isError || running}
               className="w-full"
@@ -241,15 +239,14 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
             {lastRun ? (
               <>
-                <div className="flex items-center justify-between text-[10px] text-[var(--ink-3)]">
-                  <Badge tone={lastRun.mode === 'live_llm' ? 'signal' : 'neutral'}>
-                    {lastRun.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}
-                  </Badge>
-                  <span className="font-mono tabular-nums">{lastRun.duration_ms}ms</span>
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ink-3)]">
+                  <span>{lastRun.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}</span>
+                  <span className="tabular-nums">{stepTime(lastRun.duration_ms)}</span>
                 </div>
 
                 {lastRun.response_markdown && (
-                  <div className="weft-prose py-1">
+                  // A skill's answer is a reply of the Agent, and is set like one.
+                  <div className="agent-turn">
                     <WeftMarkdown
                       content={lastRun.response_markdown}
                       compact
@@ -261,8 +258,8 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
 
                 {(lastRun.proposals ?? []).length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-[11px] font-medium text-[var(--ink-3)]">
-                      {t('ai.proposals')}
+                    <div className="text-[12px] font-semibold text-[var(--ink-3)]">
+                      {locale === 'zh-CN' ? '它想改的地方' : 'Changes it proposes'}
                     </div>
                     <ProposalBatchGroup
                       proposals={lastRun.proposals ?? []}

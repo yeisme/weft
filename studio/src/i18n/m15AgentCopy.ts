@@ -1,9 +1,9 @@
 import type { StudioLocale } from './index'
 
 const en = {
-  dispatch: 'Confirm task dispatch',
-  confirm: 'Confirm dispatch ↵',
-  cancel: 'Cancel (Esc)',
+  dispatch: 'Hand a task to an Agent',
+  confirm: 'Hand over',
+  cancel: 'Cancel',
   prompt: 'Complete “{title}”.',
   promptWithAssets: 'Complete “{title}” using the attached references.',
   stop: 'Stop generating',
@@ -20,9 +20,9 @@ const en = {
 }
 
 const zhCN: Record<keyof typeof en, string> = {
-  dispatch: '派发任务确认',
-  confirm: '确认派发 ↵',
-  cancel: '取消 (Esc)',
+  dispatch: '把任务交给 Agent',
+  confirm: '交给它',
+  cancel: '取消',
   prompt: '请完成「{title}」。',
   promptWithAssets: '请参考所附素材，完成「{title}」。',
   stop: '停止生成',

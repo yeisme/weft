@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Loader2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { acpQueryKeys, type AcpAgentDTO } from '../../api/endpoints/acp'
 import { canvasQueryKeys } from '../../api/endpoints/canvas'
-import { runTaskWithAgent, tasksQueryKeys } from '../../api/endpoints/tasks'
+import { runTaskWithAgent, tasksQueryKeys, type TaskPriority } from '../../api/endpoints/tasks'
 import { getAsset } from '../../api/endpoints/vault'
+import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
@@ -13,8 +14,10 @@ import { useUIStore, type StagedAgentDispatch } from '../../state/ui'
 import { entityPrompt, isBareComposerTrigger, workspaceReferences, type AttachedEntity } from './agentEntities'
 import { readStream, recordAgentEvent } from './agentStream'
 import { RichMentionComposer } from './RichMentionComposer'
+import { taskPriorityLabelKey } from '../tasks/taskHelpers'
 import { pictureUrl } from '../vault/media/mediaKind'
 import { ModelPicker, useAgentTarget } from './ModelPicker'
+import './agentWork.css'
 
 interface Props {
   draft: StagedAgentDispatch
@@ -108,6 +111,9 @@ export function DispatchConfirmBar({
     }
   }
 
+  const zh = locale === 'zh-CN'
+  const blocked = locked || picker.unavailable || isBareComposerTrigger(draft.prompt) || !draft.prompt.trim()
+
   return (
     <div role="group" aria-label={agentCopy(locale, 'dispatch')} data-testid="dispatch-confirm-bar"
       onKeyDown={(e) => {
@@ -117,43 +123,25 @@ export function DispatchConfirmBar({
           cancel()
         }
       }}
-      className="weft-popover rounded-[var(--radius-card)] relative w-full space-y-2 p-2.5 text-xs opacity-100"
+      className="weft-send"
     >
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-        <strong className="text-[var(--ink-2)]">{agentCopy(locale, 'dispatch')}</strong>
-        <span className="rounded bg-[var(--bg-well)] px-1.5 font-mono">{draft.priority.toUpperCase()}</span>
-        <span className="min-w-0 truncate font-medium" title={draft.taskTitle}>{draft.taskTitle}</span>
-        {[draft.topicName, draft.moduleName].filter(Boolean).map((name, i) => (
-          <span key={i} className="max-w-full truncate rounded-full bg-[var(--bg-well)] px-2">{name}</span>
-        ))}
-        <CustomSelect variant="compact" placement="top" ariaLabel={t('agentBar.pickAgent')}
-          dataTestId="dispatch-agent" menuClassName="!z-[80]" value={agent?.id ?? agentId} disabled={locked}
-          options={agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(id) => { picker.select(null); edit({ agentId: id }) }} />
-        <ModelPicker picker={picker} disabled={locked} />
-        <button type="button" disabled={busy} className="ml-auto text-[var(--ink-2)]" onClick={cancel}>{agentCopy(locale, 'cancel')}</button>
-      </div>
+      <p className="weft-send-say" title={draft.taskTitle}>
+        {zh ? `把「${draft.taskTitle}」交给 Agent 做` : `Hand “${draft.taskTitle}” to an Agent`}
+      </p>
+      <p className="weft-send-facts">
+        <span>{t(taskPriorityLabelKey(draft.priority as TaskPriority))}</span>
+        {[draft.topicName, draft.moduleName].filter(Boolean).map((name, i) => <span key={i}>{name}</span>)}
+      </p>
       {agentsUnavailable && (
-        <div
-          data-testid="dispatch-agent-query-error"
-          role="status"
-          className="flex items-center gap-2 text-[11px] text-[var(--danger)]"
-        >
-          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
-          {onRetryAgents && (
-            <button
-              type="button"
-              className="cursor-pointer font-medium underline underline-offset-2"
-              onClick={onRetryAgents}
-            >
-              {t('ai.retryData')}
-            </button>
-          )}
-        </div>
+        <p data-testid="dispatch-agent-query-error" role="status" className="weft-say" data-tone="bad">
+          {t('ai.dataUnavailable')}
+          {onRetryAgents && <button type="button" className="weft-tool" onClick={onRetryAgents}>{t('ai.retryData')}</button>}
+        </p>
       )}
       {draft.skillSlug && (
         <button type="button" disabled={locked} aria-label={`${t('common.remove')} /${draft.skillSlug}`} onClick={() => edit({ skillSlug: undefined })}
-          className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 text-[11px]">
-          /{draft.skillSlug}<X size={12} />
+          className="weft-tool weft-send-skill">
+          <span>/{draft.skillSlug}</span><X size={13} aria-hidden="true" />
         </button>
       )}
       <RichMentionComposer
@@ -161,13 +149,21 @@ export function DispatchConfirmBar({
         onEntities={(next) => edit({ entities: next, attachedAssets: next.filter((e) => e.kind === 'asset') })}
         onSelectSlash={(skill) => edit({ skillSlug: skill.skillSlug })} skillsOnly
         rows={2} disabled={locked} aria-label={agentCopy(locale, 'prompt', { title: draft.taskTitle })}
-        testId="dispatch-prompt" className="w-full resize-none rounded-lg bg-[var(--bg-well)] p-2 text-xs" onSubmit={() => void confirm()}
+        testId="dispatch-prompt" className="w-full resize-none rounded-[10px] bg-[var(--bg-well)] px-3 py-2 text-[13px] leading-5" onSubmit={() => void confirm()}
       />
-      <div className="flex justify-end">
-        <button type="button" onClick={() => void confirm()} disabled={locked || picker.unavailable || isBareComposerTrigger(draft.prompt) || !draft.prompt.trim()}
-          className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-3 py-1 text-[var(--accent-fg)] disabled:opacity-50">
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />}{failed ? t('ai.retryData') : agentCopy(locale, 'confirm')}
-        </button>
+      <div className="weft-send-acts">
+        <div className="weft-send-who">
+          <CustomSelect variant="bare" placement="top" ariaLabel={t('agentBar.pickAgent')}
+            dataTestId="dispatch-agent" menuClassName="!z-[80]" value={agent?.id ?? agentId} disabled={locked}
+            options={agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(id) => { picker.select(null); edit({ agentId: id }) }} />
+          <ModelPicker picker={picker} disabled={locked} />
+        </div>
+        <div className="weft-send-go">
+          <button type="button" className="weft-tool" disabled={busy} title="Esc" onClick={cancel}>{agentCopy(locale, 'cancel')}</button>
+          <Button size="sm" variant="primary" loading={busy} disabled={blocked} title="↵" onClick={() => void confirm()}>
+            {failed ? t('ai.retryData') : agentCopy(locale, 'confirm')}
+          </Button>
+        </div>
       </div>
     </div>
   )

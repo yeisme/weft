@@ -47,7 +47,7 @@ export const M13_SPATIAL_EN = {
   'canvas.redo': 'Redo',
   'canvas.minimapAria': 'Small map of the board',
   'canvas.toolbarAria': 'Tools of the board',
-  'canvas.dispatchAgent': 'Hand to an agent',
+  'canvas.dispatchAgent': 'Hand to an Agent',
   'canvas.sentToAgentToast': 'Put “{title}” into the conversation',
   'canvas.dragEntityAria': 'Drag it into a conversation or a document',
   'canvas.connectHint': 'Drag to the card it should lead to',

@@ -147,7 +147,8 @@ it('retains live choices through partial markup, permanent IDs, source switches,
   const offline = render(<ShareMarkdown content={saved} />)
   expect(offline.container.textContent).toContain('铜版纸')
   expect(offline.container.textContent).not.toMatch(/棉纸|ast_0|<Item|weft-ui|版画/)
-  expect(offline.container.querySelector('input,select,button,a,script,iframe')).toBeNull()
+  // A result has nothing to press or follow. The code sample beside it may be copied, as it may in a document.
+  expect(offline.container.querySelector('script,iframe,[data-result-kind] input,[data-result-kind] select,[data-result-kind] button,[data-result-kind] a')).toBeNull()
   expect(screen.getByRole('img', { name: '已完成' })).toBeVisible()
   expect(screen.getByRole('img', { name: '待办' })).toBeVisible()
 })

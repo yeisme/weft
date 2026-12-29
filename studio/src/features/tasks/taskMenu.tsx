@@ -44,7 +44,7 @@ export function taskMenu(task: TaskDTO, does: TaskMenuDoes, zh: boolean, t: Tran
     ...TASK_STATUSES.map((status) => ({ id: `status-${status}`, label: t(taskStatusLabelKey(status)), icon: <CircleDot className={icon} />, checked: task.status === status, onSelect: () => { if (task.status !== status) does.patch({ status }) } })),
     ...(more.length ? [{ id: 'line-more', divider: true }, ...more] : []),
     { id: 'line-do', divider: true },
-    { id: 'dispatch', label: zh ? '交给 Agent 做' : 'Hand to an agent', icon: <Bot className={icon} />, onSelect: does.dispatch },
+    { id: 'dispatch', label: zh ? '交给 Agent 做' : 'Hand to an Agent', icon: <Bot className={icon} />, onSelect: does.dispatch },
     { id: 'choose', label: zh ? '选中' : 'Select', icon: <SquareCheck className={icon} />, onSelect: does.choose },
     ...(does.openTopic ? [{ id: 'topic', label: zh ? '打开话题' : 'Open the topic', icon: <FolderOpen className={icon} />, onSelect: does.openTopic }] : []),
     ...(does.openProject ? [{ id: 'project', label: zh ? '打开文档' : 'Open the document', icon: <FileText className={icon} />, onSelect: does.openProject }] : []),

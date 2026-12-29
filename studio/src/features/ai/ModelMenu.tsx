@@ -191,14 +191,14 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
             aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
             aria-label={t('searchPlaceholder')} placeholder={t('searchPlaceholder')} autoComplete="off" spellCheck={false}
             onChange={(event) => { setQuery(event.target.value); setHovered(null) }} onKeyDown={onSearchKeyDown}
-            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-[var(--bg-well)] pl-8 pr-2 text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-2 focus-visible:ring-[var(--focus-halo)]"
+            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-[var(--bg-well)] pl-8 pr-2 text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-2 focus-visible:ring-[var(--focus-halo)]"
           />
         </div>
       </div>
 
       <div id={listId} role="listbox" aria-label={t('menuTitle')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-1.5">
         {providerLoadError && (
-          <div role="status" className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-[var(--danger)]">
+          <div role="status" className="flex items-center gap-2 px-2 py-1.5 text-[12px] text-[var(--danger)]">
             <span className="min-w-0 flex-1">{tr('ai.providerLoadError')}</span>
             <button type="button" className="cursor-pointer font-medium underline underline-offset-2" onClick={() => void providersQuery.refetch()}>{t('retry')}</button>
           </div>
@@ -208,10 +208,10 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
           return (
             <div key={section.key} role="group" aria-label={section.title ?? agent.name} data-testid={`model-section-${section.key}`} className="pb-1">
               {section.title && (
-                <div className="flex min-w-0 items-baseline gap-1.5 px-2 pb-1 pt-1.5 text-[11px] leading-4 text-[var(--ink-3)]">
+                <div className="flex min-w-0 items-baseline gap-1.5 px-2 pb-1 pt-1.5 text-[12px] leading-4 text-[var(--ink-3)]">
                   <span className="min-w-0 truncate font-semibold text-[var(--ink-2)]">{section.title}</span>
                   {section.kind && <span className="shrink-0">{section.kind}</span>}
-                  <span className="ml-auto flex shrink-0 gap-2 text-[10.5px]">{section.tags.map((tag) => <span key={tag}>{tag}</span>)}</span>
+                  <span className="ml-auto flex shrink-0 gap-2">{section.tags.map((tag) => <span key={tag}>{tag}</span>)}</span>
                 </div>
               )}
               {section.rows.map((row, i) => {
@@ -221,14 +221,14 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
                     key={row.key} id={`${listId}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={row.selected}
                     data-active={index === active ? 'true' : undefined} data-testid="model-option"
                     onMouseMove={() => hovered !== index && setHovered(index)} onClick={() => choose(row)}
-                    className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm)] px-2 py-1 text-left text-xs text-[var(--ink)] data-[active=true]:bg-[var(--bg-hover)]"
+                    className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm)] px-2 py-1 text-left text-[13px] text-[var(--ink)] data-[active=true]:bg-[var(--bg-hover)]"
                   >
                     <Check aria-hidden="true" className={`size-3.5 shrink-0 text-[var(--signal)] ${row.selected ? '' : 'invisible'}`} />
                     <span className="min-w-0 flex-1">
-                      <span className={`block truncate ${row.mono ? 'font-mono text-[11.5px]' : ''} ${row.selected ? 'font-semibold' : ''}`}>{row.label}</span>
-                      {row.description && <span className="block truncate text-[10.5px] text-[var(--ink-3)]">{row.description}</span>}
+                      <span className={`block truncate ${row.mono ? 'font-mono text-[12px]' : ''} ${row.selected ? 'font-semibold' : ''}`}>{row.label}</span>
+                      {row.description && <span className="block truncate text-[12px] text-[var(--ink-3)]">{row.description}</span>}
                     </span>
-                    {row.tag && <span className="shrink-0 text-[10.5px] text-[var(--ink-3)]">{row.tag}</span>}
+                    {row.tag && <span className="shrink-0 text-[12px] text-[var(--ink-3)]">{row.tag}</span>}
                   </button>
                 )
               })}
@@ -239,7 +239,7 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
                 </div>
               )}
               {section.note && (
-                <div role="status" title={section.noteTitle} className="flex items-start gap-2 px-2 py-1 text-[10.5px] text-[var(--ink-3)]">
+                <div role="status" title={section.noteTitle} className="flex items-start gap-2 px-2 py-1 text-[12px] text-[var(--ink-3)]">
                   <span className="min-w-0 flex-1">{section.note}</span>
                   {section.retry && (
                     <button type="button" aria-label={t('retry')} title={t('retry')} onClick={section.retry}
@@ -253,15 +253,15 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
           )
         })}
         {!rows.length && !sections.some((s) => s.loading) && (
-          <div role="status" className="px-2 py-4 text-center text-[11px] text-[var(--ink-3)]">{t('noMatches')}</div>
+          <div role="status" className="px-2 py-4 text-center text-[13px] text-[var(--ink-3)]">{t('noMatches')}</div>
         )}
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-[var(--line)] px-4 py-2.5 text-[10.5px] leading-4 text-[var(--ink-3)]">
+      <div className="shrink-0 space-y-1 border-t border-[var(--line)] px-4 py-2.5 text-[12px] leading-[18px] text-[var(--ink-3)]">
         {!query.trim() && supportsModel(agent.kind, agent.command) && <p>{t('customHint')}</p>}
         <p>{t('scopeNote')}</p>
         {inRouter && (
-          <div className="-mx-1.5 flex gap-1 pt-1 text-[11px] font-medium text-[var(--ink-2)] [&>a]:rounded-[var(--radius-chip)] [&>a]:px-1.5 [&>a]:py-0.5 [&>a:hover]:bg-[var(--bg-hover)] [&>a:hover]:text-[var(--ink)]">
+          <div className="-mx-1.5 flex gap-1 pt-1 text-[12px] font-medium text-[var(--ink-2)] [&>a]:rounded-[var(--radius-chip)] [&>a]:px-1.5 [&>a]:py-0.5 [&>a:hover]:bg-[var(--bg-hover)] [&>a:hover]:text-[var(--ink)]">
             <Link to="/settings/agents" onClick={onClose}>{t('manageAgents')}</Link>
             <Link to="/settings/models" onClick={onClose}>{t('manageProviders')}</Link>
           </div>
@@ -273,7 +273,9 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
   if (isMobile) {
     return (
       <MobileBottomSheet open onClose={onClose} title={t('menuTitle')} closeLabel={tr('common.close')} testId="model-menu-sheet">
-        <div ref={rootRef} role="dialog" aria-label={t('switchLabel')} data-testid="model-menu" data-popover-open="true" className="flex max-h-[70dvh] min-h-0 flex-col">
+        {/* The sheet is the surface here. The menu's own panel would be a box inside it. */}
+        <div ref={rootRef} role="dialog" aria-label={t('switchLabel')} data-testid="model-menu" data-popover-open="true" className="flex max-h-[70dvh] min-h-0 flex-col"
+          style={{ background: 'transparent', boxShadow: 'none' }}>
           {body}
         </div>
       </MobileBottomSheet>
