@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Plus, Trash2 } from 'lucide-react'
+import { Ban, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { acpQueryKeys } from '../../api/endpoints/acp'
 import {
   checkRemoteNodeHealth,
@@ -14,6 +14,7 @@ import {
 import { Part } from '../../components/page/Part'
 import { Question } from '../../components/page/Question'
 import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { PartLoading, QueryError } from './PartStates'
@@ -38,6 +39,7 @@ export function RemoteAcpPanel() {
   const nodesQuery = useQuery({ queryKey: remoteAcpQueryKeys.nodes, queryFn: ({ signal }) => listRemoteNodes(signal), staleTime: 15_000, retry: false })
   const engines = enginesQuery.data?.engines ?? []
   const protocol = enginesQuery.data?.protocol
+  const fingerprints = engines.filter((engine) => engine.sha256)
   const nodes = nodesQuery.data?.items ?? []
   const eligible = engines.filter((engine) => !engine.local_only_non_route && engine.id !== 'agy-acp')
   const canRun = !enginesQuery.isError && eligible.length > 0
@@ -82,9 +84,11 @@ export function RemoteAcpPanel() {
 
   return (
     <>
-      <Part testId="remote-acp-panel" name={zh ? '远程节点' : 'Remote nodes'} count={nodes.length || undefined} note={<>{zh ? '另一台电脑上的 Agent。' : 'Agents on another computer.'}{protocol && <span data-testid="remote-acp-protocol">{zh ? `协议是 ${protocol}。` : ` They speak ${protocol}.`}</span>}</>}
+      <Part testId="remote-acp-panel" name={zh ? '远程节点' : 'Remote nodes'} count={nodes.length || undefined} note={zh ? '配对另一台电脑，使用那里的 Agent。' : 'Pair another computer to use its Agents.'}
         beside={!readOnly && (
-          <button type="button" className="weft-icon-btn" data-size="sm" data-testid="enroll-remote-node-btn" aria-label={t('remoteAcp.enrollNode')} title={t('remoteAcp.enrollNode')} onClick={() => setEnrolling(true)}><Plus size={15} /></button>
+          <Tooltip label={t('remoteAcp.enrollNode')}>
+            <button type="button" className="weft-icon-btn" data-size="sm" data-testid="enroll-remote-node-btn" aria-label={t('remoteAcp.enrollNode')} onClick={() => setEnrolling(true)}><Plus size={15} /></button>
+          </Tooltip>
         )}>
         {nodesQuery.isError ? <QueryError testId="remote-nodes-query-error" onRetry={() => void nodesQuery.refetch()} />
           : nodesQuery.isPending ? <PartLoading />
@@ -104,15 +108,28 @@ export function RemoteAcpPanel() {
           : engines.map((engine) => (
             <div key={engine.id} className="weft-line" data-still="" data-off={!engine.available || undefined} data-testid={`remote-engine-card-${engine.id}`}>
               <div className="weft-line-words">
-                <b title={engine.id}>
+                <b>
                   {engine.name || engine.id}
                   {!engine.available && <em>{zh ? '没安装' : 'Not installed'}</em>}
                   {engine.local_only_non_route && <em data-tone="warn" data-testid={`engine-local-only-${engine.id}`}>{zh ? '只能在本机用' : 'This computer only'}</em>}
                 </b>
               </div>
-              {engine.sha256 && <div className="weft-line-facts @max-[340px]:hidden"><span className="font-mono" title={engine.sha256}>sha256:{engine.sha256.slice(0, 10)}</span></div>}
             </div>
           ))}
+        {!enginesQuery.isError && (protocol || fingerprints.length > 0) && (
+          <details className="weft-opens" data-testid="remote-diagnostics">
+            <summary className="weft-more">{zh ? '技术诊断' : 'Technical diagnostics'}<ChevronRight size={14} aria-hidden="true" /></summary>
+            <dl className="weft-opened grid gap-3 text-[13px] leading-5 text-[var(--ink-2)]">
+              {protocol && <div><dt>{zh ? '连接协议' : 'Connection protocol'}</dt><dd className="font-mono" data-testid="remote-acp-protocol">{protocol}</dd></div>}
+              {fingerprints.map((engine) => (
+                <div key={engine.id}>
+                  <dt>{engine.name || engine.id}</dt>
+                  <dd className="select-text font-mono text-[12px] [overflow-wrap:anywhere]">sha256:{engine.sha256}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        )}
       </Part>
 
       <Part name={zh ? '安全检查' : 'Safety check'}>

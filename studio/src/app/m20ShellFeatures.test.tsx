@@ -84,7 +84,14 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
   })
 
   it('#48 the appearance settings keep the typeface and the reduced motion', () => {
+    setStudioLocale('zh-CN')
     render(<AppearanceSettings />)
+    expect(screen.getByText(/正文默认用无衬线/)).toBeInTheDocument()
+    const faces = [...screen.getByTestId('font-pairing').querySelectorAll<HTMLElement>('.weft-letters')]
+    expect(new Set(faces.map((face) => face.style.fontFamily)).size).toBe(3)
+    fireEvent.keyDown(screen.getByTestId('font-pairing-sans'), { key: 'ArrowLeft' })
+    expect(screen.getByTestId('font-pairing-system')).toHaveFocus()
+    expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('system-ui')
     fireEvent.click(screen.getByTestId('font-pairing-serif'))
     expect(useUIStore.getState().fontPairing).toBe('serif')
     expect(document.documentElement.dataset.fontPairing).toBe('serif')

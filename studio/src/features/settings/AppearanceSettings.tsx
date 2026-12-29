@@ -70,9 +70,13 @@ export function AppearanceSettings() {
           {(id) => <ThemePicture theme={id} />}
         </Samples>
       </Part>
-      <Part name={zh ? '文字' : 'Type'} note={zh ? '界面用的字体。文档正文一直是衬线。' : 'The typeface of the interface. Documents keep their serif text.'}>
+      <Part name={zh ? '文字' : 'Type'} note={zh ? '这里选界面字体。正文默认用无衬线，在文档的「外观」里可以单独调整。' : 'Choose the interface font. Documents default to sans serif. Use Appearance in a document to change its typeface.'}>
         <Samples label={mt('appearanceTypography')} value={fontPairing} onChange={setFontPairing} testId="font-pairing" options={FONTS.map(({ id, key }) => ({ id, name: mt(key) }))}>
-          {(id) => <span className="weft-letters" style={{ fontFamily: FONT_STACKS[id] }} aria-hidden="true">{zh ? '灵感 Aa' : 'Aa Gg'}</span>}
+          {(id) => (
+            <span className="weft-letters" data-face={id} style={{ fontFamily: FONT_STACKS[id] }} aria-hidden="true">
+              {id === 'system' ? 'Aa 09' : zh ? '字 Aa' : 'Aa Gg'}
+            </span>
+          )}
         </Samples>
       </Part>
       <Part name={zh ? '语言与动画' : 'Language and motion'}>

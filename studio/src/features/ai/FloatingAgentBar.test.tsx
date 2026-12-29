@@ -372,6 +372,16 @@ describe('AgentLayer and AgentComposer behavior', () => {
       expect(screen.getByTestId('remote-node-card-rn_1')).toHaveTextContent('涂掉过 4 处密钥')
     })
 
+    const details = screen.getByTestId('remote-diagnostics')
+    expect(details).not.toHaveAttribute('open')
+    expect(screen.getByTestId('remote-acp-protocol')).not.toBeVisible()
+    expect(screen.getByTestId('remote-engine-card-claude-acp')).not.toHaveTextContent('sha256')
+    fireEvent.click(screen.getByText('技术诊断'))
+    expect(screen.getByTestId('remote-acp-protocol')).toBeVisible()
+    expect(details).toHaveTextContent('sha256:abcdef0123456789')
+    fireEvent.click(screen.getByText('技术诊断'))
+    expect(details).not.toHaveAttribute('open')
+
     // Zero raw snake_case enum leaks inside AgentManagerPanel
     expect(screen.getByTestId('agent-manager-panel').textContent).not.toContain('read_only')
     expect(screen.getByTestId('agent-manager-panel').textContent).not.toContain('headless_cli')

@@ -12,6 +12,11 @@
   .weft-theme-page i:nth-child(6) { background: var(--accent); }
 
   .weft-letters { align-items: center; height: 64px; color: var(--ink); font-size: 26px; line-height: 36px; letter-spacing: -.01em; white-space: nowrap; }
+  /* On macOS system-ui and the preferred sans can resolve to the same face.
+     Show a heading, a book sample and the system's tabular figures in their real stacks. */
+  .weft-letters[data-face="sans"] { font-weight: 650; letter-spacing: -.035em; }
+  .weft-letters[data-face="serif"] { font-size: var(--text-hero); font-weight: 400; letter-spacing: .02em; }
+  .weft-letters[data-face="system"] { font-weight: 400; font-variant-numeric: tabular-nums; }
   .weft-sample[aria-checked="true"] > .weft-letters { outline: none; box-shadow: 0 1px 0 var(--ink); border-radius: 0; }
   .weft-sample:not([aria-checked="true"]) > .weft-letters { box-shadow: 0 1px 0 var(--line); border-radius: 0; }
 
