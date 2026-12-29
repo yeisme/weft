@@ -66,10 +66,12 @@ it('mounts the task editor in the rail, preserves unsaved edits across tabs and 
   fireEvent.click(screen.getByTestId('right-drawer-collapse-btn'))
   fireEvent.keyDown(window, { key: '.', metaKey: true })
   expect(screen.getByTestId('task-title-input')).toHaveValue('Edited')
-  fireEvent.click(screen.getByTestId('task-save-btn'))
+  // Leaving the field writes it down. What could not be written down stays, with a way to try again.
+  fireEvent.blur(screen.getByTestId('task-title-input'))
   expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.getByTestId('task-title-input')).toHaveValue('Edited')
   expect(close).not.toHaveBeenCalled()
-  expect(update).toHaveBeenCalledWith('t1', { title: 'Edited' })
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), { title: 'Edited' })
   fireEvent.click(await screen.findByText(/reviewer/))
   expect(useUIStore.getState()).toMatchObject({ activeSessionId: 's1', inspectorTab: 'ai' })
 })
@@ -141,19 +143,22 @@ it('re-stages a failed task for confirmation with its previous agent and leaves 
       ] })
     : Response.json({ items: [{ id: 'p1', name: 'Studio provider' }] }))
   const stage = vi.fn()
+  const update = vi.fn().mockResolvedValue(true)
   fixture(<TaskDetailModal open task={{
     id: 't1', title: 'Task', assignee_kind: 'user', priority: 'p1', status: 'todo',
     created_at: '', updated_at: '', sort_order: 0,
-  }} agents={[]} topics={[]} readOnly={false} onCreate={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} onClose={vi.fn()} onStageDispatch={stage} />, client)
+  }} agents={[]} topics={[]} readOnly={false} onCreate={vi.fn()} onUpdate={update} onDelete={vi.fn()} onClose={vi.fn()} onStageDispatch={stage} />, client)
   fireEvent.change(screen.getByTestId('task-title-input'), { target: { value: 'Unsaved' } })
   expect(await screen.findByText(/Review bot · Studio provider · custom-1/)).toBeInTheDocument()
   expect(screen.getByTestId('task-agent-history')).not.toHaveTextContent('agt_0123')
-  fireEvent.click(await screen.findByText(/重新派发|Run again/))
+  fireEvent.click(await screen.findByText(/再来一次|Run again/))
   expect(client.getQueryData(['taskAgentTarget', 't1'])).toEqual({
     agent_id: 'agt_0123', provider_id: 'p1', model: 'custom-1',
   })
   expect(stage).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', assignee_agent_id: 'agt_0123' }))
   expect(useUIStore.getState().inspectorTab).toBe('ai')
+  // The Agent reads the task, so what was being written is written down first.
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), { title: 'Unsaved' })
   fireEvent.click(screen.getByTestId('inspector-tab-details'))
   expect(screen.getByTestId('task-title-input')).toHaveValue('Unsaved')
 })

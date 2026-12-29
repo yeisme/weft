@@ -46,7 +46,7 @@ export function AssetChooser({ chosen, onChange, single = false }: Choosing) {
 }
 
 /** One that is chosen. What has no picture is told by its sign and its name. */
-function Chosen({ id, asset, onRemove }: { id: string; asset?: AssetDTO; onRemove: () => void }) {
+function Chosen({ id, asset, onRemove }: { id: string; asset?: AssetDTO; onRemove?: () => void }) {
   const zh = useI18n().locale === 'zh-CN'
   const [lost, setLost] = useState(false)
   const picture = asset ? pictureUrl(asset) : resolveAssetMediaUrl(id, 'thumb256')
@@ -54,14 +54,15 @@ function Chosen({ id, asset, onRemove }: { id: string; asset?: AssetDTO; onRemov
     <span className="weft-chosen-asset" title={asset?.title}>
       {picture && !lost ? <img src={picture} alt={asset?.title ?? ''} loading="lazy" onError={() => setLost(true)} />
         : <span>{asset ? <KindMark asset={asset} size={16} /> : <FileText size={16} strokeWidth={1.7} aria-hidden="true" />}{asset && <small>{asset.title}</small>}</span>}
-      <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${zh ? '去掉' : 'Take out'}${asset ? ` · ${asset.title}` : ''}`} onClick={onRemove}><X size={13} /></button>
+      {onRemove && <button type="button" className="weft-icon-btn" data-size="sm" aria-label={`${zh ? '去掉' : 'Take out'}${asset ? ` · ${asset.title}` : ''}`} onClick={onRemove}><X size={13} /></button>}
     </span>
   )
 }
 
 /** What something is about, with the way to choose others. */
-export function AssetField({ label, chosen, onChange, single, known = [] }: Choosing & {
+export function AssetField({ label, chosen, onChange, single, known = [], readOnly = false }: Choosing & {
   label: string
+  readOnly?: boolean
   /** Assets that are at hand, to tell those without a picture apart. */
   known?: readonly AssetDTO[]
 }) {
@@ -70,9 +71,9 @@ export function AssetField({ label, chosen, onChange, single, known = [] }: Choo
   return (
     <div className="flex flex-wrap items-center gap-2 py-1.5">
       {chosen.map((id) => (
-        <Chosen key={id} id={id} asset={known.find((asset) => asset.id === id)} onRemove={() => onChange(chosen.filter((other) => other !== id))} />
+        <Chosen key={id} id={id} asset={known.find((asset) => asset.id === id)} onRemove={readOnly ? undefined : () => onChange(chosen.filter((other) => other !== id))} />
       ))}
-      <button type="button" className="weft-tool -ml-2.5" onClick={() => setDraft([...chosen])}><ImagePlus size={16} strokeWidth={1.8} /><span>{zh ? '选素材' : 'Choose assets'}</span></button>
+      {!readOnly && <button type="button" className="weft-tool -ml-2.5" onClick={() => setDraft([...chosen])}><ImagePlus size={16} strokeWidth={1.8} /><span>{zh ? '选素材' : 'Choose assets'}</span></button>}
       {draft && (
         <Modal open onClose={() => setDraft(null)} title={label} widthClass="max-w-2xl">
           <AssetChooser chosen={draft} onChange={setDraft} single={single} />

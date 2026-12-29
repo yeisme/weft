@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createCanvasNode } from '../../api/endpoints/canvas'
-import { createTask, deleteTask, updateTask, type CreateTaskRequest, type TaskDTO, type UpdateTaskRequest } from '../../api/endpoints/tasks'
+import { createTask, deleteTask, type CreateTaskRequest, type TaskDTO, type UpdateTaskRequest } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO } from '../../api/types.gen'
@@ -54,12 +54,6 @@ export function useTasksPageActions({ activeBoardId, canvas, isShown, allTasksCo
     if (!canvas && !isShown(created)) pushToast({ tone: 'success', title: t('tasks.createdToast'), description: zh ? '它不在当前的筛选里，清除筛选就能看到。' : 'The filter hides it. Clear the filter to see it.' })
   }
 
-  const update = async (id: string, payload: UpdateTaskRequest) => {
-    await updateTask(id, payload)
-    void refresh()
-    pushToast({ tone: 'success', title: t('tasks.updatedToast') })
-  }
-
   const remove = async (id: string) => {
     try {
       await deleteTask(id)
@@ -77,6 +71,7 @@ export function useTasksPageActions({ activeBoardId, canvas, isShown, allTasksCo
       : patch.priority ? patch.priority.toUpperCase()
         : patch.due_at !== undefined ? dueWords(patch.due_at, locale) || (zh ? '不定日期' : 'no date')
           : ''
+    if (patch.title) return zh ? `「${task.title}」改名为「${patch.title}」` : `“${task.title}” is now “${patch.title}”`
     return zh ? `「${task.title}」${what ? `改为${what}` : '已修改'}` : `“${task.title}” ${what ? `is now ${what}` : 'changed'}`
   }
   const patch = (task: TaskDTO, values: UpdateTaskRequest) => change(task, values, words(task, values))
@@ -97,5 +92,5 @@ export function useTasksPageActions({ activeBoardId, canvas, isShown, allTasksCo
     })
   }
 
-  return { refresh, create, update, remove, patch, toggle, stage }
+  return { refresh, create, update: patch, remove, patch, toggle, stage }
 }

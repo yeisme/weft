@@ -53,4 +53,37 @@
   .weft-lane-add:hover { color: var(--ink); background: var(--bg-hover); }
   .weft-lane .weft-column:is(:hover, :focus-within) > .weft-lane-add { opacity: 1; }
   @media (hover: none) { .weft-lane-add { opacity: 1; } }
+
+  /* ---- One task ---- What it is called, what it is about, and under a hairline everything that is chosen: names on the left, how it is on the right. */
+  .weft-task-head { display: flex; align-items: flex-start; gap: 10px; }
+  .weft-task-head > .weft-tick { margin-top: 10px; }
+  .weft-task-head > .weft-panel-title { flex: 1; width: auto; min-width: 0; }
+  .weft-task-head > .weft-panel-title[data-done]:not(:focus) { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--line-control); }
+  .weft-task-head + .weft-panel-sub { margin-left: 28px; }
+  .weft-task-text { font-size: 13px; line-height: 20px; }
+  .weft-task-read { margin-inline: -6px; padding: 4px 6px; border-radius: 7px; cursor: text; }
+  .weft-task-read[data-still] { cursor: auto; }
+  .weft-task-read .weft-prose { max-width: none; font-size: 13px; line-height: 21px; }
+  .weft-task-rows { margin-top: 10px; padding-block: 5px; border-top: 1px solid var(--line); }
+  .weft-task-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; min-height: 32px; font-size: 13px; line-height: 20px; }
+  .weft-task-row > span:first-child { color: var(--ink-3); }
+  .weft-task-row .weft-select { margin-left: -8px; }
+  .weft-task-row .weft-select[data-none] { color: var(--ink-3); }
+  .weft-task-choice { display: block; }
+  .weft-task-value { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+  .weft-task-sign { display: grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--ink-3); }
+  .weft-task-hint { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .weft-task-any > input { width: 122px; background: none; color: var(--ink); font: inherit; text-align: right; }
+  .weft-task-runs { display: grid; }
+  .weft-task-runs > div { display: flex; align-items: center; gap: 8px; }
+  .weft-task-runs > div + div { border-top: 1px solid var(--line); }
+  .weft-task-runs > div > button:first-child { display: flex; flex: 1; align-items: flex-start; gap: 9px; min-width: 0; padding-block: 8px; text-align: left; cursor: pointer; }
+  .weft-task-runs .agent-figure { flex: none; margin-top: 1px; }
+  .weft-task-runs span { min-width: 0; }
+  .weft-task-runs b { display: block; overflow: hidden; color: var(--ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-task-runs > div > button:first-child:hover b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-control); }
+  .weft-task-runs small { display: flex; gap: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .weft-task-runs em { color: var(--ink-2); font-style: normal; }
+  .weft-task-runs em[data-tone="bad"] { color: var(--danger); }
+  @media (pointer: coarse), (max-width: 767px) { .weft-task-row { min-height: 44px; } .weft-task-head + .weft-panel-sub { margin-left: 32px; } .weft-task-text { font-size: 15px; line-height: 23px; } .weft-task-read .weft-prose { font-size: 15px; line-height: 24px; } .weft-task-any > input { width: 150px; } }
 }

@@ -30,7 +30,8 @@ export interface CustomSelectOption {
   disabled?: boolean
 }
 
-export type CustomSelectVariant = 'well' | 'glass' | 'compact'
+/** `bare` is a value in a line of its own: only the word, on no ground, until the pointer comes. */
+export type CustomSelectVariant = 'well' | 'glass' | 'compact' | 'bare'
 export type CustomSelectPlacement = 'bottom' | 'top'
 export type CustomSelectSize = 'sm' | 'md' | 'lg'
 
@@ -60,6 +61,7 @@ const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
   well: 'h-[34px] px-3 text-[13px]',
   glass: 'h-[34px] px-3 text-[13px]',
   compact: 'h-[30px] px-2.5 text-[12px]',
+  bare: '',
 }
 
 const SIZE_HEIGHT_CLASSES: Record<CustomSelectSize, string> = {
@@ -292,6 +294,7 @@ export function CustomSelect({
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         data-open={open ? 'true' : undefined}
+        data-bare={variant === 'bare' || undefined}
         data-testid={dataTestId}
         disabled={disabled}
         onClick={() => (open ? closeMenu(false) : openMenu())}
@@ -300,7 +303,7 @@ export function CustomSelect({
         }}
         className={`weft-select ${TRIGGER_VARIANT_CLASSES[variant]} ${size ? SIZE_HEIGHT_CLASSES[size] : ''}`}
       >
-        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className={`flex min-w-0 items-center gap-1.5 ${variant === 'bare' ? '' : 'flex-1'}`}>
           {leadingIcon ? (
             <span className="shrink-0 text-[var(--ink-3)]">{leadingIcon}</span>
           ) : selectedOption?.dotColor ? (
