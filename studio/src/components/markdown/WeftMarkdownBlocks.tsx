@@ -27,6 +27,7 @@ import { renderInlineMarkdown, type InlineMarkdownHandlers } from './WeftMarkdow
 
 interface WeftMarkdownBlocksProps {
   blocks: MdBlock[]
+  foldTitle?: boolean
   sectionByTitle: Map<string, { id: string; rawMarkdown: string }>
   documentHeadings?: TocHeading[]
   lineOffset?: number
@@ -75,6 +76,7 @@ function isWebClip(meta: AssetPreviewMeta | undefined): boolean {
 
 export function WeftMarkdownBlocks({
   blocks,
+  foldTitle,
   sectionByTitle,
   documentHeadings,
   lineOffset,
@@ -235,6 +237,9 @@ export function WeftMarkdownBlocks({
         if (blk.type === 'heading') {
           const sec = sectionByTitle.get(blk.text)
           const headingId = resolvedHeadingIds.get(bIdx) ?? sec?.id
+          if (foldTitle && blk.level === 1 && bIdx === (blocks[0]?.type === 'frontmatter' ? 1 : 0)) {
+            return <span key={k} id={headingId} aria-hidden="true" className="sr-only" />
+          }
           const inline = renderInlineMarkdown(blk.text, `${k}-h`, inlineHandlers)
           if (blk.level === 1) return <h1 key={k} id={headingId}>{inline}</h1>
           if (blk.level === 2) {

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'r
 import { createPortal } from 'react-dom'
 
 /** Places in the window that belong to the page somebody is on: its name, its search, its main button, its tools. */
-export type SlotName = 'name' | 'bar' | 'search' | 'main' | 'tools' | 'document-links'
+export type SlotName = 'name' | 'bar' | 'search' | 'main' | 'tools' | 'document-links' | 'document-heading'
 
 const hosts = new Map<SlotName, HTMLElement>()
 const listeners = new Set<() => void>()

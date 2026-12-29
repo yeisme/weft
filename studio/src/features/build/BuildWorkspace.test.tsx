@@ -582,6 +582,11 @@ const REVISIONS = [
   },
 ]
 
+const patchedDoc = (calls: RecordedCall[]) => {
+  const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
+  return JSON.parse(patches[patches.length - 1].body).markdown_doc as string
+}
+
 function mockProjectApi(
   calls: RecordedCall[],
   extra: (url: string, method: string) => Response | undefined = () => undefined,
@@ -1365,6 +1370,29 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     Reflect.deleteProperty(window, 'matchMedia')
   })
 
+  it('folds a matching heading after YAML only in Live and Preview, without shifting tasks or rewriting source', async () => {
+    const calls: RecordedCall[] = []
+    const doc = ['---', 'note: proof', '---', '', '# 暖纸设计套件', '', '- [ ] 核对目录', '', '# 另一章'].join('\n')
+    mockProjectApi(calls, undefined, { ...SAMPLE_PROJECTS[0], markdown_doc: doc })
+    renderBuildPage()
+    const editor = await screen.findByTestId('live-markdown-editor')
+    expect(editor.querySelectorAll('h1')).toHaveLength(1)
+    expect(editor.querySelector('h1')).toHaveTextContent('另一章')
+    expect(screen.getByTestId('build-title-row')).toContainElement(screen.getByRole('button', { name: '编辑正文标题' }))
+    expect(screen.getByTestId('build-title-row').querySelector('h1')?.id).toBeTruthy()
+    fireEvent.click(screen.getByTestId('build-mode-preview'))
+    const preview = screen.getByTestId('build-doc-scroll')
+    expect(preview.querySelectorAll('.weft-prose h1')).toHaveLength(1)
+    expect(preview.querySelector('.weft-prose h1')).toHaveTextContent('另一章')
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+    fireEvent.click(screen.getByTestId('weft-task-checkbox-6'))
+    const next = doc.replace('[ ]', '[x]')
+    await waitFor(() => expect(patchedDoc(calls)).toBe(next))
+    fireEvent.click(screen.getByTestId('build-mode-split'))
+    expect(screen.getByTestId('build-blueprint-textarea')).toHaveValue(next)
+    expect(screen.getByTestId('build-split-preview-pane').querySelectorAll('.weft-prose h1')).toHaveLength(2)
+  })
+
   it('hosts cover, title and live editor in ONE scroll region, with the outline rail on its left', async () => {
     mockProjectApi([], undefined, STRUCTURED_PROJECT)
     renderBuildPage()
@@ -1901,11 +1929,6 @@ const YAML_DOC = [
 const YAML_PROJECT: CreatorProjectDTO = { ...SAMPLE_PROJECTS[0], markdown_doc: YAML_DOC }
 
 describe('M19 Lane B · Notion-style Properties panel is the document’s YAML head on /build', () => {
-  const patchedDoc = (calls: RecordedCall[]) => {
-    const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
-    return JSON.parse(patches[patches.length - 1].body).markdown_doc as string
-  }
-
   it('sits below the title and above the blocks, and the editor draws no second raw frontmatter card', async () => {
     mockProjectApi([], undefined, YAML_PROJECT)
     renderBuildPage()

@@ -5,6 +5,7 @@ import { listAssets } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconPicker'
 import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
+import { SlotHost } from '../../components/page/Slots'
 import { GrowingLine } from '../../components/ui/GrowingLine'
 import { Popover } from '../../components/ui/Popover'
 import { useI18n } from '../../i18n'
@@ -122,8 +123,9 @@ export function ProjectCoverBanner({
           </div>
         )}
         {iconPicker}
-        <div ref={titleAnchorRef} data-testid="build-title-row">
+        <div ref={titleAnchorRef} data-testid="build-title-row" className="flex items-start gap-2">
           <GrowingLine className="weft-doc-name" aria-label={t('build.projectTitlePlaceholder')} data-testid="build-project-title-input" value={title} disabled={readOnly} onChange={onTitleChange} placeholder={t('build.projectTitlePlaceholder')} />
+          <SlotHost name="document-heading" />
         </div>
         {(summaryOpen || summary.trim()) && (
           <GrowingLine className="weft-doc-summary" aria-label={t('build.projectSummaryPlaceholder')} data-testid="build-project-summary-input" value={summary} disabled={readOnly} onChange={onSummaryChange} placeholder={dt('summaryPlaceholder')} />

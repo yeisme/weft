@@ -4,6 +4,7 @@ import type { ProjectAssetLinkDTO } from '../../api/types.gen'
 import { useIsMobile } from '../../app/useIsMobile'
 import { DocumentPropertiesPanel } from '../../components/markdown/DocumentPropertiesPanel'
 import { LiveMarkdownEditor } from '../../components/markdown/LiveMarkdownEditor'
+import { hasPageHeading } from '../../components/markdown/pageHeading'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { MarkdownOutlineRail } from '../../components/markdown/MarkdownOutlineRail'
 import { MarkdownSourceEditor } from '../../components/markdown/MarkdownSourceEditor'
@@ -163,6 +164,7 @@ export function ProjectDocumentBody({
                     undoKey={undoKey}
                     readOnly={readOnly}
                     hideFrontmatterBlock
+                    pageTitle={header ? draft.title : undefined}
                     placeholder={t('build.blueprintPlaceholder')}
                     projectAssets={assets}
                     assetTitleMap={draft.assetTitleMap}
@@ -183,7 +185,7 @@ export function ProjectDocumentBody({
             ) : draft.editorMode === 'preview' ? (
               <DocScrollRegion scrollRef={docScrollRef} titleAnchorRef={titleAnchorRef} header={header}>
                 <div className="weft-doc-column pt-4 pb-40">
-                  <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
+                  <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} foldTitle={Boolean(header) && hasPageHeading(draft.doc, draft.title)} />
                 </div>
               </DocScrollRegion>
             ) : (
@@ -206,11 +208,13 @@ export function ProjectDocumentBody({
 
 function PreviewMarkdown({
   draft,
+  foldTitle,
   readOnly,
   toggleTask,
   onAssetClick,
 }: {
   draft: ProjectDraft
+  foldTitle?: boolean
   readOnly: boolean
   toggleTask: ProjectDocUndo['toggleTask']
   onAssetClick: (id: string) => void
@@ -219,6 +223,7 @@ function PreviewMarkdown({
   return (
     <WeftMarkdown
       content={draft.doc}
+      foldTitle={foldTitle}
       showToolbar={false}
       emptyText={t('build.blueprintPlaceholder')}
       assetTitleMap={draft.assetTitleMap}

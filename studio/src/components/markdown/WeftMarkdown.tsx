@@ -27,6 +27,8 @@ const VIEW_MODES = [['rendered', 'markdown.modeRendered'], ['source', 'markdown.
 
 export interface WeftMarkdownProps {
   content: string
+  /** The host already prints the matching first H1 above this preview. */
+  foldTitle?: boolean
   uiMode?: 'document' | 'reply' | 'readonly'
   /** The page was given to somebody outside: no word in it leads into the Studio, and nothing asks the vault. */
   handedOut?: boolean
@@ -60,6 +62,7 @@ export interface WeftMarkdownProps {
 
 export function WeftMarkdown({
   content,
+  foldTitle,
   uiMode = 'document',
   handedOut = false,
   uiState,
@@ -214,6 +217,7 @@ export function WeftMarkdown({
             <UiDocumentContext.Provider value={{ state, streaming, mode: uiMode, handedOut }}>
               <WeftMarkdownBlocks
                 blocks={blocks}
+                foldTitle={foldTitle}
                 sectionByTitle={sectionByTitle}
                 documentHeadings={effectiveHeadings}
                 lineOffset={lineOffset}

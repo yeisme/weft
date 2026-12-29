@@ -9,7 +9,7 @@ import type { AssetPreviewMeta } from './AssetRefChip'
 import { LiveActiveBlockRow, LiveBlockEditor } from './LiveBlockEditor'
 import { useBlockReorder, type BlockAction } from './LiveBlockGutter'
 import { resolveLiveDocHeadings } from './liveBlockLayout'
-import { LiveRenderedBlock } from './LiveRenderedBlock'
+import { FoldedPageHeading, LiveRenderedBlock } from './LiveRenderedBlock'
 import { LiveRichBlock } from './LiveRichBlock'
 import {
   addFootnoteToBlock,
@@ -29,6 +29,7 @@ import {
 import { sessionDoc, type EditingSession } from './liveSession'
 import { toggleMarkdownTaskAtLine } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
+import { hasPageHeading } from './pageHeading'
 import { isRichDraft } from './richBlockModel'
 import { useLiveBlockSession } from './useLiveBlockSession'
 
@@ -59,6 +60,8 @@ export interface LiveMarkdownEditorProps {
    * index; it is only not drawn.
    */
   hideFrontmatterBlock?: boolean
+  /** A document can host its repeated first heading beside the page title. */
+  pageTitle?: string
   /** Lets the host observe the scrolling root (e.g. for the outline rail). */
   scrollRef?: React.RefObject<HTMLDivElement | null>
   className?: string
@@ -87,6 +90,7 @@ export function LiveMarkdownEditor({
   undoKey: ownerUndoKey,
   paragraphFocus = false,
   hideFrontmatterBlock = false,
+  pageTitle,
   scrollRef: externalScrollRef,
   className = '',
   testId = 'live-markdown-editor',
@@ -265,6 +269,7 @@ export function LiveMarkdownEditor({
   }
 
   const visibleBlocks = hiddenFrontmatter ? blocks.slice(1) : blocks
+  const folded = hasPageHeading(visibleBlocks[0]?.raw ?? '', pageTitle)
   // A new block anchored before the first visible block (list exit on the very first item).
   const newBeforeFirst = activeSession?.kind === 'new' && (activeSession.anchor === -1 || (hiddenFrontmatter && activeSession.anchor === 0))
 
@@ -302,13 +307,23 @@ export function LiveMarkdownEditor({
           {visibleBlocks.map((blk, visIdx) => {
             const isEditingThis = activeSession?.kind === 'block' && activeSession.anchor === blk.index
             const drop = reorder.dropAt?.index === blk.index ? reorder.dropAt : null
+            // Keep the original source block, its outline target and its editing session. Only its location changes.
+            if (pageTitle && folded && visIdx === 0 && !isEditingThis) {
+              return (
+                <Fragment key={`blk-${blk.index}`}>
+                  <FoldedPageHeading id={docHeadings[0]?.id} pageTitle={pageTitle} readOnly={readOnly} index={blk.index}
+                    onEdit={() => openBlockAt(blk.index, { caret: 'end' })} />
+                  {activeSession?.kind === 'new' && activeSession.anchor === blk.index && renderNewRow(activeSession)}
+                </Fragment>
+              )
+            }
             return (
               <Fragment key={`blk-${blk.index}`}>
                 {isEditingThis ? (
                   <LiveActiveBlockRow
                     draft={activeSession.draft}
                     index={blk.index}
-                    isFirstVisible={visIdx === 0}
+                    isFirstVisible={visIdx === 0 || (folded && visIdx === 1)}
                     readOnly={readOnly}
                     pinned={frontmatterPinned && blk.index === 0}
                     canMoveUp={blk.index > (frontmatterPinned ? 1 : 0)}
@@ -321,7 +336,7 @@ export function LiveMarkdownEditor({
                 ) : (
                   <LiveRenderedBlock
                     block={blk}
-                    isFirstVisible={visIdx === 0}
+                    isFirstVisible={visIdx === 0 || (folded && visIdx === 1)}
                     readOnly={readOnly}
                     pinned={frontmatterPinned && blk.index === 0}
                     canMoveUp={blk.index > (frontmatterPinned ? 1 : 0)}

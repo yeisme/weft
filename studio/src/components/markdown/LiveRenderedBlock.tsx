@@ -1,6 +1,8 @@
 import { useState, type HTMLAttributes } from 'react'
-import { Check, Clipboard, Copy, Pencil, Trash2 } from 'lucide-react'
+import { Check, Clipboard, Copy, Heading1, Pencil, Trash2 } from 'lucide-react'
 import { useI18n } from '../../i18n'
+import { Slot } from '../page/Slots'
+import { Tooltip } from '../ui/Tooltip'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import type { AssetPreviewMeta } from './AssetRefChip'
 import { LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
@@ -195,5 +197,32 @@ export function LiveRenderedBlock({
         />
       </div>
     </div>
+  )
+}
+
+/** A matching H1 stays addressable from the outline and editable beside the title. */
+export function FoldedPageHeading({ id, pageTitle, index, readOnly, onEdit }: {
+  id?: string
+  pageTitle: string
+  index: number
+  readOnly: boolean
+  onEdit: () => void
+}) {
+  const { locale } = useI18n()
+  const editHeading = locale === 'zh-CN' ? '编辑正文标题' : 'Edit the heading in the text'
+  return (
+    <Slot name="document-heading">
+      <h1 id={id} data-page-heading="" aria-label={pageTitle} className={readOnly ? 'sr-only' : 'weft-doc-heading'}>
+        {readOnly ? pageTitle : (
+          <Tooltip label={editHeading}>
+            <button type="button" data-testid={`live-md-block-${index}`} className="weft-icon-btn max-md:min-h-11 max-md:min-w-11"
+              aria-label={editHeading} onClick={onEdit}>
+              <Heading1 size={16} aria-hidden="true" />
+              <span className="sr-only" data-testid={`live-md-rendered-${index}`}>{pageTitle}</span>
+            </button>
+          </Tooltip>
+        )}
+      </h1>
+    </Slot>
   )
 }

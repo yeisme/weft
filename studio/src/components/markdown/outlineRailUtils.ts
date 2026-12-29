@@ -23,6 +23,7 @@ export function prefersReducedMotion(): boolean {
 
 /** The visible title only: controls inside a heading (the H2 "copy section" button) are not part of it. */
 export function headingText(el: HTMLElement): string {
+  if (el.hasAttribute('data-page-heading')) return el.textContent?.trim() ?? ''
   const clone = el.cloneNode(true) as HTMLElement
   clone.querySelectorAll('button').forEach((control) => control.remove())
   return (clone.textContent ?? '').trim()
