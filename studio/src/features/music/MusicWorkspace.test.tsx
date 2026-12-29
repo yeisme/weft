@@ -601,6 +601,23 @@ describe('NowPlayingSheet', () => {
     expect(player().sheetOpen).toBe(false)
   })
 
+  it('closes just the poster when focus leaves a busy control, keeping the player and its selection', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('lyrics')
+    fireEvent.click(screen.getByTestId('select-lyrics-mode-btn'))
+    const line = screen.getAllByRole('checkbox')[0]
+    fireEvent.click(line)
+    const opener = screen.getByTestId('create-lyric-poster-btn')
+    opener.focus()
+    fireEvent.click(opener)
+    expect(screen.getByTestId('lyric-poster-modal')).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByTestId('lyric-poster-modal')).toBeNull()
+    expect(player().sheetOpen).toBe(true)
+    expect(line).toHaveAttribute('aria-checked', 'true')
+    expect(opener).toHaveFocus()
+  })
+
   it('takes four lines for a poster and no fifth', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet('lyrics')

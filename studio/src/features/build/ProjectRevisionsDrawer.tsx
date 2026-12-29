@@ -8,6 +8,7 @@ import { updateProject } from '../../api/endpoints/projects'
 import { LoadingRows } from '../../components/page/LoadingRows'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useFocusTrap } from '../../components/ui/useFocusTrap'
+import { takeModalEscape } from '../../components/ui/useModalLayer'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
@@ -70,7 +71,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && !restoringId) onClose()
+      if (takeModalEscape(e, panel.current) && !restoringId) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)

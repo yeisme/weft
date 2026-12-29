@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { useSwipeDismiss } from './useSwipeDismiss'
-import { useModalLayer } from './useModalLayer'
+import { takeModalEscape, useModalLayer } from './useModalLayer'
 
 interface MobileBottomSheetProps {
   open: boolean
@@ -50,7 +50,7 @@ export function MobileBottomSheet({
     document.body.style.overflow = 'hidden'
     sheetRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current()
+      if (takeModalEscape(event, sheetRef.current)) onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => {

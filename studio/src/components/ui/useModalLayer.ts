@@ -5,6 +5,18 @@ import { useLayoutEffect, type RefObject } from 'react'
 const dialogs = new Set<HTMLElement>()
 const floating = new Set<HTMLElement>()
 
+export function isTopModal(dialog: HTMLElement | null): boolean {
+  return dialog !== null && [...dialogs].at(-1) === dialog
+}
+
+// A native disabled button may release focus to the document body. Even in
+// that case, only the topmost dialog may claim a window-level Escape.
+export function takeModalEscape(event: KeyboardEvent, dialog: HTMLElement | null): boolean {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 || !isTopModal(dialog)) return false
+  event.preventDefault()
+  return true
+}
+
 function sync() {
   for (const layer of floating) {
     // A sheet hosted inside the layer (e.g. the phone model picker) must stay usable.

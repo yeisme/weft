@@ -3,6 +3,8 @@ import { ChevronDown, PencilLine } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { Kinds } from '../../components/page/PageBar'
 import { Tooltip } from '../../components/ui/Tooltip'
+import { useFocusTrap } from '../../components/ui/useFocusTrap'
+import { takeModalEscape } from '../../components/ui/useModalLayer'
 import { useSwipeDismiss } from '../../components/ui/useSwipeDismiss'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
@@ -52,28 +54,20 @@ export function NowPlayingSheet() {
     scrollRef: mainRef,
   })
 
+  useFocusTrap(visible, dialogRef, undefined, 'panel')
   useEffect(() => {
     if (!visible) return
-    const previouslyFocused = document.activeElement as HTMLElement | null
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    dialogRef.current?.focus()
-    return () => {
-      document.body.style.overflow = previousOverflow
-      previouslyFocused?.focus?.()
-    }
-  }, [visible])
-
-  // The editor is a Modal with its own Escape handler; the sheet must not close underneath it.
-  const editorOpen = editingTrack !== null
-  useEffect(() => {
-    if (!visible || editorOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229) closeSheet()
+      if (takeModalEscape(event, dialogRef.current)) closeSheet()
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [closeSheet, editorOpen, visible])
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [closeSheet, visible])
 
   if (!visible || !track) return null
 

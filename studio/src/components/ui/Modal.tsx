@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { Tooltip } from './Tooltip'
 import { useFocusTrap } from './useFocusTrap'
+import { isTopModal, takeModalEscape } from './useModalLayer'
 
 interface ModalProps {
   open: boolean
@@ -49,7 +50,7 @@ export function Modal({
   useLayoutEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && e.keyCode !== 229) onCloseRef.current()
+      if (takeModalEscape(e, dialogRef.current)) onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -71,7 +72,7 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={(e) => {
-          if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || !isTopModal(dialogRef.current)) return
           // It closes this one, and nothing behind it hears of the key.
           e.preventDefault()
           e.stopPropagation()

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Menu, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
-import { useModalLayer } from '../components/ui/useModalLayer'
+import { takeModalEscape, useModalLayer } from '../components/ui/useModalLayer'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../state/ui'
 import { LeftRail } from './LeftRail'
@@ -50,7 +50,7 @@ function MobileNavDrawer() {
   useEffect(() => {
     if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (takeModalEscape(event, drawerRef.current)) setOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)

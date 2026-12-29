@@ -40,6 +40,35 @@ describe('the focus and a dialog', () => {
     expect(opener).toHaveFocus()
   })
 
+  it('keeps Tab and a window-level Escape in the most recently opened modal', () => {
+    function Stack() {
+      const [first, setFirst] = useState(true)
+      const [second, setSecond] = useState(false)
+      return <>
+        <Modal open={first} title="First" onClose={() => setFirst(false)}>
+          <button type="button" onClick={() => setSecond(true)}>next</button>
+        </Modal>
+        <Modal open={second} title="Second" onClose={() => setSecond(false)}>
+          <button type="button">last</button>
+        </Modal>
+      </>
+    }
+    render(<Stack />)
+    const next = screen.getByText('next')
+    next.focus()
+    fireEvent.click(next)
+    const top = screen.getByRole('dialog', { name: 'Second' })
+    const last = screen.getByText('last')
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(top.querySelector('button')).toHaveFocus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(top).not.toBeInTheDocument()
+    expect(next).toHaveFocus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('names the close button and shows its shortcut on focus', () => {
     render(<Page />)
     press()
