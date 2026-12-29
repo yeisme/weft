@@ -470,11 +470,20 @@ func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rsc.Close()
+	if meta.Immutable && r.URL.Query().Get("v") == strconv.Itoa(store.PreviewVersion) {
+		// A derived picture whose address names the edition never changes: an upgrade that draws it again uses a new
+		// address. Without the edition the browser has to ask again.
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		// Originals carry a strong sha256 ETag; allow a short private cache and
+		// let revalidation collapse to a 304.
+		w.Header().Set("Cache-Control", "private, max-age=60")
+	}
 	writeAssetContent(w, r, rsc, meta)
 }
 
-// writeAssetContent serves an asset representation with strong, cache-friendly
-// headers. http.ServeContent implements Range / If-None-Match / If-Range once
+// writeAssetContent preserves the cache policy chosen by the vault or share handler.
+// http.ServeContent implements Range / If-None-Match / If-Range once
 // the ETag and content headers are in place; we additionally advertise
 // Accept-Ranges explicitly (ServeContent only sets it on 206 responses) so
 // video players discover byte-range support from the first probe request.
@@ -485,15 +494,6 @@ func writeAssetContent(w http.ResponseWriter, r *http.Request, rsc io.ReadSeeker
 	w.Header().Set("Content-Type", meta.MIME)
 	if meta.ETag != "" {
 		w.Header().Set("ETag", meta.ETag)
-	}
-	if meta.Immutable && r.URL.Query().Get("v") == strconv.Itoa(store.PreviewVersion) {
-		// A derived picture whose address names the edition never changes: an upgrade that draws it again uses a new
-		// address. Without the edition the browser has to ask again.
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	} else {
-		// Originals carry a strong sha256 ETag; allow a short private cache and
-		// let revalidation collapse to a 304.
-		w.Header().Set("Cache-Control", "private, max-age=60")
 	}
 	w.Header().Set("Accept-Ranges", "bytes")
 	setMediaSecurity(w, meta.MIME)

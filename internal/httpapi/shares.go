@@ -103,6 +103,8 @@ func (s *Server) handleDeleteProjectShare(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) resolveActiveShare(w http.ResponseWriter, r *http.Request) (*store.Store, store.ProjectShareRecord, bool) {
+	// Every request must recheck revocation, expiry and any passcode, even for a versioned preview.
+	w.Header().Set("Cache-Control", "no-store")
 	st, ok := s.storeOrErr(w)
 	if !ok {
 		return nil, store.ProjectShareRecord{}, false
@@ -158,7 +160,6 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		shareDTO.TitleOverride = title
 	}
 
-	w.Header().Set("Cache-Control", "no-store")
 	if !store.VerifySharePasscode(rec.PasscodeHash, sharePasscodeHeader(r)) {
 		WriteJSON(w, http.StatusUnauthorized, apitypes.PublicShareViewResponse{
 			Share:            shareDTO,
@@ -302,6 +303,7 @@ func (s *Server) handlePublicShareAssetContent(w http.ResponseWriter, r *http.Re
 		return
 	}
 	defer rsc.Close()
+	meta.OriginalName = "" // A public download must not reveal the source filename.
 	writeAssetContent(w, r, rsc, meta)
 }
 
@@ -326,6 +328,5 @@ func (s *Server) handlePublicShareDownloadMD(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, workpage.FileName(p.Slug, "shared-document")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(workpage.PublicMarkdown(p.MarkdownDoc, sharedNames(p), workpage.Chinese(p.Title, p.MarkdownDoc), true)))
 }

@@ -120,8 +120,8 @@ func TestProjectShareLinksLifecycleSecurityAndPublicView(t *testing.T) {
 			continue
 		}
 		if asset.ContentURL != "" {
-			if got := doJSONReq(t, srv, http.MethodGet, asset.ContentURL, "", nil); got.Code != 200 {
-				t.Fatal(got.Code)
+			if got := doJSONReq(t, srv, http.MethodGet, asset.ContentURL, "", nil); got.Code != 200 || got.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("revocable shared picture: %d, cache control %q", got.Code, got.Header().Get("Cache-Control"))
 			}
 		}
 	}
