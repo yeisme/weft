@@ -567,29 +567,7 @@ func (s *Server) handlePrototypeScreenAction(w http.ResponseWriter, r *http.Requ
 	}
 	switch action {
 	case "preview-cap":
-		st, ok := s.storeOrErr(w)
-		if !ok {
-			return
-		}
-		sc, err := st.GetPrototypeScreen(r.Context(), sid)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		capTok, nonce, exp, err := s.issuePreviewCap(protoID, sc.ID)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		rawHTML := svc.ReadHTMLBlob(sc.HTMLBlobSHA256)
-		comp := prototype.CompileScreenHTML(rawHTML, nil, nil, prototype.CompileOptions{IncludeBridge: false})
-		WriteJSON(w, http.StatusOK, apitypes.PrototypePreviewCapResponse{
-			URL:                     "/api/v1/prototype-preview/" + capTok,
-			BridgeNonce:             nonce,
-			ExpiresAt:               exp,
-			StrippedExternalScripts: comp.StrippedExternalScripts,
-			CompatCSSActive:         comp.CompatCSSActive,
-		})
+		s.issueScreenPreview(w, r, svc, protoID, sid)
 	case "edit":
 		var req apitypes.EditPrototypeScreenRequest
 		if !decodeOrErr(w, r, &req) {
@@ -602,20 +580,7 @@ func (s *Server) handlePrototypeScreenAction(w http.ResponseWriter, r *http.Requ
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{"screen": toPrototypeScreenDTO(sc), "resolved_annotations": resolved, "mode": mode})
 	case "variants":
-		var req apitypes.GenerateVariantsRequest
-		if !decodeOrErr(w, r, &req) {
-			return
-		}
-		vars, err := svc.GenerateVariants(r.Context(), protoID, sid, req)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		dtos := make([]apitypes.PrototypeScreenDTO, 0, len(vars))
-		for _, v := range vars {
-			dtos = append(dtos, toPrototypeScreenDTO(v))
-		}
-		WriteJSON(w, http.StatusCreated, map[string]any{"items": dtos, "total": len(dtos)})
+		s.generateScreenVariants(w, r, svc, protoID, sid)
 	case "promote":
 		upd, err := svc.PromoteVariant(r.Context(), protoID, sid)
 		if err != nil {
@@ -651,22 +616,69 @@ func (s *Server) handlePrototypeScreenAction(w http.ResponseWriter, r *http.Requ
 		}
 		WriteJSON(w, http.StatusOK, toAutoFixResponseDTO(res))
 	case "restore":
-		var req apitypes.RestorePrototypeRevisionRequest
-		if !decodeOrErr(w, r, &req) {
-			return
-		}
-		upd, rev, err := svc.RestoreRevision(r.Context(), protoID, sid, req.RevisionID, req.RevisionNo)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"screen":   toPrototypeScreenDTO(upd),
-			"revision": toPrototypeRevisionDTO(rev),
-		})
+		s.restoreScreenRevision(w, r, svc, protoID, sid)
 	default:
 		writeErrorCode(w, domain.ErrInvalidArgument, "unsupported screen action", nil)
 	}
+}
+
+func (s *Server) issueScreenPreview(w http.ResponseWriter, r *http.Request, svc *prototype.Service, protoID, sid string) {
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	sc, err := st.GetPrototypeScreen(r.Context(), sid)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	capTok, nonce, exp, err := s.issuePreviewCap(protoID, sc.ID)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	rawHTML := svc.ReadHTMLBlob(sc.HTMLBlobSHA256)
+	comp := prototype.CompileScreenHTML(rawHTML, nil, nil, prototype.CompileOptions{IncludeBridge: false})
+	WriteJSON(w, http.StatusOK, apitypes.PrototypePreviewCapResponse{
+		URL:                     "/api/v1/prototype-preview/" + capTok,
+		BridgeNonce:             nonce,
+		ExpiresAt:               exp,
+		StrippedExternalScripts: comp.StrippedExternalScripts,
+		CompatCSSActive:         comp.CompatCSSActive,
+	})
+}
+
+func (s *Server) generateScreenVariants(w http.ResponseWriter, r *http.Request, svc *prototype.Service, protoID, sid string) {
+	var req apitypes.GenerateVariantsRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	vars, err := svc.GenerateVariants(r.Context(), protoID, sid, req)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	dtos := make([]apitypes.PrototypeScreenDTO, 0, len(vars))
+	for _, v := range vars {
+		dtos = append(dtos, toPrototypeScreenDTO(v))
+	}
+	WriteJSON(w, http.StatusCreated, map[string]any{"items": dtos, "total": len(dtos)})
+}
+
+func (s *Server) restoreScreenRevision(w http.ResponseWriter, r *http.Request, svc *prototype.Service, protoID, sid string) {
+	var req apitypes.RestorePrototypeRevisionRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	upd, rev, err := svc.RestoreRevision(r.Context(), protoID, sid, req.RevisionID, req.RevisionNo)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"screen":   toPrototypeScreenDTO(upd),
+		"revision": toPrototypeRevisionDTO(rev),
+	})
 }
 
 func (s *Server) handleGetScreenObservation(w http.ResponseWriter, r *http.Request) {
