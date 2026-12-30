@@ -27,6 +27,10 @@ import (
 
 func newTestServer(t *testing.T) (*httpapi.Server, *ingest.Service) {
 	t.Helper()
+	return newTestServerWithClient(t, nil)
+}
+func newTestServerWithClient(t *testing.T, client *http.Client) (*httpapi.Server, *ingest.Service) {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	hub := events.NewHub(64)
@@ -41,7 +45,7 @@ func newTestServer(t *testing.T) (*httpapi.Server, *ingest.Service) {
 		t.Fatalf("NewMediaServer: %v", err)
 	}
 	srv := httpapi.NewServer(core, httpapi.Options{
-		DataDir:      dir,
+		DataDir: dir, AgentHTTPClient: client,
 		APIToken:     "test-token",
 		VaultService: vaultSvc,
 		MediaServer:  mediaSrv,

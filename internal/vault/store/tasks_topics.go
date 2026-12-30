@@ -321,7 +321,7 @@ func (s *Store) GetTopic(ctx context.Context, idOrSlug string) (domain.Topic, er
 	if key == "" {
 		return domain.Topic{}, domain.NewError(domain.ErrInvalidArgument, "topic id is required")
 	}
-	return loadTopic(ctx, s.db, key)
+	return loadTopic(ctx, s.approvalReader(), key)
 }
 
 func loadTopic(ctx context.Context, q dbExecQuerier, idOrSlug string) (domain.Topic, error) {

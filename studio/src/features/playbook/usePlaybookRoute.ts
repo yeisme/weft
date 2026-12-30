@@ -8,7 +8,7 @@ export function usePlaybookRoute() {
   const get = (key: string) => params.get(key) ?? ''
   const requested = get('drawer')
   const drawer: Drawer =
-    requested === 'prompts' || requested === 'taste' || requested === 'inbox' ? requested : 'patterns'
+    requested === 'templates' || requested === 'prompts' || requested === 'taste' || requested === 'inbox' ? requested : 'patterns'
   const change = (patch: Changes) => {
     const next = new URLSearchParams(params)
     for (const [key, value] of Object.entries(patch)) {

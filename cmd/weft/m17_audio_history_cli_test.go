@@ -126,7 +126,7 @@ func TestM17_MusicTrashAndDoctorCLI(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("decode doctor: %v", err)
 	}
-	if doc.SchemaVersion != 23 || doc.AudioTracks != 1 || doc.TrashCount != 1 {
+	if doc.SchemaVersion != 24 || doc.AudioTracks != 1 || doc.TrashCount != 1 {
 		t.Fatalf("unexpected doctor m17 fields: %+v", doc)
 	}
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,6 +15,12 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
+
+// LocalProviderURL is shared by queue admission and final dispatch.
+func LocalProviderURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.User == nil && (u.Scheme == "http" || u.Scheme == "https") && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1" || u.Hostname() == "localhost")
+}
 
 // completeWithProvider asks the model of the built-in Agent: the chosen provider and model and no other. A research run
 // that quietly moved to another model would send the person's pages somewhere they did not pick.
@@ -26,6 +33,9 @@ func (m *Manager) completeWithProvider(ctx context.Context, ag domain.ACPAgent, 
 		return ToolFreeResult{}, domain.NewError(domain.ErrPreconditionRequired, "no model provider is available")
 	}
 	p := target.providers[0] // resolveTarget puts the chosen one, or the default one, first
+	if req.LocalOnly && (p.ID != req.ProviderID || !LocalProviderURL(p.BaseURL)) {
+		return ToolFreeResult{}, domain.NewError(domain.ErrPreconditionRequired, "local review provider changed")
+	}
 	key, err := m.creds.GetToken(p.CredentialRef)
 	if err != nil {
 		return ToolFreeResult{}, err

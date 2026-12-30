@@ -608,3 +608,26 @@ func TestToolFreeSupportAndTextAsItIsWritten(t *testing.T) {
 		t.Fatalf("written = %q", written)
 	}
 }
+
+func TestLocalReviewRechecksResolvedProvider(t *testing.T) {
+	h := newToolFree(t)
+	ctx := t.Context()
+	p := domain.AgentProvider{ID: "review", Name: "Review", Kind: "openai_compatible", DefaultModel: "local", BaseURL: "http://127.0.0.1:11434/v1", IsDefault: true}
+	save := func() {
+		t.Helper()
+		if err := h.st.SaveProvider(ctx, store.ProviderRecord{AgentProvider: p, CredentialRef: p.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	req := acp.ToolFreeRequest{ProviderID: p.ID, LocalOnly: true, Prompt: "review"}
+	if !acp.LocalProviderURL(p.BaseURL) {
+		t.Fatal("loopback rejected")
+	}
+	p.BaseURL = "https://example.invalid/v1"
+	save()
+	_, err := h.mgr.CompleteWithoutTools(ctx, req)
+	if err == nil || !strings.Contains(err.Error(), "local review provider changed") {
+		t.Fatalf("unexpected dispatch result: %v", err)
+	}
+}

@@ -42,19 +42,14 @@ export const useProposalState = create<{
   }),
 }))
 
-/**
- * Whoever applies a change puts the way back on the undo list, without saying which proposal it was. So watch for the
- * next step that reads like it, and keep it with the proposals that were just sent.
- */
-export function watchForUndo(ids: string[], reads: (label: string) => boolean) {
-  const had = new Set(useUndoStore.getState().past.map((entry) => entry.id))
-  const stop = useUndoStore.subscribe((state) => {
-    const step = state.past.find((entry) => !had.has(entry.id) && entry.serverChangeId && reads(entry.label))
-    if (!step) return
-    stop()
-    clearTimeout(timer)
-    const kept = { step: step.id, together: ids.length > 1 }
-    useProposalState.setState((now) => ({ undo: { ...now.undo, ...Object.fromEntries(ids.map((id) => [id, kept])) } }))
+/** Only receipts from this invocation can claim the step returned by push. */
+export function bindProposalUndo(ids: string[], step: string) {
+  const kept = { step, together: ids.length > 1 }
+  const { past, future } = useUndoStore.getState()
+  const live = new Set([...past, ...future].map((entry) => entry.id))
+  useProposalState.setState((now) => {
+    const undo = Object.fromEntries(Object.entries(now.undo).filter(([, value]) => live.has(value.step)))
+    for (const id of ids) undo[id] = kept
+    return { undo }
   })
-  const timer = setTimeout(stop, 30_000)
 }

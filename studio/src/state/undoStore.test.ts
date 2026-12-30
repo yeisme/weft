@@ -156,3 +156,19 @@ describe('Global Undo/Redo Store & weft:register-undo bridge', () => {
     expect(redoFn).toHaveBeenCalledTimes(1)
   })
 })
+
+it('restores a failed board step in place and discards redo after a new edit', async () => {
+  const store = useUndoStore.getState()
+  const step = { label: 'node', scope: 'canvas' as const, boardId: 'board', redo: vi.fn() }
+  const first = store.push({ ...step, undo: () => { throw new Error('offline') } })
+  const second = store.push({ ...step, undo: vi.fn() })
+  await expect(store.undoStep(first)).rejects.toThrow('offline')
+  expect(useUndoStore.getState().past.map(e => e.id)).toEqual([first, second])
+  await store.undoStep(second)
+  await store.redo(second)
+  expect(useUndoStore.getState().future).toHaveLength(0)
+  const undoing = store.undo()
+  store.push({ ...step, undo: vi.fn() })
+  await undoing
+  expect(useUndoStore.getState().future).toHaveLength(0)
+})

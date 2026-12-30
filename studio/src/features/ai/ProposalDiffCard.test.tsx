@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillProposalDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
@@ -7,7 +7,11 @@ import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { ProposalBatchGroup } from './ProposalDiffCard'
-import { useProposalState } from './proposalState'
+import { StrictMode } from 'react'
+import * as ai from '../../api/endpoints/ai'
+import * as changes from '../../api/endpoints/changes'
+import { useProposals } from './layer/useProposals'
+import { bindProposalUndo, useProposalState } from './proposalState'
 
 /** As the daemon's gate writes them: an English title, and stand-ins where it has no text of the thing as it was. */
 const gate = (id: string, over: Partial<SkillProposalDTO>): SkillProposalDTO => ({
@@ -65,7 +69,8 @@ describe('a change an Agent proposes', () => {
     const undo = vi.fn()
     act(() => {
       useUndoStore.getState().push({ label: 'Saved a note', serverChangeId: 'chg_other', undo: vi.fn(), redo: vi.fn() })
-      useUndoStore.getState().push({ label: 'Applied tags/stage to 2 assets (undoable)', serverChangeId: 'chg_1', undo, redo: vi.fn() })
+      const step = useUndoStore.getState().push({ label: '任意文案', serverChangeId: 'chg_1', undo, redo: vi.fn() })
+      bindProposalUndo(['p1'], step)
     })
     useUIStore.setState({ undoBanner: { changeId: 'chg_1', summary: 'done' } })
     view.show([{ ...proposal, applied: true }])
@@ -78,6 +83,53 @@ describe('a change an Agent proposes', () => {
     expect(useUIStore.getState().undoBanner).toBeNull()
     // The step that was not this one stays where it is.
     expect(useUndoStore.getState().past.map((step) => step.serverChangeId)).toEqual(['chg_other'])
+  })
+
+  it.each(['thread', 'dock'])('keeps partial A separate from successful B in %s', async (entry) => {
+    const qc = createStudioQueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    const onRun = vi.fn()
+    const { result } = renderHook(() => useProposals(entry === 'dock' ? null : 'session', entry === 'dock' ? onRun : undefined), {
+      wrapper: ({ children }) => <StrictMode><QueryClientProvider client={qc}>{children}</QueryClientProvider></StrictMode>,
+    })
+    vi.spyOn(ai, 'applySkillProposal').mockImplementation(async (run, id) => {
+      if (id === '2') throw new Error('failed')
+      return { run: { id: run }, applied_proposal_id: id, change_id: 'change' + id, message: 'same' } as Awaited<ReturnType<typeof ai.applySkillProposal>>
+    })
+    const undo = vi.spyOn(changes, 'undoChange').mockResolvedValue({ restored_count: 1 } as Awaited<ReturnType<typeof changes.undoChange>>)
+    await act(() => result.current.apply('A', ['1', '2']))
+    expect(invalidate).toHaveBeenCalled()
+    if (entry === 'dock') expect(onRun).toHaveBeenCalledWith({ id: 'A' })
+    expect(useProposalState.getState().undo['2']).toBeUndefined()
+    await act(() => result.current.apply('B', ['3', '4']))
+    mount([gate('1', { applied: true }), gate('3', { applied: true }), gate('4', { applied: true })])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '撤销' })) })
+    expect(undo.mock.calls).toEqual([['change1']])
+    expect(useUIStore.getState().undoBanner?.changeId).toBe('change4')
+    expect(screen.getByTestId('proposal-card-1')).toHaveTextContent('撤销了')
+    expect(screen.getByTestId('proposal-card-3')).toHaveTextContent('撤销这一批')
+    await act(async () => { await useUndoStore.getState().undo() })
+    expect(undo.mock.calls).toEqual([['change1'], ['change4'], ['change3']])
+  })
+
+  it('resumes an interrupted undo without repeating a completed request', async () => {
+    const qc = createStudioQueryClient()
+    const { result } = renderHook(() => useProposals(null), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    })
+    vi.spyOn(ai, 'applySkillProposal').mockImplementation(async (_, id) => ({
+      applied_proposal_id: id, change_id: id === '2' ? undefined : 'c' + id, message: 'same',
+    } as Awaited<ReturnType<typeof ai.applySkillProposal>>))
+    await act(() => result.current.apply('A', ['1', '2', '3']))
+    expect(useProposalState.getState().undo['2']).toBeUndefined()
+    const ok = { restored_count: 1 } as Awaited<ReturnType<typeof changes.undoChange>>
+    const undo = vi.spyOn(changes, 'undoChange').mockResolvedValue(ok).mockResolvedValueOnce(ok).mockRejectedValueOnce(new Error('retry'))
+    await expect(useUndoStore.getState().undo()).rejects.toThrow('retry')
+    await useUndoStore.getState().undo()
+    expect(undo.mock.calls).toEqual([['c3'], ['c1'], ['c1']])
+    const redo = vi.spyOn(changes, 'redoChange').mockResolvedValue({} as Awaited<ReturnType<typeof changes.redoChange>>)
+    await useUndoStore.getState().redo()
+    expect(redo.mock.calls).toEqual([['c1'], ['c3']])
   })
 
   it('offers no way back for what cannot be taken back', () => {

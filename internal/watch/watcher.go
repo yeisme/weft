@@ -99,12 +99,18 @@ func (s *Service) Run(ctx context.Context) error {
 	if _, err := s.ScanAll(ctx, false); err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
+	audit := time.NewTicker(time.Minute)
+	defer audit.Stop()
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-audit.C:
+			if s.vault != nil && s.vault.Store() != nil {
+				_ = s.vault.Store().TriggerSkills(ctx, "schedule_curation", "", nil)
+			}
 		case <-ticker.C:
 			_, _ = s.ScanAll(ctx, false)
 		}
@@ -323,6 +329,11 @@ func (s *Service) scanRule(ctx context.Context, rule FolderRule, immediate, pers
 		return res, ctx.Err()
 	}
 
+	if persistStats && len(res.AssetIDs) > 0 && s.vault.Store() != nil {
+		if err := s.vault.Store().TriggerSkills(ctx, "folder_ingest", rule.ID, res.AssetIDs); err != nil {
+			res.Errors++
+		}
+	}
 	if res.Ingested > 0 && rule.CollectionID != "" && s.index != nil && s.vault.Store() != nil {
 		s.index.SyncCollections(ctx, s.vault.Store())
 	}

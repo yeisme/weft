@@ -36,7 +36,9 @@ export function InboxPage({ onSuggested }: { onSuggested: () => void }) {
   const qc = useQueryClient()
   const [choosing, setChoosing] = useState(false)
   const query = useSuggestions()
-  const items = query.data?.items ?? []
+  const [source,setSource]=useState('')
+  const origins:Record<string,string>={folder_ingest:'目录监听',research_digest:'链接调研',schedule_curation:'定时体检'}
+  const items=(query.data?.items??[]).filter(i=>!source||i.trigger_source===source)
   const answer = useMutation({
     mutationFn: async ({ item, keep }: { item: DistillInboxItemDTO; keep: boolean }) => { if (keep) await approveDistillInbox(item.id); else await dismissDistillInbox(item.id) },
     onSuccess: (_, { item, keep }) => {
@@ -48,11 +50,12 @@ export function InboxPage({ onSuggested }: { onSuggested: () => void }) {
   const suggest = { label: t('suggest'), onClick: () => setChoosing(true) }
   const from = (item: DistillInboxItemDTO) => {
     const assets = item.source_refs?.filter((ref) => ref.startsWith('weft://asset/')).map((ref) => ref.slice('weft://asset/'.length)).filter(Boolean) ?? []
-    return { assets, words: item.trigger_source === 'annotation_cluster' ? t('fromNotes') : item.source_refs?.some((ref) => /prototype|screen/.test(ref)) ? t('fromPrototype') : assets.length ? t('fromAssets') : '' }
+    return { assets, words: origins[item.trigger_source] ? origins[item.trigger_source] : item.trigger_source === 'annotation_cluster' ? t('fromNotes') : item.source_refs?.some((ref) => /prototype|screen/.test(ref)) ? t('fromPrototype') : assets.length ? t('fromAssets') : '' }
   }
   return (
     <PageFrame testId="playbook-page" title={t('inbox')} count={items.length} main={readOnly ? undefined : { ...suggest, icon: <Wand2 size={15} strokeWidth={2} />, testId: 'pb-suggest-btn' }}
       toolbar={<PlaybookBar><p className="weft-page-about">{t('inboxAbout')}</p></PlaybookBar>}>
+      <div className="flex flex-wrap gap-1">{Object.entries({'':'全部',...origins}).map(([k,v])=><button key={k} className="weft-tool" aria-pressed={source===k} onClick={()=>setSource(k)}>{v}</button>)}</div>
       <AsyncState isLoading={query.isPending} error={query.isError ? query.error : undefined} onRetry={() => void query.refetch()}>
         {!items.length ? (
           <EmptyState testId="pb-inbox-empty" variant="region" icon={<TrayIcon size={30} />} title={t('inboxEmpty')} body={t('inboxEmptyBody')} action={readOnly ? undefined : suggest} />

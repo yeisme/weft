@@ -24,7 +24,7 @@ import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { translate } from '../../i18n'
 import { useUIStore } from '../../state/ui'
-import { dispatchRegisterUndo } from '../../state/undoStore'
+import { dispatchRegisterUndo, useUndoStore } from '../../state/undoStore'
 import { frameOwnership } from './canvasArrange'
 import { placeFor } from './canvasLook'
 
@@ -61,8 +61,8 @@ export function useSpatialCanvasController(
 
   const [localNodesState, setLocalNodesState] = useState<{ rev: number; items: CanvasNodeDTO[] } | null>(null)
   const [localEdgesState, setLocalEdgesState] = useState<{ rev: number; items: CanvasEdgeDTO[] } | null>(null)
-  const [historyPast, setHistoryPast] = useState<HistoryEntry[]>([])
-  const [historyFuture, setHistoryFuture] = useState<HistoryEntry[]>([])
+  const undoId = useUndoStore(s => s.busy ? undefined : s.past.slice().reverse().find(e => e.scope === 'canvas' && e.boardId === boardId)?.id)
+  const redoId = useUndoStore(s => s.busy ? undefined : s.future.slice().reverse().find(e => e.scope === 'canvas' && e.boardId === boardId)?.id)
   const [isHydrating, setIsHydrating] = useState(false)
   const [isAutoLayouting, setIsAutoLayouting] = useState(false)
   const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -143,16 +143,14 @@ export function useSpatialCanvasController(
   }, [boardId, qc])
 
   const recordUndo = useCallback((entry: HistoryEntry) => {
-    setHistoryPast((prev) => [...prev.slice(-24), entry])
-    setHistoryFuture([])
-    // Every reversible canvas action lands in the shared undo store (#34/#3), not a private stack.
     dispatchRegisterUndo({
       label: entry.label,
       scope: 'canvas',
+      boardId,
       undo: entry.undo,
       redo: entry.redo,
     })
-  }, [])
+  }, [boardId])
 
   const applyLocalNodes = useCallback(
     (updater: (prev: CanvasNodeDTO[]) => CanvasNodeDTO[]) => {
@@ -657,20 +655,16 @@ export function useSpatialCanvasController(
   )
 
   const runLocalUndo = useCallback(async () => {
-    const entry = historyPast[historyPast.length - 1]
-    if (!entry) return
-    setHistoryPast((prev) => prev.slice(0, -1))
-    setHistoryFuture((prev) => [entry, ...prev])
-    await entry.undo()
-  }, [historyPast])
+    if (!undoId || readOnly) return
+    try { await useUndoStore.getState().undoStep(undoId) }
+    catch { pushToast({ tone: 'error', title: translate('common.actionFailed') }) }
+  }, [undoId, readOnly, pushToast])
 
   const runLocalRedo = useCallback(async () => {
-    const entry = historyFuture[0]
-    if (!entry) return
-    setHistoryFuture((prev) => prev.slice(1))
-    setHistoryPast((prev) => [...prev, entry])
-    await entry.redo()
-  }, [historyFuture])
+    if (!redoId || readOnly) return
+    try { await useUndoStore.getState().redo(redoId) }
+    catch { pushToast({ tone: 'error', title: translate('common.actionFailed') }) }
+  }, [redoId, readOnly, pushToast])
 
   return {
     isLoading: boardQuery.isLoading,
@@ -710,8 +704,8 @@ export function useSpatialCanvasController(
     addEdge,
     removeEdge,
     runAutoLayout,
-    canUndo: historyPast.length > 0,
-    canRedo: historyFuture.length > 0,
+    canUndo: !!undoId,
+    canRedo: !!redoId,
     runLocalUndo,
     runLocalRedo,
   }

@@ -34,10 +34,10 @@ describe('Gallery white foundation', () => {
   })
 
   it.each(THEMES)('%s decides the colour of the shadow and nothing else about it', (theme) => {
-    const block = blockFor(atelier, theme)
+    const block = blockFor(index, theme)
     for (const input of ['--shadow-rgb', '--depth']) expect(valueOf(block, input), `${theme} ${input}`).toBeDefined()
     expect(valueOf(block, '--float')).toBeUndefined()
-    expect(valueOf(rules, '--float')).toMatch(/rgb\(var\(--shadow-rgb\)/)
+    expect(valueOf(index, '--float')).toMatch(/rgb\(var\(--shadow-rgb\)/)
   })
 
   it('draws no paper: the names of the materials before are empty', () => {

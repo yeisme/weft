@@ -71,8 +71,8 @@ export function useGlobalUndoRedo({
   const handleUndo = useCallback(async () => {
     if (daemonReadonly) return
     const stack = useUndoStore.getState()
+    if (stack.busy || undoing) return
     if (stack.past.length > 0) {
-      if (stack.busy) return
       try {
         const undone = await stack.undo()
         if (undone) pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
@@ -81,7 +81,6 @@ export function useGlobalUndoRedo({
       }
       return
     }
-    if (undoing) return
 
     setUndoing(true)
     try {

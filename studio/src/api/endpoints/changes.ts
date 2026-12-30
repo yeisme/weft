@@ -95,10 +95,11 @@ export function listProjectRevisions(
 export function restoreProjectRevision(
   projectId: string,
   revisionId: string,
+  draft?: { title: string; summary: string; markdown_doc: string },
 ): Promise<{ restored: boolean; revision_id: string }> {
   return request<{ restored: boolean; revision_id: string }>(
     `/api/v1/projects/${encodePathSegment(projectId)}/revisions/${encodePathSegment(revisionId)}:restore`,
-    { method: 'POST', body: {} },
+    { method: 'POST', body: draft ?? {} },
   )
 }
 

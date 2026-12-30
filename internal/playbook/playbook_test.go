@@ -89,3 +89,50 @@ func TestTaxonomyPromptRenderDistillReverseAndSynthesis(t *testing.T) {
 		t.Fatalf("SynthesizePlaybook: %+v err=%v", syn, err)
 	}
 }
+
+func TestInboxAtomicApproval(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "vault.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	svc := playbook.NewService(playbook.Config{Store: st})
+	item, err := st.CreateDistillInboxItem(ctx, domain.DistillInboxItem{Title: "Atomic", ProposalKind: domain.DistillPatternCard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := st.DB()
+	if _, err := db.Exec("CREATE TRIGGER fault BEFORE UPDATE ON distill_inbox BEGIN SELECT RAISE(ABORT,'fail'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ApproveInboxItem(ctx, item.ID); err == nil {
+		t.Fatal("approval must fail")
+	}
+	if _, err := db.Exec("DROP TRIGGER fault"); err != nil {
+		t.Fatal(err)
+	}
+	ids := make(chan any, 8)
+	for range 8 {
+		go func() {
+			out, err := svc.ApproveInboxItem(ctx, item.ID)
+			if err != nil {
+				t.Error(err)
+			}
+			ids <- out["committed_id"]
+		}()
+	}
+	first := <-ids
+	for range 7 {
+		if got := <-ids; got != first || got == nil {
+			t.Fatal(got, first)
+		}
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM pattern_cards WHERE title='Atomic'").Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := st.UpdateDistillInboxStatus(ctx, item.ID, domain.DistillDismissed, ""); err == nil {
+		t.Fatal("dismissed approved item")
+	}
+}

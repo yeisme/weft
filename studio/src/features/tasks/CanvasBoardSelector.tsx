@@ -1,3 +1,5 @@
+import {TemplatePicker} from '../playbook/TemplatePicker'
+import {instantiate,type WorkspaceTemplate} from '../../api/endpoints/templates'
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Loader2, Plus } from 'lucide-react'
 import type { CanvasBoardSummaryDTO } from '../../api/endpoints/canvas'
@@ -26,10 +28,13 @@ const dot = (color?: string) => <span className="flex w-[18px] justify-center"><
 
 /** The name of the board, and behind it every other board there is or could be: one for each topic, one for each document, and your own. */
 export function CanvasBoardSelector({ activeBoardId, activeNodeCount, boards, topics, projects = [], readOnly, hydrating = false, onSelectBoard }: CanvasBoardSelectorProps) {
+  const [template,setTemplate]=useState<WorkspaceTemplate>()
   const zh = useI18n().locale === 'zh-CN'
   const { st } = useM13SpatialT()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
   const [name, setName] = useState('')
   const close = useCallback(() => setOpen(false), [])
   const counts = useMemo(() => {
@@ -65,16 +70,23 @@ export function CanvasBoardSelector({ activeBoardId, activeNodeCount, boards, to
         {part(zh ? '话题的画布' : 'Boards of topics', topics.map((topic) => row(`topic:${topic.id}`, topic.name, dot(topic.color))))}
         {part(zh ? '文档的画布' : 'Boards of documents', projects.map((project) => row(`project:${project.id}`, project.title, <DocsIcon size={18} />)))}
         {!readOnly && (
-          <form className="mt-1 flex items-center gap-2 border-t border-[var(--line)] px-2 pt-1.5" data-testid="canvas-board-new-form" onSubmit={(e) => {
+          <form className="mt-1 flex flex-wrap items-center gap-2 border-t border-[var(--line)] px-2 pt-1.5" data-testid="canvas-board-new-form" onSubmit={async (e) => {
             e.preventDefault()
             const id = normalizeCustomBoardId(name)
-            if (!id) return
+            if(!id||busy)return
+ if(template){
+ setBusy(true);setError('')
+ try{const v=await instantiate(template.id,id);if(v.board_id){pick(v.board_id);setName('');setTemplate(undefined)}}catch{setError(zh?'画布创建失败':'Could not create board')}finally{setBusy(false)}
+ return
+ }
             setName('')
             pick(id)
           }}>
+            <TemplatePicker kind="board" value={template} onPick={setTemplate}/>
+            {error&&<p role="alert">{error}</p>}
             <Plus size={16} className="shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
             <input data-testid="canvas-board-new-input" value={name} onChange={(e) => setName(e.target.value)} aria-label={st('canvas.boardNewLabel')} placeholder={zh ? '新画布的名称' : 'Name of a new board'} className="weft-bare-input h-8 min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]" />
-            <button type="submit" className="weft-chip" data-size="sm" data-testid="canvas-board-new-submit" disabled={!normalizeCustomBoardId(name)}>{zh ? '新建' : 'Create'}</button>
+            <button type="submit" className="weft-chip" data-size="sm" data-testid="canvas-board-new-submit" disabled={busy||!normalizeCustomBoardId(name)}>{zh ? '新建' : 'Create'}</button>
           </form>
         )}
       </Popover>

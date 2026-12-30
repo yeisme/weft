@@ -103,12 +103,12 @@
 
   /* ---- Pictures ---- */
   .weft-rail-fan { display: inline-flex; padding-left: 8px; }
-  .weft-rail-fan img { width: 19px; height: 15px; margin-left: -8px; border-radius: 3px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-surface), 0 1px 3px rgb(0 0 0 / .28); }
+  .weft-rail-fan img { width: 19px; height: 15px; margin-left: -8px; border-radius: 3px; object-fit: cover; outline: 1px solid var(--bg-surface); }
   .weft-rail-fan img:nth-child(1) { transform: rotate(-7deg); }
   .weft-rail-fan img:nth-child(2) { transform: rotate(4deg); }
   .weft-rail-fan img:nth-child(3) { transform: rotate(-2deg); }
   .weft-rail-strip { display: flex; width: 100%; height: 31px; margin: 1px 0 5px; padding: 3px 0 3px 38px; overflow: hidden; cursor: pointer; mask-image: linear-gradient(90deg, black 82%, transparent); }
-  .weft-rail-strip img { flex: none; height: 24px; margin-left: -5px; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-surface), 0 1px 3px rgb(0 0 0 / .26); }
+  .weft-rail-strip img { flex: none; height: 24px; margin-left: -5px; border-radius: 4px; object-fit: cover; outline: 1px solid var(--bg-surface); }
   .weft-rail-strip img:nth-child(odd) { transform: rotate(-3deg); }
   .weft-rail-strip img:nth-child(even) { transform: rotate(2.5deg) translateY(1px); }
 

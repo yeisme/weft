@@ -1,3 +1,4 @@
+import {ReviewHistory} from '../ai/ReviewHistory'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -139,6 +140,7 @@ export function BuildDocumentInspector() {
           {null}
         </Section>
       )}
+        <ReviewHistory target={doc.projectId}/>
     </div>
   )
 }

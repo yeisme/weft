@@ -4,6 +4,7 @@ import "net/http"
 
 func (s *Server) registerRoutes() {
 	m := s.mux
+	s.registerStudio(m)
 	s.registerResearchRunRoutes(m)
 	s.registerAgentActivityRoutes(m)
 	m.HandleFunc("GET /auth/login", s.handleAuthLogin)

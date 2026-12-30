@@ -29,9 +29,10 @@ type dbExecQuerier interface {
 }
 
 type Store struct {
-	OnCreate func(domain.Asset)
-	db       *sql.DB
-	readOnly bool
+	OnCreate     func(domain.Asset)
+	db           *sql.DB
+	readOnly     bool
+	approvalConn *sql.Conn
 }
 
 func Open(ctx context.Context, dbPath string) (*Store, error) {
@@ -114,9 +115,28 @@ func (s *Store) requireWritable() error {
 	return nil
 }
 
+// WithApprovalTx scopes related writes to a single approval. The scoped
+// Store is only for synchronous use inside fn. Publish after commit.
+func (s *Store) WithApprovalTx(ctx context.Context, fn func(*Store) error) error {
+	return s.withWriteTx(ctx, func(c *sql.Conn) error {
+		scoped := *s
+		scoped.approvalConn = c
+		return fn(&scoped)
+	})
+}
+func (s *Store) approvalReader() dbExecQuerier {
+	if s.approvalConn != nil {
+		return s.approvalConn
+	}
+	return s.db
+}
+
 func (s *Store) withWriteTx(ctx context.Context, fn func(conn *sql.Conn) error) error {
 	if err := s.requireWritable(); err != nil {
 		return err
+	}
+	if s.approvalConn != nil {
+		return fn(s.approvalConn)
 	}
 	conn, err := s.db.Conn(ctx)
 	if err != nil {

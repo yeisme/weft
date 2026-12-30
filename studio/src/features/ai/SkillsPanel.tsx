@@ -1,3 +1,4 @@
+import {WatchSkills} from './WatchSkills'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ellipsis, Play, RotateCcw, Trash2 } from 'lucide-react'
@@ -98,6 +99,7 @@ export function SkillsPanel() {
           })}
       </Part>
 
+      <WatchSkills readOnly={readOnly}/>
       <Part name={zh ? '最近跑过的' : 'Recent runs'}>
         {runsQuery.isError ? <QueryError testId="skill-runs-query-error" onRetry={() => void runsQuery.refetch()} />
           : runsQuery.isPending ? <PartLoading />

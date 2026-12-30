@@ -140,6 +140,7 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 		return RunResult{}, err
 	}
 
+	_ = r.store.TriggerSkills(wctx, "research_digest", watch.ID, []string{digest.ID})
 	finished := time.Now().UTC()
 	nextRun := store.ComputeNextResearchRun(watch.Schedule, finished)
 	_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusSucceeded, "", finished.Format(time.RFC3339Nano), nextRun, 1)

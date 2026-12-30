@@ -46,6 +46,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
   const phone = useIsMobile()
   const area = useStageArea(stageRef)
   const layerRef = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   /** Where the keyboard was on the page before it came here. */
@@ -59,7 +60,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
   const blank = !draft.reply.trim() && !draft.links.length && !draft.texts.length && !draft.entities.length && !draft.selectedSkillSlug
   const view = staged ? 'staged' : asks ? 'ask' : panel ?? (phone ? null : focused && blank && !menuOpen && !readonly ? 'begin' : null)
   const { now, elsewhere, unread } = useAgentNow(thread, view === 'thread')
-  useComposerClearance(boxRef, false, !phone && !staged)
+  useComposerClearance(sheetRef, false, !phone)
   useYieldToModals(layerRef, !phone || Boolean(view))
 
   useEffect(() => { if (nonce > 0) inputRef.current?.focus() }, [nonce])
@@ -93,7 +94,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
     setWanted(false)
   }
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || menuOpen || staged || asks) return
+    if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || menuOpen || staged || asks) return
     e.preventDefault()
     e.stopPropagation()
     if (panel) setPanel(null)
@@ -106,7 +107,7 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
   return createPortal(
     <div ref={layerRef} className="agent-layer" data-testid="agent-layer" data-view={view ?? 'box'} data-phone={phone || undefined}
       style={phone ? undefined : { left: area.left + area.width / 2, width: Math.min(WIDE, area.width - 32) }} onKeyDown={onKeyDown}>
-      <div className="agent-sheet" role="region" aria-label={zh ? 'Agent' : 'Agent'} data-testid="floating-agent-bar" data-menu={menuOpen || undefined}>
+      <div ref={sheetRef} className="agent-sheet" role="region" aria-label={zh ? 'Agent' : 'Agent'} data-testid="floating-agent-bar" data-menu={menuOpen || undefined}>
         {view === 'staged' && staged && <DispatchConfirmBar draft={staged} agents={agents} agentsUnavailable={agentsQuery.isError} onRetryAgents={() => void agentsQuery.refetch()} />}
         {view === 'ask' && <div className="agent-panel"><HistoryShareStrip picker={picker} /></div>}
         {view === 'thread' && (

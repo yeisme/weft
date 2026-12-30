@@ -1,3 +1,4 @@
+import {openReviews} from '../../../api/endpoints/eval'
 import { useCallback, useRef, useState } from 'react'
 import { ChevronDown, Ellipsis, History, PanelRight, PictureInPicture2, SlidersHorizontal, Sparkles, SquarePen } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -47,6 +48,7 @@ export function AgentThreadHeader({ thread, docked, phone, onCollapse }: { threa
       {listOpen && <SessionList anchorRef={titleRef} agents={agents} activeId={sessionId} onPick={setSession} onClose={closeList} />}
       <ContextMenu open={Boolean(more)} x={more?.x ?? 0} y={more?.y ?? 0} anchorRef={moreRef} onClose={() => setMore(null)} ariaLabel={zh ? '更多' : 'More'} testId="agent-dock-more"
         items={[
+          {id:'reviews',label:zh?'自动评审':'Reviews',icon:<History size={16}/>,onSelect:()=>openReviews()},
           { id: 'activity', label: zh ? '在做和做过的事' : 'What is going on', icon: <History size={16} />, onSelect: () => (docked ? setAiDockTab('jobs') : setAgentPanel('activity')) },
           ...(docked ? [{ id: 'skills', label: zh ? '单独跑一个技能' : 'Run a single skill', icon: <Sparkles size={16} />, onSelect: () => setAiDockTab('skills') }] : []),
           { id: 'research', label: zh ? '调研设置' : 'Research settings', icon: <SlidersHorizontal size={16} />, onSelect: () => navigate('/settings/research') },

@@ -57,7 +57,7 @@ func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.R
 		if readOnly && !b.srv.mcpClients.IsToolReadOnly(name) {
 			return acp.BlockedReadOnlyResult(name), false
 		}
-		if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && !b.srv.mcpClients.IsToolReadOnly(name) {
+		if !b.srv.mcpClients.IsToolReadOnly(name) {
 			if len(rawArgs) == 0 {
 				rawArgs = json.RawMessage(`{}`)
 			}
@@ -95,7 +95,37 @@ func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.R
 	if readOnly && mcpserver.RequiresWrite(name, rawArgs) {
 		return acp.BlockedReadOnlyResult(name), false
 	}
-	if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && mcpserver.RequiresWrite(name, rawArgs) {
+	if name == mcpserver.ToolCanvasManage && !readOnly {
+		var a mcpCanvasArgs
+		if json.Unmarshal(rawArgs, &a) == nil && strings.EqualFold(strings.TrimSpace(a.Action), "update_node") && a.BodyMD != nil && a.Title == nil && a.X == nil && a.Y == nil && a.W == nil && a.H == nil && a.Color == nil {
+			st, err := b.srv.metadataStore()
+			if err != nil {
+				return `{"error":"store unavailable"}`, true
+			}
+			c, err := st.StartEval(ctx, store.EvalInput{Action: "canvas_note", Target: a.NodeID, After: *a.BodyMD})
+			if err != nil {
+				return `{"error":"note review failed"}`, true
+			}
+			b.srv.reviewChanged(ctx, st, &c)
+			status := c.Status
+			if status == "pending" {
+				status = "queued_for_approval"
+			}
+			data, _ := json.Marshal(map[string]string{"status": status, "run_id": c.ID, "node_id": a.NodeID})
+			return string(data), false
+		}
+	}
+	if name == mcpserver.ToolProjectManage && !readOnly {
+		var a mcpProjectArgs
+		if json.Unmarshal(rawArgs, &a) != nil {
+			return `{"error":"invalid project arguments"}`, true
+		}
+		a.Action = strings.ToLower(strings.TrimSpace(a.Action))
+		if (a.Action == "patch_doc" || a.Action == "update") && a.Title == "" && a.Summary == "" && a.Stage == "" && a.Tags == nil && (a.MarkdownDoc != nil || a.AppendMD != "" || len(a.Edits) > 0) {
+			return b.srv.evalDocument(ctx, a)
+		}
+	}
+	if (acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview || needsHumanReview(name, rawArgs)) && mcpserver.RequiresWrite(name, rawArgs) {
 		if prop, ok := buildInterceptedWriteProposal(name, rawArgs); ok {
 			acp.RecordInterceptedProposal(ctx, prop)
 			out, _ := json.Marshal(map[string]any{
@@ -258,5 +288,25 @@ func (s *Server) wireAgentSynergy() {
 	}
 	if s.skills != nil {
 		s.skills.SetProposalApplier(s.applyAgentProposal)
+		s.skills.SetLocalProposalApplier(s.applyLocalProposal)
 	}
+}
+
+// Destructive operations, remote writes and whole-workspace changes never
+// inherit the direct-write shortcut. Unknown proposal types stay blocked.
+func needsHumanReview(name string, raw json.RawMessage) bool {
+	var a proposalFields
+	if json.Unmarshal(raw, &a) != nil {
+		return true
+	}
+	action := strings.ToLower(a.text("action"))
+	switch action {
+	case "delete", "delete_node", "delete_edge", "clear", "restore_revision", "auto_layout", "generate", "variants", "publish", "deploy":
+		return true
+	}
+	if name == mcpserver.ToolProjectManage && (action == "patch_doc" || action == "update") {
+		return a["markdown_doc"] != nil || a["edits"] != nil || a["append_md"] != nil
+	}
+	ids, _ := a["asset_ids"].([]any)
+	return len(ids) >= 5
 }

@@ -66,7 +66,7 @@ function MobileNavDrawer() {
         aria-label={t('close')}
         tabIndex={-1}
         onClick={close}
-        className="absolute inset-0 bg-black/35 backdrop-blur-[6px] transition-opacity"
+        className="absolute inset-0 bg-[var(--scrim)] transition-opacity"
       />
       <aside
         ref={drawerRef}

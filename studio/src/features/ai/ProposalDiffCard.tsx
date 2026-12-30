@@ -14,7 +14,7 @@ import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { compressDiff, diffLines } from '../build/revisionDiff'
 import { agentPromptLabel } from './agentPromptLabel'
-import { useProposalState, watchForUndo } from './proposalState'
+import { useProposalState } from './proposalState'
 import { sayProposal, type ProposalSaid } from './proposalWords'
 import { computeWordDiff } from './wordDiff'
 import './agentWork.css'
@@ -180,25 +180,14 @@ interface ProposalBatchGroupProps {
 }
 
 export function ProposalBatchGroup({ proposals, daemonReadonly, applyingId, onApplyBatch }: ProposalBatchGroupProps) {
-  const { locale, t } = useI18n()
+  const { locale } = useI18n()
   const zh = locale === 'zh-CN'
-  const agentT = useAgentT()
   const [deselected, setDeselected] = useState<Set<string>>(() => new Set())
   const dismissed = useProposalState((s) => s.dismissed)
 
   const pending = proposals.filter((p) => !p.applied && !dismissed.includes(p.id))
   const selectedIds = pending.filter((p) => !deselected.has(p.id)).map((p) => p.id)
   const busy = daemonReadonly || Boolean(applyingId)
-
-  const apply = (ids: string[]) => {
-    // Only a change of tags or stage can be taken back. These are the words its step goes by on the undo list.
-    const undoable = proposals.filter((p) => ids.includes(p.id) && p.kind === 'tag_batch').map((p) => p.id)
-    if (undoable.length > 0) {
-      const all = ids.length > 1 ? agentT('batchAppliedSummary', { count: ids.length }) : t('common.applied')
-      watchForUndo(undoable, (label) => label === all || (ids.length === 1 && label.startsWith('Applied tags/stage')))
-    }
-    onApplyBatch(ids)
-  }
 
   const toggle = (id: string) => setDeselected((was) => {
     const next = new Set(was)
@@ -217,14 +206,14 @@ export function ProposalBatchGroup({ proposals, daemonReadonly, applyingId, onAp
           disabled={busy}
           applying={applyingId === proposal.id}
           onToggle={toggle}
-          onApplySingle={(id) => apply([id])}
+          onApplySingle={(id) => onApplyBatch([id])}
         />
       ))}
 
       {pending.length > 1 && (
         <div className="weft-proposal-acts">
           <Button size="sm" variant="primary" data-testid="proposal-batch-apply" loading={proposals.some((p) => p.id === applyingId)}
-            disabled={busy || selectedIds.length === 0} onClick={() => apply(selectedIds)}>
+            disabled={busy || selectedIds.length === 0} onClick={() => onApplyBatch(selectedIds)}>
             {zh ? `改成这样（${selectedIds.length}/${pending.length}）` : `Apply ${selectedIds.length}/${pending.length}`}
           </Button>
           <button type="button" className="weft-tool" disabled={busy} onClick={() => useProposalState.getState().dismiss(pending.map((p) => p.id))}>

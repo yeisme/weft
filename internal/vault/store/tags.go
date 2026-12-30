@@ -166,18 +166,28 @@ func (s *Store) DeleteTag(ctx context.Context, rawKey, actor string) (int, strin
 			return err
 		}
 		if len(ids) == 0 {
-			_, _ = conn.ExecContext(ctx, `DELETE FROM tag_meta WHERE tag_key=?`, tg.Key())
+			if _, err := conn.ExecContext(ctx, `DELETE FROM tag_meta WHERE tag_key=?`, tg.Key()); err != nil {
+				return err
+			}
 			return nil
 		}
 		snaps, err := captureAssetSnapshots(ctx, conn, ids)
 		if err != nil {
 			return err
 		}
-		_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE ns=? AND value=?`, tg.NS, tg.Value)
-		_, _ = conn.ExecContext(ctx, `DELETE FROM tag_meta WHERE tag_key=?`, tg.Key())
+
+		if _, err := conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE ns=? AND value=?`, tg.NS, tg.Value); err != nil {
+			return err
+		}
+
+		if _, err := conn.ExecContext(ctx, `DELETE FROM tag_meta WHERE tag_key=?`, tg.Key()); err != nil {
+			return err
+		}
 		now := formatTime(time.Now().UTC())
 		for _, id := range ids {
-			_ = refreshAssetRevisionAndFTS(ctx, conn, id, now)
+			if err := refreshAssetRevisionAndFTS(ctx, conn, id, now); err != nil {
+				return err
+			}
 		}
 		payload, _ := json.Marshal(snaps)
 		changeID, err = insertChangeLogTx(ctx, conn, actor, fmt.Sprintf("Deleted #%s from %d assets", tg.Key(), len(ids)), len(ids), string(payload))
@@ -214,14 +224,27 @@ func (s *Store) mergeTagsInternal(ctx context.Context, sources []domain.AssetTag
 			return err
 		}
 		for _, src := range sources {
-			_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) SELECT asset_id,?,? FROM asset_tags WHERE ns=? AND value=?`, target.NS, target.Value, src.NS, src.Value)
-			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE ns=? AND value=?`, src.NS, src.Value)
-			_, _ = conn.ExecContext(ctx, `UPDATE OR IGNORE tag_meta SET tag_key=? WHERE tag_key=?`, target.Key(), src.Key())
-			_, _ = conn.ExecContext(ctx, `DELETE FROM tag_meta WHERE tag_key=?`, src.Key())
+			if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) SELECT asset_id,?,? FROM asset_tags WHERE ns=? AND value=?`, target.NS, target.Value, src.NS, src.Value); err != nil {
+				return err
+			}
+
+			if _, err := conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE ns=? AND value=?`, src.NS, src.Value); err != nil {
+				return err
+			}
+
+			if _, err := conn.ExecContext(ctx, `UPDATE OR IGNORE tag_meta SET tag_key=? WHERE tag_key=?`, target.Key(), src.Key()); err != nil {
+				return err
+			}
+
+			if _, err := conn.ExecContext(ctx, `DELETE FROM tag_meta WHERE tag_key=?`, src.Key()); err != nil {
+				return err
+			}
 		}
 		now := formatTime(time.Now().UTC())
 		for _, id := range ids {
-			_ = refreshAssetRevisionAndFTS(ctx, conn, id, now)
+			if err := refreshAssetRevisionAndFTS(ctx, conn, id, now); err != nil {
+				return err
+			}
 		}
 		payload, _ := json.Marshal(snaps)
 		changeID, err = insertChangeLogTx(ctx, conn, actor, fmt.Sprintf("%s (%d assets)", summary, len(ids)), len(ids), string(payload))

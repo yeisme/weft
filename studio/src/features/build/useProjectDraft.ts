@@ -38,15 +38,21 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
   const navigate = useNavigate()
   const pushToast = useUIStore((s) => s.pushToast)
 
-  const [title, setTitle] = useState(project.title)
-  const [summary, setSummary] = useState(project.summary)
-  const [doc, setDoc] = useState(project.markdown_doc)
+  // Memory only. This key is outside the persisted query allowlist.
+  const [draftKey] = useState(() => ['unsaved-document', project.id] as const)
+  const [cached] = useState(() => qc.getQueryData<{ value: RevisionSnapshot; base: number }>(draftKey))
+  const base = useRef(cached?.base ?? project.revision)
+  const [title, setTitle] = useState(cached?.value.title ?? project.title)
+  const [summary, setSummary] = useState(cached?.value.summary ?? project.summary)
+  const [doc, setDoc] = useState(cached?.value.doc ?? project.markdown_doc)
   const [savedSnapshot, setSavedSnapshot] = useState<RevisionSnapshot>({
     title: project.title,
     summary: project.summary,
     doc: project.markdown_doc,
   })
-  const [externalUpdate, setExternalUpdate] = useState<RevisionSnapshot | null>(null)
+  const [externalUpdate, setExternalUpdate] = useState<RevisionSnapshot | null>(
+    cached && cached.base !== project.revision ? savedSnapshot : null,
+  )
   const lastPropRef = useRef<RevisionSnapshot>({
     title: project.title,
     summary: project.summary,
@@ -84,54 +90,63 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
     [project.assets, vaultCatalogQuery.data?.items],
   )
 
+  useEffect(() => {
+    if (dirty) qc.setQueryData(draftKey, { value: { title, summary, doc }, base: base.current })
+    else qc.removeQueries({ queryKey: draftKey, exact: true })
+  }, [dirty, doc, draftKey, qc, summary, title, savedSnapshot])
+
   const saveSeqRef = useRef(0)
   const performSave = useCallback(
     async (silent = false) => {
-      if (readOnly || saving || !dirty) return false
+      if (readOnly || saving || externalUpdate || !dirty) return false
       const seq = (saveSeqRef.current += 1)
       setSaving(true)
       const nextTitle = title.trim() || project.title
       try {
-        await updateProject(project.id, { title: nextTitle, summary, markdown_doc: doc })
+        const saved = await updateProject(project.id, { title: nextTitle, summary, markdown_doc: doc }, base.current)
+        if (saved?.revision) base.current = saved.revision
         if (seq === saveSeqRef.current) {
           setSavedSnapshot({ title: nextTitle, summary, doc })
-          if (nextTitle !== title) setTitle(nextTitle)
+          if (nextTitle !== title) setTitle(current => current === title ? nextTitle : current)
         }
         onUpdated()
         void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('project', project.id) })
         if (!silent) pushToast({ tone: 'success', title: t('common.saved') })
         return true
       } catch {
+        onUpdated()
         pushToast({ tone: 'error', title: t('common.actionFailed') })
         return false
       } finally {
         if (seq === saveSeqRef.current) setSaving(false)
       }
     },
-    [dirty, doc, onUpdated, project.id, project.title, pushToast, qc, readOnly, saving, summary, t, title],
+    [dirty, doc, externalUpdate, onUpdated, project.id, project.title, pushToast, qc, readOnly, saving, summary, t, title],
   )
 
   const persistDocNow = useCallback(
     async (nextDoc: string) => {
-      if (readOnly || externalUpdate) return false
+      if (readOnly || saving || externalUpdate) return false
       const seq = (saveSeqRef.current += 1)
       setSaving(true)
       const nextTitle = title.trim() || project.title
       try {
-        await updateProject(project.id, { title: nextTitle, summary, markdown_doc: nextDoc })
+        const saved = await updateProject(project.id, { title: nextTitle, summary, markdown_doc: nextDoc }, base.current)
+        if (saved?.revision) base.current = saved.revision
         if (seq === saveSeqRef.current) {
           setSavedSnapshot({ title: nextTitle, summary, doc: nextDoc })
         }
         onUpdated()
         return true
       } catch {
+        onUpdated()
         pushToast({ tone: 'error', title: t('common.actionFailed') })
         return false
       } finally {
         if (seq === saveSeqRef.current) setSaving(false)
       }
     },
-    [externalUpdate, onUpdated, project.id, project.title, pushToast, readOnly, summary, t, title],
+    [saving, externalUpdate, onUpdated, project.id, project.title, pushToast, readOnly, summary, t, title],
   )
 
   const applySnapshot = useCallback(
@@ -148,16 +163,18 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
 
   const acceptExternalUpdate = useCallback(() => {
     if (!externalUpdate) return
+    base.current = project.revision
     setTitle(externalUpdate.title)
     setSummary(externalUpdate.summary)
     setDoc(externalUpdate.doc)
     setSavedSnapshot(externalUpdate)
     setExternalUpdate(null)
-  }, [externalUpdate])
+  }, [externalUpdate, project.revision])
 
   const dismissExternalUpdate = useCallback(() => {
+    base.current = project.revision
     setExternalUpdate(null)
-  }, [])
+  }, [project.revision])
 
   // Live co-editing sync: only react when the server `project` prop itself changes (via SSE/refetch),
   // never when local `savedSnapshot` advances ahead of a not-yet-refetched prop.
@@ -167,20 +184,29 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
       summary: project.summary,
       doc: project.markdown_doc,
     }
+    if (saving || project.revision < base.current) return
     const prevProp = lastPropRef.current
     const propChanged =
       incoming.title !== prevProp.title ||
       incoming.summary !== prevProp.summary ||
       incoming.doc !== prevProp.doc
-    lastPropRef.current = incoming
-    if (!propChanged) return
+    if (!propChanged) {
+      if (!externalUpdate) base.current = project.revision
+      return
+    }
     const differsFromSaved =
       incoming.title !== savedSnapshot.title ||
       incoming.summary !== savedSnapshot.summary ||
       incoming.doc !== savedSnapshot.doc
-    if (!differsFromSaved || saving) return
+    if (!differsFromSaved) {
+      base.current = project.revision
+      lastPropRef.current = incoming
+      return
+    }
     const timer = window.setTimeout(() => {
+      lastPropRef.current = incoming
       if (!dirty) {
+        base.current = project.revision
         setTitle(incoming.title)
         setSummary(incoming.summary)
         setDoc(incoming.doc)
@@ -191,7 +217,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
       }
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [dirty, project.markdown_doc, project.summary, project.title, savedSnapshot.doc, savedSnapshot.summary, savedSnapshot.title, saving])
+  }, [dirty, externalUpdate, project.revision, project.markdown_doc, project.summary, project.title, savedSnapshot.doc, savedSnapshot.summary, savedSnapshot.title, saving])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

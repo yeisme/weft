@@ -11,6 +11,7 @@ export interface UndoEntryInput {
   label: string
   scope?: UndoScope
   coalesceKey?: string
+  boardId?: string
   serverChangeId?: string
   timestamp?: number
   undo: () => Promise<void> | void
@@ -22,6 +23,7 @@ export interface UndoEntry {
   label: string
   scope: UndoScope
   coalesceKey?: string
+  boardId?: string
   serverChangeId?: string
   timestamp: number
   undo: () => Promise<void> | void
@@ -34,7 +36,7 @@ export interface UndoStoreState {
   busy: boolean
   push: (entry: UndoEntryInput) => string
   undo: () => Promise<UndoEntry | null>
-  redo: () => Promise<UndoEntry | null>
+  redo: (id?: string) => Promise<UndoEntry | null>
   /** Takes back one step wherever it is in the list, for the button in its own notice. Nothing happens if it is gone. */
   undoStep: (id: string) => Promise<UndoEntry | null>
   jumpToPast: (countFromTop: number) => Promise<UndoEntry | null>
@@ -55,6 +57,7 @@ function makeEntry(input: UndoEntryInput): UndoEntry {
     label: input.label.trim() || 'Action',
     scope: input.scope ?? 'system',
     coalesceKey: input.coalesceKey,
+    boardId: input.boardId,
     serverChangeId: input.serverChangeId,
     timestamp: input.timestamp ?? Date.now(),
     undo: input.undo,
@@ -101,64 +104,38 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
   },
 
   undo: async () => {
-    const { past, busy } = get()
-    if (busy || past.length === 0) return null
-    const target = past[past.length - 1]
-    set({
-      past: past.slice(0, -1),
-      busy: true,
-    })
-    try {
-      await target.undo()
-      set((s) => ({
-        future: [...s.future, target].slice(-MAX_UNDO_ENTRIES),
-        busy: false,
-      }))
-      return target
-    } catch (err) {
-      set((s) => ({
-        past: [...s.past, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES),
-        busy: false,
-      }))
-      throw err
-    }
+    const last = get().past.at(-1)
+    return last ? get().undoStep(last.id) : null
   },
 
-  redo: async () => {
+  redo: async (id) => {
     const { future, busy } = get()
-    if (busy || future.length === 0) return null
-    const target = future[future.length - 1]
-    set({
-      future: future.slice(0, -1),
-      busy: true,
-    })
+    const target = id ? future.find(entry => entry.id === id) : future.at(-1)
+    if (busy || !target) return null
+    const remaining = future.filter(entry => entry !== target)
+    set({ future: remaining, busy: true })
     try {
       await target.redo()
-      set((s) => ({
-        past: [...s.past, target].slice(-MAX_UNDO_ENTRIES),
-        busy: false,
-      }))
+      set((s) => ({ past: [...s.past, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
       return target
     } catch (err) {
-      set((s) => ({
-        future: [...s.future, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES),
-        busy: false,
-      }))
+      set((s) => ({ future: s.future === remaining && !(err instanceof StepGone) ? future : s.future, busy: false }))
       throw err
     }
   },
 
   undoStep: async (id) => {
-    const { past, busy } = get()
+    const { past, future, busy } = get()
     const target = past.find((entry) => entry.id === id)
     if (busy || !target) return null
+    const at = past.indexOf(target)
     set({ past: past.filter((entry) => entry !== target), busy: true })
     try {
       await target.undo()
-      set((s) => ({ future: [...s.future, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
+      set((s) => ({ future: s.future === future ? [...future, target].slice(-MAX_UNDO_ENTRIES) : s.future, busy: false }))
       return target
     } catch (err) {
-      set((s) => ({ past: [...s.past, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES), busy: false }))
+      set((s) => ({ past: [...s.past.slice(0, at), ...stays(target, err), ...s.past.slice(at)].slice(-MAX_UNDO_ENTRIES), busy: false }))
       throw err
     }
   },
@@ -203,6 +180,7 @@ function handleRegisterUndoEvent(evt: Event): void {
     label: typeof detail.label === 'string' && detail.label.trim() ? detail.label : 'Action',
     scope: detail.scope,
     coalesceKey: detail.coalesceKey,
+    boardId: detail.boardId,
     serverChangeId: detail.serverChangeId,
     timestamp: detail.timestamp,
     undo: detail.undo,

@@ -191,7 +191,9 @@ func (e *Engine) SyncAssetFromStore(ctx context.Context, st *store.Store, id str
 		return
 	}
 	if a, err := st.GetAsset(ctx, id); err != nil {
-		e.DeleteAsset(id)
+		if api, ok := domain.AsAPIError(err); ok && api.Code == domain.ErrNotFound {
+			e.DeleteAsset(id)
+		}
 	} else {
 		e.UpsertAsset(a)
 	}

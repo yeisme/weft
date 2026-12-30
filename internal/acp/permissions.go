@@ -63,11 +63,11 @@ func builtinApprovalMode(mode domain.SandboxMode) ApprovalMode {
 }
 
 // gateContext attaches that gate to one turn's tool calls. The returned func lists the proposals
-// collected under review; the other modes collect none.
+// collected for human review, including high-risk operations in direct mode.
 func gateContext(ctx context.Context, mode ApprovalMode) (context.Context, func() []domain.AgentProposal) {
 	switch mode {
-	case ApprovalModeReview:
-		return WithReviewApprovalCollector(ctx)
+	case ApprovalModeReview, ApprovalModeDirect:
+		return withProposalCollector(ctx, mode)
 	case ApprovalModeReadOnly:
 		ctx = context.WithValue(ctx, approvalCtxKey{}, &approvalState{mode: ApprovalModeReadOnly})
 	}

@@ -1,3 +1,4 @@
+import {openReviews} from '../../api/endpoints/eval'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Ellipsis, Pencil, Trash2 } from 'lucide-react'
@@ -60,7 +61,7 @@ export function TastePage() {
                   {mine.map((rule) => (
                     <div key={rule.id} className="weft-line pb-rule" data-tall="" data-off={rule.enabled ? undefined : ''} data-testid={`pb-taste-rule-${rule.id}`} onContextMenu={readOnly ? undefined : (e) => menu.openMenu(e, rule)}>
                       <div className="weft-line-words">
-                        <b>{rule.title}{rule.scope !== 'global' && <em>{rule.scope}</em>}</b>
+                        <b> {rule.title}{rule.evidence_refs?.[0]?.startsWith('ev_')&&<button className="weft-tool" onClick={()=>openReviews(rule.evidence_refs[0])}>{zh?'来自审批反馈':'Review feedback'}</button>}{rule.scope !== 'global' && <em>{rule.scope}</em>}</b>
                         <p data-wrap="">{rule.rule_text}</p>
                         {rule.rationale && <small data-wrap="">{rule.rationale}</small>}
                       </div>

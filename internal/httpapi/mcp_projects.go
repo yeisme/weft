@@ -110,44 +110,37 @@ func makeProjectManageHandler(st *store.Store, idx *index.Engine, hub kernel.Eve
 }
 
 func (a *mcpProjectArgs) update(ctx context.Context, st *store.Store, syncProj func(string, string, string)) (any, error) {
-	cur, err := st.GetProject(ctx, a.ProjectID)
-	if err != nil {
-		return nil, err
+	reason := strings.TrimSpace(a.Reason)
+	if reason == "" {
+		reason = "agent_edit"
 	}
-	patch := store.ProjectPatch{}
-	if strings.TrimSpace(a.Title) != "" {
-		t := strings.TrimSpace(a.Title)
-		patch.Title = &t
-	}
-	if strings.TrimSpace(a.Summary) != "" {
-		sm := strings.TrimSpace(a.Summary)
-		patch.Summary = &sm
-	}
-	if strings.TrimSpace(a.Stage) != "" {
-		stVal := domain.ProjectStage(strings.TrimSpace(a.Stage))
-		patch.Stage = &stVal
-	}
-	if a.Tags != nil {
-		patch.Tags = &a.Tags
-	}
-	nextDoc, docModified, err := a.editDocument(cur.MarkdownDoc)
-	if err != nil {
-		return nil, err
-	}
-	if docModified {
-		patch.MarkdownDoc = &nextDoc
-	}
-	var savedRev *domain.ProjectRevision
-	if docModified || patch.Title != nil || patch.Summary != nil {
-		reason := strings.TrimSpace(a.Reason)
-		if reason == "" {
-			reason = "agent_edit"
+	upd, savedRev, err := st.UpdateProjectWithRevision(ctx, a.ProjectID, "agent", reason, func(cur domain.CreatorProject) (store.ProjectPatch, bool, error) {
+		patch := store.ProjectPatch{}
+		if strings.TrimSpace(a.Title) != "" {
+			t := strings.TrimSpace(a.Title)
+			patch.Title = &t
 		}
-		if rv, rErr := st.SaveProjectRevision(ctx, cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "agent", reason); rErr == nil {
-			savedRev = &rv
+		if strings.TrimSpace(a.Summary) != "" {
+			sm := strings.TrimSpace(a.Summary)
+			patch.Summary = &sm
 		}
-	}
-	upd, err := st.UpdateProject(ctx, cur.ID, patch)
+		if strings.TrimSpace(a.Stage) != "" {
+			stVal := domain.ProjectStage(strings.TrimSpace(a.Stage))
+			patch.Stage = &stVal
+		}
+		if a.Tags != nil {
+			patch.Tags = &a.Tags
+		}
+		nextDoc, docModified, err := a.editDocument(cur.MarkdownDoc)
+		if err != nil {
+			return store.ProjectPatch{}, false, err
+		}
+		if docModified {
+			patch.MarkdownDoc = &nextDoc
+		}
+		saveRev := docModified || patch.Title != nil || patch.Summary != nil
+		return patch, saveRev, nil
+	})
 	if err != nil {
 		return nil, err
 	}

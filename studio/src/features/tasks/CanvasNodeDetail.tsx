@@ -1,3 +1,4 @@
+import {ReviewHistory} from '../ai/ReviewHistory'
 import { lazy, Suspense, useContext, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { UNSAFE_NavigationContext } from 'react-router-dom'
@@ -82,6 +83,7 @@ export function CanvasNodeDetail({ node, asset, topic, digest, inside, readOnly,
               {inside.length ? <div className="weft-panel-rows">{inside.map((item) => <button key={item.id} type="button" className="weft-menu-row min-w-0" onClick={() => onGoTo(item.id)}><span className="min-w-0 flex-1 truncate">{item.title}</span></button>)}</div> : <p className="weft-panel-none">{ct('emptyGroup')}</p>}
             </section>
           )}
+        <ReviewHistory target={node.id}/>
         </>,
       )}
     </InspectorContent>

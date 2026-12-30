@@ -20,7 +20,7 @@
 
   /* A note: a dot where something was pressed, and the sheet it is written on beside it. */
   .weft-note { position: absolute; inset: 0; pointer-events: none; }
-  .weft-note > i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 14px; margin: -7px; border: 2px solid var(--bg-elevated); border-radius: 50%; background: var(--signal); box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
+  .weft-note > i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 14px; margin: -7px; border: 2px solid var(--bg-elevated); border-radius: 50%; background: var(--signal); }
   .weft-note-sheet { position: absolute; left: clamp(8px, calc(var(--x) - 148px), calc(100% - 304px)); top: calc(var(--y) + 16px); width: 296px; padding: 8px 12px 10px; border-radius: var(--radius-card); pointer-events: auto; }
   .weft-note[data-low] > .weft-note-sheet { top: auto; bottom: calc(100% - var(--y) + 16px); }
   .weft-note-sheet > header { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12px; line-height: 18px; }

@@ -30,9 +30,10 @@ export function createProject(body: CreateProjectRequest): Promise<CreatorProjec
   return request<CreatorProjectDTO>(BASE, { method: 'POST', body })
 }
 
-export function updateProject(id: string, body: UpdateProjectRequest): Promise<CreatorProjectDTO> {
+export function updateProject(id: string, body: UpdateProjectRequest, revision?: number): Promise<CreatorProjectDTO> {
   return request<CreatorProjectDTO>(`${BASE}/${encodePathSegment(id)}`, {
     method: 'PATCH',
+    ifMatch: revision ? String(revision) : undefined,
     body,
   })
 }

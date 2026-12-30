@@ -1,3 +1,4 @@
+import {ReviewHistory} from '../ai/ReviewHistory'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
@@ -197,6 +198,7 @@ export function AssetInspector({
         </Fold>
       </div>
 
+        <ReviewHistory target={asset.id}/>
       <AssetSimilarSection assetId={asset.id} currentAsset={asset} readOnly={readOnly} onSelectAsset={(id) => (onSelectAsset ? onSelectAsset(id) : setSelectedAssetId(id))} onSyncedTags={syncUpdated} />
     </div>
   )

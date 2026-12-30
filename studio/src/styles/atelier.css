@@ -2,15 +2,9 @@
    space separates first, one hairline second, and a shadow only marks something that really floats. */
 :root,
 [data-theme] {
-  --flat: 0 0 #0000;
-  --float:
-    0 1px 2px rgb(var(--shadow-rgb) / calc(.05 * var(--depth))),
-    0 12px 32px -8px rgb(var(--shadow-rgb) / calc(.16 * var(--depth)));
   --seg-on: var(--bg-surface);
   /* A switch that is off still has to be seen as one. */
   --switch-off: var(--line-control);
-  /* The one thing in a list that is where you are: a white key, raised by a hair. */
-  --raised: 0 0 0 .5px rgb(var(--shadow-rgb) / calc(.07 * var(--depth))), 0 1px 2.5px rgb(var(--shadow-rgb) / calc(.09 * var(--depth)));
   --stage-curated: var(--chart-2);
   --stage-building: var(--signal);
   --stage-realized: var(--ok);
@@ -26,13 +20,8 @@
   --grain-url: none;
 }
 
-/* The one thing a theme decides about shadow: its colour and how much of it the background needs. */
-:root,
-[data-theme="light"] { --shadow-rgb: 0 0 0; --depth: 1; }
-[data-theme="sage"] { --shadow-rgb: 16 34 24; --depth: 1; }
-[data-theme="sand"] { --shadow-rgb: 44 30 12; --depth: 1; }
-[data-theme="dark"] { --shadow-rgb: 0 0 0; --depth: 3.4; --raised: 0 1px 2px rgb(0 0 0 / .4), inset 0 .5px 0 rgb(255 255 255 / .1); --seg-on: color-mix(in oklab, var(--ink) 17%, var(--bg-surface)); }
-[data-theme="midnight"] { --shadow-rgb: 0 2 10; --depth: 3.4; --raised: 0 1px 2px rgb(0 0 0 / .4), inset 0 .5px 0 rgb(255 255 255 / .1); --seg-on: color-mix(in oklab, var(--ink) 17%, var(--bg-surface)); }
+[data-theme="dark"],
+[data-theme="midnight"] { --seg-on: color-mix(in oklab, var(--ink) 17%, var(--bg-surface)); }
 
 :root {
   /* Fullwidth punctuation and CJK/Latin spacing handled by the engine where it supports it. */

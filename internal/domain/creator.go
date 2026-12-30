@@ -138,12 +138,13 @@ type FolderPlace struct {
 
 // AssetUndoSnapshot captures the exact pre-mutation state of one asset for atomic undo.
 type AssetUndoSnapshot struct {
-	AssetID string     `json:"asset_id"`
-	Stage   AssetStage `json:"stage"`
-	Rating  int        `json:"rating"`
-	QA      QAStatus   `json:"qa_status"`
-	Tags    []AssetTag `json:"tags"`
-	Deleted bool       `json:"deleted,omitempty"`
+	DeleteRevision int64      `json:"delete_revision,omitempty"`
+	AssetID        string     `json:"asset_id"`
+	Stage          AssetStage `json:"stage"`
+	Rating         int        `json:"rating"`
+	QA             QAStatus   `json:"qa_status"`
+	Tags           []AssetTag `json:"tags"`
+	Deleted        bool       `json:"deleted,omitempty"`
 	// Join and Leave are what applying the snapshot does to folders. Only what a change really did is listed.
 	Join  []FolderPlace `json:"join,omitempty"`
 	Leave []string      `json:"leave,omitempty"`

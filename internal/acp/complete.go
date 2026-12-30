@@ -11,6 +11,7 @@ import (
 type ToolFreeRequest struct {
 	AgentID    string // empty: the built-in Agent
 	ProviderID string // built-in Agent only; empty: the Agent's own, otherwise the default provider
+	LocalOnly  bool   // require a loopback BYOK provider even after waiting for a slot
 	Model      string // empty: the Agent's or the provider's own
 	System     string
 	Prompt     string
@@ -26,6 +27,7 @@ type ToolFreeResult struct {
 	AgentID    string
 	AgentName  string
 	ProviderID string
+	LocalOnly  bool // require a loopback BYOK provider even after waiting for a slot
 	Model      string
 }
 
@@ -48,6 +50,9 @@ func (m *Manager) CompleteWithoutTools(ctx context.Context, req ToolFreeRequest)
 	ag, err := m.store.GetACPAgent(ctx, firstNonEmpty(req.AgentID, "weft-byok"))
 	if err != nil {
 		return ToolFreeResult{}, err
+	}
+	if req.LocalOnly && (ag.Kind != domain.AgentKindBYOK || req.ProviderID == "") {
+		return ToolFreeResult{}, domain.NewError(domain.ErrPreconditionRequired, "local review requires a selected BYOK provider")
 	}
 	if reason, _ := m.ToolFreeSupport(ctx, ag); reason != "" {
 		return ToolFreeResult{}, domain.NewError(domain.ErrPreconditionRequired, "this Agent cannot be used without tools").

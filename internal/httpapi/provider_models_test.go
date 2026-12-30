@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -289,4 +290,66 @@ func TestProviderChangesPreserveUneditedFields(t *testing.T) {
 	}
 	call(http.MethodDelete, path, nil, http.StatusOK)
 	call(http.MethodPatch, path, map[string]any{"name": "Old"}, http.StatusNotFound)
+}
+
+func TestProviderConnectionTestDoesNotBlockOtherProviderRequests(t *testing.T) {
+	srv, _ := newTestServer(t)
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"OK"}}]}`))
+	}))
+	defer peer.Close()
+
+	res := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/providers", builtinToken, map[string]any{
+		"kind": "openai_compatible", "name": "Slow", "base_url": peer.URL + "/v1", "default_model": "m",
+	})
+	if res.Code != http.StatusCreated {
+		t.Fatalf("create provider = %d: %s", res.Code, res.Body.String())
+	}
+	var p apitypes.AgentProviderDTO
+	if err := json.Unmarshal(res.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+
+	testDone := make(chan int, 1)
+	go func() {
+		r := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/providers/"+p.ID+":test", builtinToken, nil)
+		testDone <- r.Code
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("provider test never reached mock server")
+	}
+
+	listDone := make(chan int, 1)
+	go func() {
+		r := doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/providers", builtinToken, nil)
+		listDone <- r.Code
+	}()
+
+	select {
+	case code := <-listDone:
+		if code != http.StatusOK {
+			close(release)
+			t.Fatalf("GET providers returned %d while test in flight", code)
+		}
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		t.Fatal("GET providers blocked on agentMu while provider connection test was in flight")
+	}
+
+	close(release)
+	if code := <-testDone; code != http.StatusOK {
+		t.Fatalf("provider test returned %d", code)
+	}
 }

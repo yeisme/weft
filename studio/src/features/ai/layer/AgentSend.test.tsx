@@ -69,6 +69,10 @@ describe('the keyboard', () => {
     const box = () => screen.getByTestId('floating-agent-input')
     act(() => { tile.focus(); useUIStore.getState().toggleFloatingComposer() })
     await waitFor(() => expect(box()).toHaveFocus())
+    fireEvent.keyDown(box(), { key: 'Escape', isComposing: true })
+    expect(box()).toHaveFocus()
+    fireEvent.keyDown(box(), { key: 'Escape', keyCode: 229 })
+    expect(box()).toHaveFocus()
     fireEvent.keyDown(box(), { key: 'Escape' })
     expect(tile).toHaveFocus()
 

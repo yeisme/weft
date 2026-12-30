@@ -900,11 +900,11 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     expect(block).not.toHaveAttribute('data-find-active')
   })
 
-  it('keeps the draft and never restores over a failed save', async () => {
+  it('keeps the draft and never overwrites it when restore fails', async () => {
     const calls: RecordedCall[] = []
     mockProjectApi(calls, (url, method) => {
       if (url.endsWith('/revisions')) return json({ items: REVISIONS })
-      if (method === 'PATCH') return json({ error: 'save failed' }, 500)
+      if (method === 'POST' && url.endsWith(':restore')) return json({ error: 'restore failed' }, 500)
     })
     renderBuildPage('/build/prj_01')
     fireEvent.click(await screen.findByTestId('live-md-block-0'))
@@ -914,11 +914,10 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     fireEvent.keyDown(rich, { key: 'Escape' })
     clickOverflowAction('history')
     fireEvent.click(await screen.findByTestId('revision-restore-rev_1'))
-    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
-    await waitFor(() => expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty'))
-    expect(calls.some((c) => c.url.endsWith(':restore'))).toBe(false)
+    await waitFor(() => expect(within(screen.getByTestId('revisions-drawer')).getByRole('alert')).toBeInTheDocument())
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
     expect(screen.getByTestId('live-md-rendered-0')).toHaveTextContent('未保存的稿子')
-    expect(within(screen.getByTestId('revisions-drawer')).getByRole('alert')).toBeInTheDocument()
   })
 
   it('shows read-only guidance and offers no restore while the daemon is read-only', async () => {
@@ -2341,9 +2340,8 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
       (c) => c.method === 'POST' && c.url.endsWith('/revisions/rev_1:restore'),
     )
     expect(restoreIndex).toBeGreaterThan(-1)
-    expect(patchIndex).toBeGreaterThan(-1)
-    expect(patchIndex).toBeLessThan(restoreIndex)
-    expect(JSON.parse(calls[patchIndex]!.body)).toMatchObject({ title: '草稿标题' })
+    expect(patchIndex).toBe(-1)
+    expect(JSON.parse(calls[restoreIndex]!.body)).toMatchObject({ title: '草稿标题' })
   })
 })
 

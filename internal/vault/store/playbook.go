@@ -55,7 +55,7 @@ func (s *Store) ListPatternCards(ctx context.Context, filter PlaybookFilter) ([]
 
 func (s *Store) GetPatternCard(ctx context.Context, idOrSlug string) (domain.PatternCard, error) {
 	key := strings.TrimSpace(idOrSlug)
-	row := s.db.QueryRowContext(ctx, `
+	row := s.approvalReader().QueryRowContext(ctx, `
 		SELECT id, slug, title, summary, user_flow_json, states_matrix_json, layout_notes_md,
 		       acceptance_json, snippet_html_blob_sha256, source_asset_ids_json, source_screen_id,
 		       tags_json, rating, use_count, visibility, created_at, updated_at
@@ -291,7 +291,7 @@ func (s *Store) ListPromptRecipes(ctx context.Context, filter PlaybookFilter) ([
 
 func (s *Store) GetPromptRecipe(ctx context.Context, idOrSlug string) (domain.PromptRecipe, error) {
 	key := strings.TrimSpace(idOrSlug)
-	row := s.db.QueryRowContext(ctx, `
+	row := s.approvalReader().QueryRowContext(ctx, `
 		SELECT id, slug, title, summary, category, template_body, variables_json,
 		       negative_constraints, target_surface, model_hint, proof_asset_id, proof_screen_id,
 		       source_kind, tags_json, rating, use_count, visibility, last_used_at, created_at, updated_at
@@ -524,7 +524,7 @@ func (s *Store) ListTasteRules(ctx context.Context, scope string, enabledOnly, i
 }
 
 func (s *Store) GetTasteRule(ctx context.Context, id string) (domain.TasteRule, error) {
-	row := s.db.QueryRowContext(ctx, `
+	row := s.approvalReader().QueryRowContext(ctx, `
 		SELECT id, kind, scope, title, rule_text, rationale, evidence_refs_json, confidence, enabled, private_only, created_at, updated_at
 		FROM taste_rules WHERE id=?`, id)
 	r, err := scanTasteRule(row)
@@ -698,7 +698,7 @@ func (s *Store) ListDistillInbox(ctx context.Context, status, kind string) ([]do
 }
 
 func (s *Store) GetDistillInboxItem(ctx context.Context, id string) (domain.DistillInboxItem, error) {
-	row := s.db.QueryRowContext(ctx, `
+	row := s.approvalReader().QueryRowContext(ctx, `
 		SELECT id, proposal_kind, trigger_source, title, summary, payload_json, source_refs_json, status, committed_ref_id, created_at, updated_at
 		FROM distill_inbox WHERE id=?`, id)
 	it, err := scanDistillInbox(row)
@@ -756,9 +756,8 @@ func (s *Store) UpdateDistillInboxStatus(ctx context.Context, id string, status 
 	}
 	cur.UpdatedAt = time.Now().UTC()
 	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		_, err := conn.ExecContext(ctx, `UPDATE distill_inbox SET status=?, committed_ref_id=?, updated_at=? WHERE id=?`,
+		return execOne(ctx, conn, `UPDATE distill_inbox SET status=?, committed_ref_id=?, updated_at=? WHERE id=? AND status='pending'`,
 			string(cur.Status), cur.CommittedRefID, formatTime(cur.UpdatedAt), cur.ID)
-		return err
 	})
 	return cur, err
 }
@@ -842,7 +841,7 @@ func (s *Store) ResolveTagAlias(ctx context.Context, raw string) string {
 		return ""
 	}
 	var canon string
-	if err := s.db.QueryRowContext(ctx, `SELECT canonical_key FROM tag_aliases WHERE alias_key = ?`, norm).Scan(&canon); err == nil && canon != "" {
+	if err := s.approvalReader().QueryRowContext(ctx, `SELECT canonical_key FROM tag_aliases WHERE alias_key = ?`, norm).Scan(&canon); err == nil && canon != "" {
 		return canon
 	}
 	return norm

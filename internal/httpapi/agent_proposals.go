@@ -13,10 +13,7 @@ import (
 // Kinds owned by the skills engine (including document patches) must
 // fall through without being consumed by the HTTP integration.
 func (s *Server) applyAgentProposal(ctx context.Context, prop domain.AgentProposal) (string, string, bool, error) {
-	st, err := s.metadataStore()
-	if err != nil {
-		return "", "", true, err
-	}
+	var err error
 	args := proposalFields(prop.PatchPayload)
 	var result string
 	switch prop.Kind {
@@ -26,22 +23,31 @@ func (s *Server) applyAgentProposal(ctx context.Context, prop domain.AgentPropos
 		result, err = s.applyPrototypeFix(ctx, args)
 	case "prototype_edit":
 		result, err = s.applyPrototypeEdit(ctx, args)
-	case "canvas_auto_layout":
-		result, err = s.applyCanvasLayout(ctx, st, args)
-	case "canvas_export_project":
-		result, err = s.applyCanvasExport(ctx, st, args)
-	case "project_sync_checklist":
-		result, err = s.applyChecklistSync(ctx, st, args)
 	case "project_to_prototype":
 		result, err = s.applyPrototypeFromProject(ctx, args)
-	case "task_create":
-		result, err = s.applyTaskCreation(ctx, st, args)
-	case "collection_create":
-		result, err = s.applyCollectionCreation(ctx, st, args)
 	default:
 		return "", "", false, nil
 	}
 	return "", result, true, err
+}
+
+func (s *Server) applyLocalProposal(ctx context.Context, st *store.Store, prop domain.AgentProposal) (message string, publish func(*store.Store), handled bool, err error) {
+	args := proposalFields(prop.PatchPayload)
+	switch prop.Kind {
+	case "canvas_auto_layout":
+		message, publish, err = s.applyCanvasLayout(ctx, st, args)
+	case "canvas_export_project":
+		message, publish, err = s.applyCanvasExport(ctx, st, args)
+	case "project_sync_checklist":
+		message, publish, err = s.applyChecklistSync(ctx, st, args)
+	case "task_create":
+		message, publish, err = s.applyTaskCreation(ctx, st, args)
+	case "collection_create":
+		message, publish, err = s.applyCollectionCreation(ctx, st, args)
+	default:
+		return "", nil, false, nil
+	}
+	return message, publish, true, err
 }
 
 func (s *Server) applyExternalCall(ctx context.Context, args proposalFields) (string, error) {
@@ -97,27 +103,30 @@ func (s *Server) applyPrototypeEdit(ctx context.Context, args proposalFields) (s
 	return fmt.Sprintf("Updated screen %q to v%d (resolved %d pins)", sc.Title, sc.Revision, resolved), nil
 }
 
-func (s *Server) applyCanvasLayout(ctx context.Context, st *store.Store, args proposalFields) (string, error) {
+func (s *Server) applyCanvasLayout(ctx context.Context, st *store.Store, args proposalFields) (string, func(*store.Store), error) {
 	boardID := args.boardID()
 	nodes, _, gErr := st.GetCanvasBoard(ctx, boardID)
 	if gErr != nil {
-		return "", gErr
+		return "", nil, gErr
 	}
 	updates := store.ComputeCanvasAutoLayout(nodes)
+	var publish func(*store.Store)
 	if len(updates) > 0 {
 		if _, uErr := st.BatchUpdateCanvasLayout(ctx, boardID, updates); uErr != nil {
-			return "", uErr
+			return "", nil, uErr
 		}
-		s.publishEvent(ctx, domain.EventCanvasUpdated, map[string]any{"op": "auto_layout", "board_id": boardID, "updated": len(updates)})
+		publish = func(*store.Store) {
+			s.publishEvent(ctx, domain.EventCanvasUpdated, map[string]any{"op": "auto_layout", "board_id": boardID, "updated": len(updates)})
+		}
 	}
-	return fmt.Sprintf("Arranged %d cards on Canvas %q", len(updates), boardID), nil
+	return fmt.Sprintf("Arranged %d cards on Canvas %q", len(updates), boardID), publish, nil
 }
 
-func (s *Server) applyCanvasExport(ctx context.Context, st *store.Store, args proposalFields) (string, error) {
+func (s *Server) applyCanvasExport(ctx context.Context, st *store.Store, args proposalFields) (string, func(*store.Store), error) {
 	boardID := args.boardID()
 	boardTitle, md, nodes, _, bErr := st.BuildCanvasBoardMarkdown(ctx, boardID)
 	if bErr != nil {
-		return "", bErr
+		return "", nil, bErr
 	}
 	title := args.text("title")
 	if title == "" {
@@ -128,25 +137,29 @@ func (s *Server) applyCanvasExport(ctx context.Context, st *store.Store, args pr
 		Title: title, Stage: domain.ProjectBuilding, MarkdownDoc: md,
 	}, assetIDs)
 	if cErr != nil {
-		return "", cErr
+		return "", nil, cErr
 	}
-	if s.index != nil {
-		s.index.SyncProjects(ctx, st)
+	publish := func(st *store.Store) {
+		if s.index != nil {
+			s.index.SyncProjects(ctx, st)
+		}
+		s.publishEvent(ctx, domain.EventCreatorProject, map[string]string{"op": "created", "id": p.ID, "stage": string(p.Stage)})
+		s.invalidateCacheDomains(projectMutationDomains...)
 	}
-	s.publishEvent(ctx, domain.EventCreatorProject, map[string]string{"op": "created", "id": p.ID, "stage": string(p.Stage)})
-	s.invalidateCacheDomains(projectMutationDomains...)
-	return fmt.Sprintf("Created Build project %q from Canvas %q", p.Title, boardID), nil
+	return fmt.Sprintf("Created Build project %q from Canvas %q", p.Title, boardID), publish, nil
 }
 
-func (s *Server) applyChecklistSync(ctx context.Context, st *store.Store, args proposalFields) (string, error) {
+func (s *Server) applyChecklistSync(ctx context.Context, st *store.Store, args proposalFields) (string, func(*store.Store), error) {
 	projID := args.text("project_id")
 	res, sErr := st.SyncProjectChecklistTasks(ctx, projID, args.flag("sync_back"))
 	if sErr != nil {
-		return "", sErr
+		return "", nil, sErr
 	}
-	s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "checklist_synced", "project_id": projID})
-	s.publishEvent(ctx, domain.EventCreatorProject, map[string]string{"op": "updated", "id": projID})
-	return fmt.Sprintf("Synced checklist: %d created, %d updated", res.Created, res.Updated), nil
+	publish := func(st *store.Store) {
+		s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "checklist_synced", "project_id": projID})
+		s.publishEvent(ctx, domain.EventCreatorProject, map[string]string{"op": "updated", "id": projID})
+	}
+	return fmt.Sprintf("Synced checklist: %d created, %d updated", res.Created, res.Updated), publish, nil
 }
 
 func (s *Server) applyPrototypeFromProject(ctx context.Context, args proposalFields) (string, error) {
@@ -164,7 +177,7 @@ func (s *Server) applyPrototypeFromProject(ctx context.Context, args proposalFie
 	return fmt.Sprintf("Synthesized Prototype %q (%d screens, id=%s)", proto.Title, len(proto.Screens), proto.ID), nil
 }
 
-func (s *Server) applyTaskCreation(ctx context.Context, st *store.Store, args proposalFields) (string, error) {
+func (s *Server) applyTaskCreation(ctx context.Context, st *store.Store, args proposalFields) (string, func(*store.Store), error) {
 	tk, cErr := st.CreateTask(ctx, domain.CreatorTask{
 		Title:         args.text("title"),
 		DescriptionMD: args.text("description_md"),
@@ -174,13 +187,15 @@ func (s *Server) applyTaskCreation(ctx context.Context, st *store.Store, args pr
 		TopicID:       args.text("topic_id"),
 	})
 	if cErr != nil {
-		return "", cErr
+		return "", nil, cErr
 	}
-	s.publishEvent(ctx, domain.EventCreatorTask, map[string]string{"op": "created", "id": tk.ID})
-	return fmt.Sprintf("Created task %q", tk.Title), nil
+	publish := func(st *store.Store) {
+		s.publishEvent(ctx, domain.EventCreatorTask, map[string]string{"op": "created", "id": tk.ID})
+	}
+	return fmt.Sprintf("Created task %q", tk.Title), publish, nil
 }
 
-func (s *Server) applyCollectionCreation(ctx context.Context, st *store.Store, args proposalFields) (string, error) {
+func (s *Server) applyCollectionCreation(ctx context.Context, st *store.Store, args proposalFields) (string, func(*store.Store), error) {
 	colKind := domain.CollectionKind(args.text("kind"))
 	if colKind == "" {
 		colKind = domain.CollectionFolder
@@ -192,11 +207,13 @@ func (s *Server) applyCollectionCreation(ctx context.Context, st *store.Store, a
 		QueryExpr: args.text("query_expr"),
 	})
 	if cErr != nil {
-		return "", cErr
+		return "", nil, cErr
 	}
-	if s.index != nil {
-		s.index.SyncCollections(ctx, st)
+	publish := func(st *store.Store) {
+		if s.index != nil {
+			s.index.SyncCollections(ctx, st)
+		}
+		s.publishEvent(ctx, domain.EventVaultCollection, map[string]string{"op": "created", "id": col.ID})
 	}
-	s.publishEvent(ctx, domain.EventVaultCollection, map[string]string{"op": "created", "id": col.ID})
-	return fmt.Sprintf("Created folder %q", col.Name), nil
+	return fmt.Sprintf("Created folder %q", col.Name), publish, nil
 }

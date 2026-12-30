@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/yeisme/weft/internal/domain"
 )
@@ -141,7 +142,9 @@ func (s *Store) CreateProject(ctx context.Context, p domain.CreatorProject, init
 	var created domain.CreatorProject
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		var exists int
-		_ = conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM creator_projects WHERE slug=?`, p.Slug).Scan(&exists)
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM creator_projects WHERE slug=?`, p.Slug).Scan(&exists); err != nil {
+			return err
+		}
 		if exists > 0 {
 			p.Slug += "-" + strings.ToLower(p.ID[len(p.ID)-6:])
 		}
@@ -155,7 +158,9 @@ func (s *Store) CreateProject(ctx context.Context, p domain.CreatorProject, init
 		}
 		for i, aid := range initialAssetIDs {
 			if aid = strings.TrimSpace(aid); aid != "" {
-				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO project_assets(project_id,asset_id,role,position,added_at) SELECT ?,id,'inspiration',?,? FROM assets WHERE id=? AND deleted_at IS NULL`, p.ID, float64(i+1), formatTime(now), aid)
+				if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO project_assets(project_id,asset_id,role,position,added_at) SELECT ?,id,'inspiration',?,? FROM assets WHERE id=? AND deleted_at IS NULL`, p.ID, float64(i+1), formatTime(now), aid); err != nil {
+					return err
+				}
 			}
 		}
 		var err error
@@ -175,77 +180,135 @@ func (s *Store) UpdateProject(ctx context.Context, id string, patch ProjectPatch
 		if err != nil {
 			return err
 		}
-		if patch.Title != nil {
-			if cur.Title = strings.TrimSpace(*patch.Title); cur.Title == "" {
-				return domain.NewError(domain.ErrInvalidArgument, "project title cannot be empty")
-			}
-		}
-		if patch.Summary != nil {
-			cur.Summary = *patch.Summary
-		}
-		if patch.Stage != nil {
-			if !patch.Stage.Valid() {
-				return domain.NewError(domain.ErrInvalidArgument, "invalid project stage")
-			}
-			cur.Stage = *patch.Stage
-		}
-		if patch.MarkdownDoc != nil {
-			cur.MarkdownDoc = *patch.MarkdownDoc
-		}
-		if patch.AppendMarkdown != nil {
-			if text := strings.TrimSpace(*patch.AppendMarkdown); text != "" {
-				cur.MarkdownDoc = strings.TrimLeft(strings.TrimRight(cur.MarkdownDoc, " \t\n")+"\n\n"+text+"\n", "\n")
-			}
-		}
-		if patch.CoverAssetID != nil {
-			cur.CoverAssetID = strings.TrimSpace(*patch.CoverAssetID)
-		}
-		if patch.LicenseTier != nil {
-			if !patch.LicenseTier.Valid() {
-				return domain.NewError(domain.ErrInvalidArgument, "invalid license tier")
-			}
-			cur.LicenseTier = *patch.LicenseTier
-		}
-		if patch.PriceCents != nil {
-			cur.PriceCents = max(0, *patch.PriceCents)
-		}
-		if patch.Currency != nil && strings.TrimSpace(*patch.Currency) != "" {
-			cur.Currency = strings.ToUpper(strings.TrimSpace(*patch.Currency))
-		}
-		if patch.SalesCount != nil {
-			cur.SalesCount = max(0, *patch.SalesCount)
-		}
-		if patch.RevenueCents != nil {
-			cur.RevenueCents = max(0, *patch.RevenueCents)
-		}
-		if patch.ShowcaseURL != nil {
-			cur.ShowcaseURL = strings.TrimSpace(*patch.ShowcaseURL)
-		}
-		if patch.HideBranding != nil {
-			cur.HideBranding = *patch.HideBranding
-		}
-		if patch.CustomFooter != nil {
-			cur.CustomFooter = *patch.CustomFooter
-		}
-		if patch.Tags != nil {
-			cur.Tags = *patch.Tags
-		}
-		if cur.Tags == nil {
-			cur.Tags = []string{}
-		}
-		tagsJSON, _ := json.Marshal(cur.Tags)
-		if _, err := conn.ExecContext(ctx,
-			`UPDATE creator_projects SET title=?,summary=?,stage=?,markdown_doc=?,cover_asset_id=?,license_tier=?,price_cents=?,currency=?,sales_count=?,revenue_cents=?,showcase_url=?,hide_branding=?,custom_footer=?,tags_json=?,revision=revision+1,updated_at=? WHERE id=?`,
-			cur.Title, cur.Summary, string(cur.Stage), cur.MarkdownDoc, nullIfEmpty(cur.CoverAssetID),
-			string(cur.LicenseTier), cur.PriceCents, cur.Currency, cur.SalesCount, cur.RevenueCents,
-			cur.ShowcaseURL, cur.HideBranding, cur.CustomFooter, string(tagsJSON), formatTime(time.Now().UTC()), cur.ID,
-		); err != nil {
-			return err
-		}
-		updated, err = loadProject(ctx, conn, cur.ID, true)
+		updated, err = applyProjectPatchTx(ctx, conn, cur, patch)
 		return err
 	})
 	return updated, err
+}
+
+// UpdateProjectWithRevision atomically snapshots the pre-edit project state
+// (when saveRevision is true) and applies the computed patch in a single write
+// transaction. If the snapshot fails, the project is not modified.
+func (s *Store) UpdateProjectWithRevision(
+	ctx context.Context,
+	id, actor, reason string,
+	prepare func(cur domain.CreatorProject) (patch ProjectPatch, saveRevision bool, err error),
+) (domain.CreatorProject, *domain.ProjectRevision, error) {
+	if strings.TrimSpace(id) == "" {
+		return domain.CreatorProject{}, nil, domain.NewError(domain.ErrInvalidArgument, "project id is required")
+	}
+	if strings.TrimSpace(actor) == "" {
+		actor = "user"
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "edit"
+	}
+	var updated domain.CreatorProject
+	var savedRev *domain.ProjectRevision
+	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		cur, err := loadProject(ctx, conn, id, false)
+		if err != nil {
+			return err
+		}
+		patch, saveRev, err := prepare(cur)
+		if err != nil {
+			return err
+		}
+		if saveRev {
+			rev := domain.ProjectRevision{
+				ID:          "rev_" + NewULID(),
+				ProjectID:   cur.ID,
+				Title:       cur.Title,
+				Summary:     cur.Summary,
+				MarkdownDoc: cur.MarkdownDoc,
+				Actor:       actor,
+				Reason:      reason,
+				CharCount:   utf8.RuneCountInString(cur.MarkdownDoc),
+				CreatedAt:   formatTime(time.Now().UTC()),
+			}
+			if err := insertProjectRevisionTx(ctx, conn, rev); err != nil {
+				return err
+			}
+			savedRev = &rev
+		}
+		updated, err = applyProjectPatchTx(ctx, conn, cur, patch)
+		return err
+	})
+	if err != nil {
+		return domain.CreatorProject{}, nil, err
+	}
+	return updated, savedRev, nil
+}
+
+func applyProjectPatchTx(ctx context.Context, conn *sql.Conn, cur domain.CreatorProject, patch ProjectPatch) (domain.CreatorProject, error) {
+	if patch.Title != nil {
+		if cur.Title = strings.TrimSpace(*patch.Title); cur.Title == "" {
+			return domain.CreatorProject{}, domain.NewError(domain.ErrInvalidArgument, "project title cannot be empty")
+		}
+	}
+	if patch.Summary != nil {
+		cur.Summary = *patch.Summary
+	}
+	if patch.Stage != nil {
+		if !patch.Stage.Valid() {
+			return domain.CreatorProject{}, domain.NewError(domain.ErrInvalidArgument, "invalid project stage")
+		}
+		cur.Stage = *patch.Stage
+	}
+	if patch.MarkdownDoc != nil {
+		cur.MarkdownDoc = *patch.MarkdownDoc
+	}
+	if patch.AppendMarkdown != nil {
+		if text := strings.TrimSpace(*patch.AppendMarkdown); text != "" {
+			cur.MarkdownDoc = strings.TrimLeft(strings.TrimRight(cur.MarkdownDoc, " \t\n")+"\n\n"+text+"\n", "\n")
+		}
+	}
+	if patch.CoverAssetID != nil {
+		cur.CoverAssetID = strings.TrimSpace(*patch.CoverAssetID)
+	}
+	if patch.LicenseTier != nil {
+		if !patch.LicenseTier.Valid() {
+			return domain.CreatorProject{}, domain.NewError(domain.ErrInvalidArgument, "invalid license tier")
+		}
+		cur.LicenseTier = *patch.LicenseTier
+	}
+	if patch.PriceCents != nil {
+		cur.PriceCents = max(0, *patch.PriceCents)
+	}
+	if patch.Currency != nil && strings.TrimSpace(*patch.Currency) != "" {
+		cur.Currency = strings.ToUpper(strings.TrimSpace(*patch.Currency))
+	}
+	if patch.SalesCount != nil {
+		cur.SalesCount = max(0, *patch.SalesCount)
+	}
+	if patch.RevenueCents != nil {
+		cur.RevenueCents = max(0, *patch.RevenueCents)
+	}
+	if patch.ShowcaseURL != nil {
+		cur.ShowcaseURL = strings.TrimSpace(*patch.ShowcaseURL)
+	}
+	if patch.HideBranding != nil {
+		cur.HideBranding = *patch.HideBranding
+	}
+	if patch.CustomFooter != nil {
+		cur.CustomFooter = *patch.CustomFooter
+	}
+	if patch.Tags != nil {
+		cur.Tags = *patch.Tags
+	}
+	if cur.Tags == nil {
+		cur.Tags = []string{}
+	}
+	tagsJSON, _ := json.Marshal(cur.Tags)
+	if _, err := conn.ExecContext(ctx,
+		`UPDATE creator_projects SET title=?,summary=?,stage=?,markdown_doc=?,cover_asset_id=?,license_tier=?,price_cents=?,currency=?,sales_count=?,revenue_cents=?,showcase_url=?,hide_branding=?,custom_footer=?,tags_json=?,revision=revision+1,updated_at=? WHERE id=?`,
+		cur.Title, cur.Summary, string(cur.Stage), cur.MarkdownDoc, nullIfEmpty(cur.CoverAssetID),
+		string(cur.LicenseTier), cur.PriceCents, cur.Currency, cur.SalesCount, cur.RevenueCents,
+		cur.ShowcaseURL, cur.HideBranding, cur.CustomFooter, string(tagsJSON), formatTime(time.Now().UTC()), cur.ID,
+	); err != nil {
+		return domain.CreatorProject{}, err
+	}
+	return loadProject(ctx, conn, cur.ID, true)
 }
 
 func (s *Store) DeleteProject(ctx context.Context, id string) error {

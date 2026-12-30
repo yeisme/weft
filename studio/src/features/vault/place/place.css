@@ -126,7 +126,7 @@
 
 /* Several things picked: they lie on each other like prints on a table. */
 .weft-pile { position: relative; display: grid; place-items: center; height: 168px; margin-bottom: 10px; }
-.weft-pile img { grid-area: 1 / 1; max-width: 58%; max-height: 128px; border-radius: 7px; box-shadow: 0 0 0 3px var(--bg-surface), 0 4px 14px rgb(0 0 0 / .18); transform: translateX(calc((var(--i) - 1.5) * 26px)) rotate(calc((var(--i) - 1.5) * 5deg)); }
+.weft-pile img { grid-area: 1 / 1; max-width: 58%; max-height: 128px; border-radius: 7px; outline: 1px solid var(--bg-surface); transform: translateX(calc((var(--i) - 1.5) * 26px)) rotate(calc((var(--i) - 1.5) * 5deg)); }
 .weft-pile[data-count="1"] img { transform: none; }
 .weft-pile[data-count="2"] img { transform: translateX(calc((var(--i) - .5) * 44px)) rotate(calc((var(--i) - .5) * 7deg)); }
 .weft-pile b { color: var(--ink-3); font-size: 40px; font-weight: 600; }

@@ -59,7 +59,7 @@
 .run-branch .run-result > svg { margin-top: 2px; color: var(--thread); }
 
 .run-seen { display: flex; margin-left: 4px; }
-.run-seen img { width: 27px; height: 27px; border: 1.5px solid #fffefb; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 .5px rgb(0 0 0 / .2), 0 1px 3px rgb(0 0 0 / .2); }
+.run-seen img { width: 27px; height: 27px; border: 1px solid var(--bg-surface); border-radius: 4px; object-fit: cover; }
 .run-seen img + img { margin-left: -9px; }
 
 .run-note { display: flex; align-items: center; gap: 7px; margin: 7px 9px 1px; color: var(--ink-3); font-size: var(--text-ui); font-variant-numeric: tabular-nums; }

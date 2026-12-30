@@ -5,6 +5,7 @@ const words = {
   patterns: ['模式卡', 'Patterns'],
   prompts: ['提示词', 'Prompts'],
   taste: ['品味', 'Taste'],
+  templates: ['模板', 'Templates'],
   inbox: ['收件箱', 'Inbox'],
   about: ['关于什么', 'About'],
   all: ['全部', 'All'],

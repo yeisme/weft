@@ -11,7 +11,7 @@ export function PlaybookRail() {
   const { drawer, item } = usePlaybookRoute()
   const patterns = useCards('patterns').data
   const prompts = useCards('prompts').data
-  const counts = { patterns: patterns?.total, prompts: prompts?.total, taste: useTasteRules().data?.total, inbox: useSuggestions().data?.total }
+  const counts = { templates: undefined, patterns: patterns?.total, prompts: prompts?.total, taste: useTasteRules().data?.total, inbox: useSuggestions().data?.total }
   const cards = (drawer === 'prompts' ? prompts : drawer === 'patterns' ? patterns : undefined)?.items ?? []
   const { Icon } = DRAWERS.find(({ id }) => id === drawer)!
   return (

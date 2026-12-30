@@ -4,13 +4,13 @@
 [data-theme="dark"] .weft-pocket, [data-theme="midnight"] .weft-pocket { --folder: #6d6d75; }
 .weft-pocket-body { position: relative; aspect-ratio: 1.32; border-radius: 12px; }
 .weft-pocket-back { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in oklab, var(--folder) 78%, var(--bg-canvas)); }
-.weft-pocket img { position: absolute; left: 50%; top: 11%; width: 56%; aspect-ratio: 1.3; border-radius: 6px; object-fit: cover; box-shadow: 0 0 0 2px #fff, 0 2px 8px rgb(0 0 0 / .22); transform-origin: 50% 120%; }
+.weft-pocket img { position: absolute; left: 50%; top: 11%; width: 56%; aspect-ratio: 1.3; border-radius: 6px; object-fit: cover; outline: 1px solid var(--bg-surface); transform-origin: 50% 120%; }
 .weft-pocket img:nth-of-type(1) { z-index: 3; transform: translate(-50%, 0) rotate(-1.5deg); }
 .weft-pocket img:nth-of-type(2) { z-index: 2; transform: translate(-72%, 5%) rotate(-9deg); }
 .weft-pocket img:nth-of-type(3) { z-index: 1; transform: translate(-28%, 4%) rotate(8deg); }
 .weft-pocket[data-prints="1"] img { transform: translate(-50%, 0) rotate(-2deg); }
-.weft-pocket-front { position: absolute; z-index: 4; inset: 41% 0 0; border-radius: 9px 9px 12px 12px; background: color-mix(in oklab, var(--folder) 34%, var(--bg-canvas)); box-shadow: inset 0 1px 0 color-mix(in oklab, white 55%, transparent), 0 -3px 9px -3px rgb(0 0 0 / .13); transform-origin: 50% 100%; }
-[data-theme="dark"] .weft-pocket-front, [data-theme="midnight"] .weft-pocket-front { background: color-mix(in oklab, var(--folder) 58%, var(--bg-canvas)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 -3px 9px -3px rgb(0 0 0 / .4); }
+.weft-pocket-front { position: absolute; z-index: 4; inset: 41% 0 0; border-radius: 9px 9px 12px 12px; background: color-mix(in oklab, var(--folder) 34%, var(--bg-canvas)); transform-origin: 50% 100%; }
+[data-theme="dark"] .weft-pocket-front, [data-theme="midnight"] .weft-pocket-front { background: color-mix(in oklab, var(--folder) 58%, var(--bg-canvas)); }
 .weft-pocket-front > svg { position: absolute; right: 10px; bottom: 9px; color: color-mix(in oklab, var(--folder) 62%, var(--ink)); }
 
 .weft-pocket-name { margin-top: 8px; padding: 0 3px; overflow: hidden; color: var(--ink); font-size: 13px; line-height: 19px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }

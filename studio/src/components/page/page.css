@@ -110,7 +110,7 @@
   .weft-line-words [data-tone="warn"] { color: var(--star); }
   .weft-line-words [data-tone="bad"] { color: var(--danger); }
   .weft-line-sign { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; color: var(--ink-2); }
-  .weft-line[data-off] > :is(.weft-line-sign, .weft-line-words) { opacity: .55; }
+  .weft-line[data-off] > :is(.weft-line-sign, .weft-line-words) { color: var(--ink-3); }
   .weft-line-facts { display: flex; flex: none; align-items: center; gap: 14px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
   .weft-line-facts > * { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
   .weft-line-acts { position: relative; z-index: 1; display: flex; flex: none; align-items: center; gap: 2px; margin-right: -6px; opacity: 0; }
@@ -376,8 +376,11 @@
     .weft-page-tools .weft-new { margin-inline: 0; }
     .weft-page-tools .weft-new > button:first-child { width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--ink); background: transparent; }
     .weft-page-tools .weft-new > button:first-child > span, .weft-page-tools .weft-new > button:last-of-type { display: none; }
-    .weft-pick-bar { width: 100%; height: 52px; padding: 0 4px 0 12px; overflow-x: auto; scrollbar-width: none; }
-    .weft-pick-bar .weft-tool { justify-content: center; width: 44px; padding: 0; }
+    .weft-pick-bar { width: auto; max-width: 100%; height: 48px; padding: 0 4px 0 10px; gap: 0; overflow-x: auto; scrollbar-width: none; }
+    .weft-pick-bar .weft-pick-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: 4px; font-size: 12px; }
+    .weft-pick-bar > hr { margin: 0 2px; }
+    .weft-pick-bar .weft-tool { justify-content: center; min-width: 44px; width: 44px; height: 44px; padding: 0; }
+    .weft-pick-bar .weft-icon-btn { min-width: 44px; width: 44px; height: 44px; }
     .weft-pick-bar .weft-tool > span { display: none; }
     .weft-part { padding-block: 14px 20px; }
     .weft-part-head:has(> .weft-icon-btn) { min-height: 48px; padding-right: 52px; align-items: center; }

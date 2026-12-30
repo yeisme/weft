@@ -1,0 +1,81 @@
+.ev-shade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  justify-content: flex-end;
+  background: var(--scrim);
+}
+[data-ev-theme='weft'] {
+  --ev-border: var(--line);
+  --ev-bg: var(--bg-surface);
+  background: var(--ev-bg);
+  color: var(--ink);
+  width: min(100%, 480px);
+  border-left: 1px solid var(--ev-border);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  padding: 0 20px 36px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+[data-ev-theme='weft'] header,
+.ev-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+}
+[data-ev-theme='weft'] header {
+  position: sticky;
+  top: 0;
+  background: var(--ev-bg);
+  padding-block: 10px;
+  z-index: 1;
+}
+[data-ev-theme='weft'] h2 {
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+[data-ev-theme='weft'] section {
+  border-top: 1px solid var(--ev-border);
+  padding: 8px 0 16px;
+}
+[data-ev-theme='weft'] :is(small, p),
+.ev-title span,
+.ev-actions {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.ev-title span {
+  flex: none;
+}
+[data-ev-theme='weft'] p {
+  margin-block: 10px;
+}
+.ev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+.ev-notes {
+  max-height: 15dvh;
+  overflow: auto;
+}
+.ev-preview {
+  max-height: min(30dvh, 220px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 767px) {
+  :is(.ev-actions, [data-ev-theme='weft']) :is(button, select, input) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

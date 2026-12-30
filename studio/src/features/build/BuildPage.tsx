@@ -53,7 +53,7 @@ export function BuildPage() {
     void qc.invalidateQueries({ queryKey: queryKeys.insights })
   }
 
-  const handleCreateProject = async (cleanTitle: string, cleanSummary: string) => {
+  const handleCreateProject = async (cleanTitle: string, cleanSummary: string,markdown?:string) => {
     const starterDoc =
       locale === 'zh-CN'
         ? `# ${cleanTitle}\n\n## 目标\n- [ ] 明确作品交付范围\n\n## 交付清单\n- [ ] 整理核心素材并打包\n`
@@ -63,7 +63,7 @@ export function BuildPage() {
         title: cleanTitle,
         summary: cleanSummary,
         stage: 'building',
-        markdown_doc: starterDoc,
+        markdown_doc: markdown??starterDoc,
       })
       invalidate()
       navigate(buildBuildUrl(created.id))
@@ -87,7 +87,7 @@ export function BuildPage() {
   const zh = locale === 'zh-CN'
   const sheets = (
     <>
-      {making && !daemonReadonly && <NewDocumentModal onClose={() => useDocSheets.setState({ making: false })} onCreate={async (title, summary) => { await handleCreateProject(title, summary); useDocSheets.setState({ making: false }) }} />}
+      {making && !daemonReadonly && <NewDocumentModal onClose={() => useDocSheets.setState({ making: false })} onCreate={async (title, summary,markdown) => { await handleCreateProject(title, summary,markdown); useDocSheets.setState({ making: false }) }} />}
       {deleting && (
         <Question testId="build-delete" title={zh ? `删除「${deleting.title}」？` : `Delete “${deleting.title}”?`} yes={t('common.delete')} onNo={() => useDocSheets.setState({ deleting: null })}
           body={zh ? '文档和它的历史版本都会删掉，不能撤销。里面引用的素材会留下。' : 'The document and its earlier versions are deleted. This cannot be undone. The assets it uses stay.'}

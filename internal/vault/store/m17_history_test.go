@@ -140,3 +140,90 @@ func TestPurgeTrashItemKeepsRenderEvidenceOutput(t *testing.T) {
 		t.Fatalf("RestoreTrash = (%+v, %v)", restored, err)
 	}
 }
+
+func TestRestoreProjectRevisionProtectsTargetAtMaxHistory(t *testing.T) {
+	ctx := context.Background()
+	f := newFolderFixture(t)
+	proj, err := f.st.CreateProject(ctx, domain.CreatorProject{
+		Title: "Draft", Summary: "Initial", Stage: domain.ProjectBuilding, MarkdownDoc: "v0",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 30; i++ {
+		if _, err := f.st.SaveProjectRevision(ctx, proj.ID, "Draft", "Initial", "rev-"+string(rune('A'+i%26)), "user", "edit"); err != nil {
+			t.Fatalf("SaveProjectRevision %d: %v", i, err)
+		}
+	}
+	revs, err := f.st.ListProjectRevisions(ctx, proj.ID)
+	if err != nil || len(revs) != 30 {
+		t.Fatalf("expected 30 revisions, got %d (%v)", len(revs), err)
+	}
+	oldest := revs[len(revs)-1]
+
+	restored, err := f.st.RestoreProjectRevisionWithDraft(ctx, proj.ID, oldest.ID, &store.ProjectRevisionDraft{
+		Title: "Unsaved Title", Summary: "Unsaved Summary", MarkdownDoc: "unsaved draft body",
+	})
+	if err != nil {
+		t.Fatalf("RestoreProjectRevisionWithDraft: %v", err)
+	}
+	if restored.MarkdownDoc != oldest.MarkdownDoc {
+		t.Fatalf("restored doc = %q, want %q", restored.MarkdownDoc, oldest.MarkdownDoc)
+	}
+
+	after, err := f.st.ListProjectRevisions(ctx, proj.ID)
+	if err != nil || len(after) != 30 {
+		t.Fatalf("expected 30 revisions after restore, got %d (%v)", len(after), err)
+	}
+	foundTarget := false
+	foundServer := false
+	foundBeforeRestore := false
+	for _, r := range after {
+		if r.MarkdownDoc == "v0" {
+			foundServer = true
+		}
+		if r.ID == oldest.ID {
+			foundTarget = true
+		}
+		if r.Reason == "before_restore" && r.MarkdownDoc == "unsaved draft body" && r.Title == "Unsaved Title" {
+			foundBeforeRestore = true
+		}
+	}
+	if !foundServer {
+		t.Fatal("server version lost")
+	}
+	if !foundTarget {
+		t.Fatalf("oldest target revision %s was evicted during restore", oldest.ID)
+	}
+	if !foundBeforeRestore {
+		t.Fatalf("unsaved draft was not captured as before_restore")
+	}
+}
+
+func TestUpdateProjectWithRevisionAbortsWhenSnapshotFails(t *testing.T) {
+	ctx := context.Background()
+	f := newFolderFixture(t)
+	proj, err := f.st.CreateProject(ctx, domain.CreatorProject{
+		Title: "Original", Summary: "Keep", Stage: domain.ProjectBuilding, MarkdownDoc: "# Original\n",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force revision insert to fail inside the transaction.
+	mustExec(t, f.st, `CREATE TRIGGER block_rev_insert BEFORE INSERT ON project_revisions BEGIN SELECT RAISE(ABORT, 'snapshot failed'); END;`)
+
+	newDoc := "# Overwritten\n"
+	_, _, err = f.st.UpdateProjectWithRevision(ctx, proj.ID, "agent", "test", func(cur domain.CreatorProject) (store.ProjectPatch, bool, error) {
+		return store.ProjectPatch{MarkdownDoc: &newDoc}, true, nil
+	})
+	if err == nil {
+		t.Fatal("expected UpdateProjectWithRevision to fail when snapshot fails")
+	}
+	got, err := f.st.GetProject(ctx, proj.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MarkdownDoc != "# Original\n" {
+		t.Fatalf("original document was overwritten on snapshot failure: %q", got.MarkdownDoc)
+	}
+}

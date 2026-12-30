@@ -16,6 +16,8 @@
   /* Nothing to look at: the names of the things on the page itself, like the lines of an index. */
   .weft-plate-face.weft-tag-names { display: flex; flex-direction: column; align-items: stretch; gap: 0; border-top: 1px solid var(--line-strong); border-radius: 0; background: none; }
   .weft-tag-names > span { flex: none; overflow: hidden; padding-block: 8px; color: var(--ink-2); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-plate:has(> .weft-plate-more) .weft-tag-names > span:first-child { padding-right: 40px; }
+  @media (max-width: 767px) { .weft-plate:has(> .weft-plate-more) .weft-tag-names > span:first-child { padding-right: 52px; } }
   .weft-tag-names > span + span { border-top: 1px solid var(--line); }
 
   .weft-line-facts > .weft-tag-thumbs { gap: 3px; }

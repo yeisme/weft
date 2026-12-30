@@ -5,9 +5,9 @@ import './figure.css'
 
 /** Every Agent has its own yarn. */
 const YARN: Record<string, string> = {
-  'weft-byok': '#2f63e0', claude: '#cc6a41', codex: '#12805f', gemini: '#6b59d3', opencode: '#475066', pi: '#b1478a', antigravity: '#0f86a0',
+  'weft-byok': '#4c6385', claude: '#cc6a41', codex: '#12805f', gemini: '#6b59d3', opencode: '#475066', pi: '#b1478a', antigravity: '#0f86a0',
 }
-const SPARE = ['#2f63e0', '#cc6a41', '#12805f', '#6b59d3', '#b1478a', '#0f86a0', '#8a6a1c'] as const
+const SPARE = ['#4c6385', '#cc6a41', '#12805f', '#6b59d3', '#b1478a', '#0f86a0', '#8a6a1c'] as const
 
 export function yarnOf(agent?: Pick<AcpAgentDTO, 'id' | 'slug' | 'kind'>): string {
   if (!agent || agent.kind === 'byok') return YARN['weft-byok']

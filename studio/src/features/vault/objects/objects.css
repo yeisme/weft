@@ -113,9 +113,9 @@
   transform: translate(-50%, -50%);
   overflow: hidden;
   border-radius: 3px;
-  color: #3c4452;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgb(16 24 40 / .08), 0 6px 18px -8px rgb(16 24 40 / .22);
+  color: var(--ink-2);
+  background: var(--bg-surface);
+  outline: 1px solid var(--line);
 }
 .obj-book > .obj-page[data-back] { padding: 9% 7%; font-size: max(var(--text-ui), var(--h) * .03); line-height: 1.7; opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
@@ -307,7 +307,8 @@
 .weft-wall-word { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 24px 0; color: var(--danger); font-size: 13px; line-height: 20px; }
 .weft-wall-word > button { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
 @media (max-width: 767px) {
-  .obj-wall { padding: 8px 14px 130px; }
+  .obj-wall { padding: 14px 14px 130px; }
+  .obj[data-selected="true"] .obj-hit:has(+ .obj-body > .obj-paper) { outline-offset: 4px; }
   .weft-wall-word { margin-inline: 14px; }
   .weft-above-wall { padding: 8px 14px 0; }
 }

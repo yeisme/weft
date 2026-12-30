@@ -26,7 +26,7 @@ beforeEach(() => {
   useUndoStore.getState().clear()
   useUIStore.setState({ inspectorOpen: false, rightDrawerMode: 'collapsed', rightDrawerPeeking: false, inspectorTab: 'details', selectedAssetIds: [], selectedAssetId: null, toasts: [] })
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('what can be done with everything that is picked', () => {
   it('counts one in the singular and offers no comparison for it', () => {
@@ -107,4 +107,16 @@ describe('what can be done with everything that is picked', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(clear).toHaveBeenCalledTimes(1)
   })
+})
+
+it('keeps six controls on the phone and puts the remaining actions in More', () => {
+  api()
+  vi.stubGlobal('matchMedia', (media:string) => ({
+    media, matches: media === '(max-width: 767px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  } as unknown as MediaQueryList))
+  dock([one, two])
+  expect(screen.getByTestId('library-batch-dock').querySelectorAll('button')).toHaveLength(6)
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+  expect(screen.getByRole('menuitem', { name: 'Compare' })).toBeVisible()
 })

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -18,7 +19,9 @@ func (s *Server) handleRedoChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req apitypes.ChangesRedoRequest
-	_ = decodeJSONBody(r, &req)
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
 	redoneID, restoredIDs, err := st.RedoChange(r.Context(), req.ChangeID)
 	if err != nil {
 		WriteError(w, err)
@@ -63,7 +66,25 @@ func (s *Server) handleRestoreProjectRevision(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	proj, err := st.RestoreProjectRevision(r.Context(), r.PathValue("id"), revID)
+	var draft *store.ProjectRevisionDraft
+	if r.Body != nil && r.ContentLength != 0 {
+		var body struct {
+			Title       *string `json:"title"`
+			Summary     *string `json:"summary"`
+			MarkdownDoc *string `json:"markdown_doc"`
+		}
+		if !decodeOrErr(w, r, &body) {
+			return
+		}
+		if body.Title != nil || body.Summary != nil || body.MarkdownDoc != nil {
+			if body.Title == nil || body.Summary == nil || body.MarkdownDoc == nil {
+				WriteError(w, domain.NewError(domain.ErrInvalidArgument, "incomplete draft"))
+				return
+			}
+			draft = &store.ProjectRevisionDraft{Title: *body.Title, Summary: *body.Summary, MarkdownDoc: *body.MarkdownDoc}
+		}
+	}
+	proj, err := st.RestoreProjectRevisionWithDraft(r.Context(), r.PathValue("id"), revID, draft)
 	if err != nil {
 		WriteError(w, err)
 		return

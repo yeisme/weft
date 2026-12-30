@@ -7,6 +7,7 @@ package skills
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -23,16 +24,21 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-// ProposalApplier handles domain-extended proposals (e.g. prototype_autofix, canvas_auto_layout,
-// project_sync_checklist, task_create) using live daemon services.
+// LocalProposalApplier runs SQLite-only extensions on the approval connection.
+type LocalProposalApplier func(context.Context, *store.Store, domain.AgentProposal) (message string, afterCommit func(*store.Store), handled bool, err error)
+
+func (e *Engine) SetLocalProposalApplier(fn LocalProposalApplier) { e.localProposalApplier = fn }
+
+// ProposalApplier handles live services outside the SQLite transaction.
 type ProposalApplier func(ctx context.Context, prop domain.AgentProposal) (changeID string, message string, handled bool, err error)
 
 type Engine struct {
-	store           *store.Store
-	index           *index.Engine
-	creds           *agent.Credentials
-	httpClient      *http.Client
-	proposalApplier ProposalApplier
+	store                *store.Store
+	index                *index.Engine
+	creds                *agent.Credentials
+	httpClient           *http.Client
+	proposalApplier      ProposalApplier
+	localProposalApplier LocalProposalApplier
 }
 
 func NewEngine(st *store.Store, idx *index.Engine, creds *agent.Credentials, cli *http.Client) *Engine {
@@ -103,34 +109,99 @@ func (e *Engine) Run(ctx context.Context, slugOrID string, req apitypes.RunSkill
 }
 
 func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (domain.AgentRun, string, string, error) {
-	runs, err := e.store.Runs(ctx, "", runID, 1)
+	var run domain.AgentRun
+	var prop domain.AgentProposal
+	var changeID, msg string
+	var updated []string
+	var external bool
+	var afterCommit func(*store.Store)
+	err := e.store.WithApprovalTx(ctx, func(tx *store.Store) error {
+		var idx int
+		var err error
+		run, idx, err = tx.BeginProposal(ctx, runID, proposalID)
+		if err != nil {
+			return err
+		}
+		prop = run.Proposals[idx]
+		if prop.Applied {
+			msg = "Proposal already applied"
+			return nil
+		}
+		switch prop.Kind {
+		case "tag_batch", "asset_summary", "project_doc_patch", "smart_folder_create", "pack_metadata":
+			local := Engine{store: tx}
+			_, changeID, msg, err = local.executeProposal(ctx, run, prop, &updated)
+			if err != nil {
+				return err
+			}
+			run, err = tx.FinishProposal(ctx, runID, proposalID, true)
+			return err
+		default:
+			if e.localProposalApplier != nil {
+				var handled bool
+				msg, afterCommit, handled, err = e.localProposalApplier(ctx, tx, prop)
+				if err != nil {
+					return err
+				}
+				if handled {
+					run, err = tx.FinishProposal(ctx, runID, proposalID, true)
+					return err
+				}
+			}
+			external = true
+			return nil
+		}
+	})
 	if err != nil {
 		return domain.AgentRun{}, "", "", err
 	}
-	if len(runs) == 0 {
-		return domain.AgentRun{}, "", "", domain.NewError(domain.ErrNotFound, "skill run not found")
+	if afterCommit != nil {
+		afterCommit(e.store)
 	}
-	run, propIdx := runs[0], -1
-	for i, p := range run.Proposals {
-		if p.ID == proposalID {
-			propIdx = i
-			break
+	if external {
+		_, changeID, msg, err = e.executeProposal(ctx, run, prop, &updated)
+		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		var finishErr error
+		run, finishErr = e.store.FinishProposal(finishCtx, runID, proposalID, err == nil)
+		if err == nil && finishErr != nil {
+			// Never replay a completed external side effect to repair its receipt.
+			recoveryCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer stop()
+			if noteErr := e.store.NoteCompletedProposal(recoveryCtx, runID, proposalID); noteErr != nil {
+				return domain.AgentRun{}, "", "", errors.Join(finishErr, noteErr)
+			}
+		}
+		if err != nil || finishErr != nil {
+			return domain.AgentRun{}, "", "", errors.Join(err, finishErr)
 		}
 	}
-	if propIdx < 0 {
-		return domain.AgentRun{}, "", "", domain.NewError(domain.ErrNotFound, "proposal not found")
+	if e.index != nil && !prop.Applied {
+		for _, id := range updated {
+			e.index.SyncAssetFromStore(ctx, e.store, id)
+		}
+		switch prop.Kind {
+		case "project_doc_patch", "pack_metadata":
+			e.index.SyncProjects(ctx, e.store)
+		case "smart_folder_create":
+			e.index.SyncCollections(ctx, e.store)
+		}
 	}
-	prop := run.Proposals[propIdx]
-	if prop.Applied {
-		return run, "", "Proposal already applied", nil
+	if e.index != nil {
+		e.index.SyncTelemetry(ctx, e.store)
 	}
+	return run, changeID, msg, nil
+}
+
+func (e *Engine) executeProposal(ctx context.Context, run domain.AgentRun, prop domain.AgentProposal, updated *[]string) (domain.AgentRun, string, string, error) {
+	fail := func(err error) (domain.AgentRun, string, string, error) { return domain.AgentRun{}, "", "", err }
 	var changeID string
 	msg := "Applied proposal"
 	switch prop.Kind {
 	case "tag_batch":
 		addTags, removeTags, err := proposedTags(prop.PatchPayload)
 		if err != nil {
-			return domain.AgentRun{}, "", "", err
+			return fail(err)
 		}
 		var stagePtr *domain.AssetStage
 		if st, ok := prop.PatchPayload["stage"].(string); ok && st != "" {
@@ -141,28 +212,22 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 			Actor: "skill:" + run.AgentID, Summary: prop.Title, AssetIDs: stringSlice(prop.PatchPayload["asset_ids"]), Stage: stagePtr, AddTags: addTags, RemoveTags: removeTags,
 		})
 		if err != nil {
-			return domain.AgentRun{}, "", "", err
+			return fail(err)
 		}
 		changeID = res.ChangeID
-		for _, id := range res.UpdatedIDs {
-			if e.index != nil {
-				e.index.SyncAssetFromStore(ctx, e.store, id)
-			}
-		}
+		*updated = res.UpdatedIDs
 		msg = fmt.Sprintf("Applied tags/stage to %d assets (undoable)", len(res.UpdatedIDs))
 	case "asset_summary":
 		assetID, _ := prop.PatchPayload["asset_id"].(string)
 		summary, _ := prop.PatchPayload["summary"].(string)
 		if assetID == "" {
-			return domain.AgentRun{}, "", "", domain.NewError(domain.ErrInvalidArgument, "missing asset_id")
+			return fail(domain.NewError(domain.ErrInvalidArgument, "missing asset_id"))
 		}
-		upd, err := e.store.UpdateAsset(ctx, assetID, 0, kernel.UpdateAssetPatch{Summary: &summary})
+		_, err := e.store.UpdateAsset(ctx, assetID, 0, kernel.UpdateAssetPatch{Summary: &summary})
 		if err != nil {
-			return domain.AgentRun{}, "", "", err
+			return fail(err)
 		}
-		if e.index != nil {
-			e.index.UpsertAsset(upd)
-		}
+		*updated = []string{assetID}
 		msg = "Updated asset summary"
 	case "project_doc_patch":
 		projID, _ := prop.PatchPayload["project_id"].(string)
@@ -172,26 +237,21 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 			if _, err := e.store.CreateProject(ctx, domain.CreatorProject{
 				Title: firstNonEmpty(title, prop.Title), Summary: prop.Summary, Stage: domain.ProjectBuilding, MarkdownDoc: doc,
 			}, stringSlice(prop.PatchPayload["asset_ids"])); err != nil {
-				return domain.AgentRun{}, "", "", err
+				return fail(err)
 			}
 			msg = "Created Build project with realization blueprint"
 		} else {
-			cur, err := e.store.GetProject(ctx, projID)
-			if err != nil {
-				return domain.AgentRun{}, "", "", err
-			}
 			added, _ := prop.PatchPayload["append_md"].(string)
-			if doc, err = proposedDoc(cur.MarkdownDoc, doc, added); err != nil {
-				return domain.AgentRun{}, "", "", err
-			}
-			_, _ = e.store.SaveProjectRevision(ctx, cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "agent", "proposal:"+prop.Title)
-			if _, err := e.store.UpdateProject(ctx, projID, store.ProjectPatch{MarkdownDoc: &doc}); err != nil {
-				return domain.AgentRun{}, "", "", err
+			if _, _, err := e.store.UpdateProjectWithRevision(ctx, projID, "agent", "proposal:"+prop.Title, func(cur domain.CreatorProject) (store.ProjectPatch, bool, error) {
+				nextDoc, err := proposedDoc(cur.MarkdownDoc, doc, added)
+				if err != nil {
+					return store.ProjectPatch{}, false, err
+				}
+				return store.ProjectPatch{MarkdownDoc: &nextDoc}, true, nil
+			}); err != nil {
+				return fail(err)
 			}
 			msg = "Updated project realization blueprint"
-		}
-		if e.index != nil {
-			e.index.SyncProjects(ctx, e.store)
 		}
 	case "smart_folder_create":
 		name, _ := prop.PatchPayload["name"].(string)
@@ -199,16 +259,13 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 		if _, err := e.store.CreateCollection(ctx, domain.Collection{
 			Kind: domain.CollectionSmart, Name: firstNonEmpty(name, "Smart Folder"), QueryExpr: qExpr, Icon: "sparkles", Color: "#2563EB",
 		}); err != nil {
-			return domain.AgentRun{}, "", "", err
-		}
-		if e.index != nil {
-			e.index.SyncCollections(ctx, e.store)
+			return fail(err)
 		}
 		msg = "Created live Smart Folder"
 	case "pack_metadata":
 		projID, _ := prop.PatchPayload["project_id"].(string)
 		if projID == "" {
-			return domain.AgentRun{}, "", "", domain.NewError(domain.ErrInvalidArgument, "missing project_id")
+			return fail(domain.NewError(domain.ErrInvalidArgument, "missing project_id"))
 		}
 		patch := store.ProjectPatch{}
 		if sum, ok := prop.PatchPayload["summary"].(string); ok && sum != "" {
@@ -223,17 +280,14 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 			patch.PriceCents = &p
 		}
 		if _, err := e.store.UpdateProject(ctx, projID, patch); err != nil {
-			return domain.AgentRun{}, "", "", err
-		}
-		if e.index != nil {
-			e.index.SyncProjects(ctx, e.store)
+			return fail(err)
 		}
 		msg = "Updated pack positioning & pricing"
 	default:
 		if e.proposalApplier != nil {
 			cid, customMsg, handled, cErr := e.proposalApplier(ctx, prop)
 			if cErr != nil {
-				return domain.AgentRun{}, "", "", cErr
+				return fail(cErr)
 			}
 			if handled {
 				changeID = cid
@@ -243,14 +297,7 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 				break
 			}
 		}
-		return domain.AgentRun{}, "", "", domain.NewError(domain.ErrInvalidArgument, "unsupported proposal kind")
-	}
-	if err := e.store.MarkProposal(ctx, &run, propIdx); err != nil {
-		return domain.AgentRun{}, "", "", err
-	}
-	_ = e.store.SyncAgentMessageProposalsByRun(ctx, run.ID, run.Proposals)
-	if e.index != nil {
-		e.index.SyncTelemetry(ctx, e.store)
+		return fail(domain.NewError(domain.ErrInvalidArgument, "unsupported proposal kind"))
 	}
 	return run, changeID, msg, nil
 }

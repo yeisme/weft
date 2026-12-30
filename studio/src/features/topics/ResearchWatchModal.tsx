@@ -1,3 +1,5 @@
+import {TemplatePicker} from '../playbook/TemplatePicker'
+import type {WorkspaceTemplate} from '../../api/endpoints/templates'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
@@ -29,6 +31,7 @@ const list = (raw: string, between: RegExp) => [...new Set(raw.split(between).ma
 /** Pages that are read again from time to time: which, what for, how often, and by whom. */
 export function ResearchWatchModal({ targetKind, targetId, defaultName = '', defaultUrls = [], watch = null, readOnly = false, onClose }: ResearchWatchModalProps) {
   const { t, locale } = useI18n()
+  const [template,setTemplate]=useState<WorkspaceTemplate>()
   const zh = locale === 'zh-CN'
   const { st } = useM13SpatialT()
   const qc = useQueryClient()
@@ -64,6 +67,7 @@ export function ResearchWatchModal({ targetKind, targetId, defaultName = '', def
   return (
     <FormSheet testId="research-watch" title={st('research.createWatch')} yes={watch ? t('common.save') : zh ? '开始' : 'Start'} ready={Boolean(name.trim() && known)} readOnly={readOnly} widthClass="max-w-lg" onClose={onClose} onSubmit={save}
       remove={watch ? { ask: zh ? `不再看「${watch.name}」？` : `Stop watching “${watch.name}”?`, body: zh ? '这个计划会删掉，不能撤销。' : 'The plan is deleted. This cannot be undone.', onYes: () => tell(deleteResearchWatch(watch.id)) } : undefined}>
+      {!watch&&!readOnly&&<TemplatePicker kind="research" value={template} onPick={t=>{setTemplate(t);setPrompt(t?.payload.extract_prompt??'');setSchedule(t?.payload.schedule??'daily');setUrls((t?.payload.seed_urls??defaultUrls).join('\n'));setEnabled(!t)}}/>}
       {agents.isError && <Say tone="warn" testId="research-watch-agents-query-error" role="status">{zh ? '现在读不到 Agent 的名单，所以还不能保存。' : 'The list of Agents cannot be read right now, so this cannot be saved yet.'} <button type="button" className="underline underline-offset-2" onClick={() => void agents.refetch()}>{t('ai.retryData')}</button></Say>}
       <Field label={st('research.fieldName')}><Input autoFocus required disabled={readOnly} data-testid="research-watch-name-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={st('research.fieldNamePlaceholder')} /></Field>
       <Field label={st('research.fieldUrls')}><Textarea rows={2} disabled={readOnly} data-testid="research-watch-urls-input" value={urls} onChange={(e) => setUrls(e.target.value)} placeholder={st('research.fieldUrlsPlaceholder')} className="resize-none" /></Field>

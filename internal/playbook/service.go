@@ -481,6 +481,32 @@ func (s *Service) buildReversePromptProposal(ctx context.Context, assets []domai
 
 // ApproveInboxItem commits a pending DistillInbox proposal into the durable Playbook store.
 func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]any, error) {
+	if err := s.EnsureDefaults(ctx); err != nil {
+		return nil, err
+	}
+	var result map[string]any
+	err := s.store.WithApprovalTx(ctx, func(tx *store.Store) error {
+		local := &Service{store: tx, cas: s.cas, seeded: true}
+		var err error
+		result, err = local.approveInboxItem(ctx, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if result["entity"] != nil {
+		switch result["entity"].(type) {
+		case domain.PatternCard:
+			s.publish(ctx, map[string]any{"op": "pattern_created", "id": result["committed_id"]})
+		case domain.PromptRecipe:
+			s.publish(ctx, map[string]any{"op": "prompt_created", "id": result["committed_id"]})
+		}
+		s.publish(ctx, map[string]any{"op": "inbox_approved", "id": id, "committed_id": result["committed_id"]})
+	}
+	return result, nil
+}
+
+func (s *Service) approveInboxItem(ctx context.Context, id string) (map[string]any, error) {
 	item, err := s.store.GetDistillInboxItem(ctx, id)
 	if err != nil {
 		return nil, err
@@ -488,14 +514,22 @@ func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]a
 	if item.Status == domain.DistillApproved {
 		return map[string]any{"inbox": item, "committed_id": item.CommittedRefID}, nil
 	}
-	raw, _ := json.Marshal(item.Payload)
+	if item.Status != domain.DistillPending {
+		return nil, domain.NewError(domain.ErrRevisionConflict, "inbox item no longer pending")
+	}
+	raw, err := json.Marshal(item.Payload)
+	if err != nil {
+		return nil, err
+	}
 	var committedID string
 	var createdEntity any
 
 	switch item.ProposalKind {
 	case domain.DistillPatternCard:
 		var req apitypes.CreatePatternCardRequest
-		_ = json.Unmarshal(raw, &req)
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return nil, err
+		}
 		if req.Title == "" {
 			req.Title = item.Title
 		}
@@ -506,7 +540,9 @@ func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]a
 		committedID, createdEntity = card.ID, card
 	case domain.DistillPromptRecipe:
 		var req apitypes.CreatePromptRecipeRequest
-		_ = json.Unmarshal(raw, &req)
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return nil, err
+		}
 		if req.Title == "" {
 			req.Title = item.Title
 		}
@@ -517,7 +553,9 @@ func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]a
 		committedID, createdEntity = rec.ID, rec
 	case domain.DistillTasteRule:
 		var req apitypes.CreateTasteRuleRequest
-		_ = json.Unmarshal(raw, &req)
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return nil, err
+		}
 		if req.Title == "" {
 			req.Title = item.Title
 		}
@@ -541,7 +579,9 @@ func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]a
 		committedID, createdEntity = rule.ID, rule
 	case domain.DistillTagNormalize:
 		var req apitypes.UpsertTagAliasRequest
-		_ = json.Unmarshal(raw, &req)
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return nil, err
+		}
 		alias, err := s.store.UpsertTagAlias(ctx, domain.TagAlias{
 			AliasKey: req.AliasKey, CanonicalKey: req.CanonicalKey, Locale: req.Locale,
 		})
@@ -557,7 +597,7 @@ func (s *Service) ApproveInboxItem(ctx context.Context, id string) (map[string]a
 	if err != nil {
 		return nil, err
 	}
-	s.publish(ctx, map[string]any{"op": "inbox_approved", "id": upd.ID, "committed_id": committedID})
+
 	return map[string]any{"inbox": upd, "committed_id": committedID, "entity": createdEntity}, nil
 }
 

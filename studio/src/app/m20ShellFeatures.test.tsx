@@ -91,14 +91,15 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(new Set(faces.map((face) => face.style.fontFamily)).size).toBe(3)
     fireEvent.keyDown(screen.getByTestId('font-pairing-sans'), { key: 'ArrowLeft' })
     expect(screen.getByTestId('font-pairing-system')).toHaveFocus()
-    expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('system-ui')
+    expect(document.documentElement.style.getPropertyValue('--font-ui')).toBe('var(--font-system)')
     fireEvent.click(screen.getByTestId('font-pairing-serif'))
     expect(useUIStore.getState().fontPairing).toBe('serif')
     expect(document.documentElement.dataset.fontPairing).toBe('serif')
-    expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('Georgia')
+    expect(document.documentElement.style.getPropertyValue('--font-sans')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--font-ui')).toBe('var(--font-serif)')
 
     fireEvent.click(screen.getByTestId('font-pairing-sans'))
-    expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('SF Pro Text')
+    expect(document.documentElement.style.getPropertyValue('--font-ui')).toBe('var(--font-sans)')
 
     fireEvent.click(screen.getByTestId('reduced-motion-toggle'))
     expect(useUIStore.getState().reducedMotion).toBe(true)

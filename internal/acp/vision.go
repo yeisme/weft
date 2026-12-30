@@ -154,7 +154,10 @@ type approvalCtxKey struct{}
 // WithReviewApprovalCollector attaches a thread-safe proposal collector and enforces
 // Approve-Before-Apply review gating on mutating tool calls within ctx.
 func WithReviewApprovalCollector(ctx context.Context) (context.Context, func() []domain.AgentProposal) {
-	st := &approvalState{mode: ApprovalModeReview}
+	return withProposalCollector(ctx, ApprovalModeReview)
+}
+func withProposalCollector(ctx context.Context, mode ApprovalMode) (context.Context, func() []domain.AgentProposal) {
+	st := &approvalState{mode: mode}
 	return context.WithValue(ctx, approvalCtxKey{}, st), func() []domain.AgentProposal {
 		st.mu.Lock()
 		defer st.mu.Unlock()

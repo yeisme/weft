@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, Loader2, Play, Sparkles } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
-import { applySkillProposal, listSkills, runSkill } from '../../api/endpoints/ai'
+import { listSkills, runSkill } from '../../api/endpoints/ai'
 import { formatActionError } from '../../api/errorMessage'
-import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { getAsset } from '../../api/endpoints/vault'
 import type { SkillRunDTO } from '../../api/types.gen'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
@@ -12,10 +11,9 @@ import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { localizeSkillMeta, useI18n } from '../../i18n'
-import { useAgentT } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { useUndoStore } from '../../state/undoStore'
+import { useProposals } from './layer/useProposals'
 import { AgentThreadView } from './AgentThreadView'
 import { AgentActivity } from './layer/AgentActivity'
 import { stepTime } from './AgentStepLine'
@@ -27,23 +25,10 @@ interface AiDockPanelProps {
   selectedAssetId: string | null
 }
 
-const SKILL_INVALIDATIONS = [
-  queryKeys.skillRunsAll,
-  queryKeys.vaultAssetsAll,
-  queryKeys.vaultFacets,
-  queryKeys.vaultCollectionsAll,
-  queryKeys.tags,
-  queryKeys.projectsAll,
-  queryKeys.changes,
-  queryKeys.insights,
-] as const
-
 export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) {
   const { locale, t } = useI18n()
-  const agentT = useAgentT()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const pushToast = useUIStore((s) => s.pushToast)
   const aiDockTab = useUIStore((s) => s.aiDockTab)
   const setAiDockTab = useUIStore((s) => s.setAiDockTab)
@@ -52,7 +37,9 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
   const [prompt, setPrompt] = useState('')
   const [running, setRunning] = useState(false)
   const [lastRun, setLastRun] = useState<SkillRunDTO | null>(null)
-  const [applyingId, setApplyingId] = useState<string | null>(null)
+  const { apply: handleApplyBatch, applyingId } = useProposals(null, (run) => {
+    setLastRun((current) => current?.id === run.id ? run : current)
+  })
 
   const selectedAssetQuery = useQuery({
     queryKey: selectedAssetId ? queryKeys.vaultAsset(selectedAssetId) : ['vaultAsset', 'none'],
@@ -92,49 +79,6 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setRunning(false)
-    }
-  }
-
-  const handleApplyBatch = async (runId: string, proposalIds: string[]) => {
-    if (daemonReadonly || applyingId || proposalIds.length === 0) return
-    setApplyingId(proposalIds[0])
-    try {
-      const changeIds: string[] = []
-      let latestRun: SkillRunDTO | null = null
-
-      for (const proposalId of proposalIds) {
-        const res = await applySkillProposal(runId, proposalId)
-        latestRun = res.run
-        if (res.change_id) changeIds.push(res.change_id)
-      }
-      if (latestRun) setLastRun(latestRun)
-
-      for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
-
-      // Each change says on its own line that it was made. This is what the way back is called, in our words:
-      // the service writes its message in English.
-      const summary = proposalIds.length > 1 ? agentT('batchAppliedSummary', { count: proposalIds.length }) : t('common.applied')
-
-      if (changeIds.length > 0) {
-        setUndoBanner({ changeId: changeIds[changeIds.length - 1], summary })
-        useUndoStore.getState().push({
-          label: summary,
-          scope: 'vault',
-          serverChangeId: changeIds[changeIds.length - 1],
-          undo: async () => {
-            for (const cid of [...changeIds].reverse()) await undoChange(cid)
-            for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
-          },
-          redo: async () => {
-            for (const cid of changeIds) await redoChange(cid)
-            for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
-          },
-        })
-      }
-    } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
-    } finally {
-      setApplyingId(null)
     }
   }
 

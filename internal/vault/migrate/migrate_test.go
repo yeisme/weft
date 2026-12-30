@@ -31,8 +31,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 23 {
-		t.Fatalf("Version = (%d, %v), want (22, nil)", ver, err)
+	if err != nil || ver != 24 {
+		t.Fatalf("Version = (%d, %v), want (24, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -44,7 +44,7 @@ func TestMigrationsUpDown(t *testing.T) {
 		"topics", "topic_modules", "creator_tasks", "creator_task_sessions", "deployments",
 		"canvas_nodes", "canvas_edges", "research_watches", "research_digests", "remote_acp_nodes",
 		"users", "oauth_providers", "workspaces", "sync_devices", "sync_oplog", "sync_conflicts",
-		"identity_claims",
+		"identity_claims", "eval_runs", "eval_snapshots", "workspace_templates", "watch_skills",
 		"audio_tracks", "audio_playlists", "audio_playlist_items", "project_revisions", "project_shares",
 		"design_systems", "prototypes", "prototype_screens", "prototype_revisions", "prototype_annotations",
 		"pattern_cards", "prompt_recipes", "taste_rules", "distill_inbox", "tag_aliases",

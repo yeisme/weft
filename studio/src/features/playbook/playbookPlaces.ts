@@ -1,17 +1,18 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getTaxonomyOverview, listDistillInbox, listPatternCards, listPromptRecipes, listTasteRules, playbookQueryKeys } from '../../api/endpoints/playbook'
-import { PatternIcon, PromptIcon, TasteIcon, TrayIcon } from '../../components/icons/places'
+import { BoardIcon, PatternIcon, PromptIcon, TasteIcon, TrayIcon } from '../../components/icons/places'
 import { useI18nStore } from '../../i18n'
 import type { Card } from './CardParts'
 
-export type Drawer = 'patterns' | 'prompts' | 'taste' | 'inbox'
+export type Drawer = 'patterns' | 'prompts' | 'taste' | 'inbox' | 'templates'
 
-/** The four things the playbook holds. */
+/** The things the playbook holds. */
 export const DRAWERS = [
   { id: 'patterns', Icon: PatternIcon },
   { id: 'prompts', Icon: PromptIcon },
   { id: 'taste', Icon: TasteIcon },
   { id: 'inbox', Icon: TrayIcon },
+  {id:'templates',Icon:BoardIcon},
 ] as const satisfies readonly { id: Drawer; Icon: typeof PatternIcon }[]
 
 export function playbookUrl(drawer: Drawer, item = '') {

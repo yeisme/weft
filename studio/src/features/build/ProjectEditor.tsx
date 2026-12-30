@@ -191,7 +191,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
     if (readOnly || synthesizingPrototype) return
     setSynthesizingPrototype(true)
     try {
-      if (draft.dirty) await draft.performSave(true)
+      await requireSavedDraft()
       const proto = await synthesizePrototypeFromProject(project.id, { locale })
       void qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototypes() })
       pushToast({

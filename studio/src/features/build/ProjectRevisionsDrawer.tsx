@@ -43,7 +43,7 @@ export interface ProjectRevisionsDrawerProps {
  * The earlier versions of a document, one line each. Going back to one takes a single press: the draft is saved first, the
  * service keeps what was there as one more version, and the step is on the undo stack.
  */
-export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, current, onClose, onApply, onSaveCurrentDraft }: ProjectRevisionsDrawerProps) {
+export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, current, onClose, onApply }: ProjectRevisionsDrawerProps) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'
   const qc = useQueryClient()
@@ -106,9 +106,13 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
     const after = version.state
     const when = version.made ? whenWords(version.made.created_at, zh) : zh ? '更早' : 'earlier'
     try {
-      // Save first: the restore overwrites title / summary / body, so an unsaved draft would be lost.
-      if (onSaveCurrentDraft) await onSaveCurrentDraft()
-      await restoreProjectRevision(projectId, id)
+      // Pass the current draft directly to :restore so the backend snapshots it atomically
+      // without trimming a 30th target revision before restoring it.
+      await restoreProjectRevision(projectId, id, {
+        title: before.title,
+        summary: before.summary,
+        markdown_doc: before.doc,
+      })
       onApplyRef.current(after)
       const step = useUndoStore.getState().push({
         label: t('revisions.undoLabel', { time: when }),

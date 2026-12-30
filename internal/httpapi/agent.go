@@ -68,7 +68,14 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.agentMu.Lock()
-	defer s.agentMu.Unlock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			s.agentMu.Unlock()
+		}
+	}
+	defer unlock()
 	list, err := st.Providers(ctx)
 	if err != nil {
 		WriteError(w, err)
@@ -99,6 +106,7 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, missing("unknown provider action"))
 			return
 		}
+		unlock()
 		s.testAgentProvider(w, ctx, current)
 		return
 	}

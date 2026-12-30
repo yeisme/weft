@@ -40,15 +40,17 @@ type AgentToolCall struct {
 }
 
 type AgentProposal struct {
-	ID           string         `json:"id"`
-	Kind         string         `json:"kind"`
-	Title        string         `json:"title"`
-	Summary      string         `json:"summary"`
-	TargetRef    string         `json:"target_ref"`
-	BeforeText   string         `json:"before_text"`
-	AfterText    string         `json:"after_text"`
-	PatchPayload map[string]any `json:"patch_payload"`
-	Applied      bool           `json:"applied"`
+	ID             string         `json:"id"`
+	Kind           string         `json:"kind"`
+	Title          string         `json:"title"`
+	Summary        string         `json:"summary"`
+	TargetRef      string         `json:"target_ref"`
+	BeforeText     string         `json:"before_text"`
+	AfterText      string         `json:"after_text"`
+	PatchPayload   map[string]any `json:"patch_payload"`
+	ReceiptPending bool           `json:"receipt_pending,omitempty"`
+	Applying       bool           `json:"applying,omitempty"`
+	Applied        bool           `json:"applied"`
 }
 
 type AgentRun struct {

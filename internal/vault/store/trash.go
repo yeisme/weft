@@ -411,9 +411,9 @@ func (s *Store) trashTx(ctx context.Context, spec TrashSpec, assetIDs, folderIDs
 				if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root=?,revision=revision+1,updated_at=? WHERE id=?`, now, root, now, row.ID); err != nil {
 					return err
 				}
-				var rowID int64
-				_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, row.ID).Scan(&rowID)
-				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+				if _, err := conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=(SELECT rowid FROM assets WHERE id=?)`, row.ID); err != nil {
+					return err
+				}
 				res.AssetIDs = append(res.AssetIDs, row.ID)
 			}
 		}
@@ -826,9 +826,9 @@ func applyTrashPayloadTx(ctx context.Context, conn *sql.Conn, payload string, un
 					return nil, err
 				}
 			} else {
-				var rowID int64
-				_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, row.ID).Scan(&rowID)
-				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+				if _, err := conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=(SELECT rowid FROM assets WHERE id=?)`, row.ID); err != nil {
+					return nil, err
+				}
 			}
 		}
 		touched = append(touched, row.ID)

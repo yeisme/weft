@@ -195,7 +195,7 @@ func (s *Store) GetAsset(ctx context.Context, id string) (domain.Asset, error) {
 	if strings.TrimSpace(id) == "" {
 		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "asset id is required")
 	}
-	return loadAssetByID(ctx, s.db, id)
+	return loadAssetByID(ctx, s.approvalReader(), id)
 }
 
 // GetTrashedAsset reads an asset that lies in the trash. One in use is not found here.
@@ -332,9 +332,13 @@ func (s *Store) UpdateAsset(ctx context.Context, id string, expectedRev int64, p
 			return domain.NewError(domain.ErrRevisionConflict, "asset revision conflict")
 		}
 		if patch.ReplaceTags {
-			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, id)
+			if _, err := conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, id); err != nil {
+				return err
+			}
 			for _, tag := range nextTags {
-				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, id, tag.NS, tag.Value)
+				if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, id, tag.NS, tag.Value); err != nil {
+					return err
+				}
 			}
 		} else if nextTags, err = loadAssetTags(ctx, conn, id); err != nil {
 			return err
@@ -369,8 +373,8 @@ func (s *Store) DeleteAsset(ctx context.Context, id string, expectedRev int64) e
 		if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1 WHERE id=? AND revision=? AND deleted_at IS NULL`, now, now, id, curRev); err != nil {
 			return err
 		}
-		_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
-		return nil
+		_, err = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+		return err
 	})
 }
 
@@ -629,6 +633,10 @@ func loadAssetsTagsBatch(ctx context.Context, q dbExecQuerier, assetIDs []string
 				return nil, err
 			}
 			out[aid] = append(out[aid], t)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
 		}
 		rows.Close()
 	}

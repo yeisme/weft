@@ -38,18 +38,29 @@ func (s *Store) SaveProjectRevision(ctx context.Context, projectID, title, summa
 	return rev, err
 }
 
-func insertProjectRevisionTx(ctx context.Context, conn *sql.Conn, rev domain.ProjectRevision) error {
+func insertProjectRevisionTx(ctx context.Context, conn *sql.Conn, rev domain.ProjectRevision, protectedIDs ...string) error {
 	if _, err := conn.ExecContext(ctx,
 		`INSERT INTO project_revisions(id, project_id, title, summary, markdown_doc, actor, reason, char_count, created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
 		rev.ID, rev.ProjectID, rev.Title, rev.Summary, rev.MarkdownDoc, rev.Actor, rev.Reason, rev.CharCount, rev.CreatedAt,
 	); err != nil {
 		return err
 	}
-	_, _ = conn.ExecContext(ctx,
+	protectedID := ""
+	if len(protectedIDs) > 0 {
+		protectedID = strings.TrimSpace(protectedIDs[0])
+	}
+	if protectedID != "" {
+		_, err := conn.ExecContext(ctx,
+			`DELETE FROM project_revisions WHERE project_id=? AND id <> ? AND id NOT IN (SELECT id FROM project_revisions WHERE project_id=? AND id <> ? ORDER BY created_at DESC, id DESC LIMIT ?)`,
+			rev.ProjectID, protectedID, rev.ProjectID, protectedID, maxProjectRevisions-1,
+		)
+		return err
+	}
+	_, err := conn.ExecContext(ctx,
 		`DELETE FROM project_revisions WHERE project_id=? AND id NOT IN (SELECT id FROM project_revisions WHERE project_id=? ORDER BY created_at DESC, id DESC LIMIT ?)`,
 		rev.ProjectID, rev.ProjectID, maxProjectRevisions,
 	)
-	return nil
+	return err
 }
 
 func (s *Store) ListProjectRevisions(ctx context.Context, projectID string) ([]apitypes.ProjectRevisionDTO, error) {
@@ -75,7 +86,19 @@ func (s *Store) ListProjectRevisions(ctx context.Context, projectID string) ([]a
 	return items, rows.Err()
 }
 
+// ProjectRevisionDraft carries optional unsaved editor state to snapshot as
+// before_restore when restoring an earlier revision.
+type ProjectRevisionDraft struct {
+	Title       string
+	Summary     string
+	MarkdownDoc string
+}
+
 func (s *Store) RestoreProjectRevision(ctx context.Context, projectID, revID string) (domain.CreatorProject, error) {
+	return s.RestoreProjectRevisionWithDraft(ctx, projectID, revID, nil)
+}
+
+func (s *Store) RestoreProjectRevisionWithDraft(ctx context.Context, projectID, revID string, draft *ProjectRevisionDraft) (domain.CreatorProject, error) {
 	now := formatTime(time.Now().UTC())
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		var curTitle, curSummary, curDoc string
@@ -92,18 +115,28 @@ func (s *Store) RestoreProjectRevision(ctx context.Context, projectID, revID str
 			}
 			return err
 		}
+		snapTitle, snapSummary, snapDoc := curTitle, curSummary, curDoc
+		if draft != nil {
+			if draft.Title != curTitle || draft.Summary != curSummary || draft.MarkdownDoc != curDoc {
+				server := domain.ProjectRevision{ID: "rev_" + NewULID(), ProjectID: projectID, Title: curTitle, Summary: curSummary, MarkdownDoc: curDoc, Actor: "user", Reason: "server_before_restore", CharCount: utf8.RuneCountInString(curDoc), CreatedAt: now}
+				if err := insertProjectRevisionTx(ctx, conn, server, revID); err != nil {
+					return err
+				}
+			}
+			snapTitle, snapSummary, snapDoc = draft.Title, draft.Summary, draft.MarkdownDoc
+		}
 		snapshot := domain.ProjectRevision{
 			ID:          "rev_" + NewULID(),
 			ProjectID:   projectID,
-			Title:       curTitle,
-			Summary:     curSummary,
-			MarkdownDoc: curDoc,
+			Title:       snapTitle,
+			Summary:     snapSummary,
+			MarkdownDoc: snapDoc,
 			Actor:       "user",
 			Reason:      "before_restore",
-			CharCount:   utf8.RuneCountInString(curDoc),
+			CharCount:   utf8.RuneCountInString(snapDoc),
 			CreatedAt:   now,
 		}
-		if err := insertProjectRevisionTx(ctx, conn, snapshot); err != nil {
+		if err := insertProjectRevisionTx(ctx, conn, snapshot, revID); err != nil {
 			return err
 		}
 		_, err := conn.ExecContext(ctx,
@@ -186,51 +219,28 @@ WHERE p.id <> ?`, proj.ID); err == nil {
 		}
 	}
 
-	// 2. Scan creator_tasks
-	if rows, err := s.db.QueryContext(ctx, `SELECT id, title, description, updated_at FROM creator_tasks`); err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var id, title, desc, updatedAt string
-			if rows.Scan(&id, &title, &desc, &updatedAt) == nil {
-				if rel, excerpt := matchProjectRef(title+"\n"+desc, mentionNeedle, wikiBase); rel != "" {
-					addItem(apitypes.ProjectBacklinkDTO{
-						SourceKind: "task", SourceID: id, Title: title, Excerpt: excerpt,
-						Route: "/tasks", Relation: rel, UpdatedAt: updatedAt,
-					})
-				}
-			}
+	for _, source := range []struct{ kind, route, query string }{
+		{"task", "/tasks", `SELECT id,title,description_md,updated_at FROM creator_tasks`},
+		{"topic", "/topics", `SELECT id,name,description,updated_at FROM topics`},
+		{"canvas_node", "/tasks", `SELECT id,title,body_md,updated_at FROM canvas_nodes`},
+	} {
+		rows, err := s.db.QueryContext(ctx, source.query)
+		if err != nil {
+			return apitypes.ProjectBacklinksResponse{}, err
 		}
-	}
-
-	// 3. Scan topics
-	if rows, err := s.db.QueryContext(ctx, `SELECT id, title, summary, notes, updated_at FROM topics`); err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var id, title, summary, notes, updatedAt string
-			if rows.Scan(&id, &title, &summary, &notes, &updatedAt) == nil {
-				if rel, excerpt := matchProjectRef(summary+"\n"+notes, mentionNeedle, wikiBase); rel != "" {
-					addItem(apitypes.ProjectBacklinkDTO{
-						SourceKind: "topic", SourceID: id, Title: title, Excerpt: excerpt,
-						Route: "/topics", Relation: rel, UpdatedAt: updatedAt,
-					})
-				}
-			}
-		}
-	}
-
-	// 4. Scan canvas_nodes
-	if rows, err := s.db.QueryContext(ctx, `SELECT id, title, body, updated_at FROM canvas_nodes`); err == nil {
-		defer rows.Close()
 		for rows.Next() {
 			var id, title, body, updatedAt string
-			if rows.Scan(&id, &title, &body, &updatedAt) == nil {
-				if rel, excerpt := matchProjectRef(title+"\n"+body, mentionNeedle, wikiBase); rel != "" {
-					addItem(apitypes.ProjectBacklinkDTO{
-						SourceKind: "canvas_node", SourceID: id, Title: title, Excerpt: excerpt,
-						Route: "/tasks", Relation: rel, UpdatedAt: updatedAt,
-					})
-				}
+			if err := rows.Scan(&id, &title, &body, &updatedAt); err != nil {
+				rows.Close()
+				return apitypes.ProjectBacklinksResponse{}, err
 			}
+			if rel, excerpt := matchProjectRef(title+"\n"+body, mentionNeedle, wikiBase); rel != "" {
+				addItem(apitypes.ProjectBacklinkDTO{SourceKind: source.kind, SourceID: id, Title: title, Excerpt: excerpt, Route: source.route, Relation: rel, UpdatedAt: updatedAt})
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return apitypes.ProjectBacklinksResponse{}, err
 		}
 	}
 

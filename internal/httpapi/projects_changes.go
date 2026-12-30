@@ -124,24 +124,21 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		v := domain.LicenseTier(*req.LicenseTier)
 		patch.LicenseTier = &v
 	}
-	if req.Title != nil || req.Summary != nil || req.MarkdownDoc != nil || req.AppendMarkdown != nil {
-		cur, getErr := st.GetProject(r.Context(), r.PathValue("id"))
-		if getErr != nil {
-			WriteError(w, getErr)
-			return
+	expected, err := parseIfMatchRevision(r.Header.Get("If-Match"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	p, _, err := st.UpdateProjectWithRevision(r.Context(), r.PathValue("id"), "user", "edit", func(cur domain.CreatorProject) (store.ProjectPatch, bool, error) {
+		if expected != 0 && expected != cur.Revision {
+			return store.ProjectPatch{}, false, domain.NewError(domain.ErrRevisionConflict, "document changed")
 		}
 		changed := (req.Title != nil && *req.Title != cur.Title) ||
 			(req.Summary != nil && *req.Summary != cur.Summary) ||
 			(req.MarkdownDoc != nil && *req.MarkdownDoc != cur.MarkdownDoc) ||
 			(req.AppendMarkdown != nil && strings.TrimSpace(*req.AppendMarkdown) != "")
-		if changed {
-			if _, saveErr := st.SaveProjectRevision(r.Context(), cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "user", "edit"); saveErr != nil {
-				WriteError(w, saveErr)
-				return
-			}
-		}
-	}
-	p, err := st.UpdateProject(r.Context(), r.PathValue("id"), patch)
+		return patch, changed, nil
+	})
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -477,7 +474,9 @@ func (s *Server) handleUndoChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req apitypes.UndoChangeRequest
-	_ = decodeJSONBody(r, &req)
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
 	undoneID, restoredIDs, err := st.UndoChange(r.Context(), req.ChangeID)
 	if err != nil {
 		WriteError(w, err)

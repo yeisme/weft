@@ -92,7 +92,7 @@ func (s *Store) EndTurn(ctx context.Context, end TurnEnd) (domain.AgentMessage, 
 		}
 		t := end.Turn
 		if _, err := c.ExecContext(ctx, `UPDATE agent_runs SET mode=?,status=?,phase=?,response_markdown=?,error=?,steps_json=?,artifacts_json=?,usage_json=?,tool_calls_json=?,
-proposals_json=CASE WHEN applied_count>0 THEN proposals_json ELSE ? END,duration_ms=?,completed_at=? WHERE id=?`,
+proposals_json=CASE WHEN applied_count>0 OR EXISTS (SELECT 1 FROM json_each(agent_runs.proposals_json) WHERE json_extract(value,'$.applying')=1) THEN proposals_json ELSE ? END,duration_ms=?,completed_at=? WHERE id=?`,
 			t.Mode, t.Status, t.Phase, t.Response, t.Error, jsonList(t.Steps), jsonList(t.Artifacts), usageJSON(t.Usage), jsonList(t.ToolCalls),
 			jsonList(t.Proposals), t.DurationMS, fixedStamp(t.CompletedAt), t.RunID); err != nil {
 			return err

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,7 +61,10 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 				continue
 			}
 			var exists int
-			if conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets WHERE id=? AND deleted_at IS NULL`, id).Scan(&exists) == nil && exists == 1 {
+			if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets WHERE id=? AND deleted_at IS NULL`, id).Scan(&exists); err != nil {
+				return err
+			}
+			if exists == 1 {
 				seen[id] = struct{}{}
 				validIDs = append(validIDs, id)
 			}
@@ -75,42 +79,60 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 		if err != nil {
 			return err
 		}
+		if len(snaps) != len(validIDs) {
+			return domain.NewError(domain.ErrRevisionConflict, "missing batch asset")
+		}
 		before, err := folderPlaces(ctx, conn, validIDs, spec.AddCollectionID, spec.RemoveCollectionID)
 		if err != nil {
 			return err
 		}
 		now := formatTime(time.Now().UTC())
-		for _, id := range validIDs {
+		var redoSnaps []domain.AssetUndoSnapshot
+		if spec.Delete {
+			redoSnaps = append(redoSnaps, snaps...)
+		}
+		for i, id := range validIDs {
 			if spec.Delete {
-				var rowID int64
-				_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, id).Scan(&rowID)
-				if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1 WHERE id=?`, now, now, id); err != nil {
+				if err := deleteSnapshotAsset(ctx, conn, &redoSnaps[i], now); err != nil {
 					return err
 				}
-				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
 				res.DeletedIDs = append(res.DeletedIDs, id)
 				continue
 			}
 			if spec.Stage != nil {
-				_, _ = conn.ExecContext(ctx, `UPDATE assets SET stage=? WHERE id=?`, string(*spec.Stage), id)
+				if err := execOne(ctx, conn, `UPDATE assets SET stage=? WHERE id=?`, string(*spec.Stage), id); err != nil {
+					return err
+				}
 			}
 			if spec.Rating != nil {
-				_, _ = conn.ExecContext(ctx, `UPDATE assets SET rating=? WHERE id=?`, *spec.Rating, id)
+				if err := execOne(ctx, conn, `UPDATE assets SET rating=? WHERE id=?`, *spec.Rating, id); err != nil {
+					return err
+				}
 			}
 			if spec.QAStatus != nil {
-				_, _ = conn.ExecContext(ctx, `UPDATE assets SET qa_status=? WHERE id=?`, string(*spec.QAStatus), id)
+				if err := execOne(ctx, conn, `UPDATE assets SET qa_status=? WHERE id=?`, string(*spec.QAStatus), id); err != nil {
+					return err
+				}
 			}
 			for _, t := range addTags {
-				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, id, t.NS, t.Value)
+				if _, err := conn.ExecContext(ctx, `INSERT INTO asset_tags(asset_id,ns,value) VALUES(?,?,?) ON CONFLICT DO NOTHING`, id, t.NS, t.Value); err != nil {
+					return err
+				}
 			}
 			for _, t := range remTags {
-				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=? AND ns=? AND value=?`, id, t.NS, t.Value)
+				if _, err := conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=? AND ns=? AND value=?`, id, t.NS, t.Value); err != nil {
+					return err
+				}
 			}
 			if spec.AddCollectionID != "" {
-				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO collection_items(collection_id,asset_id,position) VALUES(?,?,0)`, spec.AddCollectionID, id)
+				if _, err := conn.ExecContext(ctx, `INSERT INTO collection_items(collection_id,asset_id,position) VALUES(?,?,0) ON CONFLICT DO NOTHING`, spec.AddCollectionID, id); err != nil {
+					return err
+				}
 			}
 			if spec.RemoveCollectionID != "" {
-				_, _ = conn.ExecContext(ctx, `DELETE FROM collection_items WHERE collection_id=? AND asset_id=?`, spec.RemoveCollectionID, id)
+				if _, err := conn.ExecContext(ctx, `DELETE FROM collection_items WHERE collection_id=? AND asset_id=?`, spec.RemoveCollectionID, id); err != nil {
+					return err
+				}
 			}
 			if err := refreshAssetRevisionAndFTS(ctx, conn, id, now); err != nil {
 				return err
@@ -125,18 +147,14 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 				summary = fmt.Sprintf("Updated %d assets", len(res.UpdatedIDs))
 			}
 		}
-		var redoSnaps []domain.AssetUndoSnapshot
-		if spec.Delete {
-			redoSnaps = make([]domain.AssetUndoSnapshot, len(snaps))
-			copy(redoSnaps, snaps)
-			for i := range redoSnaps {
-				redoSnaps[i].Deleted = true
-			}
-		} else {
+		if !spec.Delete {
 			redoSnaps, err = captureAssetSnapshots(ctx, conn, validIDs)
 			if err != nil {
 				return err
 			}
+		}
+		if len(redoSnaps) != len(snaps) {
+			return domain.NewError(domain.ErrRevisionConflict, "missing updated asset")
 		}
 		after, err := folderPlaces(ctx, conn, validIDs, spec.AddCollectionID, spec.RemoveCollectionID)
 		if err != nil {
@@ -147,12 +165,21 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 		if !spec.Delete && spec.Stage == nil && spec.Rating == nil && spec.QAStatus == nil && len(addTags)+len(remTags) == 0 {
 			markFoldersOnly(snaps, redoSnaps)
 		}
-		payload, _ := json.Marshal(snaps)
-		redoPayload, _ := json.Marshal(redoSnaps)
+		payload, err := json.Marshal(snaps)
+		if err != nil {
+			return err
+		}
+		redoPayload, err := json.Marshal(redoSnaps)
+		if err != nil {
+			return err
+		}
 		res.ChangeID, err = insertChangeLogWithRedoTx(ctx, conn, actor, summary, len(validIDs), string(payload), string(redoPayload))
 		return err
 	})
-	return res, err
+	if err != nil {
+		return BatchMutationResult{}, err
+	}
+	return res, nil
 }
 
 func (s *Store) ListChanges(ctx context.Context, limit int) ([]domain.ChangeLogEntry, error) {
@@ -259,10 +286,13 @@ func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []stri
 				return err
 			}
 		}
-		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=1, undone_at=? WHERE id=?`, now, undoneID)
+		err := execOne(ctx, conn, `UPDATE change_log SET undone=1, undone_at=? WHERE id=?`, now, undoneID)
 		return err
 	})
-	return undoneID, restoredIDs, err
+	if err != nil {
+		return "", nil, err
+	}
+	return undoneID, restoredIDs, nil
 }
 
 func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []string, error) {
@@ -331,10 +361,29 @@ func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []stri
 				return err
 			}
 		}
-		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=0, undone_at='' WHERE id=?`, redoneID)
+		err := execOne(ctx, conn, `UPDATE change_log SET undone=0, undone_at='' WHERE id=?`, redoneID)
 		return err
 	})
-	return redoneID, restoredIDs, err
+	if err != nil {
+		return "", nil, err
+	}
+	return redoneID, restoredIDs, nil
+}
+
+// A replay must own the exact deletion it later restores, including on undo-create.
+func deleteSnapshotAsset(ctx context.Context, conn *sql.Conn, snap *domain.AssetUndoSnapshot, now string) error {
+	var rowID int64
+	err := conn.QueryRowContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1
+        WHERE id=? AND deleted_at IS NULL RETURNING rowid,revision`, now, now, snap.AssetID).Scan(&rowID, &snap.DeleteRevision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.NewError(domain.ErrRevisionConflict, "asset already deleted or missing")
+	}
+	if err != nil {
+		return err
+	}
+	snap.Deleted = true
+	_, err = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+	return err
 }
 
 // applyAssetSnapshotsTx writes the state a change noted for each asset. What the other direction of the change puts in
@@ -349,45 +398,121 @@ func applyAssetSnapshotsTx(ctx context.Context, conn *sql.Conn, changeID, otherC
 	if err := json.Unmarshal([]byte(raw), &other); err != nil {
 		return nil, domain.WrapError(domain.ErrInternal, "corrupt change payload", err)
 	}
-	takesOut := make(map[string]bool, len(other))
+	paired := make(map[string]domain.AssetUndoSnapshot, len(other))
 	for _, snap := range other {
-		takesOut[snap.AssetID] = snap.Deleted
+		paired[snap.AssetID] = snap
 	}
 	restoredIDs := make([]string, 0, len(snaps))
-	for _, snap := range snaps {
+	deleted := false
+	for i, snap := range snaps {
+		from, ok := paired[snap.AssetID]
+		if !ok {
+			return nil, domain.NewError(domain.ErrRevisionConflict, "missing paired asset snapshot")
+		}
 		if snap.Deleted {
-			var rowID int64
-			_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, snap.AssetID).Scan(&rowID)
-			// One that lies in the trash already stays there as it went in.
-			if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1 WHERE id=? AND deleted_at IS NULL`, now, now, snap.AssetID); err != nil {
+			if err := deleteSnapshotAsset(ctx, conn, &snaps[i], now); err != nil {
 				return nil, err
 			}
-			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+			deleted = true
 			restoredIDs = append(restoredIDs, snap.AssetID)
 			continue
 		}
-		if takesOut[snap.AssetID] {
-			if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=NULL,trash_root='' WHERE id=?`, snap.AssetID); err != nil {
+		if from.Deleted {
+			// A restore followed by another delete belongs to a different history entry.
+			if err := execOne(ctx, conn, `UPDATE assets SET deleted_at=NULL,trash_root='' WHERE id=? AND deleted_at IS NOT NULL AND revision=? AND revision>0`, snap.AssetID, from.DeleteRevision); err != nil {
 				return nil, err
 			}
 		}
 		if !snap.FoldersOnly {
-			if _, err := conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID); err != nil {
+			if err := applyAssetDelta(ctx, conn, from, snap); err != nil {
 				return nil, err
 			}
-			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)
-			for _, t := range snap.Tags {
-				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, snap.AssetID, t.NS, t.Value)
-			}
 		}
-		_ = refreshAssetRevisionAndFTS(ctx, conn, snap.AssetID, now)
+		if err := refreshAssetRevisionAndFTS(ctx, conn, snap.AssetID, now); err != nil {
+			return nil, err
+		}
 		restoredIDs = append(restoredIDs, snap.AssetID)
+	}
+	if deleted {
+		// Both redo-delete and undo-create establish a new deletion owner.
+		column := redoPayloadColumn
+		if otherColumn == redoPayloadColumn {
+			column = undoPayloadColumn
+		}
+		payload, err := json.Marshal(snaps)
+		if err != nil {
+			return nil, err
+		}
+		if err := execOne(ctx, conn, `UPDATE change_log SET `+column+`=? WHERE id=?`, string(payload), changeID); err != nil {
+			return nil, err
+		}
 	}
 	return restoredIDs, nil
 }
 
+// Replay only the differences owned by this change. A concurrent edit of
+// the same field conflicts, while independent ratings and tags survive.
+func applyAssetDelta(ctx context.Context, c *sql.Conn, from, to domain.AssetUndoSnapshot) error {
+	for _, field := range []struct {
+		column    string
+		old, next any
+	}{{"stage", from.Stage, to.Stage}, {"rating", from.Rating, to.Rating}, {"qa_status", from.QA, to.QA}} {
+		if field.old == field.next {
+			continue
+		}
+		if err := execOne(ctx, c, "UPDATE assets SET "+field.column+"=? WHERE id=? AND "+field.column+"=?", field.next, to.AssetID, field.old); err != nil {
+			return err
+		}
+	}
+	for _, tag := range from.Tags {
+		if !slices.Contains(to.Tags, tag) {
+			if err := execOne(ctx, c, `DELETE FROM asset_tags WHERE asset_id=? AND ns=? AND value=?`, to.AssetID, tag.NS, tag.Value); err != nil {
+				return err
+			}
+		}
+	}
+	for _, tag := range to.Tags {
+		if !slices.Contains(from.Tags, tag) {
+			if err := execOne(ctx, c, `INSERT INTO asset_tags(asset_id,ns,value) VALUES(?,?,?) ON CONFLICT DO NOTHING`, to.AssetID, tag.NS, tag.Value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+func execOne(ctx context.Context, c *sql.Conn, query string, args ...any) error {
+	r, err := c.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.NewError(domain.ErrRevisionConflict, "change target has changed")
+	}
+	return nil
+}
+
 func insertChangeLogTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, undoJSON string) (string, error) {
-	return insertChangeLogWithRedoTx(ctx, conn, actor, summary, affected, undoJSON, "[]")
+	var before []domain.AssetUndoSnapshot
+	if err := json.Unmarshal([]byte(undoJSON), &before); err != nil {
+		return "", err
+	}
+	ids := make([]string, len(before))
+	for i, snap := range before {
+		ids[i] = snap.AssetID
+	}
+	after, err := captureAssetSnapshots(ctx, conn, ids)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(after)
+	if err != nil {
+		return "", err
+	}
+	return insertChangeLogWithRedoTx(ctx, conn, actor, summary, affected, undoJSON, string(data))
 }
 
 func insertChangeLogWithRedoTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, undoJSON, redoJSON string) (string, error) {
@@ -399,10 +524,13 @@ func insertChangeLogWithEntityTx(ctx context.Context, conn *sql.Conn, entityKind
 	if strings.TrimSpace(entityKind) == "" {
 		entityKind = "asset"
 	}
-	if _, err := conn.ExecContext(ctx, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at) VALUES(?,?,?,?,?,?,?,0,'',?)`, id, actor, summary, affected, undoJSON, redoJSON, entityKind, formatTime(time.Now().UTC())); err != nil {
+	if err := execOne(ctx, conn, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at) VALUES(?,?,?,?,?,?,?,0,'',?)`, id, actor, summary, affected, undoJSON, redoJSON, entityKind, formatTime(time.Now().UTC())); err != nil {
 		return "", err
 	}
-	_, _ = conn.ExecContext(ctx, `DELETE FROM change_log WHERE id NOT IN (SELECT id FROM change_log ORDER BY created_at DESC LIMIT ?)`, maxChangeLogRetention)
+
+	if _, err := conn.ExecContext(ctx, `DELETE FROM change_log WHERE id NOT IN (SELECT id FROM change_log ORDER BY created_at DESC LIMIT ?)`, maxChangeLogRetention); err != nil {
+		return "", err
+	}
 	return id, nil
 }
 
@@ -415,7 +543,11 @@ func captureAssetSnapshots(ctx context.Context, conn *sql.Conn, ids []string) ([
 	for _, id := range ids {
 		var stage, qa string
 		var rating int
-		if conn.QueryRowContext(ctx, `SELECT stage,rating,qa_status FROM assets WHERE id=?`, id).Scan(&stage, &rating, &qa) == nil {
+		if err := conn.QueryRowContext(ctx, `SELECT stage,rating,qa_status FROM assets WHERE id=?`, id).Scan(&stage, &rating, &qa); errors.Is(err, sql.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return nil, err
+		} else {
 			snaps = append(snaps, domain.AssetUndoSnapshot{AssetID: id, Stage: domain.AssetStage(stage), Rating: rating, QA: domain.QAStatus(qa), Tags: tagMap[id]})
 		}
 	}
@@ -425,12 +557,24 @@ func captureAssetSnapshots(ctx context.Context, conn *sql.Conn, ids []string) ([
 func refreshAssetRevisionAndFTS(ctx context.Context, conn *sql.Conn, assetID, now string) error {
 	var rowID int64
 	var title, note, summary, excerpt string
-	if conn.QueryRowContext(ctx, `SELECT rowid,title,note,summary,excerpt FROM assets WHERE id=? AND deleted_at IS NULL`, assetID).Scan(&rowID, &title, &note, &summary, &excerpt) != nil {
+	if err := conn.QueryRowContext(ctx, `SELECT rowid,title,note,summary,excerpt FROM assets WHERE id=? AND deleted_at IS NULL`, assetID).Scan(&rowID, &title, &note, &summary, &excerpt); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		return nil
 	}
-	_, _ = conn.ExecContext(ctx, `UPDATE assets SET revision=revision+1,updated_at=? WHERE id=?`, now, assetID)
-	tags, _ := loadAssetTags(ctx, conn, assetID)
-	_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
-	_, err := conn.ExecContext(ctx, `INSERT INTO asset_fts(rowid,title,note,tags) VALUES(?,?,?,?)`, rowID, title, strings.TrimSpace(note+" "+summary+" "+excerpt), formatTagsForFTS(tags))
+
+	if err := execOne(ctx, conn, `UPDATE assets SET revision=revision+1,updated_at=? WHERE id=?`, now, assetID); err != nil {
+		return err
+	}
+	tags, err := loadAssetTags(ctx, conn, assetID)
+	if err != nil {
+		return err
+	}
+
+	if _, err := conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, `INSERT INTO asset_fts(rowid,title,note,tags) VALUES(?,?,?,?)`, rowID, title, strings.TrimSpace(note+" "+summary+" "+excerpt), formatTagsForFTS(tags))
 	return err
 }

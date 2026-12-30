@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/yeisme/weft/internal/domain"
 )
@@ -124,7 +125,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET agent_id=excluded.agent_id,context_kind=excluded.context_kind,context_ref=excluded.context_ref,
 prompt=excluded.prompt,mode=excluded.mode,status=excluded.status,response_markdown=excluded.response_markdown,
 tool_calls_json=excluded.tool_calls_json,duration_ms=excluded.duration_ms,completed_at=excluded.completed_at,
-proposals_json=CASE WHEN agent_runs.applied_count>0 THEN agent_runs.proposals_json ELSE excluded.proposals_json END`,
+proposals_json=CASE WHEN agent_runs.applied_count>0 OR EXISTS (SELECT 1 FROM json_each(agent_runs.proposals_json) WHERE json_extract(value,'$.applying')=1) THEN agent_runs.proposals_json ELSE excluded.proposals_json END`,
 		r.ID, r.AgentID, r.ContextKind, r.ContextRef, r.Prompt, r.Mode, r.Status, r.ResponseMarkdown, string(calls), string(props), r.AppliedCount, r.DurationMS, formatTime(r.CreatedAt), formatTime(r.CompletedAt))
 	return err
 }
@@ -161,23 +162,126 @@ func (s *Store) Runs(ctx context.Context, skillID, id string, limit int) ([]doma
 }
 
 func (s *Store) MarkProposal(ctx context.Context, r *domain.AgentRun, idx int) error {
+	if idx < 0 || idx >= len(r.Proposals) {
+		return domain.NewError(domain.ErrNotFound, "proposal not found")
+	}
+	var result domain.AgentRun
+	err := s.WithApprovalTx(ctx, func(tx *Store) error {
+		id := r.Proposals[idx].ID
+		current, i, err := tx.BeginProposal(ctx, r.ID, id)
+		if err != nil {
+			return err
+		}
+		if current.Proposals[i].Applied {
+			result = current
+			return nil
+		}
+		result, err = tx.FinishProposal(ctx, r.ID, id, true)
+		return err
+	})
+	if err == nil {
+		*r = result
+	}
+	return err
+}
+
+// NoteCompletedProposal records positive evidence from a live service if the
+// normal receipt transaction failed. Keep the reservation until reconciliation.
+func (s *Store) NoteCompletedProposal(ctx context.Context, runID, id string) error {
 	return s.withWriteTx(ctx, func(c *sql.Conn) error {
-		if idx < 0 || idx >= len(r.Proposals) {
+		run, err := loadAgentRunTx(ctx, c, runID)
+		if err != nil {
+			return err
+		}
+		for i, p := range run.Proposals {
+			if p.ID != id || !p.Applying || p.Applied {
+				continue
+			}
+			run.Proposals[i].ReceiptPending = true
+			data, err := json.Marshal(run.Proposals)
+			if err != nil {
+				return err
+			}
+			return execOne(ctx, c, `UPDATE agent_runs SET proposals_json=? WHERE id=?`, string(data), runID)
+		}
+		return domain.NewError(domain.ErrRevisionConflict, "missing proposal reservation")
+	})
+}
+
+// BeginProposal reserves execution without reporting a successful application.
+func (s *Store) BeginProposal(ctx context.Context, runID, id string) (domain.AgentRun, int, error) {
+	return s.transitionProposal(ctx, runID, id, true, false)
+}
+func (s *Store) FinishProposal(ctx context.Context, runID, id string, success bool) (domain.AgentRun, error) {
+	run, _, err := s.transitionProposal(ctx, runID, id, false, success)
+	return run, err
+}
+func (s *Store) transitionProposal(ctx context.Context, runID, id string, begin, success bool) (domain.AgentRun, int, error) {
+	var run domain.AgentRun
+	idx := -1
+	err := s.withWriteTx(ctx, func(c *sql.Conn) error {
+		var err error
+		run, err = loadAgentRunTx(ctx, c, runID)
+		if err != nil {
+			return err
+		}
+		for i := range run.Proposals {
+			if run.Proposals[i].ID == id {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
 			return domain.NewError(domain.ErrNotFound, "proposal not found")
 		}
-		r.Proposals[idx].Applied = true
-		b, err := json.Marshal(r.Proposals)
+		prop := &run.Proposals[idx]
+		if begin && prop.Applied {
+			return nil
+		}
+		if begin && prop.Applying && prop.ReceiptPending {
+			// Reconcile the known result in this transaction, before dispatch.
+			begin, success = false, true
+		}
+		if prop.Applying == begin {
+			return domain.NewError(domain.ErrRevisionConflict, "proposal execution state changed")
+		}
+		prop.ReceiptPending = false
+		prop.Applying = begin
+		prop.Applied = success
+		if success {
+			run.AppliedCount++
+		}
+		data, err := json.Marshal(run.Proposals)
 		if err != nil {
 			return err
 		}
-		res, err := c.ExecContext(ctx, "UPDATE agent_runs SET proposals_json=?,applied_count=applied_count+1 WHERE id=? AND applied_count=?", string(b), r.ID, r.AppliedCount)
-		if err != nil {
+		if err := execOne(ctx, c, `UPDATE agent_runs SET proposals_json=?,applied_count=? WHERE id=?`, string(data), run.AppliedCount, run.ID); err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			return domain.NewError(domain.ErrRevisionConflict, "proposal state changed")
-		}
-		r.AppliedCount++
-		return nil
+		_, err = c.ExecContext(ctx, `UPDATE agent_messages SET proposals_json=? WHERE run_id=?`, string(data), run.ID)
+		return err
 	})
+	return run, idx, err
+}
+
+func loadAgentRunTx(ctx context.Context, c *sql.Conn, runID string) (domain.AgentRun, error) {
+	var r domain.AgentRun
+	var calls, props, created, completed string
+	err := c.QueryRowContext(ctx,
+		`SELECT id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at FROM agent_runs WHERE id=?`,
+		runID,
+	).Scan(&r.ID, &r.AgentID, &r.ContextKind, &r.ContextRef, &r.Prompt, &r.Mode, &r.Status, &r.ResponseMarkdown, &calls, &props, &r.AppliedCount, &r.DurationMS, &created, &completed)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.AgentRun{}, domain.NewError(domain.ErrNotFound, "skill run not found")
+		}
+		return domain.AgentRun{}, err
+	}
+	_ = json.Unmarshal([]byte(calls), &r.ToolCalls)
+	if err := json.Unmarshal([]byte(props), &r.Proposals); err != nil {
+		return domain.AgentRun{}, err
+	}
+	r.CreatedAt = parseTime(created)
+	r.CompletedAt = parseTime(completed)
+	return r, nil
 }

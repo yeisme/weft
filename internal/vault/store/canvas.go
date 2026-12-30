@@ -144,7 +144,7 @@ func (s *Store) GetCanvasBoard(ctx context.Context, boardID string) ([]domain.Ca
 	if bid == "" {
 		bid = "default"
 	}
-	nRows, err := s.db.QueryContext(ctx, `SELECT `+canvasNodeCols+` FROM canvas_nodes WHERE board_id=? ORDER BY z_index ASC, created_at ASC, id ASC`, bid)
+	nRows, err := s.approvalReader().QueryContext(ctx, `SELECT `+canvasNodeCols+` FROM canvas_nodes WHERE board_id=? ORDER BY z_index ASC, created_at ASC, id ASC`, bid)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +163,7 @@ func (s *Store) GetCanvasBoard(ctx context.Context, boardID string) ([]domain.Ca
 		return nil, nil, nErr
 	}
 
-	eRows, err := s.db.QueryContext(ctx, `SELECT `+canvasEdgeCols+` FROM canvas_edges WHERE board_id=? ORDER BY created_at ASC, id ASC`, bid)
+	eRows, err := s.approvalReader().QueryContext(ctx, `SELECT `+canvasEdgeCols+` FROM canvas_edges WHERE board_id=? ORDER BY created_at ASC, id ASC`, bid)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -180,7 +180,10 @@ func (s *Store) GetCanvasBoard(ctx context.Context, boardID string) ([]domain.Ca
 }
 
 func (s *Store) GetCanvasNode(ctx context.Context, id string) (domain.CanvasNode, error) {
-	n, err := scanCanvasNode(s.db.QueryRowContext(ctx, `SELECT `+canvasNodeCols+` FROM canvas_nodes WHERE id=?`, strings.TrimSpace(id)))
+	return getCanvasNode(ctx, s.approvalReader(), id)
+}
+func getCanvasNode(ctx context.Context, q dbExecQuerier, id string) (domain.CanvasNode, error) {
+	n, err := scanCanvasNode(q.QueryRowContext(ctx, `SELECT `+canvasNodeCols+` FROM canvas_nodes WHERE id=?`, strings.TrimSpace(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.CanvasNode{}, domain.NewError(domain.ErrNotFound, "canvas node not found")
 	}
@@ -256,73 +259,71 @@ INSERT INTO canvas_nodes(
 }
 
 func (s *Store) UpdateCanvasNode(ctx context.Context, id string, patch CanvasNodePatch) (domain.CanvasNode, error) {
-	if err := s.requireWritable(); err != nil {
-		return domain.CanvasNode{}, err
-	}
-	cur, err := s.GetCanvasNode(ctx, id)
-	if err != nil {
-		return domain.CanvasNode{}, err
-	}
-	if patch.Kind != nil {
-		if !patch.Kind.Valid() {
-			return domain.CanvasNode{}, domain.NewError(domain.ErrInvalidArgument, "invalid canvas node kind")
+	var cur domain.CanvasNode
+	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		var err error
+		cur, err = getCanvasNode(ctx, conn, id)
+		if err != nil {
+			return err
 		}
-		cur.Kind = *patch.Kind
-	}
-	if patch.RefID != nil {
-		cur.RefID = strings.TrimSpace(*patch.RefID)
-	}
-	if patch.Title != nil {
-		cur.Title = *patch.Title
-	}
-	if patch.BodyMD != nil {
-		cur.BodyMD = *patch.BodyMD
-	}
-	if patch.X != nil {
-		cur.X = *patch.X
-	}
-	if patch.Y != nil {
-		cur.Y = *patch.Y
-	}
-	if patch.W != nil && *patch.W > 0 {
-		cur.W = *patch.W
-	}
-	if patch.H != nil && *patch.H > 0 {
-		cur.H = *patch.H
-	}
-	if patch.Color != nil {
-		cur.Color = strings.TrimSpace(*patch.Color)
-	}
-	if patch.Collapsed != nil {
-		cur.Collapsed = *patch.Collapsed
-	}
-	if patch.ZIndex != nil {
-		cur.ZIndex = *patch.ZIndex
-	}
-	if patch.Meta != nil {
-		cur.Meta = patch.Meta
-	}
-	if cur.Meta == nil {
-		cur.Meta = map[string]any{}
-	}
-	cur.UpdatedAt = time.Now().UTC()
-	metaBytes, err := json.Marshal(cur.Meta)
-	if err != nil {
-		return domain.CanvasNode{}, domain.WrapError(domain.ErrInvalidArgument, "invalid canvas node meta", err)
-	}
-	colInt := 0
-	if cur.Collapsed {
-		colInt = 1
-	}
-	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		_, err := conn.ExecContext(ctx, `
+		if patch.Kind != nil {
+			if !patch.Kind.Valid() {
+				return domain.NewError(domain.ErrInvalidArgument, "invalid canvas node kind")
+			}
+			cur.Kind = *patch.Kind
+		}
+		if patch.RefID != nil {
+			cur.RefID = strings.TrimSpace(*patch.RefID)
+		}
+		if patch.Title != nil {
+			cur.Title = *patch.Title
+		}
+		if patch.BodyMD != nil {
+			cur.BodyMD = *patch.BodyMD
+		}
+		if patch.X != nil {
+			cur.X = *patch.X
+		}
+		if patch.Y != nil {
+			cur.Y = *patch.Y
+		}
+		if patch.W != nil && *patch.W > 0 {
+			cur.W = *patch.W
+		}
+		if patch.H != nil && *patch.H > 0 {
+			cur.H = *patch.H
+		}
+		if patch.Color != nil {
+			cur.Color = strings.TrimSpace(*patch.Color)
+		}
+		if patch.Collapsed != nil {
+			cur.Collapsed = *patch.Collapsed
+		}
+		if patch.ZIndex != nil {
+			cur.ZIndex = *patch.ZIndex
+		}
+		if patch.Meta != nil {
+			cur.Meta = patch.Meta
+		}
+		if cur.Meta == nil {
+			cur.Meta = map[string]any{}
+		}
+		cur.UpdatedAt = time.Now().UTC()
+		metaBytes, err := json.Marshal(cur.Meta)
+		if err != nil {
+			return domain.WrapError(domain.ErrInvalidArgument, "invalid canvas node meta", err)
+		}
+		colInt := 0
+		if cur.Collapsed {
+			colInt = 1
+		}
+		return execOne(ctx, conn, `
 UPDATE canvas_nodes
 SET kind=?, ref_id=?, title=?, body_md=?, x=?, y=?, w=?, h=?, color=?, collapsed=?, z_index=?, meta_json=?, updated_at=?
 WHERE id=?`,
 			string(cur.Kind), cur.RefID, cur.Title, cur.BodyMD, cur.X, cur.Y, cur.W, cur.H,
 			cur.Color, colInt, cur.ZIndex, string(metaBytes), formatTime(cur.UpdatedAt), cur.ID,
 		)
-		return err
 	})
 	return cur, err
 }

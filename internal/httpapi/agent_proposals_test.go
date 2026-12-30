@@ -179,3 +179,47 @@ func TestProviderStoreCancellationKeepsOriginalEntry(t *testing.T) {
 		t.Error("database no longer points at the previous entry")
 	}
 }
+
+func TestLocalProposalReceiptRollback(t *testing.T) {
+	for _, tc := range []struct{ kind, query string }{
+		{"task_create", "SELECT count(*) FROM creator_tasks WHERE title='R3'"},
+		{"collection_create", "SELECT count(*) FROM collections WHERE name='R3'"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			srv, _, _ := newTestV3Server(t, false)
+			ctx := t.Context()
+			st, err := srv.metadataStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := domain.AgentRun{ID: "r3", AgentID: "weft-byok", ContextKind: "session", Mode: "live", Status: "succeeded", Proposals: []domain.AgentProposal{{ID: "p", Kind: tc.kind, PatchPayload: map[string]any{"name": "R3", "title": "R3"}}}}
+			if err := st.SaveRun(ctx, run); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := st.DB().ExecContext(ctx, `CREATE TRIGGER fault BEFORE UPDATE ON agent_runs WHEN NEW.applied_count>0 BEGIN SELECT RAISE(ABORT,'receipt'); END`); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, _, err := srv.skills.ApplyProposal(ctx, run.ID, "p"); err == nil || !strings.Contains(err.Error(), "receipt") {
+				t.Fatal(err)
+			}
+			check := func(want int) {
+				t.Helper()
+				var n int
+				if err := st.DB().QueryRowContext(ctx, tc.query).Scan(&n); err != nil || n != want {
+					t.Fatal(n, err)
+				}
+			}
+			check(0)
+			if _, err := st.DB().ExecContext(ctx, "DROP TRIGGER fault"); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				got, _, _, err := srv.skills.ApplyProposal(ctx, run.ID, "p")
+				if err != nil || got.AppliedCount != 1 || got.Proposals[0].Applying {
+					t.Fatal(got, err)
+				}
+			}
+			check(1)
+		})
+	}
+}
