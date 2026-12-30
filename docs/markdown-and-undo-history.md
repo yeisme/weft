@@ -192,6 +192,12 @@ weft trash empty --all --before <newest deleted_at>
 
 ## 项目历史版本
 
+Studio 保存正文时用 `If-Match` 携带项目版本。版本不符会返回 412，未提交的编辑在当前会话的查询缓存中按项目隔离。恢复时若草稿与服务端当前版本不同，两份内容都会进入同一事务的历史快照，保留目标版本与 30 条上限。
+
+批量素材变更按前后快照的差异撤销和重做。撤销旧标签不会重置后来打的星级，修改过的同一字段发生冲突时返回 412。旧记录若没有可核对的配对快照，将拒绝回放。批量删除还会核对删除时的素材版本。素材恢复后再次删除，或旧记录缺少删除版本时，撤销原删除会返回冲突，整批保持原状。此时可从回收站核对并恢复当前素材。
+
+在对话或技能侧栏批量批准建议时，撤销按钮只关联本次成功且返回变更编号的建议。中途失败时，已成功的部分仍可撤销。撤销按应用顺序的倒序执行，重做按正序执行。
+
 同一分钟内连续保存时，旧版本的时间旁会显示能区分它的简短章节名。找不到独有的短标题时，显示「上一版」或「往前几版」。展开后可以核对全文。恢复提示只显示相对位置和时间，章节名留在历史抽屉里。
 
 保存项目文档时，如果 Markdown 与当前内容不同，Weft 会先把旧版本完整存为一份历史版本，包含标题、摘要、Markdown、操作者、原因、字数和时间，每个项目保留最新的 30 份。
@@ -211,7 +217,7 @@ weft trash empty --all --before <newest deleted_at>
 
 Migration `011` 新增 `audio_tracks`、`audio_playlists`、`audio_playlist_items` 和 `project_revisions` 四张表，并给 `change_log` 增加 `entity_kind`、`redo_payload_json` 和 `undone_at` 三列。它是增量迁移，现有素材、项目和 ID 不变，并带有对应的 down 脚本。
 
-升级前先停止 daemon，备份 vault、媒体目录和 owner-only 凭据文件。升级后运行 `weft doctor --json`，确认 `schema_version` 为 `23`，并且 `audio_tracks` 和 `trash_count` 是整数。`trash_count` 是回收站里的素材数量。以只读方式打开的 vault（不是 leader daemon 的进程）会用 `DAEMON_REQUIRED` 错误拒绝所有会修改音频、歌单、回收站、重做和历史版本的请求，请改连正在运行的 daemon。
+升级前先停止 daemon，备份 vault、媒体目录和 owner-only 凭据文件。升级后运行 `weft doctor --json`，确认 `schema_version` 为 `24`，并且 `audio_tracks` 和 `trash_count` 是整数。`trash_count` 是回收站里的素材数量。以只读方式打开的 vault（不是 leader daemon 的进程）会用 `DAEMON_REQUIRED` 错误拒绝所有会修改音频、歌单、回收站、重做和历史版本的请求，请改连正在运行的 daemon。
 
 ## 排障
 

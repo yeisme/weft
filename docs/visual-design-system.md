@@ -167,7 +167,7 @@
 
 1. 五个主题的颜色与字体统一在 `studio/src/styles/paperTokens.css`，Studio、桌面悬浮窗及离线查看器共用。
 2. `studio/src/state/ui.ts` 的 `STUDIO_THEMES` 顺序为 `light, dark, sage, sand, midnight`。旧值 `darkroom` 映射到 `dark`，未知值回落 `light`。
-3. 新增主题只需在两个文件里各写一块：颜色（`paperTokens.css`），以及阴影的颜色和深度（`atelier.css` 的 `--shadow-rgb`、`--depth`）。
+3. 新增主题在 `paperTokens.css` 中一并定义颜色、`--shadow-rgb` 与 `--depth`。静态素材只用主题细线分隔，投影留给浮层。
 
 ### 2.6 共享色板与阶段色
 
@@ -216,7 +216,8 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 
 | 令牌 | 字体栈 | 用途 |
 |---|---|---|
-| `--font-sans` | `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif` | 全部 UI、默认正文 |
+| `--font-sans` | `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif` | 默认正文 |
+| `--font-ui` | 默认引用 `--font-sans`，可选 `--font-serif` 或 `--font-system` | 界面字体，独立于文档设置 |
 | `--font-serif` | `ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", serif` | 只用于长文：`/build` 的标题、引文和首字、衬线阅读模式、歌词海报。界面不用 |
 | `--font-mono` | `ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, "Noto Sans Mono CJK SC", monospace` | 代码、快捷键、哈希与路径、手稿等宽模式 |
 

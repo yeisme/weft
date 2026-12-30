@@ -2,6 +2,7 @@
 
 ## Unreleased · Batch 3: no cards, and one place for each thing
 
+- **Start from templates, automate curation, and review with snapshots (Migration 024).** Instantiate reusable document, canvas, and research templates from Playbook or New dialogs with undoable creation; bind watch-skills to folder scans, digests, or periodic audits; and run fast/slow in-app evaluation approvals with atomic SQLite pre-write snapshots and safe rollback.
 - **Reading and writing share a quieter header.** Switch documents by name, change between writing and preview, or open More for appearance, language, history and export. When a document opens with its own name as a heading, you see it once. The original line stays editable and its links still work.
 - **Keyboard hints fit near screen edges.** When you close Export with Escape, the More label stays beside its button, including with reduced motion or a narrow window.
 - **Print or save as PDF** from More → Export or print. For a saved draft, the window tells you how many private assets will be left out before you export. Weft saves pending edits and uses the same private-asset filtering as the offline page. Choose a destination in the print dialog.

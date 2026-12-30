@@ -2,6 +2,8 @@
 
 A local-first **Creator Inspiration, Realization & Sharing Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack` or standalone bilingual static share. **The local-first core is fully free and MIT-licensed, with no login, trial or paywall required.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.** **Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`) add local-first multi-screen interactive prototypes, decks, decision rooms, launch kits and micro-tools powered by `DESIGN.md` tokens and an opaque zero-CDN loopback sandbox, alongside compounding Pattern Cards, parameterized SQLite Prompt Recipes, six-dimensional bilingual tags, private `TASTE.md` memory, an Approve-Before-Apply Distill Inbox, and a 22-tool MCP 2.0 catalog.**
 
+**[Templates, watch skills and review](docs/studio-review-and-templates.md).** Start from Playbook templates, send watched material to the inbox, and compare or undo local Agent drafts.
+
 **Read a file in Quick Look.** Press Space on a PDF, note or table. For documents with both a cover and extracted text, switch between **Cover** and **Text** to read or copy the words. [Search inside files](docs/sooty-query-syntax.md) with `text:"warm post"` to find “warm poster”.
 
 **Compare assets locally.** Choose **Compare** in Library or type `/compare` in the Agent composer. Pick two to six assets to open a saved, interactive [comparison](docs/agent-streaming-and-dispatch.md#compare-assets-locally) without configuring a model. Change the pair, show only differences, export CSV or save the view to the canvas.
@@ -105,7 +107,7 @@ flowchart LR
   Research --> Agents
   Audio --> Vault
   Vault --> CAS["SHA-256 media & prototype HTML objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–023)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–024)"]
   Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index

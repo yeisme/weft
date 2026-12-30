@@ -53,7 +53,7 @@ The owner decided on 2026-12-27: the side bar follows the page, all settings on 
 
 ## 6. Acceptance
 
-- [ ] 6.1 The owner has seen all pages and approves the look (pictures: `temp/ui-eval/`, not in the repository)
+- [x] 6.1 The owner has seen all pages and approves the look (pictures: `temp/ui-eval/`, not in the repository)
 - [x] 6.2 Every point of the Agent layer belongs to it: library, Quick Look, docked, phone; it gives way to dialogs
 - [x] 6.3 The keyboard alone, from the side bar to a sent question and back to the picture
 - [x] 6.4 Five themes at 1440 and 390, contrast, sideways scrolling, names, sizes for a finger: `scripts/studio-accept/accept.sh`, no findings on 13 pages (tasks, topics and prototypes were nearly empty)
